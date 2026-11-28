@@ -11,8 +11,8 @@
 - 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎)
 - 사람이 정한 것 (2026-11-28, 지시 "병합했어 docs PR 시작해" 뒤 세션 선택지): 반영 범위 네 묶음 모두(여러 개 고르는 질문, 추천 표시 없음), 설정 조회 "표에 P1으로, S16에서 만듦"(Recommended). 근거는 S14 세션과 PR #37 열린 질문 결정(같은 날)
 - 다음: 이 PR 병합 → 새 세션에서 S15(계정 삭제와 운영 도구, 선행 S07·S12·S13 완료, 알려진 충돌 3·7번 결정 제안서) 또는 S16(결정 게이트 OD-10 열림). '한 세션에 단계 하나'라 이 세션에서는 하지 않음
-- 막힌 것: 없음. 운영 배포 전 H-04·H-10
-- PR: #PR_NUMBER
+- 막힌 것: 없음. 운영 배포 전 H-04·H-10. spec-reviewer '수정 필요' → 필수 3(제안에 없는 에이전트 값: `DISCORD_DISABLED` 만료 24시간, 카드 마감 24시간+ 표기, 마크다운 이스케이프를 빼고 PR 열린 질문으로, 결정 008 대신 5.10을 근거로)과 고려 반영
+- PR: #38 (열린 질문 4: `DISCORD_DISABLED`·`RULE_CHANGED` 만료, 마감 표기, 이스케이프, 상태 조회 GET의 세부는 S16에서 정해도 됨)
 
 ## 2026-11-28 S14 디스코드·결과 알림·공유 카드 (세션 1/1)
 - 한 일: 만들 것 1~6. 결정 제안서 010(DAILY_RESULT = 같은 트랜잭션 리스너). V12(`study_channels`, notifications 종류·채널 CHECK). study `StudyDayJudged`(`markJudged`가 진행 지점을 올린 트랜잭션에서 발행)·`StudyProfiles`, progress `StudyDayBoards`, judgment는 `markJudged` 예외를 오류로 세고 그 스터디만 멈춤. notification `discord`(공식 주소만 T27, AES-256-GCM·기동 때 재암호화, JDK HttpClient, 429 Retry-After→본문 retry_after, 404·401·403은 리비전이 같을 때 끄고 방장 `DISCORD_DISABLED`, 임베드는 발송 때 DB에서), 채널 `PUT`·테스트 게시, `DISCORD_STATUS`, `result.DailyResultNotifier`·`DailyResultFallback`(꺼진 채널의 결과는 방장 웹 푸시로), 공유 카드(지금 탈퇴한 멤버 뺌), `link.PublicLinks`, `card.Cards`
