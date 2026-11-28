@@ -96,7 +96,7 @@ flowchart LR
 | H-07 | 인프라 계정과 서버: Supabase, 도메인, Cloudflare, Lightsail, R2, 예산 알림 (9장) | S17 적용 | |
 | H-08 | 개인정보처리방침 작성과 게시 (9.8) | 운영 시작 전 | |
 | H-09 | 클라우드 환경의 설정 스크립트에 JDK 25 설치 명령 넣기 (첫 세션 보고 참고) | S01 전 | 설정 스크립트 결과는 캐시돼요 |
-| H-10 | 디스코드 웹훅 URL 암호화 키 만들기와 보관, 운영 공개 주소 정하기 (9.6) | S14 배포 전 | 환경 변수 둘: `DISCORD_WEBHOOK_ENCRYPTION_KEY`(비밀, base64 32바이트), `STUDYBOT_PUBLIC_BASE_URL`(운영 도메인, 경로 없는 https). 둘 다 없으면 앱이 뜨지 않아요. 키를 바꾸는 절차는 9.6 '디스코드 웹훅 URL 암호화 키' |
+| H-10 | 디스코드 웹훅 URL 암호화 키 만들기와 보관, 운영 공개 주소 정하기 (9.6) | S14 배포 전 | 환경 변수 둘: `DISCORD_WEBHOOK_ENCRYPTION_KEY`(비밀, base64 32바이트), `STUDYBOT_PUBLIC_BASE_URL`(운영 도메인, 경로 없는 https). 둘 중 하나라도 없으면 앱이 뜨지 않아요. 키를 바꾸는 절차는 9.6 '디스코드 웹훅 URL 암호화 키' |
 
 ## P1 다음
 

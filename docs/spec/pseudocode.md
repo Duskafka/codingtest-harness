@@ -97,7 +97,7 @@ every 5 minutes with ShedLock:
                     if rule.penaltyType != NONE:      -- P2부터
                         insert ledger(CHARGE, rule.fineAmount, key = "JUDGE:" + md.id)
                 md.judgedAt = now
-        if any member failed: stop this study         -- 다음 실행이 그날부터 (결정 제안서 008)
+        if any member failed: stop this study         -- 다음 실행이 그날부터 (5.10 처리 순서 3)
         transaction:                                  -- 하루치가 모두 끝난 뒤 (study.markJudged)
             if not advance(study.lastJudgedDay = day): stop   -- 이미 그날 뒤면(두 실행이 겹침) 발행하지 않음
             publish StudyDayJudged(study, day)        -- 결과 알림은 같은 트랜잭션 (결정 제안서 010)
