@@ -164,7 +164,7 @@ sequenceDiagram
 | GitHub 웹훅 시크릿                      | `.env`                                 | App 설정에서 교체. 교체하는 동안은 옛 값과 새 값을 모두 받아들이게 구현 |
 | GitHub App client secret (로그인)       | `.env`                                 | 재발급                                                                  |
 | VAPID 개인키                            | `.env`                                 | 교체하면 모든 푸시 구독이 무효 → 재구독 안내 (5.8)                      |
-| 디스코드 웹훅 URL 암호화 키             | `.env`                                 | 키 교체 후 저장된 URL 재암호화                                          |
+| 디스코드 웹훅 URL 암호화 키 (`DISCORD_WEBHOOK_ENCRYPTION_KEY`) | `.env`                    | 키 교체 후 저장된 URL 재암호화 (아래 '디스코드 웹훅 URL 암호화 키') |
 | (P3) 디스코드 봇 토큰                   | `.env`                                 | 재발급                                                                  |
 | Cloudflare Tunnel 토큰                  | `.env`                                 | 교체                                                                    |
 | R2 키 (백업 버킷 하나에 쓰기만)         | `.env`                                 | 폐기 후 재발급                                                          |
@@ -179,6 +179,15 @@ sequenceDiagram
     - `WEBPUSH_VAPID_PRIVATE_KEY`: 개인키(32바이트)의 base64url. 비밀이에요(위 표 'VAPID 개인키')
     - 두 키는 `npx web-push generate-vapid-keys`가 만드는 형식과 같아요.
     - `WEBPUSH_VAPID_SUBJECT`: `mailto:` 또는 `https://`로 시작하는 운영자 연락처예요(RFC 8292). 비밀값은 아니지만 개인 연락처일 수 있어 레포에 넣지 않고 기본값도 없어요.
+- **디스코드 웹훅 URL 암호화 키 (S14, H-10):** 없거나 형식이 틀리면 앱이 뜨지 않아요.
+    - `DISCORD_WEBHOOK_ENCRYPTION_KEY`: AES-256 키(32바이트)의 base64예요. 예: `openssl rand -base64 32`. 비밀이에요(위 표).
+    - `DISCORD_WEBHOOK_ENCRYPTION_KEY_PREVIOUS`: 키를 교체하는 동안만 넣는 옛 키예요. 평소에는 비워요.
+    - 교체 절차 (S14 PR #37, 사람이 스펙 반영을 정함 2026-11-28)
+        1. 새 키를 `DISCORD_WEBHOOK_ENCRYPTION_KEY`에, 옛 키를 `DISCORD_WEBHOOK_ENCRYPTION_KEY_PREVIOUS`에 넣고 배포해요.
+        2. 앱이 뜰 때 옛 키로 저장된 주소를 지금 키로 다시 암호화해요. 그동안 옛 키 주소도 풀리니 게시는 멈추지 않아요.
+        3. 로그와 지표 `studybot.notification.discord.rewrapped`·`unreadable`로 남은 행이 없는지 확인해요.
+        4. 옛 키를 빼고 다시 배포해요.
+- **화면 주소 (S14, H-10):** `STUDYBOT_PUBLIC_BASE_URL`에 운영 도메인을 경로 없는 `https://` 주소로 넣어요. 공유 카드·디스코드 게시의 링크(앱 밖에서 열림)에 써요. 비밀값은 아니지만 레포에 적지 않고 기본값도 없어서, 없으면 앱이 뜨지 않아요.
 
 **백업**
 
