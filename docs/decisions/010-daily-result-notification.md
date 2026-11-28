@@ -62,7 +62,7 @@ B를 고르면 알림 문제가 판정을 막지 않는 대신 진행 지점이 
     - 판정 배치를 두 번 돌려도 `DAILY_RESULT` 행은 하나
     - 테스트 트리거로 결과 알림 INSERT를 실패시키면 멤버 결과는 저장되고 진행 지점은 그대로, 알림 행은 없음 → 트리거를 지우고 다시 돌리면 행이 생기고 진행 지점이 올라감
     - 디스코드 켜짐 → 디스코드 행, 꺼짐·혼자 쓰기 → 방장 웹 푸시, 쉬는 날·지난 날은 만들지 않음
-- 운영: `studybot.notification.created{type=DAILY_RESULT}`와 판정 배치의 `studybot.judgment.days`를 비교하고, `studybot.judgment.errors`가 늘면 로그에서 결과 알림 쪽 실패인지 봐요.
+- 운영: `studybot.notification.created{type=DAILY_RESULT}`와 판정 배치의 `studybot.judgment.days`를 비교하고, `studybot.judgment.errors`가 늘면 로그에서 결과 알림 쪽 실패인지 봐요. 꺼진 디스코드 채널의 결과 알림은 방장 웹 푸시로 대신 넣어(키 `:owner`) 그날 `created{type=DAILY_RESULT}`가 2가 될 수 있어요. 결과 알림을 만들지 않는 날(쉬는 날, 따라잡은 지난 날)도 있어서 두 지표는 같지 않아요.
 
 <!-- 여기부터 사람이 정해요. 사람이 요청하면 에이전트가 받아 적고, '결정' 절 맨 위에 그렇게 표시해요 (docs/workflow.md 3장). 요청이 없으면 에이전트는 비워 둬요 -->
 

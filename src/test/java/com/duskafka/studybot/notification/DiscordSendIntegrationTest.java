@@ -11,7 +11,10 @@ import com.duskafka.studybot.notification.DiscordStub.Webhook;
 import com.duskafka.studybot.notification.NotificationRows.ChannelRow;
 import com.duskafka.studybot.notification.NotificationRows.NotificationRow;
 import com.duskafka.studybot.notification.discord.DiscordChannels;
+import com.duskafka.studybot.notification.discord.DiscordSender;
 import com.duskafka.studybot.notification.dispatch.NotificationDispatcher;
+import com.duskafka.studybot.notification.dispatch.SendResult;
+import com.duskafka.studybot.notification.persistence.NotificationQueue.ClaimedNotification;
 import com.duskafka.studybot.progress.StudyDayRows;
 import com.duskafka.studybot.progress.StudyDayRows.TestStudy;
 import java.time.Duration;
@@ -60,6 +63,9 @@ class DiscordSendIntegrationTest {
 
 	@Autowired
 	private DiscordChannels discordChannels;
+
+	@Autowired
+	private DiscordSender discordSender;
 
 	private StudyDayRows rows;
 
@@ -413,17 +419,55 @@ class DiscordSendIntegrationTest {
 		});
 	}
 
-	@Test
-	@DisplayName("디스코드 결과 알림이 그 밖의 실패(5xx 재시도, 400)면 방장 웹 푸시로 대신 넣지 않는다")
-	void dailyResultDoesNotFallBackOnOtherFailures() {
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(ints = { 400, 503 })
+	@DisplayName("디스코드 결과 알림이 그 밖의 실패(400은 실패, 5xx는 재시도)면 방장 웹 푸시로 대신 넣지 않는다")
+	void dailyResultDoesNotFallBackOnOtherFailures(int status) {
 		Webhook webhook = registered();
-		DiscordStub.reply(webhook, 400);
+		DiscordStub.reply(webhook, status);
 		long id = resultRow();
 
 		dispatcher.run();
 
-		assertThat(notifications.byId(id).status()).isEqualTo("FAILED");
+		assertThat(notifications.byId(id).status()).isEqualTo(status == 400 ? "FAILED" : "PENDING");
 		assertThat(ownerResultFallbacks()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("대신 보내기는 같은 디스코드 결과 행을 다시 가져가도(잠금 만료 등) 방장 웹 푸시를 하나만 넣는다")
+	void fallbackIsIdempotentWhenRowIsClaimedAgain() {
+		registered();
+		long id = resultRow();
+		assertThat(api.putJson(owner, "/api/studies/{id}/channels/discord", "{\"webhookUrl\":null}", studyId))
+			.hasStatusOk();
+		dispatcher.run();
+		jdbc.sql("update studybot.notifications set status = 'PENDING', next_attempt_at = :now where id = :id")
+			.param("now", java.sql.Timestamp.from(seoul(NOV_21, 0, 45)))
+			.param("id", id)
+			.update();
+
+		dispatcher.run();
+
+		assertThat(notifications.byId(id).status()).isEqualTo("SKIPPED");
+		assertThat(ownerResultFallbacks()).hasSize(1);
+	}
+
+	@Test
+	@DisplayName("발송기가 행을 가져간 뒤 보내기 전에 디스코드가 꺼졌으면 실패로 두고 결과 알림은 방장 웹 푸시로 대신 넣는다")
+	void senderFallsBackWhenChannelTurnsOffAfterClaim() {
+		registered();
+		long id = resultRow();
+		assertThat(api.putJson(owner, "/api/studies/{id}/channels/discord", "{\"webhookUrl\":null}", studyId))
+			.hasStatusOk();
+		NotificationRow row = notifications.byId(id);
+		ClaimedNotification claimed = new ClaimedNotification(row.id(), row.type(), row.channel(), row.studyId(), null,
+				row.studyDay(), row.payload(), 0, row.expiresAt(), seoul(NOV_21, 0, 47));
+
+		SendResult result = discordSender.send(claimed, seoul(NOV_21, 0, 45));
+
+		assertThat(result).isEqualTo(new SendResult.Failed("DISCORD_DISABLED"));
+		assertThat(ownerResultFallbacks()).singleElement()
+			.satisfies(fallback -> assertThat(fallback.dedupeKey()).endsWith(":owner"));
 	}
 
 	@Test

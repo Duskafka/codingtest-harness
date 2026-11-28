@@ -42,7 +42,7 @@ public sealed interface DiscordPostResult {
 	/**
 	 * 다시 보내도 같은 실패 (401·403·404가 아닌 4xx, 리다이렉트). 끄지는 않는다.
 	 *
-	 * @param reason 실패 까닭 (예: {@code HTTP_401})
+	 * @param reason 실패 까닭 (예: {@code HTTP_400})
 	 */
 	record Rejected(String reason) implements DiscordPostResult {
 

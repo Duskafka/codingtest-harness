@@ -47,7 +47,7 @@ public interface StudyChannelRepository extends JpaRepository<StudyChannel, Long
 	int unregister(@Param("studyId") long studyId, @Param("now") Instant now);
 
 	/**
-	 * 웹훅이 지워져(404) 끈다. 리비전이 그대로이고 켜져 있을 때만이다. 그사이 방장이 다시 등록했거나 해제했으면 바꾸지 않는다.
+	 * 웹훅을 더 쓸 수 없어(404·401·403) 끈다. 리비전이 그대로이고 켜져 있을 때만이다. 그사이 방장이 다시 등록했거나 해제했으면 바꾸지 않는다.
 	 *
 	 * @return 바꾼 행 수
 	 */
