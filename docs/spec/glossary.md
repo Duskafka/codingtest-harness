@@ -9,7 +9,7 @@
 | 용어 | 코드 이름 (권장) | 메모 |
 |---|---|---|
 | 스터디 | `Study` | 모드: `GROUP`, `SOLO` |
-| 스터디 상태 | `StudyStatus` | `ACTIVE`, `CLOSED`(마지막 활성 멤버가 계정 삭제로 나간 스터디. 판정·알림·초대에서 빠짐, 5.16, 사람이 정함 2026-11-29) |
+| 스터디 상태 | `StudyStatus` | `ACTIVE`, `CLOSED`(마지막 활성 멤버가 계정 삭제로 나간 스터디. 판정 배치·마감 전 알림·초대 수락에서 빠짐, 5.16, 사람이 정함 2026-11-29) |
 | 스터디 규칙 | `StudyRule` | 버전마다 한 행. `effectiveFrom` (R2) |
 | 기수 | `Season` | 상태: `SCHEDULED`, `ACTIVE`, `SETTLING`, `CLOSED` (3.4) |
 | 멤버십 | `Membership` | 역할: `OWNER`, `MEMBER`. `judgedFrom`, `leftAt` |
