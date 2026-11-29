@@ -43,7 +43,7 @@ class AdminAccessIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("S15: 수신함 다시 처리 — 로그인 안 함 401, 일반 사용자 403, 관리자는 처리기까지 감(없는 행 404)")
+	@DisplayName("T19·S15: 수신함 다시 처리 — 로그인 안 함 401, 일반 사용자 403, 관리자는 처리기까지 감(없는 행 404)")
 	void reprocessInbox() {
 		String uri = "/admin/webhook-inbox/" + MISSING_ID + "/reprocess";
 		assertThat(api.postJsonAnonymous(uri, "{}")).hasStatus(HttpStatus.UNAUTHORIZED);
@@ -52,7 +52,7 @@ class AdminAccessIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("S15: 다시 판정 — 로그인 안 함 401, 일반 사용자 403, 관리자는 처리기까지 감(없는 스터디 404)")
+	@DisplayName("T19·S15: 다시 판정 — 로그인 안 함 401, 일반 사용자 403, 관리자는 처리기까지 감(없는 스터디 404)")
 	void rejudge() {
 		String uri = "/admin/studies/" + MISSING_ID + "/days/2026-11-20/rejudge";
 		assertThat(api.postJsonAnonymous(uri, "{}")).hasStatus(HttpStatus.UNAUTHORIZED);
@@ -61,7 +61,7 @@ class AdminAccessIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("S15: 확인 대기 다시 분석 — 로그인 안 함 401, 일반 사용자 403, 관리자 200")
+	@DisplayName("T19·S15: 확인 대기 다시 분석 — 로그인 안 함 401, 일반 사용자 403, 관리자 200")
 	void reanalyze() {
 		String uri = "/admin/solves/reanalysis";
 		String body = "{\"parserVersionBelow\": 1}";
@@ -71,7 +71,7 @@ class AdminAccessIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("S15: 알림 발송 상태 조회 — 로그인 안 함 401, 일반 사용자 403, 관리자 200")
+	@DisplayName("T19·S15: 알림 발송 상태 조회 — 로그인 안 함 401, 일반 사용자 403, 관리자 200")
 	void notifications() {
 		String uri = "/admin/notifications";
 		assertThat(api.getAnonymous(uri)).hasStatus(HttpStatus.UNAUTHORIZED);

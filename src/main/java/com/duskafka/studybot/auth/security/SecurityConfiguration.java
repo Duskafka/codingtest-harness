@@ -27,6 +27,8 @@ import org.springframework.security.web.servlet.util.matcher.PathPatternRequestM
  * <li>{@code /github/setup}(S07): GitHub App 설치 뒤 브라우저가 돌아오는 화면 경로라 로그인이 필요하다. 메서드와 관계없이
  * 막는다(Spring MVC는 {@code @GetMapping}을 HEAD에도 연결한다). 로그인하지 않았으면 401 JSON 대신 로그인 화면(프론트 홈)으로
  * 보낸다.</li>
+ * <li>{@code /admin/**}(S15): 관리자만이다. 로그인하지 않았으면 401, 허용 목록에 없는 사용자는 403이다 ({@link AdminAuthorizationManager},
+ * 결정 제안서 012). CSRF 토큰은 다른 상태 변경 요청처럼 필요하다.</li>
  * <li>그 밖의 경로는 연다. 그 경로들은 이렇다: {@code /oauth2/*}·{@code /login/*}은 아래 로그인 필터가 처리하고,
  * {@code POST /logout}은 로그아웃 필터가 처리하며(CSRF 토큰 필요), 외부에 노출하는 Actuator는 health뿐이다.</li>
  * </ul>
@@ -49,6 +51,9 @@ public class SecurityConfiguration {
 	/** 로그인 없이 볼 수 있는 API: 웹 푸시 VAPID 공개키 {@code GET /api/push/vapid-public-key} (S13). */
 	static final String PUBLIC_VAPID_KEY = "/api/push/vapid-public-key";
 
+	/** 관리자 도구 (S15). 앞단은 Cloudflare Access가 막고(S17 이후), 앱은 GitHub ID 허용 목록으로 확인한다 (결정 제안서 012). */
+	static final String ADMIN_PATHS = "/admin/**";
+
 	/** GitHub App Setup URL (S07). 로그인이 필요한 화면 경로다. */
 	static final String GITHUB_SETUP = "/github/setup";
 
@@ -68,8 +73,11 @@ public class SecurityConfiguration {
 	SecurityFilterChain appSecurityFilterChain(HttpSecurity http, GithubOAuth2UserService githubOAuth2UserService,
 			NoStoreAuthorizedClientRepository authorizedClientRepository,
 			ProblemDetailAuthenticationEntryPoint authenticationEntryPoint,
-			ProblemDetailAccessDeniedHandler accessDeniedHandler) {
+			ProblemDetailAccessDeniedHandler accessDeniedHandler, AdminAuthorizationManager adminAuthorizationManager) {
 		http.authorizeHttpRequests(authorize -> authorize
+			// 관리자 도구 (S15, 결정 제안서 012). 맨 앞에 두어 아래 규칙보다 먼저 본다. 없는 관리자 경로도 일반 사용자에게는 403이다.
+			.requestMatchers(ADMIN_PATHS)
+			.access(adminAuthorizationManager)
 			// 초대 미리보기는 공개다 (api.md 4.4, S05). 경로 한 칸만 열어서 수락(/accept, 로그인)은 아래 규칙을 따른다.
 			.requestMatchers(HttpMethod.GET, PUBLIC_INVITATION_PREVIEW)
 			.permitAll()

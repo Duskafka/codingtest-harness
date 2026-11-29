@@ -86,6 +86,27 @@ public class WebhookInbox {
 				error.length() > LAST_ERROR_MAX_LENGTH ? error.substring(0, LAST_ERROR_MAX_LENGTH) : error);
 	}
 
+	/**
+	 * 실패한 행을 다시 처리하려고 받은 상태(RECEIVED)로 되돌린다 (관리자 도구, S15 만들 것 5). 시도 횟수와 오류는 그대로 두고, 처리 결과를
+	 * 남길 때({@link #markProcessed} 등) 시도 횟수가 오르고 오류가 바뀐다. 실패한 행이 아니면 버그다.
+	 */
+	public void reopenFailed() {
+		if (this.status != WebhookInboxStatus.FAILED) {
+			throw new IllegalStateException("다시 처리는 FAILED 행만 할 수 있어요: " + this.status);
+		}
+		this.status = WebhookInboxStatus.RECEIVED;
+	}
+
+	/** 다시 처리했는데 또 실패했다 (관리자 도구, S15). FAILED로 남기고 시도 횟수와 오류를 갱신한다. */
+	public void recordRetryFailure(String error) {
+		Objects.requireNonNull(error, "error");
+		if (this.status != WebhookInboxStatus.FAILED) {
+			throw new IllegalStateException("다시 처리 실패는 FAILED 행에만 남길 수 있어요: " + this.status);
+		}
+		this.attempts++;
+		this.lastError = error.length() > LAST_ERROR_MAX_LENGTH ? error.substring(0, LAST_ERROR_MAX_LENGTH) : error;
+	}
+
 	/** P1은 받은 직후(RECEIVED)에 한 번만 결과를 남긴다. 다른 상태에서 다시 부르면 버그다. */
 	private void finish(WebhookInboxStatus result, @Nullable Instant at, @Nullable String error) {
 		if (this.status != WebhookInboxStatus.RECEIVED) {

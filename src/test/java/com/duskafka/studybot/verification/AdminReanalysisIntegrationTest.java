@@ -159,7 +159,7 @@ class AdminReanalysisIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("S15: HTTP 응답은 다룬 수와 남은 수를 담는다 (지금 버전 1보다 오래된 행은 없음)")
+	@DisplayName("S15: HTTP 응답은 파서 버전과 다룬 수·식별한 수·남긴 수·되돌린 수를 담는다 (지금 버전 1보다 오래된 행은 없음)")
 	void httpReturnsSummary() {
 		long admin = AdminUsers.adminUserId(jdbc);
 
@@ -173,24 +173,14 @@ class AdminReanalysisIntegrationTest {
 		assertThat(body.get("identified").asInt()).isZero();
 		assertThat(body.get("unchanged").asInt()).isZero();
 		assertThat(body.get("skipped").asInt()).isZero();
-		assertThat(body.get("remaining").asInt()).isZero();
 	}
 
-	/** 남은 것이 없을 때까지 부르고 합친다 (공유 DB에 다른 테스트의 확인 대기가 있을 수 있다). */
+	/** 지금 버전을 3으로 흉내 내 다시 분석한다. 공유 DB에 다른 테스트의 확인 대기가 있을 수 있어 수는 하한으로만 본다. */
 	private Summary reanalyzeAll(int below) {
-		int identified = 0;
-		int unchanged = 0;
-		int skipped = 0;
-		for (int i = 0; i < 20; i++) {
-			ReanalysisSummary summary = reanalysis.reanalyze(below, CURRENT);
-			identified += summary.identified();
-			unchanged += summary.unchanged();
-			skipped += summary.skipped();
-			if (summary.remaining() == 0) {
-				return new Summary(identified, unchanged, skipped);
-			}
-		}
-		throw new AssertionError("다시 분석이 끝나지 않았다");
+		ReanalysisSummary summary = reanalysis.reanalyze(below, CURRENT);
+		assertThat(summary.parserVersion()).isEqualTo(CURRENT);
+		assertThat(summary.examined()).isEqualTo(summary.identified() + summary.unchanged() + summary.skipped());
+		return new Summary(summary.identified(), summary.unchanged(), summary.skipped());
 	}
 
 	private long pending(long userId, Instant receivedAt, int parserVersion, String rawPath, @Nullable Commit commit) {

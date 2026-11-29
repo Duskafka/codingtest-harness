@@ -66,6 +66,7 @@
 - 이미 있는 의존 역전: `progress.SelfReportCounts` ← `verification.SelfReportCountsProvider`, `progress.SolveRecordDetails` ← `verification.SolveRecordDetailsProvider`
 - FK: V5 (`linked_repositories.installation_id`), V8 (`study_day_solves.solve_record_id`), V9 (`self_reports.solve_record_id`). `users`를 가리키는 FK는 모두 `ON DELETE CASCADE`가 없지만, 사용자 행은 지우지 않고 익명화하니 걸리지 않아요
 - 잠금: [PostgreSQL 17 행 잠금 충돌 표](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-ROWS) (`FOR UPDATE`는 `FOR KEY SHARE`와 충돌하고 `FOR NO KEY UPDATE`는 충돌하지 않음). Hibernate 7.4의 PostgreSQL 쓰기 잠금이 `for no key update`인 것은 결정 006 근거
+- GitHub App 설치 삭제: [Delete an installation for the authenticated app](https://docs.github.com/en/rest/apps/apps#delete-an-installation-for-the-authenticated-app) (`DELETE /app/installations/{installation_id}`, JWT 필요, 응답 202·404)
 - Spring `@Order`·`Ordered`로 정렬한 빈 목록 대신 enum 단계를 쓴 이유: 순서가 한 파일에 모이고, 빠진 단계를 기동 때 잡을 수 있어요
 
 ## 검증 방법

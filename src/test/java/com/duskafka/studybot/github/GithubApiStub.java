@@ -31,7 +31,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <ul>
  * <li>설치 토큰 발급 {@code POST /app/installations/{id}/access_tokens} → 201 {@code {token, expires_at}}</li>
- * <li>설치 삭제 {@code DELETE /app/installations/{id}} (App JWT) → 204 (S15 계정 삭제). 실패 상태 코드도 정할 수 있다.</li>
+ * <li>설치 삭제 {@code DELETE /app/installations/{id}} (App JWT) → 202 (GitHub 문서의 성공 응답, S15 계정 삭제). 실패 상태 코드도 정할 수 있다.</li>
  * <li>설치 레포 목록 {@code GET /installation/repositories} → 200 {@code {total_count, repositories}}. 설치 토큰마다 다른 목록을
  * 돌려줘서, 남의 설치 토큰으로는 내 레포가 보이지 않는다.</li>
  * </ul>
@@ -151,10 +151,10 @@ public final class GithubApiStub {
 				.withBody("{\"message\": \"S07 test failure\"}")));
 	}
 
-	/** 설치 삭제가 이 상태 코드로 끝난다 (204 삭제, 404 이미 없음, 5xx 장애). 계정 삭제(S15)가 부른다. */
+	/** 설치 삭제가 이 상태 코드로 끝난다 (202 삭제, 404 이미 없음, 5xx 장애). 계정 삭제(S15)가 부른다. */
 	public static void stubDeleteInstallation(long installationId, int status) {
 		ResponseDefinitionBuilder response = aResponse().withStatus(status);
-		if (status != 204) {
+		if (status >= 300) {
 			response = response.withHeader("Content-Type", "application/json; charset=utf-8")
 				.withBody("{\"message\": \"S15 test response\"}");
 		}

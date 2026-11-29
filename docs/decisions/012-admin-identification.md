@@ -53,9 +53,9 @@
 
 - `docs/spec/api.md` 4.5 '만들 것', `docs/spec/processes/5.17-admin-tools.md`, `docs/spec/infra.md` 9장 '`/admin/*`은 Cloudflare Access로 보호'
 - 결정 002: 세션 30일 롤링, 인증 주체를 세션에 저장
-- [Spring Security 7 Authorize HttpServletRequests](https://docs.spring.io/spring-security/reference/7.0/servlet/authorization/authorize-http-requests.html): `requestMatchers(...).access(AuthorizationManager)`
-- [Spring Boot 4.1 Externalized Configuration](https://docs.spring.io/spring-boot/4.1/reference/features/external-config.html): 목록 속성과 환경 변수
-- [Cloudflare Access: Validate JWTs](https://developers.cloudflare.com/cloudflare-one/identity/authorization-cookie/validating-json/): 선택지 C에 필요한 설정 (확인만 했고 쓰지 않음)
+- [Spring Security Authorize HttpServletRequests](https://docs.spring.io/spring-security/reference/servlet/authorization/authorize-http-requests.html) (문서는 7.2, 이 프로젝트는 7.1.3): `access`는 사용자 정의 `AuthorizationManager`로 판단하고, 예시는 `AuthorizationManager<RequestAuthorizationContext>`의 `authorize`를 구현한다. 7.1.3 jar의 `AuthorizationManager`가 `authorize(Supplier, T)`인 것은 javap로 확인
+- [Spring Boot Externalized Configuration](https://docs.spring.io/spring-boot/reference/features/external-config.html) '완화된 바인딩' 표: 목록은 쉼표로 구분한 값도 받는다. 빈 문자열이 빈 목록이 되는 것은 `AdminPropertiesTest`로 확인
+- [Cloudflare Access: Validate JWTs](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/): `Cf-Access-Jwt-Assertion` 헤더, 팀 도메인(`iss`), 애플리케이션 AUD 태그(`aud`)를 확인해야 함. 선택지 C에 필요한 설정 (확인만 했고 쓰지 않음)
 
 ## 검증 방법
 

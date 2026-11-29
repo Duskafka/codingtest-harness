@@ -87,6 +87,10 @@ studybot:
       # private key는 서버 파일 경로로만 받는다 (infra.md 9.6: 권한 400, 읽기 전용 마운트. 사람이 정함 2026-11-24 "파일만").
       # 키 내용을 환경 변수로 받지 않는다. 없으면 기동이 실패한다. 키 내용은 로그에 찍지 않는다.
       private-key-path: ${GITHUB_APP_PRIVATE_KEY_PATH:}
+    # 보관 기간 정리 (S15, R16·security.md 9.8: 웹훅 원본 14일, 삭제된 설치의 계정 값 30일). github.retention.RetentionSchedule
+    # 매시 41분에 돈다. 서버가 여러 대여도 ShedLock으로 한 번만 돈다. "-"면 끈다(Spring 비활성 cron).
+    retention:
+      cron: "0 41 * * * *"
 
 # 판정 배치 (S12, processes 5.10). judgment.JudgmentSchedule
 # 5분마다 돈다. 서버가 여러 대여도 ShedLock으로 한 번만 돈다 (common.scheduling.SchedulingConfiguration).
@@ -111,6 +115,11 @@ studybot:
       key: ${DISCORD_WEBHOOK_ENCRYPTION_KEY}
       # 키를 교체하는 동안만 옛 키를 넣는다. 기동할 때 옛 키로 저장된 주소를 새 키로 다시 암호화한다. 끝나면 비운다 (S14 PR 판단 기록).
       previous-key: ${DISCORD_WEBHOOK_ENCRYPTION_KEY_PREVIOUS:}
+# 관리자 (S15, 결정 제안서 012). auth.security.AdminProperties
+# /admin/** 를 쓸 수 있는 GitHub 숫자 사용자 ID 목록(쉼표로 구분)을 환경 변수로 받는다. 비어 있으면 관리자가 없다(기본).
+# 로그인 이름이 아니라 바뀌지 않는 숫자 ID다. 요청마다 확인하니 목록에서 빼고 재시작하면 바로 회수된다. 앞단은 Cloudflare Access가 막는다(S17).
+  admin:
+    github-ids: ${STUDYBOT_ADMIN_GITHUB_IDS:}
 # 화면 주소 (S14 공유 카드·디스코드 게시의 링크). notification.link.PublicLinkProperties
 # 운영 도메인(https, 경로 없음)을 환경 변수로 받는다. 기본값이 없어 없으면 기동이 실패한다. 비밀값은 아니다.
   app:

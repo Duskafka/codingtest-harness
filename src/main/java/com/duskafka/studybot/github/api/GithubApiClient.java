@@ -141,7 +141,7 @@ public class GithubApiClient {
 
 	/**
 	 * GitHub App 설치를 지운다 ({@code DELETE /app/installations/{installation_id}}, App JWT). 계정 삭제가 커밋된 뒤 부른다 (S15 만들 것 3,
-	 * 5.16). GitHub는 지우면 204, 없는 설치면 404로 답한다. 404는 이미 없는 것(사용자가 먼저 지움 등)이라 지운 것으로 본다.
+	 * 5.16). GitHub 문서는 202(받아들임)와 404를 적는다. 2xx는 지운 것으로, 404는 이미 없는 것(사용자가 먼저 지움 등)이라 지운 것으로 본다.
 	 *
 	 * @return 지웠으면 {@link InstallationRemoval#DELETED}, 이미 없었으면 {@link InstallationRemoval#ALREADY_GONE}
 	 * @throws GithubApiUnavailableException 그 밖의 응답이나 연결 실패
@@ -167,7 +167,7 @@ public class GithubApiClient {
 	/** 설치 삭제의 결과. */
 	public enum InstallationRemoval {
 
-		/** 이번에 지웠다 (204). */
+		/** 이번에 지웠다 (2xx, 문서상 202). */
 		DELETED,
 
 		/** GitHub에 이미 없었다 (404). */

@@ -126,7 +126,7 @@ class PushEventHandler implements GithubEventHandler {
 	}
 
 	/** 더한 파일 다음 고친 파일. 같은 경로는 한 번만. 지운 파일은 풀이가 아니라서 넣지 않는다 (5.3 'push 처리 순서' 3). */
-	private static List<String> changedPaths(PushPayload.Commit commit) {
+	static List<String> changedPaths(PushPayload.Commit commit) {
 		Set<String> paths = new LinkedHashSet<>();
 		addAll(paths, commit.added());
 		addAll(paths, commit.modified());

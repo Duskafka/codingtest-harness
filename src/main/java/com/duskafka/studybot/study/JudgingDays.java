@@ -1,5 +1,6 @@
 package com.duskafka.studybot.study;
 
+import com.duskafka.studybot.common.error.ConflictException;
 import com.duskafka.studybot.common.error.NotFoundException;
 import com.duskafka.studybot.common.time.RuleVersionCalendar;
 import com.duskafka.studybot.common.time.StudyCalendar;
@@ -76,6 +77,38 @@ public class JudgingDays {
 		if (calendar.judgeAt(day).isAfter(this.clock.instant())) {
 			return Optional.empty();
 		}
+		return Optional.of(dayOf(studyId, day, seasons, rules, calendar));
+	}
+
+	/**
+	 * 판정 배치가 이미 지나간 날(진행 지점 이하)의 판정 대상과 규칙. 관리자 도구의 '특정 스터디·날짜 다시 판정'이 쓴다 (S15 만들 것 5, 5.17).
+	 * 대상·규칙·기수는 {@link #nextDue}와 같은 방법으로 고른다. 기수 밖인 날은 대상이 없다 (R9).
+	 *
+	 * <p>진행 지점 뒤의 날은 거절한다. 그날은 판정 배치가 오래된 순서대로 판정하고 진행 지점·결과 알림까지 맡는다 (5.10).
+	 *
+	 * @throws NotFoundException 없는 스터디
+	 * @throws ConflictException {@code DAY_NOT_JUDGED_YET}: 판정 배치가 아직 그날까지 오지 않음
+	 */
+	@Transactional(readOnly = true)
+	public JudgingDay judgedDay(long studyId, LocalDate day) {
+		Study study = this.studyRepository.findById(studyId)
+			.orElseThrow(() -> new NotFoundException(StudyAccess.NOT_FOUND_DETAIL));
+		LocalDate lastJudged = study.getLastJudgedDay();
+		if (lastJudged == null || day.isAfter(lastJudged)) {
+			throw new ConflictException(DAY_NOT_JUDGED_YET,
+					"판정 배치가 아직 판정하지 않은 날이에요. 판정 시각이 지나면 판정 배치가 판정해요.");
+		}
+		List<Season> seasons = this.seasonRepository.findByStudyIdOrderBySeqAsc(studyId);
+		List<StudyRule> rules = this.ruleRepository.findByStudyIdOrderByEffectiveFromAsc(studyId);
+		RuleVersionCalendar calendar = StudyTimeline.calendar(rules, study.zoneId());
+		return dayOf(studyId, day, seasons, rules, calendar);
+	}
+
+	/** 다시 판정할 수 없음: 판정 배치가 아직 그날까지 오지 않음 (409 {@code code}). */
+	public static final String DAY_NOT_JUDGED_YET = "DAY_NOT_JUDGED_YET";
+
+	private JudgingDay dayOf(long studyId, LocalDate day, List<Season> seasons, List<StudyRule> rules,
+			RuleVersionCalendar calendar) {
 		Season season = seasons.stream().filter(row -> row.contains(day)).findFirst().orElse(null);
 		List<Long> targets = season == null ? List.of()
 				: StudyDays
@@ -86,8 +119,8 @@ public class JudgingDays {
 					.map(RosterMember::userId)
 					.toList();
 		StudyRule rule = StudyTimeline.ruleOn(rules, day);
-		return Optional.of(new JudgingDay(studyId, day, rule.getId(), rule.getDailyGoal(),
-				StudyCalendar.of(calendar.ruleFor(day)).isRestDay(day), season == null ? null : season.getId(), targets));
+		return new JudgingDay(studyId, day, rule.getId(), rule.getDailyGoal(),
+				StudyCalendar.of(calendar.ruleFor(day)).isRestDay(day), season == null ? null : season.getId(), targets);
 	}
 
 	/**

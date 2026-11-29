@@ -120,7 +120,7 @@ class AccountDeletionIntegrationTest {
 		github.insertLink(leaverAccount, deletedInstallation, GithubConnectionRows.newRepoId(), "t30/old", "INACTIVE",
 				NOV_20_NOON.minusSeconds(86_400));
 		insertSession(leaver);
-		GithubApiStub.stubDeleteInstallation(activeInstallation, 204);
+		GithubApiStub.stubDeleteInstallation(activeInstallation, 202);
 
 		MvcTestResult result = api.delete(leaver, "/api/me");
 
@@ -163,7 +163,7 @@ class AccountDeletionIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("방장인 스터디가 있는 사용자의 계정 삭제는 409(OWNS_STUDY)로 거절하고 아무것도 바꾸지 않는다")
+	@DisplayName("S15: 방장인 스터디가 있는 사용자의 계정 삭제는 409(OWNS_STUDY)로 거절하고 아무것도 바꾸지 않는다")
 	void ownerCannotDeleteAccount() {
 		long owner = rows.newUser("owner-leaver");
 		TestStudy member = rows.standardStudy(owner);
@@ -175,7 +175,7 @@ class AccountDeletionIntegrationTest {
 		long subscription = insertSubscription(owner);
 		GithubConnectionRows.TestUser account = account(owner);
 		long installation = github.insertLinkedInstallation(account, NOV_20_NOON);
-		GithubApiStub.stubDeleteInstallation(installation, 204);
+		GithubApiStub.stubDeleteInstallation(installation, 202);
 
 		MvcTestResult result = api.delete(owner, "/api/me");
 
@@ -194,7 +194,7 @@ class AccountDeletionIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("탈퇴한 사용자가 있던 스터디의 다른 멤버 현황과 판정은 그대로다")
+	@DisplayName("T19·S15: 탈퇴한 사용자가 있던 스터디의 다른 멤버 현황과 판정은 그대로다 (남의 데이터는 건드리지 않음)")
 	void otherMembersStatusAndJudgmentsStayTheSame() {
 		long leaver = rows.newUser("status-leaver");
 		TestStudy study = rows.standardStudy(leaver);
@@ -247,7 +247,7 @@ class AccountDeletionIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("GitHub App 설치 삭제 API가 실패해도 계정 삭제는 끝나고, 응답이 제거 방법(설정 화면 주소)을 안내한다")
+	@DisplayName("S15: GitHub App 설치 삭제 API가 실패해도 계정 삭제는 끝나고, 응답이 제거 방법(설정 화면 주소)을 안내한다")
 	void githubApiFailureStillDeletesAccountAndGuidesManualRemoval() {
 		long leaver = rows.newUser("api-fail-leaver");
 		GithubConnectionRows.TestUser account = account(leaver);
@@ -266,7 +266,7 @@ class AccountDeletionIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("GitHub가 설치를 이미 지웠으면(404) 지운 것으로 본다")
+	@DisplayName("S15: GitHub가 설치를 이미 지웠으면(404) 지운 것으로 본다")
 	void githubNotFoundCountsAsRemoved() {
 		long leaver = rows.newUser("api-404-leaver");
 		long installation = github.insertLinkedInstallation(account(leaver), NOV_20_NOON);
@@ -279,7 +279,7 @@ class AccountDeletionIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("GitHub App 설치가 없으면 API를 부르지 않고 NOT_INSTALLED로 답한다")
+	@DisplayName("S15: GitHub App 설치가 없으면 API를 부르지 않고 NOT_INSTALLED로 답한다")
 	void noInstallationMeansNotInstalled() {
 		long leaver = rows.newUser("no-install-leaver");
 
@@ -292,7 +292,7 @@ class AccountDeletionIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("로그인하지 않으면 401, CSRF 토큰이 없으면 403이고 계정은 그대로다")
+	@DisplayName("S15: 로그인하지 않으면 401, CSRF 토큰이 없으면 403이고 계정은 그대로다")
 	void requiresLoginAndCsrf() {
 		long user = rows.newUser("csrf-leaver");
 		long githubId = (Long) userRow(user).get("github_id");
@@ -304,7 +304,7 @@ class AccountDeletionIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("이미 삭제한 계정의 남은 인증 주체로 다시 삭제하면 401이다")
+	@DisplayName("S15: 이미 삭제한 계정의 남은 인증 주체로 다시 삭제하면 401이다")
 	void deletingAgainIsUnauthorized() {
 		long user = rows.newUser("twice-leaver");
 		long githubId = (Long) userRow(user).get("github_id");
