@@ -162,4 +162,56 @@ public interface SolveRecordRepository extends JpaRepository<SolveRecord, Long> 
 	int identify(@Param("id") long id, @Param("userId") long userId, @Param("platform") String platform,
 			@Param("problemNo") String problemNo);
 
+	/** 이 사용자의 풀이 기록을 모두 지운다 (계정 삭제, 5.16, security.md 9.8 '탈퇴 시 삭제'). 센 풀이·수동 인증을 먼저 지워야 한다(FK). */
+	@Modifying(flushAutomatically = true)
+	@Query(value = "delete from studybot.solve_records where user_id = :userId", nativeQuery = true)
+	int deleteByUserId(@Param("userId") long userId);
+
+	/**
+	 * 이 파서 버전보다 오래된 확인 대기 풀이 기록의 ID (확인 대기 다시 분석, S15). ID 순서로 {@code afterId} 다음부터 {@code limit}개.
+	 */
+	@Query(value = """
+			select id from studybot.solve_records
+			where status = 'PENDING_IDENTIFICATION' and parser_version < :below and id > :afterId
+			order by id
+			limit :limit
+			""", nativeQuery = true)
+	List<Long> findPendingIdsBelow(@Param("below") int below, @Param("afterId") long afterId,
+			@Param("limit") int limit);
+
+	/**
+	 * 아직 이 파서 버전보다 오래된 확인 대기인 풀이 기록을 잠근다. 그사이 멤버가 문제를 지정했거나(S10) 다른 다시 분석이 바꿨으면 빈 값이다.
+	 */
+	@Query(value = """
+			select id from studybot.solve_records
+			where id = :id and status = 'PENDING_IDENTIFICATION' and parser_version < :below
+			for update
+			""", nativeQuery = true)
+	Optional<Long> lockPendingBelow(@Param("id") long id, @Param("below") int below);
+
+	/**
+	 * 확인 대기를 다시 분석해 식별한 문제로 채우고 {@code CONFIRMED}로 바꾼다 (S15). 원본 경로는 문제를 찾은 파일로, 파서 버전은 다시 분석한
+	 * 버전으로 바꾼다 (push 때 식별한 기록과 같은 모양).
+	 *
+	 * @return 바뀐 행 수
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(value = """
+			update studybot.solve_records
+			set platform = :platform, problem_no = :problemNo, title = :title, raw_path = :rawPath,
+				parser_version = :parserVersion, status = 'CONFIRMED'
+			where id = :id and status = 'PENDING_IDENTIFICATION'
+			""", nativeQuery = true)
+	int reidentify(@Param("id") long id, @Param("platform") String platform, @Param("problemNo") String problemNo,
+			@Param("title") @Nullable String title, @Param("rawPath") String rawPath,
+			@Param("parserVersion") int parserVersion);
+
+	/** 다시 분석했지만 식별하지 못한 확인 대기의 파서 버전을 올린다 (S15). 같은 버전으로 다시 분석하지 않게 한다. */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(value = """
+			update studybot.solve_records set parser_version = :parserVersion
+			where id = :id and status = 'PENDING_IDENTIFICATION'
+			""", nativeQuery = true)
+	int markReanalyzed(@Param("id") long id, @Param("parserVersion") int parserVersion);
+
 }

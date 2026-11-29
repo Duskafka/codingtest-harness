@@ -2,6 +2,7 @@ package com.duskafka.studybot.github.persistence;
 
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -134,5 +135,33 @@ public interface GithubInstallationRepository extends JpaRepository<GithubInstal
 		long getRepositoriesRevision();
 
 	}
+
+	/** 이 사용자에게 이은 설치 전부 (상태와 상관없이, 설치 ID 순서). 계정 삭제가 지우기 전에 GitHub에서 지울 설치를 고른다 (S15 만들 것 3). */
+	List<GithubInstallation> findByUserIdOrderByInstallationId(Long userId);
+
+	/**
+	 * 이 사용자에게 이은 설치 행을 지운다 (계정 삭제, 5.16, security.md 9.8 '탈퇴 시 삭제'). 그 설치를 가리키는 연결 행을 먼저 지워야 한다(FK).
+	 * 지운 뒤 GitHub가 보내는 {@code installation} deleted 웹훅은 처음 보는 설치로 처리돼 계정 값 없는 행이 남는다 (S07).
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(value = "delete from studybot.github_installations where user_id = :userId", nativeQuery = true)
+	int deleteByUserId(@Param("userId") long userId);
+
+	/**
+	 * 삭제된 지 오래된 설치의 계정 값 네 개와 {@code user_id}를 비운다 (security.md 9.8 '설치 삭제 뒤 30일', S15 만들 것 6). 행은 남긴다.
+	 * 이미 비운 행은 다시 세지 않는다.
+	 *
+	 * @param deletedBefore 이 시각 이하에 삭제된 설치
+	 * @return 비운 행 수
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(value = """
+			update studybot.github_installations
+			set user_id = null, account_id = null, account_login = null, account_type = null, installed_by_owner = null
+			where status = 'DELETED' and deleted_at <= :deletedBefore
+				and (user_id is not null or account_id is not null or account_login is not null or account_type is not null
+					or installed_by_owner is not null)
+			""", nativeQuery = true)
+	int clearAccountsDeletedBefore(@Param("deletedBefore") Instant deletedBefore);
 
 }

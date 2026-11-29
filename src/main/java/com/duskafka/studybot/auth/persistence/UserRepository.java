@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -37,5 +38,38 @@ public interface UserRepository extends JpaRepository<User, Long> {
 	/** GitHub ID로 탈퇴하지 않은 사용자의 ID를 찾는다. */
 	@Query("select u.id from User u where u.githubId = :githubId and u.deletedAt is null")
 	Optional<Long> findActiveIdByGithubId(@Param("githubId") long githubId);
+
+	/**
+	 * 탈퇴하지 않은 사용자 행을 {@code FOR UPDATE}로 잠근다 (계정 삭제, 결정 제안서 011). Hibernate의 쓰기 잠금({@code FOR NO KEY UPDATE})과 달리
+	 * {@code FOR KEY SHARE}와 부딪혀서, 풀이를 기록하려는 push 처리({@link #holdActive})가 삭제가 끝날 때까지 기다린다.
+	 *
+	 * @return 잠갔으면 그 사용자의 GitHub ID(익명화 전 값), 없거나 이미 탈퇴했으면 빈 값
+	 */
+	@Query(value = "select github_id from studybot.users where id = :id and deleted_at is null for update",
+			nativeQuery = true)
+	Optional<Long> lockActiveForDeletion(@Param("id") long id);
+
+	/**
+	 * 탈퇴하지 않은 사용자 행을 {@code FOR KEY SHARE}로 확인한다. 계정 삭제가 그 행을 잠그고 있으면 끝날 때까지 기다렸다가 다시 본다. 그래서
+	 * 삭제가 커밋된 뒤에는 빈 값이다. 로그인 갱신({@code FOR NO KEY UPDATE})과는 서로 기다리지 않는다.
+	 */
+	@Query(value = "select id from studybot.users where id = :id and deleted_at is null for key share",
+			nativeQuery = true)
+	Optional<Long> holdActive(@Param("id") long id);
+
+	/**
+	 * 사용자를 익명화한다 (5.16): GitHub ID와 프로필 사진을 지우고, 이름을 익명 값으로, 삭제 시각을 채운다. {@code github_id}가 비면
+	 * {@code deleted_at}이 있어야 해서(CHECK) 한 문장으로 한다. 이미 탈퇴했으면 바꾸지 않는다.
+	 *
+	 * @return 바뀐 행 수
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(value = """
+			update studybot.users
+			set github_id = null, github_login = :anonymousLogin, avatar_url = null, deleted_at = :deletedAt
+			where id = :id and deleted_at is null
+			""", nativeQuery = true)
+	int anonymize(@Param("id") long id, @Param("anonymousLogin") String anonymousLogin,
+			@Param("deletedAt") Instant deletedAt);
 
 }

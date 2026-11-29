@@ -72,4 +72,11 @@ public interface MembershipRepository extends JpaRepository<Membership, Long> {
 			""")
 	List<Membership> findActiveInActiveStudies(@Param("userId") long userId);
 
+	/**
+	 * 이 사용자가 탈퇴하지 않은 스터디의 ID. 스터디 상태와 상관없다. 스터디 ID 순서라, 여러 스터디 행을 차례로 잠글 때(계정 삭제) 늘 같은
+	 * 순서가 된다.
+	 */
+	@Query("select m.studyId from Membership m where m.userId = :userId and m.leftAt is null order by m.studyId")
+	List<Long> findActiveStudyIds(@Param("userId") long userId);
+
 }

@@ -62,4 +62,9 @@ public interface SelfReportRepository extends JpaRepository<SelfReport, Long> {
 	List<UserReportCount> countAcceptedByUser(@Param("studyId") long studyId, @Param("fromDay") LocalDate fromDay,
 			@Param("toDay") LocalDate toDay);
 
+	/** 이 사용자의 수동 인증을 모두 지운다 (계정 삭제, 5.16). 풀이 기록을 가리키므로 풀이 기록보다 먼저 지운다. */
+	@Modifying(flushAutomatically = true)
+	@Query(value = "delete from studybot.self_reports where user_id = :userId", nativeQuery = true)
+	int deleteByUserId(@Param("userId") long userId);
+
 }
