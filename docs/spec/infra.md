@@ -188,6 +188,7 @@ sequenceDiagram
         3. 로그와 지표 `studybot.notification.discord.rewrapped`·`unreadable`로 남은 행이 없는지 확인해요.
         4. 옛 키를 빼고 다시 배포해요.
 - **화면 주소 (S14, H-10):** `STUDYBOT_PUBLIC_BASE_URL`에 운영 도메인을 경로 없는 `https://` 주소로 넣어요. 공유 카드·디스코드 게시의 링크(앱 밖에서 열림)에 써요. 비밀값은 아니지만 레포에 적지 않고 기본값도 없어서, 없으면 앱이 뜨지 않아요.
+- **관리자 GitHub ID (S15, H-07):** `STUDYBOT_ADMIN_GITHUB_IDS`에 관리자의 GitHub 숫자 사용자 ID를 쉼표로 넣어요. 비밀값은 아니지만 레포에 적지 않아요. 비어 있으면 관리자가 없고 앱은 그대로 떠요(기본이 닫힘). 목록에서 빼고 재시작하면 바로 회수돼요 (결정 012).
 
 **백업**
 

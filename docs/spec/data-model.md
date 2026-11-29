@@ -76,8 +76,8 @@ erDiagram
 
 | 테이블                                        | 단계 | 주요 컬럼                                                                                                                                                                                                         | 제약·비고                                                                      |
 |-----------------------------------------------|------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
-| `users`                                       | P1   | id, github_id, github_login, avatar_url, created_at, deleted_at                                                                                                                                                   | github_id UNIQUE, 탈퇴 전 필수 (CHECK). 탈퇴 시 익명화·deleted_at 채움 (5.16)  |
-| `studies`                                     | P1   | id, name, mode(GROUP/SOLO), owner_id, timezone, status, last_judged_day, last_reminded_day, created_at                                                                                                            | 판정 배치(5.10)와 알림 생성(5.8)의 진행 지점                                   |
+| `users`                                       | P1   | id, github_id, github_login, avatar_url, created_at, deleted_at                                                                                                                                                   | github_id UNIQUE, 탈퇴 전 필수 (CHECK). 탈퇴 시 익명화(`github_login` = '탈퇴한 사용자', `github_id`·`avatar_url` NULL)·deleted_at 채움을 한 문장으로 (5.16) |
+| `studies`                                     | P1   | id, name, mode(GROUP/SOLO), owner_id, timezone, status(ACTIVE/CLOSED), last_judged_day, last_reminded_day, created_at                                                                                             | 판정 배치(5.10)와 알림 생성(5.8)의 진행 지점. 판정 배치·알림 생성은 `ACTIVE`만 다룸. `CLOSED`는 마지막 활성 멤버가 계정 삭제로 나간 스터디이고(남은 날은 판정하지 않음), `owner_id`는 익명화된 사용자 행을 가리킬 수 있음 (5.16, 사람이 정함 2026-11-29) |
 | `study_rules`                                 | P1   | id, study_id, effective_from, daily_goal, day_boundary, grace_minutes, rest_days, penalty_type, fine_amount, deposit_amount, exemptions_per_season, reminder_offset_minutes, self_report_mode, season_length_days | (study_id, effective_from) UNIQUE. 규칙 버전 (R2)                              |
 | `seasons`                                     | P1   | id, study_id, seq, start_day, end_day, status, settling_started_at                                                                                                                                                | (study_id, seq) UNIQUE. 다음 기수 행은 이번 기수가 시작될 때 예정으로 만듦 (5.13). `settling_started_at`은 정산 중이 된 시각이고 정산 중·종료일 때는 늘 있고 그 밖에는 비어 있음(CHECK). + 72시간이 지나면 종료 (S12, V10) |
 | `memberships`                                 | P1   | id, study_id, user_id, role(OWNER/MEMBER), joined_at, judged_from, left_at                                                                                                                                        | `(study_id, user_id) WHERE left_at IS NULL` 부분 UNIQUE → 탈퇴 후 재가입 가능  |
@@ -116,7 +116,7 @@ erDiagram
 **풀이 기록 테이블 (S08)**
 
 - `solve_records`
-    - `parser_version`은 기록을 만든 파서 버전이에요. 파서를 고친 뒤 확인 대기를 다시 분석할 대상을 고를 때 써요 (5.4 '만들 것').
+    - `parser_version`은 기록을 만든 파서 버전이에요. 파서를 고친 뒤 확인 대기를 다시 분석할 대상을 고를 때 써요 (5.4 '만들 것'). 다시 분석을 마친 행은 식별하지 못해도 지금 버전으로 올려요(같은 버전으로 다시 분석하지 않게, S15).
     - `(user_id, commit_sha, raw_path)` UNIQUE는 같은 push를 다시 받았을 때 확인 대기가 늘지 않게 해요. 확인 대기는 플랫폼·번호가 NULL이라 `(user_id, commit_sha, platform, problem_no)` UNIQUE로는 막지 못해요(NULL끼리는 같지 않음). 상태에 기대지 않는 키라서, 확인 대기 행에 나중에 문제를 채워 `CONFIRMED`가 되더라도(S10) 같은 push로 확인 대기가 다시 생기지 않아요. 같은 파서 버전 안에서는 한 파일이 한 문제로만 식별되니 문제를 식별한 기록끼리는 부딪히지 않아요.
     - 위 경로 UNIQUE의 부작용: 파서 버전이 바뀐 뒤 같은 커밋이 다시 처리되면(같은 커밋이 다른 전달 ID로 다시 옴) 새 파서가 기존 기록과 같은 경로에서 식별한 문제는 넣지 않고 넘어가요(배정도 하지 않음). 기존 기록이 확인 대기였든 다른 문제로 식별한 기록이었든 같아요. 같은 이유로 한 커밋에 확인 대기가 둘 생길 수 있어요(새 파서가 고른 첫 후보 파일이 다를 때). 아직 재현한 테스트는 없어요. 확인 대기를 새 파서로 다시 분석하는 일은 5.4의 관리자 명령으로 해요.
     - CHECK
@@ -135,7 +135,7 @@ erDiagram
     - CHECK
         - `result`는 glossary `JudgmentResult` 값(`SUCCESS`, `FAIL`, `EXEMPT_REST`, `EXEMPT_TICKET`)이거나 비어 있어요(미판정).
         - `solved_count >= 0`
-        - `result_source`는 CHECK가 없어요. 판정 배치는 `BATCH`를 남겨요 (S12).
+        - `result_source`는 CHECK가 없어요. 판정 배치는 `BATCH`를 남겨요 (S12). 관리자 다시 판정도 같은 판정 규칙을 써서 `BATCH`예요 (S15, 사람이 정함 2026-11-29).
 - `study_day_solves`
     - `solve_record_id`는 그날에 센 풀이 기록이에요(FK).
     - 플랫폼·번호는 풀이 기록의 값을 그대로 옮겨요. 플랫폼 CHECK는 두지 않아요(풀이 기록 쪽에 있음).
@@ -147,6 +147,8 @@ erDiagram
     - `payload`는 웹 푸시로 보낼 JSON 그대로 `{type, title, body, url}`이에요. `title`은 스터디 이름, `url`은 누르면 열 화면 경로예요. 사람 이름·로그인명 같은 개인정보는 넣지 않아요 (5.8 '주의할 것', 9.8).
     - 디스코드 행(`channel = 'DISCORD'`)의 `payload`도 같은 모양의 요약(이름 없음)이에요. 디스코드로 보내는 임베드(멤버 이름 포함)는 발송기가 보낼 때 DB에서 만들어요. 그래서 디스코드 행의 `payload`는 실제로 보낸 내용과 같지 않아요 (S14). 꺼진 채널의 결과 알림을 방장 웹 푸시로 대신 보낼 때는 이 `payload`를 그대로 써요.
     - `created_at`은 만든 시각이에요. 지표(알림 전환율)와 장애 분석에 써요.
+    - 만든 지(`created_at`) 90일이 지난 행은 정리 작업이 지워요 (ShedLock, S15 후속, 사람이 정함 2026-11-29, 9.8).
+    - 받는 사람이 탈퇴해도 행은 바로 지우지 않고 90일 규칙을 따라요. `user_id`는 익명화된 사용자 행을 가리켜요. 보내지 않은 알림은 발송 직전 다시 확인에서 건너뛰어요 (S15, 사람이 정함 2026-11-29, 9.8).
     - `locked_until`은 발송기가 행을 가져갈 때 정한 잠금 만료 시각(마이크로초로 자름)이에요. 이 값이 발송기 한 번의 소유 표시라, 결과(SENT·FAILED·SKIPPED·EXPIRED·재시도)는 상태가 `SENDING`이고 이 값이 가져갈 때와 같을 때만 남겨요. 잠금이 만료돼 다른 발송기가 다시 가져갔으면 남기지 않아요.
     - `RULE_CHANGED`·`DISCORD_DISABLED`는 특정 날의 알림이 아니라 `study_day`가 비어 있어요.
     - CHECK
