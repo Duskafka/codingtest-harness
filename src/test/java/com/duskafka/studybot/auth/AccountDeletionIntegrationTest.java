@@ -165,7 +165,7 @@ class AccountDeletionIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("S15: 방장인 스터디가 있는 사용자의 계정 삭제는 409(OWNS_STUDY)로 거절하고 아무것도 바꾸지 않는다")
+	@DisplayName("S15: 다른 활성 멤버가 있는 스터디의 방장이면 계정 삭제는 409(OWNS_STUDY)로 거절하고 아무것도 바꾸지 않는다")
 	void ownerCannotDeleteAccount() {
 		long owner = rows.newUser("owner-leaver");
 		TestStudy member = rows.standardStudy(owner);
@@ -173,6 +173,9 @@ class AccountDeletionIntegrationTest {
 		rows.addRule(ownedStudy, NOV_1, 1, java.time.LocalTime.MIDNIGHT, 30, "");
 		rows.addSeason(ownedStudy, 1, NOV_1, StudyDayRows.NOV_28);
 		long ownerMembership = rows.joinAsOwner(ownedStudy, owner, NOV_1);
+		// 혼자 남은 방장은 탈퇴할 수 있어서(R14, 사람이 정함 2026-11-29) 다른 활성 멤버를 둔다. 기대값은 그대로다
+		// (사람이 정함 2026-11-29 "멤버를 더해 409 유지").
+		rows.join(ownedStudy, rows.newUser("owner-study-member"), NOV_1);
 		long solve = rows.githubSolve(owner, "BOJ", "1000", "A+B", seoul(NOV_20, 9, 0));
 		long subscription = insertSubscription(owner);
 		GithubConnectionRows.TestUser account = account(owner);
