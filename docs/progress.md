@@ -3,18 +3,15 @@
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
 ## 2026-11-29 S15 후속: 계정 삭제 경합과 CodeRabbit 리뷰 반영 (같은 세션, 단계 진행 아님)
-- 한 일: PR #39(병합) CodeRabbit 지적 5건과 열린 질문 6.
-    - 요청마다 탈퇴 확인 `DeletedUserSessionFilter`: 탈퇴한 사용자의 세션은 무효화하고 익명으로 진행
-    - `UserDirectory#requireActive`(사용자 행 `FOR KEY SHARE`, 탈퇴면 401)를 초대 수락·수동 인증·푸시 구독 등록·스터디 만들기·레포 연결에 넣음
-    - 설치 연결(created·로그인 뒤 잇기)은 탈퇴한 사용자에게 잇지 않음
-    - 위임은 새 방장 사용자 행을 스터디 행보다 먼저 잡음(교착 방지)
-    - 잇지 못한 채 삭제된 가입 전 설치의 계정 값을 탈퇴 때 비움
-    - 관리자 알림 조회 `REPEATABLE_READ`
-- 상태: 빌드 통과 (테스트 990개, 새 14개). 구현 전 새 테스트 14개 중 12개 실패(위임 경합은 교착 500 재현). 조건 빼 보기 10개 모두 걸림. spec-reviewer 검토 중
-- 사람이 정한 것 (2026-11-29, 지시 "병합했어. 다음엔 뭘 해야할까" 뒤 세션 선택지, 모두 Recommended): 순서 "후속 PR → docs PR", 로그인 경합 "요청마다 탈퇴 확인", 경합 범위 "다섯 경로 모두"(계획 승인으로 레포 연결·스터디 만들기 더함), 다음 단계 "S17 배포 산출물"
-- 다음: 사람이 PR #40 검토·병합 → docs PR(`docs/s15-spec-changes`: PR #39 열린 질문 1~5·7을 선택지로 여쭙고, PR #39 스펙 변경 제안 1~10과 PR #40 제안 1~3 반영) → 새 세션에서 S17(4.1 Nginx `/admin/*`가 입력)
-- 막힌 것: 없음
-- 참고: 시작할 때 dockerd가 옛 `/var/run/docker.pid`(워커 재시작 전 PID) 때문에 뜨지 않았다. 그 프로세스가 없는 것을 확인하고 파일을 지운 뒤 `CLAUDE_CODE_REMOTE=true bash scripts/cloud-session-setup.sh`로 띄움. 경합 테스트는 설치 행(또는 스터디 행)을 먼저 잠가 실제 요청을 멈추고 `pg_stat_activity`로 대기 순서를 맞춘다
+- 한 일: PR #39 CodeRabbit 지적 5건 + 열린 질문 6
+    - 요청마다 탈퇴 확인 필터(`DeletedUserSessionFilter`)
+    - `UserDirectory#requireActive`(사용자 행 `FOR KEY SHARE`, 탈퇴면 401)를 초대 수락·수동 인증·푸시 구독·스터디 만들기·레포 연결에 넣음
+    - 설치 연결(created·로그인 뒤 잇기)과 위임은 사용자 행을 먼저 잡음
+    - 삭제된 가입 전 설치 계정 값 비움, 관리자 조회 `REPEATABLE_READ`, 결정 제안서 011 본문 갱신
+- 상태: 빌드 통과 (990개, 새 14개). 구현 전 14개 중 12개 실패(위임 교착 500 재현). 조건 빼 보기 10개 모두 걸림. spec-reviewer 1차 '수정 필요' 반영, 2차 검토 중
+- 사람이 정한 것 (2026-11-29, 지시 "병합했어. 다음엔 뭘 해야할까" 뒤 세션 선택지, 모두 Recommended): "후속 PR → docs PR", "요청마다 탈퇴 확인", "다섯 경로 모두"(계획 승인으로 레포 연결·스터디 만들기 더함), 다음 단계 "S17 배포 산출물"
+- 다음: PR #40 검토·병합 → docs PR `docs/s15-spec-changes`(PR #39 열린 질문 1~5·7을 선택지로, PR #39 제안 1~10 + PR #40 제안 1~3 반영) → 새 세션 S17(4.1 Nginx `/admin/*`가 입력)
+- 막힌 것: 없음. 참고: 워커가 재시작되면 옛 `/var/run/docker.pid` 때문에 dockerd가 안 뜬다. 그 PID가 없는지 보고 파일을 지운 뒤 `CLAUDE_CODE_REMOTE=true bash scripts/cloud-session-setup.sh`. 빌드 전 `docker info` 확인
 - PR: #40
 
 ## 2026-11-29 S15 계정 삭제와 운영 도구 (세션 1/1)
