@@ -1,5 +1,6 @@
 package com.duskafka.studybot.study.service;
 
+import com.duskafka.studybot.auth.UserDirectory;
 import com.duskafka.studybot.common.error.BadRequestException;
 import com.duskafka.studybot.common.error.NotFoundException;
 import com.duskafka.studybot.study.StudyAccess;
@@ -17,11 +18,16 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class StudySettingsService {
 
+	/** 위임할 사람이 이 스터디의 (탈퇴하지 않은) 멤버가 아님. 탈퇴한 사용자도 같다. */
+	private static final String NOT_A_MEMBER_DETAIL = "위임할 사람이 이 스터디의 멤버가 아니에요.";
+
 	private final StudyAccess studyAccess;
 
 	private final StudyRepository studyRepository;
 
 	private final MembershipRepository membershipRepository;
+
+	private final UserDirectory userDirectory;
 
 	/**
 	 * 이름을 바꾸거나 방장을 위임한다. 둘 다 없으면 400.
@@ -34,6 +40,10 @@ public class StudySettingsService {
 	 */
 	@Transactional
 	public void update(long studyId, long actorUserId, @Nullable String newName, @Nullable Long newOwnerUserId) {
+		// 새 방장의 사용자 행을 스터디 행보다 먼저 잡는다(FOR KEY SHARE). 계정 삭제(사용자 행 → 스터디 행)와 잠금 순서를 맞춰 교착을 막는다.
+		// 거절은 권한을 본 뒤에 한다 (T19) (S15 후속, CodeRabbit PR #39 리뷰 5).
+		boolean newOwnerActive = newOwnerUserId == null || newOwnerUserId == actorUserId
+				|| this.userDirectory.holdActive(newOwnerUserId);
 		Study study = this.studyRepository.findByIdForUpdate(studyId)
 			.orElseThrow(() -> new NotFoundException("스터디를 찾을 수 없어요."));
 		this.studyAccess.requireOwner(studyId, actorUserId);
@@ -45,6 +55,9 @@ public class StudySettingsService {
 			study.rename(newName);
 		}
 		if (newOwnerUserId != null && newOwnerUserId != actorUserId) {
+			if (!newOwnerActive) {
+				throw new BadRequestException(NOT_A_MEMBER_DETAIL);
+			}
 			delegate(study, actorUserId, newOwnerUserId);
 		}
 	}
@@ -52,7 +65,7 @@ public class StudySettingsService {
 	private void delegate(Study study, long actorUserId, long newOwnerUserId) {
 		long studyId = study.getId();
 		Membership target = this.membershipRepository.findByStudyIdAndUserIdAndLeftAtIsNull(studyId, newOwnerUserId)
-			.orElseThrow(() -> new BadRequestException("위임할 사람이 이 스터디의 멤버가 아니에요."));
+			.orElseThrow(() -> new BadRequestException(NOT_A_MEMBER_DETAIL));
 		Membership actor = this.membershipRepository.findByStudyIdAndUserIdAndLeftAtIsNull(studyId, actorUserId)
 			.orElseThrow(() -> new NotFoundException("스터디를 찾을 수 없어요."));
 		actor.demoteToMember();

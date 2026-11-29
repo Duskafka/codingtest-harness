@@ -164,4 +164,18 @@ public interface GithubInstallationRepository extends JpaRepository<GithubInstal
 			""", nativeQuery = true)
 	int clearAccountsDeletedBefore(@Param("deletedBefore") Instant deletedBefore);
 
+	/**
+	 * 사용자에게 잇지 못한 채 삭제된 설치 가운데 이 GitHub 계정의 것의 계정 값 네 개를 비운다 (계정 삭제, security.md 9.8 '가입 전 설치 포함
+	 * … 탈퇴 시 삭제', S15 후속 CodeRabbit PR #39 리뷰 2). 30일 정리({@link #clearAccountsDeletedBefore})를 기다리지 않는다. 행은 남긴다.
+	 *
+	 * @return 비운 행 수
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(value = """
+			update studybot.github_installations
+			set account_id = null, account_login = null, account_type = null, installed_by_owner = null
+			where user_id is null and status = 'DELETED' and account_id = :githubId
+			""", nativeQuery = true)
+	int clearAccountsOfDeletedUnclaimed(@Param("githubId") long githubId);
+
 }

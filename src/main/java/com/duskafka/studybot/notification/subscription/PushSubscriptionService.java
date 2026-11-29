@@ -1,5 +1,6 @@
 package com.duskafka.studybot.notification.subscription;
 
+import com.duskafka.studybot.auth.UserDirectory;
 import com.duskafka.studybot.common.error.BadRequestException;
 import com.duskafka.studybot.common.error.NotFoundException;
 import com.duskafka.studybot.notification.persistence.PushSubscription;
@@ -46,6 +47,8 @@ public class PushSubscriptionService {
 
 	private final Clock clock;
 
+	private final UserDirectory userDirectory;
+
 	/** 브라우저 {@code applicationServerKey}로 줄 VAPID 공개키 (base64url). */
 	public String vapidPublicKey() {
 		return this.vapidKeys.publicKeyBase64Url();
@@ -54,6 +57,8 @@ public class PushSubscriptionService {
 	/** 구독을 등록한다. 같은 주소가 있으면 지금 값으로 바꾼다. */
 	@Transactional
 	public RegisteredSubscription register(long userId, NewPushSubscription request) {
+		// 탈퇴한 사용자의 행을 새로 남기지 않는다. 계정 삭제와 겹치면 삭제가 끝날 때까지 기다렸다가 401 (S15 후속, PR #39 열린 질문 6).
+		this.userDirectory.requireActive(userId);
 		if (!this.endpointPolicy.allows(request.endpoint())) {
 			throw new BadRequestException(ENDPOINT_DETAIL);
 		}

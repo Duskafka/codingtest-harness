@@ -72,4 +72,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
 	int anonymize(@Param("id") long id, @Param("anonymousLogin") String anonymousLogin,
 			@Param("deletedAt") Instant deletedAt);
 
+	/**
+	 * 탈퇴하지 않은 사용자인지 (요청마다 탈퇴 확인, S15 후속). 잠그지 않고 기본키로 한 번 읽는다. 없는 사용자도 거짓이다.
+	 */
+	@Query("select count(u) > 0 from User u where u.id = :id and u.deletedAt is null")
+	boolean existsActiveById(@Param("id") long id);
+
 }

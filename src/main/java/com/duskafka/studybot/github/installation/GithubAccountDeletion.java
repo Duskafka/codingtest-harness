@@ -25,7 +25,8 @@ import org.springframework.web.util.UriComponentsBuilder;
  * API로 지운다.
  *
  * <ul>
- * <li>가입 전에 설치했는데 아직 사용자에게 잇지 못한 설치(계정 ID = GitHub ID)를 먼저 잇는다. 로그인 뒤 잇기는 비동기라 실패했을 수 있다.</li>
+ * <li>가입 전에 설치했는데 아직 사용자에게 잇지 못한 설치(계정 ID = GitHub ID)를 먼저 잇는다. 로그인 뒤 잇기는 비동기라 실패했을 수 있다.
+ * 잇지 못한 채 이미 삭제된 설치는 계정 값만 비운다(행은 30일 정리와 같은 모양으로 남음).</li>
  * <li>설치 행을 지우기 전에 설치 ID를 읽어 둔다. 이미 삭제된 설치({@code DELETED})는 GitHub에 없으니 부르지 않는다.</li>
  * <li>GitHub API는 커밋 뒤에 부른다. DB가 되돌아가면 설치만 사라지는 일을 피한다.</li>
  * <li>API가 실패하면 같은 요청 안에서 다시 시도하지 않는다. 탈퇴는 그대로 끝내고, 사용자가 직접 지울 곳(GitHub 설정의 설치 목록)을 안내한다
@@ -72,6 +73,9 @@ class GithubAccountDeletion implements AccountDeletionParticipant {
 		// 가입 전에 설치했는데 로그인 뒤 잇기(LoginInstallationClaimer, 비동기)가 아직 안 된 설치도 이 사람의 것이다. 먼저 이어서 함께 지운다
 		// (security.md 9.8 '가입 전 설치 포함 … 탈퇴 시 삭제', spec-reviewer 지적 반영). 잇는 조건은 로그인 때와 같다.
 		this.installations.claim(userId, account.githubId(), this.clock.instant());
+		// 잇지 못한 채 이미 삭제된 가입 전 설치(잇기 조건은 삭제되지 않은 설치만)는 계정 값만 비운다. GitHub에는 없으니 API는 부르지 않는다
+		// (S15 후속, CodeRabbit PR #39 리뷰 2).
+		this.installations.clearAccountsOfDeletedUnclaimed(account.githubId());
 		List<Long> toUninstall = this.installations.findByUserIdOrderByInstallationId(userId)
 			.stream()
 			.filter(installation -> !installation.isDeleted())

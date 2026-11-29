@@ -292,6 +292,35 @@ class AccountDeletionIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("9.8·S15 후속: 사용자에게 잇지 못한 채 삭제된 가입 전 설치의 계정 값도 탈퇴할 때 비운다 (행은 남기고 API는 안 부름)")
+	void clearsAccountValuesOfDeletedPreSignupInstallations() {
+		long leaver = rows.newUser("deleted-presignup-leaver");
+		GithubConnectionRows.TestUser account = account(leaver);
+		long deletedPreSignup = GithubConnectionRows.newInstallationId();
+		github.insertInstallation(deletedPreSignup, null, account.githubId(), "User", account.githubId(), "DELETED",
+				NOV_20_NOON.minusSeconds(86_400));
+		long otherAccount = GithubConnectionRows.newInstallationId();
+		long otherGithubId = GithubConnectionRows.newGithubId();
+		github.insertInstallation(otherAccount, null, otherGithubId, "User", otherGithubId, "DELETED",
+				NOV_20_NOON.minusSeconds(86_400));
+
+		MvcTestResult result = api.delete(leaver, "/api/me");
+
+		assertThat(result).hasStatus(HttpStatus.OK);
+		assertThat(TestApi.json(result).get("githubApp").get("result").asString()).isEqualTo("NOT_INSTALLED");
+		assertThat(github.existingInstallation(deletedPreSignup)).satisfies(row -> {
+			assertThat(row.accountId()).as("account_id").isNull();
+			assertThat(row.accountLogin()).as("account_login").isNull();
+			assertThat(row.accountType()).as("account_type").isNull();
+			assertThat(row.installedByOwner()).as("installed_by_owner").isNull();
+			assertThat(row.status()).as("행은 남는다").isEqualTo("DELETED");
+		});
+		assertThat(GithubApiStub.deleteInstallationRequests(deletedPreSignup)).isEmpty();
+		assertThat(github.existingInstallation(otherAccount).accountId()).as("다른 계정의 설치는 그대로")
+			.isEqualTo(otherGithubId);
+	}
+
+	@Test
 	@DisplayName("S15: GitHub가 설치를 이미 지웠으면(404) 지운 것으로 본다")
 	void githubNotFoundCountsAsRemoved() {
 		long leaver = rows.newUser("api-404-leaver");
