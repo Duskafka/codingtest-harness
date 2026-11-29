@@ -1,0 +1,84 @@
+# 011. 여러 모듈에 걸친 계정 삭제 방식
+
+| 항목 | 내용 |
+|---|---|
+| 상태 | 제안 |
+| 관련 | S15 (만들 것 1·2·3, T30), `docs/spec/architecture.md` 4.2·알려진 충돌 3번, `docs/spec/processes/5.16-account-deletion.md`, `docs/spec/security.md` 9.8, 결정 001 ③, 결정 006 |
+| 제안 | 에이전트, S15 PR |
+| 날짜 | 제안 2026-11-29 |
+
+<!-- 여기부터 '검증 방법'까지 에이전트가 써요 -->
+
+## 배경
+
+계정 삭제(5.16)는 한 번에 여러 모듈의 데이터를 바꿔요.
+
+| 모듈 | 하는 일 |
+|---|---|
+| study | 모든 스터디 탈퇴 (`memberships.left_at`). 방장인 스터디가 있으면 거절 |
+| progress | 그 사용자의 `study_day_solves` 삭제 (풀이 기록을 가리키는 FK). `member_days`(판정 결과)는 남김 |
+| verification | 그 사용자의 `self_reports`, `solve_records` 삭제 |
+| notification | 그 사용자의 `push_subscriptions`, 받는 사람이 그 사용자인 `notifications` 삭제 |
+| github | 그 사용자의 `linked_repositories`, `github_installations` 삭제. 커밋 뒤 GitHub API로 설치 삭제 (실패하면 안내) |
+| auth | `users` 익명화, 세션 삭제 |
+
+4.2는 4.2 그래프의 화살표 방향으로만 의존하라고 하고, 결정 001 ③은 "`auth`는 `common`에만 의존해요"라고 해요. 4.2는 탈퇴를 auth의 일로 적었지만, auth가 다른 모듈을 부르는 화살표는 없어요 (알려진 충돌 3번). 4.2는 "다른 모듈의 엔티티를 직접 수정하지 않고 공개된 서비스 메서드로만" 접근하라고도 해요.
+
+지켜야 할 것이 셋이에요.
+
+1. **한 트랜잭션.** 일부만 지워지면 개인정보가 남거나(9.8 위반), 탈퇴했는데 판정 대상에 남아요. 거절(방장)도 아무것도 바꾸지 않아야 해요.
+2. **순서.** FK가 순서를 정해요: `study_day_solves`·`self_reports` → `solve_records`, `linked_repositories` → `github_installations`. 방장 확인은 스터디 행을 잠근 뒤에 해야 위임과 경합해도 맞아요 (결정 006).
+3. **커밋 뒤 외부 호출과 그 결과.** GitHub App 설치 삭제는 DB 커밋 뒤에 하고(커밋이 실패하면 설치만 사라지는 일을 피함), 실패하면 사용자에게 제거 방법을 안내해야 해요. 그래서 그 결과가 `DELETE /api/me` 응답까지 돌아와야 해요.
+
+이 코드베이스에는 이미 화살표를 늘리지 않고 반대 방향으로 부르는 방법이 둘 있어요.
+
+- 같은 트랜잭션 리스너 (결정 010, `RULE_CHANGED`·`DAILY_RESULT`). 통지에 쓰고, 돌려받는 값은 없어요.
+- 의존 역전. 부르는 모듈이 인터페이스를 정하고, 화살표를 가진 모듈이 구현해요. 예: progress가 `SelfReportCounts`·`SolveRecordDetails`를 정하고 verification이 `SelfReportCountsProvider`·`SolveRecordDetailsProvider`로 구현해요 (verification → progress 화살표 안에서).
+
+## 선택지
+
+| 선택지 | 장점 | 단점 | 되돌리는 비용 |
+|---|---|---|---|
+| A. auth의 참여자 인터페이스: auth 루트에 `AccountDeletionParticipant`(단계, 지우기, 커밋 뒤 할 일)를 두고 각 모듈이 구현해요. auth의 `AccountDeletionService`가 사용자 행을 잠근 뒤 한 트랜잭션에서 단계 순서대로 부르고, 익명화·세션 삭제를 하고, 커밋 뒤 돌려받은 외부 정리를 돌려 결과를 응답에 담아요 | 화살표를 늘리지 않음 (모듈 → auth는 결정 001 ③으로 이미 허용). 순서가 단계 enum으로 코드에 드러나고, 기동할 때 단계마다 참여자가 하나인지 확인할 수 있음. 거절은 예외 하나로 전부 되돌림. 외부 정리의 결과를 돌려받음 | auth가 '어떤 단계들이 있는지'(모듈 이름 수준)를 알아야 함. 참여자를 빠뜨리면 기동 확인과 T30 테스트로만 잡힘 | 낮음 (코드만) |
+| B. 같은 트랜잭션 이벤트: auth가 `AccountDeleting` 이벤트를 발행하고 각 모듈 리스너가 같은 트랜잭션에서 지워요 | 결합이 가장 느슨함. 결정 010과 같은 모양 | 순서가 리스너의 `@Order`에 흩어짐. 리스너가 없어도 조용히 지나감. GitHub API 결과를 돌려받으려면 따로 통로가 필요함(이벤트에 결과 칸을 두거나 별도 빈) | 낮음 |
+| C. 새 조율 모듈 `account` + 화살표 다섯 개(account → study, progress, verification, notification, github): 각 모듈이 공개 삭제 메서드를 내고 account가 차례로 불러요 | 가장 명시적이고 흔한 모양 | 4.2 그래프와 `ModuleRules`를 바꾸는 스펙 변경이라 docs PR이 먼저 필요함. 4.2가 auth의 일로 적은 '탈퇴'가 옮겨 감 | 중간 (스펙·규칙 변경) |
+| D. auth가 다른 모듈의 테이블을 네이티브 SQL로 지워요 | 코드가 가장 짧음 | 4.2 '다른 모듈의 엔티티를 직접 수정하지 않는다' 위반. 테이블이 바뀌면 auth가 몰래 깨짐 | 낮음 |
+
+## 추천과 이유
+
+**A.** 지켜야 할 세 가지(한 트랜잭션, 순서, 커밋 뒤 결과)를 화살표를 늘리지 않고 모두 코드에 드러나게 지켜요. 이 코드베이스가 이미 쓰는 의존 역전과 같은 방식이에요. 셋이 결정적이에요.
+
+- B는 순서와 외부 정리 결과가 암묵적이 돼요.
+- C는 같은 일을 스펙 변경을 거쳐 해요.
+- D는 4.2를 어겨요.
+
+세부는 이렇게 해요.
+
+- **단계와 순서:** `AccountDeletionPhase`는 `MEMBERSHIPS`(study) → `STUDY_DAYS`(progress) → `SOLVES`(verification) → `NOTIFICATIONS`(notification) → `GITHUB`(github)예요. 기동할 때 단계마다 참여자가 정확히 하나인지 확인해요 (`GithubEventHandlers.requireAllEvents`와 같은 방식).
+- **잠금:** 서비스는 처음에 사용자 행을 네이티브 `FOR UPDATE`로 잠가요. Hibernate의 `PESSIMISTIC_WRITE`는 PostgreSQL에서 `FOR NO KEY UPDATE`라서 `FOR KEY SHARE`와 부딪히지 않아요. push 처리는 풀이를 기록하기 전에 같은 사용자 행을 `FOR KEY SHARE`(+ `deleted_at IS NULL`)로 확인해요. 그래서 삭제와 겹친 push는 삭제가 끝난 뒤 무시되거나, 먼저 커밋돼 삭제가 함께 지워요.
+- **study 참여자:** 활성 멤버십을 스터디 ID 오름차순으로 돌아요. 스터디 행을 잠그고(결정 006) 멤버십 행을 잠근 뒤 방장인지 봐요. 방장이면 409를 던져 전부 되돌려요.
+- **세션:** 그 사용자의 세션 행(`SPRING_SESSION.PRINCIPAL_NAME`)은 삭제 트랜잭션 안에서 지워요. 삭제와 세션 무효화가 함께 커밋돼야 탈퇴한 사용자의 세션이 남지 않아요.
+- **커밋 뒤 할 일:** `Optional<AccountDeletionFollowUp>`으로 돌려받아요. 서비스가 트랜잭션 밖에서 돌리고 결과를 응답에 담아요. 지금은 GitHub App 설치 삭제 하나예요.
+
+## 근거
+
+- `docs/spec/architecture.md` 4.2 규칙, 결정 001 ③ (모든 모듈은 `auth`의 공개 API를 쓸 수 있음)
+- 이미 있는 의존 역전: `progress.SelfReportCounts` ← `verification.SelfReportCountsProvider`, `progress.SolveRecordDetails` ← `verification.SolveRecordDetailsProvider`
+- FK: V5 (`linked_repositories.installation_id`), V8 (`study_day_solves.solve_record_id`), V9 (`self_reports.solve_record_id`). `users`를 가리키는 FK는 모두 `ON DELETE CASCADE`가 없지만, 사용자 행은 지우지 않고 익명화하니 걸리지 않아요
+- 잠금: [PostgreSQL 17 행 잠금 충돌 표](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-ROWS) (`FOR UPDATE`는 `FOR KEY SHARE`와 충돌하고 `FOR NO KEY UPDATE`는 충돌하지 않음). Hibernate 7.4의 PostgreSQL 쓰기 잠금이 `for no key update`인 것은 결정 006 근거
+- Spring `@Order`·`Ordered`로 정렬한 빈 목록 대신 enum 단계를 쓴 이유: 순서가 한 파일에 모이고, 빠진 단계를 기동 때 잡을 수 있어요
+
+## 검증 방법
+
+- T30 통합 테스트: 모든 모듈의 개인정보 행이 지워지거나 익명화되고 `member_days`가 그대로임
+- 방장인 스터디가 있으면 409이고 어느 테이블도 바뀌지 않음 (한 트랜잭션)
+- GitHub API 실패(5xx)여도 삭제는 커밋되고 응답이 제거 방법을 안내함 (커밋 뒤 할 일)
+- 삭제 트랜잭션이 사용자 행을 잠근 동안 온 push는 풀이 기록을 남기지 않음 (경합 테스트)
+- 참여자 단계가 빠지거나 겹치면 기동이 실패함 (단위 테스트)
+- ArchUnit `ModuleRules`를 바꾸지 않고 통과
+
+<!-- 여기부터 사람이 정해요. 사람이 요청하면 에이전트가 받아 적고, '결정' 절 맨 위에 그렇게 표시해요 (docs/workflow.md 3장). 요청이 없으면 에이전트는 비워 둬요 -->
+
+## 결정
+
+## 검토 메모
