@@ -41,6 +41,9 @@ class AccountDeletionDelegationRaceIntegrationTest {
 	@Autowired
 	private PlatformTransactionManager transactionManager;
 
+	@Autowired
+	private com.duskafka.studybot.MutableClock clock;
+
 	@Test
 	@DisplayName("S15 후속: 위임과 새 방장의 계정 삭제가 겹쳐도 교착 없이 끝난다 (위임 200, 삭제는 방장이 돼서 409)")
 	void delegationAndDeletionOfNewOwnerDoNotDeadlock() throws Exception {
@@ -112,7 +115,8 @@ class AccountDeletionDelegationRaceIntegrationTest {
 			.asString();
 		assertThat(api.postJson(target, "/api/invitations/{token}/accept", "{}", token)).hasStatus(HttpStatus.OK);
 		// 위임 요청이 읽는 시점에는 아직 멤버인 채 사용자 행만 탈퇴로 바뀐 상태 (삭제 커밋 직후 멤버십을 읽기 전과 같은 결과)
-		jdbc.sql("update studybot.users set github_id = null, github_login = '탈퇴한 사용자', deleted_at = now() where id = :id")
+		jdbc.sql("update studybot.users set github_id = null, github_login = '탈퇴한 사용자', deleted_at = :now where id = :id")
+			.param("now", java.sql.Timestamp.from(clock.instant()))
 			.param("id", target)
 			.update();
 
