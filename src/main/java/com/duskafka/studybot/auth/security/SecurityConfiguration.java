@@ -2,6 +2,7 @@ package com.duskafka.studybot.auth.security;
 
 import com.duskafka.studybot.auth.login.GithubOAuth2UserService;
 import com.duskafka.studybot.auth.login.NoStoreAuthorizedClientRepository;
+import com.duskafka.studybot.auth.persistence.UserRepository;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -12,6 +13,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.authentication.DelegatingAuthenticationEntryPoint;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
@@ -29,6 +31,8 @@ import org.springframework.security.web.servlet.util.matcher.PathPatternRequestM
  * 보낸다.</li>
  * <li>{@code /admin/**}(S15): 관리자만이다. 로그인하지 않았으면 401, 허용 목록에 없는 사용자는 403이다 ({@link AdminAuthorizationManager},
  * 결정 제안서 012). CSRF 토큰은 다른 상태 변경 요청처럼 필요하다.</li>
+ * <li>로그인한 요청마다 사용자가 탈퇴했는지 본다(S15 후속, {@link DeletedUserSessionFilter}). 탈퇴했으면 세션을 무효화하고 로그인하지
+ * 않은 요청으로 이어 간다.</li>
  * <li>그 밖의 경로는 연다. 그 경로들은 이렇다: {@code /oauth2/*}·{@code /login/*}은 아래 로그인 필터가 처리하고,
  * {@code POST /logout}은 로그아웃 필터가 처리하며(CSRF 토큰 필요), 외부에 노출하는 Actuator는 health뿐이다.</li>
  * </ul>
@@ -73,7 +77,10 @@ public class SecurityConfiguration {
 	SecurityFilterChain appSecurityFilterChain(HttpSecurity http, GithubOAuth2UserService githubOAuth2UserService,
 			NoStoreAuthorizedClientRepository authorizedClientRepository,
 			ProblemDetailAuthenticationEntryPoint authenticationEntryPoint,
-			ProblemDetailAccessDeniedHandler accessDeniedHandler, AdminAuthorizationManager adminAuthorizationManager) {
+			ProblemDetailAccessDeniedHandler accessDeniedHandler, AdminAuthorizationManager adminAuthorizationManager,
+			UserRepository userRepository) {
+		// 요청마다 탈퇴 확인 (S15 후속). 세션에서 인증을 읽은 뒤, 익명 인증·인가 전에 둔다. 탈퇴한 사용자면 로그인하지 않은 요청으로 이어진다.
+		http.addFilterBefore(new DeletedUserSessionFilter(userRepository), AnonymousAuthenticationFilter.class);
 		http.authorizeHttpRequests(authorize -> authorize
 			// 관리자 도구 (S15, 결정 제안서 012). 맨 앞에 두어 아래 규칙보다 먼저 본다. 없는 관리자 경로도 일반 사용자에게는 403이다.
 			.requestMatchers(ADMIN_PATHS)

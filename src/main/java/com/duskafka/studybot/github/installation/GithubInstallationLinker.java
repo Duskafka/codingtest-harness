@@ -154,6 +154,10 @@ public class GithubInstallationLinker {
 	 */
 	@Transactional
 	public int claim(long userId, long githubId) {
+		if (!this.users.holdActive(userId)) {
+			// 로그인과 잇기 사이에 탈퇴했다. 탈퇴한 사용자에게 잇지 않는다 (S15 후속, CodeRabbit PR #39 리뷰 3).
+			return 0;
+		}
 		return this.installations.claim(userId, githubId, this.clock.instant());
 	}
 
@@ -168,7 +172,10 @@ public class GithubInstallationLinker {
 	/** 연결 조건(개인 계정, 계정 주인이 설치)을 넘으면 그 GitHub ID로 가입한 사용자에게 잇는다. 삭제된 설치는 잇지 않는다. */
 	private void linkIfEligible(InstallationAccount account, Instant now) {
 		if (USER_ACCOUNT.equals(account.accountType()) && account.installedByOwner()) {
+			// 잇기 전에 사용자 행을 FOR KEY SHARE로 확인한다. 계정 삭제가 진행 중이면 끝날 때까지 기다렸다가 잇지 않고, 이 트랜잭션이 먼저면
+			// 삭제가 기다렸다가 이은 설치까지 지운다 (S15 후속, CodeRabbit PR #39 리뷰 3).
 			this.users.findUserIdByGithubId(account.accountId())
+				.filter(this.users::holdActive)
 				.ifPresent(userId -> this.installations.claim(userId, account.accountId(), now));
 		}
 	}

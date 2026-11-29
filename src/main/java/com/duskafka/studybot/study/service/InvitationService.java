@@ -1,5 +1,6 @@
 package com.duskafka.studybot.study.service;
 
+import com.duskafka.studybot.auth.UserDirectory;
 import com.duskafka.studybot.common.error.ConflictException;
 import com.duskafka.studybot.common.error.GoneException;
 import com.duskafka.studybot.common.error.NotFoundException;
@@ -52,6 +53,8 @@ public class InvitationService {
 	private final InvitationTokens tokens;
 
 	private final Clock clock;
+
+	private final UserDirectory userDirectory;
 
 	/**
 	 * 초대를 만든다 (권한: 방장). 혼자 쓰기 스터디는 초대할 수 없다 (R15, 409). 토큰 원문은 돌려주는 값에만 있다.
@@ -118,6 +121,8 @@ public class InvitationService {
 	 */
 	@Transactional
 	public AcceptedInvitation accept(String token, long userId) {
+		// 탈퇴한 사용자의 행을 새로 남기지 않는다. 계정 삭제와 겹치면 삭제가 끝날 때까지 기다렸다가 401 (S15 후속, PR #39 열린 질문 6).
+		this.userDirectory.requireActive(userId);
 		Invitation invitation = find(token);
 		long studyId = invitation.getStudyId();
 		Study study = this.studyRepository.findByIdForUpdate(studyId)

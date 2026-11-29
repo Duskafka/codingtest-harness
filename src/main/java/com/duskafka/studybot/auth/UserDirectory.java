@@ -1,6 +1,7 @@
 package com.duskafka.studybot.auth;
 
 import com.duskafka.studybot.auth.persistence.UserRepository;
+import com.duskafka.studybot.common.error.UnauthorizedException;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -43,6 +44,20 @@ public class UserDirectory {
 	@Transactional(propagation = Propagation.MANDATORY)
 	public boolean holdActive(long userId) {
 		return this.userRepository.holdActive(userId).isPresent();
+	}
+
+	/**
+	 * {@link #holdActive}와 같지만, 탈퇴했으면 401로 거절한다 (S15 후속, PR #39 열린 질문 6). 요청한 사용자 자신의 개인정보·멤버십을 새로
+	 * 남기는 쓰기(초대 수락, 수동 인증, 푸시 구독 등록, 레포 연결, 스터디 만들기)가 맨 앞에서 부른다. 계정 삭제와 겹치면 삭제가 끝날 때까지
+	 * 기다렸다가 401로 끝나서, 삭제 뒤에 그 사용자의 행이 남지 않는다.
+	 *
+	 * @throws UnauthorizedException 탈퇴한 사용자
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void requireActive(long userId) {
+		if (!holdActive(userId)) {
+			throw new UnauthorizedException("로그인이 필요해요.");
+		}
 	}
 
 }

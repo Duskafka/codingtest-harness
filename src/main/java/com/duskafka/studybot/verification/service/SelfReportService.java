@@ -1,5 +1,6 @@
 package com.duskafka.studybot.verification.service;
 
+import com.duskafka.studybot.auth.UserDirectory;
 import com.duskafka.studybot.common.error.ConflictException;
 import com.duskafka.studybot.common.error.NotFoundException;
 import com.duskafka.studybot.progress.SelfReportCounting;
@@ -50,6 +51,8 @@ public class SelfReportService {
 
 	private final Clock clock;
 
+	private final UserDirectory userDirectory;
+
 	/**
 	 * 수동 인증을 받아 바로 센다 (R7 '바로 인정'). 한 트랜잭션이다.
 	 *
@@ -63,6 +66,8 @@ public class SelfReportService {
 	 */
 	@Transactional
 	public SelfReport submit(long studyId, long userId, NewSelfReport report) {
+		// 탈퇴한 사용자의 행을 새로 남기지 않는다. 계정 삭제와 겹치면 삭제가 끝날 때까지 기다렸다가 401 (S15 후속, PR #39 열린 질문 6).
+		this.userDirectory.requireActive(userId);
 		Instant now = this.clock.instant();
 		String platform = report.problem().platform().name();
 		String problemNo = report.problem().problemNo();

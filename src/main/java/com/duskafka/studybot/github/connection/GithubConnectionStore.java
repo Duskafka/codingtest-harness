@@ -1,5 +1,6 @@
 package com.duskafka.studybot.github.connection;
 
+import com.duskafka.studybot.auth.UserDirectory;
 import com.duskafka.studybot.common.error.ConflictException;
 import com.duskafka.studybot.github.api.InstalledRepository;
 import com.duskafka.studybot.github.connection.ConnectionViews.InstallationView;
@@ -34,6 +35,8 @@ class GithubConnectionStore {
 
 	private final Clock clock;
 
+	private final UserDirectory userDirectory;
+
 	/** 이 사용자의 지금 설치. 사용자에게 이은 설치에는 계정 값이 늘 있다 (V5의 CHECK, claim은 created를 본 설치만 잇는다). */
 	@Transactional(readOnly = true)
 	Optional<InstallationView> currentInstallation(long userId) {
@@ -56,6 +59,8 @@ class GithubConnectionStore {
 	 */
 	@Transactional
 	LinkView link(long userId, long installationId, long expectedRevision, InstalledRepository repository) {
+		// 탈퇴한 사용자에게 연결 레포(9.8 개인정보)를 남기지 않는다. 사용자 행을 설치 행보다 먼저 잡아 계정 삭제와 순서가 같다 (S15 후속).
+		this.userDirectory.requireActive(userId);
 		if (!lockActiveInstallation(userId, installationId, expectedRevision)) {
 			throw new ConflictException("GitHub App 설치나 설치한 레포가 바뀌었어요. 다시 시도해 주세요.");
 		}
@@ -83,6 +88,7 @@ class GithubConnectionStore {
 	@Transactional
 	Optional<LinkView> linkIfNone(long userId, long installationId, long expectedRevision,
 			InstalledRepository repository) {
+		this.userDirectory.requireActive(userId);
 		if (!lockActiveInstallation(userId, installationId, expectedRevision)) {
 			return this.links.findCurrentByUserId(userId).map(LinkView::of);
 		}

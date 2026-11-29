@@ -16,13 +16,15 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 알림 발송 상태 조회 (관리자 도구, S15 만들 것 5, 5.17 '알림 발송 상태 조회'). 조회 전용 쿼리다 (OD-04 기본안). 내용(payload)과 중복 방지
  * 키는 읽지 않는다. 운영자는 상태·시도·오류만 보면 되고, 내용에는 스터디 이름 같은 문구가 들어 있다.
  *
- * <p>쿼리는 셋이다: 상태별 수(상태 거르기는 빼고), 전체 수, 한 쪽의 목록(최근 것부터).
+ * <p>쿼리는 셋이다: 상태별 수(상태 거르기는 빼고), 전체 수, 한 쪽의 목록(최근 것부터). 세 쿼리가 같은 시점을 보도록 REPEATABLE READ로 읽는다
+ * (발송기가 그사이 상태를 바꿔도 수와 목록이 어긋나지 않음, S15 후속 CodeRabbit PR #39 리뷰 4, {@code StudyDayBoards}와 같은 방식).
  */
 @Component
 @RequiredArgsConstructor
@@ -30,7 +32,7 @@ class NotificationStatusQuery {
 
 	private final JdbcClient jdbc;
 
-	@Transactional(readOnly = true)
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	NotificationStatusPage find(Filter filter, int page, int size) {
 		Conditions withoutStatus = conditions(filter, false);
 		Conditions all = conditions(filter, true);
