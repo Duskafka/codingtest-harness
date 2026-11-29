@@ -3,8 +3,8 @@
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
 ## 2026-11-29 S15 후속: 혼자 남은 방장 탈퇴, 닫힌 스터디, 알림 90일 정리 (같은 세션, S15 마무리)
-- 한 일: S15 미체크 수용 기준 셋. 계정 삭제의 study 단계가 다른 활성 멤버가 없는 스터디의 방장도 탈퇴시키고 그 스터디를 `CLOSED`로(V13: `studies_status_ck`에 CLOSED), 닫힌 스터디의 초대 수락은 410(미리보기는 그대로), 알림 90일 정리 작업(`notification.retention`, ShedLock `notification-retention`, 매시 47분, 500행씩, 상태 무관). `StudyStatus` 주석, 결정 011 '잠금'·검증 방법, S15 체크·'완료'
-- 상태: 빌드 통과 (998개, 새 8개). 구현 전 새 테스트 8개 중 7개 실패(혼자 남은 방장 409, 정리 0행. 남은 하나는 수락이 먼저면 409인 지금 동작 고정). 조건 빼 보기는 아래 PR에
+- 한 일: S15 미체크 수용 기준 셋. 계정 삭제의 study 단계가 다른 활성 멤버가 없는 스터디의 방장도 탈퇴시키고 그 스터디를 `CLOSED`로(V13: `studies_status_ck`에 CLOSED), 닫힌 스터디의 초대 수락은 410(미리보기는 그대로), 알림 90일 정리 작업(`notification.retention`, ShedLock `notification-retention`, 매시 47분, 500행씩, 상태 무관). 배치·생성기가 목록을 읽은 뒤 닫혀도 건너뛰게 `StudySeasons#prepare`(스터디 행 잠금 뒤)·`JudgingDays#nextDue`·`ReminderDays#due`에서 상태 확인. `StudyStatus` 주석, 결정 011 '잠금'·검증 방법, S15 체크·'완료'
+- 상태: 빌드 통과 (1000개, 새 10개). 구현 전 새 테스트 10개 중 8개 실패(남은 둘은 수락이 먼저면 409·섞인 409에 닫지 않음, 지금 동작 고정). 조건 빼 보기 10개 모두 걸림. spec-reviewer '수정 필요'(필수 1: GROUP 테스트 준비 데이터) 반영
 - 사람이 정한 것 (2026-11-29, 모두 Recommended): docs PR #41의 결정(혼자 남은 방장 탈퇴, CLOSED, 남은 날 미판정, 알림 90일, '위임 먼저'), 기존 테스트 "멤버를 더해 409 유지"(`ownerCannotDeleteAccount` 준비 데이터에 활성 멤버 하나. 기대값은 그대로, PR에서 요청)
 - 다음: PR 검토 → 병합 → 새 세션 S17 배포 산출물 (architecture 4.1 Nginx `/admin/*`, 런북 rejudge·webhook-replay는 api.md '관리자 도구')
 - 막힌 것: 없음. 알려진 한계: 면제권 사용과 자기 계정 삭제의 교착(결정 011 '잠금' 알려진 예외)은 그대로

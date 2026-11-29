@@ -8,8 +8,8 @@ import com.duskafka.studybot.IntegrationTest;
 import com.duskafka.studybot.MutableClock;
 import com.duskafka.studybot.TestApi;
 import com.duskafka.studybot.judgment.DailyJudgmentBatch;
+import com.duskafka.studybot.notification.reminder.ReminderGenerator;
 import com.duskafka.studybot.progress.StudyDayRows;
-import com.duskafka.studybot.progress.StudyDayRows.TestStudy;
 import com.duskafka.studybot.study.JudgingDays;
 import com.duskafka.studybot.study.ReminderDays;
 import java.sql.Date;
@@ -62,6 +62,9 @@ class AccountDeletionSoleOwnerIntegrationTest {
 	@Autowired
 	private ReminderDays reminderDays;
 
+	@Autowired
+	private ReminderGenerator reminderGenerator;
+
 	private StudyDayRows rows;
 
 	private TestApi api;
@@ -94,15 +97,19 @@ class AccountDeletionSoleOwnerIntegrationTest {
 	@DisplayName("T30·S15 후속: 방장뿐인 GROUP 스터디도 같고, 멤버로 있던 다른 스터디는 그대로 열려 있다")
 	void groupOwnerWithoutOtherMembersLeavesAndOnlyThatStudyCloses() {
 		long owner = rows.newUser("group-owner-leaver");
+		long otherOwner = rows.newUser("other-study-owner");
 		long ownedStudy = createStudy(owner, "GROUP");
-		TestStudy joined = rows.standardStudy(owner);
+		long joinedStudy = createStudy(otherOwner, "GROUP");
+		assertThat(api.postJson(owner, "/api/invitations/{token}/accept", "{}", invitationToken(otherOwner, joinedStudy)))
+			.hasStatus(HttpStatus.OK);
 
 		MvcTestResult result = api.delete(owner, "/api/me");
 
 		assertThat(result).hasStatus(HttpStatus.OK);
 		assertThat(ownerLeftAt(ownedStudy, owner)).isEqualTo(NOV_20_NOON);
 		assertThat(status(ownedStudy)).isEqualTo("CLOSED");
-		assertThat(status(joined.studyId())).as("멤버로 있던 스터디는 다른 방장이 있어 닫지 않음").isEqualTo("ACTIVE");
+		assertThat(ownerLeftAt(joinedStudy, owner)).as("멤버로 있던 스터디에서도 탈퇴").isEqualTo(NOV_20_NOON);
+		assertThat(status(joinedStudy)).as("다른 방장이 남아 있는 스터디는 닫지 않음").isEqualTo("ACTIVE");
 	}
 
 	@Test
@@ -126,6 +133,48 @@ class AccountDeletionSoleOwnerIntegrationTest {
 		assertThat(lastJudgedDay(studyId)).as("탈퇴한 날(11-20)을 판정하지 않음").isEqualTo(NOV_19);
 		assertThat(rows.memberDay(studyId, owner, NOV_20).map(StudyDayRows.MemberDayRow::result)).as("그날 판정 결과 없음")
 			.isEmpty();
+	}
+
+	@Test
+	@DisplayName("S15 후속: 판정 배치·알림 생성이 스터디 목록을 읽은 뒤에 스터디가 닫혀도, 닫힌 스터디는 기수 준비·판정·알림을 하지 않는다")
+	void closedStudyIsSkippedEvenIfListedBeforeClosing() {
+		long owner = rows.newUser("closing-owner-listed");
+		long studyId = rows.newStudy(StudyDayRows.SEOUL);
+		rows.addRule(studyId, NOV_1, 1, LocalTime.MIDNIGHT, 30, "");
+		rows.addSeason(studyId, 1, NOV_1, StudyDayRows.NOV_28);
+		rows.joinAsOwner(studyId, owner, NOV_1);
+		setOwner(studyId, owner);
+		setLastJudgedDay(studyId, NOV_19);
+		assertThat(api.delete(owner, "/api/me")).hasStatus(HttpStatus.OK);
+		clock.setInstant(seoul(LocalDate.of(2026, 11, 21), 23, 0));
+
+		// 목록을 읽어 둔 배치·생성기가 그 뒤에 이 스터디를 다루는 경우와 같다
+		batch.judgeStudy(studyId);
+		int reminders = reminderGenerator.remindStudy(studyId);
+
+		assertThat(lastJudgedDay(studyId)).as("판정하지 않음").isEqualTo(NOV_19);
+		assertThat(seasonCount(studyId)).as("다음 기수를 만들지 않음").isOne();
+		assertThat(reminders).isZero();
+		assertThat(lastRemindedDay(studyId)).as("알림 진행 지점도 그대로").isNull();
+	}
+
+	@Test
+	@DisplayName("S15 후속: 다른 멤버가 있는 스터디 때문에 409면, 혼자 남은 방장인 스터디도 닫지 않는다 (전부 되돌림)")
+	void conflictKeepsSoleOwnerStudyOpen() {
+		long owner = rows.newUser("mixed-owner");
+		long joiner = rows.newUser("mixed-joiner");
+		long soleStudy = createStudy(owner, "SOLO");
+		long sharedStudy = createStudy(owner, "GROUP");
+		assertThat(api.postJson(joiner, "/api/invitations/{token}/accept", "{}", invitationToken(owner, sharedStudy)))
+			.hasStatus(HttpStatus.OK);
+
+		MvcTestResult result = api.delete(owner, "/api/me");
+
+		assertThat(result).hasStatus(HttpStatus.CONFLICT);
+		assertThat(TestApi.json(result).get("studyIds").size()).isOne();
+		assertThat(TestApi.json(result).get("studyIds").get(0).asLong()).isEqualTo(sharedStudy);
+		assertThat(status(soleStudy)).isEqualTo("ACTIVE");
+		assertThat(ownerLeftAt(soleStudy, owner)).isNull();
 	}
 
 	@Test
@@ -198,6 +247,22 @@ class AccountDeletionSoleOwnerIntegrationTest {
 
 	private @Nullable LocalDate lastJudgedDay(long studyId) {
 		Date day = jdbc.sql("select last_judged_day from studybot.studies where id = :id")
+			.param("id", studyId)
+			.query(Date.class)
+			.list()
+			.getFirst();
+		return day == null ? null : day.toLocalDate();
+	}
+
+	private long seasonCount(long studyId) {
+		return jdbc.sql("select count(*) from studybot.seasons where study_id = :id")
+			.param("id", studyId)
+			.query(Long.class)
+			.single();
+	}
+
+	private @Nullable LocalDate lastRemindedDay(long studyId) {
+		Date day = jdbc.sql("select last_reminded_day from studybot.studies where id = :id")
 			.param("id", studyId)
 			.query(Date.class)
 			.list()
