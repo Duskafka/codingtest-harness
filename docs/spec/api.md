@@ -8,7 +8,7 @@
 
 ## 4.4 API
 
-권한 표기: 공개 / 로그인 / 멤버 / 방장 / 서명 (웹훅)
+권한 표기: 공개 / 로그인 / 멤버 / 방장 / 서명 (웹훅) / 관리자 (GitHub ID 허용 목록, 4.5)
 
 | 메서드·경로                                      | 용도                                     | 권한      | 단계 |
 |--------------------------------------------------|------------------------------------------|-----------|------|
@@ -49,6 +49,10 @@
 | `GET /api/studies/{id}/channels/discord`         | 디스코드 웹훅 상태 (등록 여부·켜짐·마지막 오류) | 방장      | P1   |
 | `POST /api/studies/{id}/channels/discord/test`   | 테스트 게시                              | 방장      | P1   |
 | `POST /webhooks/github`                          | GitHub 웹훅 수신                         | 서명      | P1   |
+| `POST /admin/webhook-inbox/{id}/reprocess`       | 실패한 수신함 행 다시 처리 (5.17)        | 관리자    | P1   |
+| `POST /admin/studies/{id}/days/{date}/rejudge`   | 특정 스터디·날짜 다시 판정 (5.17)        | 관리자    | P1   |
+| `POST /admin/solves/reanalysis`                  | 확인 대기 풀이 다시 분석 (5.4, 5.17)     | 관리자    | P1   |
+| `GET /admin/notifications?status=&type=&studyId=&userId=&page=&size=` | 알림 발송 상태 조회 (5.17) | 관리자 | P1 |
 | `POST /api/studies/{id}/appeals`                 | 이의 신청                                | 멤버      | P2   |
 | `POST /api/studies/{id}/appeals/{aid}/decision`  | 이의 결정                                | 방장      | P2   |
 | `GET /api/studies/{id}/ledger?userId=`           | 원장 조회                                | 멤버      | P2   |
@@ -125,6 +129,16 @@
         - `counts`는 판정 대상인 멤버를 상태별로 센 수예요. 지금 탈퇴한 멤버는 빼요 (사람이 정함, 2026-11-28).
         - 벌금 금액은 넣지 않아요. 켜는 방법은 P2예요 (사람이 정함, 2026-11-28).
 
+- **탈퇴 (`DELETE /api/me`, 5.16, S15):** S15 PR #39에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-29).
+    - 200과 커밋 뒤 한 일의 결과예요: `{"githubApp": {"result": "REMOVED" | "NOT_INSTALLED" | "MANUAL_REMOVAL_NEEDED", "manualRemovalUrl": string | null}}`. GitHub App 설치 삭제가 실패하면 `MANUAL_REMOVAL_NEEDED`와 GitHub 설정의 설치 목록 주소를 줘요. 응답은 세션 쿠키와 `XSRF-TOKEN` 쿠키를 `Max-Age=0`으로 지워요 (로그아웃과 같음).
+    - 다른 활성 멤버가 있는 스터디의 방장이면 409 `OWNS_STUDY`와 그 스터디들의 `studyIds`예요. 다른 활성 멤버가 없는 스터디의 방장(혼자 쓰기 포함)은 그 스터디에서도 탈퇴해요 (R14, 사람이 정함 2026-11-29).
+    - 로그인하지 않았거나 이미 탈퇴했으면 401, CSRF 토큰이 없으면 403이에요.
+- **관리자 도구 (`/admin/**`, 5.17, S15):** S15 PR #39에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-29). 로그인하지 않았으면 401, 허용 목록에 없으면 403이에요. 상태를 바꾸는 요청은 CSRF 토큰이 필요해요.
+    - 다시 처리: `{inboxId, status, attempts, lastError}`. 없는 행 404, 실패한 행이 아니면 409 `INBOX_NOT_FAILED`, 원본을 지웠으면(14일) 409 `INBOX_PAYLOAD_PURGED`.
+    - 다시 판정: `{studyId, studyDay, judged, alreadyJudged, failed}`. 결과가 있는 멤버 일은 건너뛰어요. 없는 스터디 404, 판정 배치가 아직 오지 않은 날 409 `DAY_NOT_JUDGED_YET`, 날짜 형식(yyyy-MM-dd)이 틀리면 400.
+    - 다시 분석: 본문 `{"parserVersionBelow": N}`, 응답 `{parserVersion, examined, identified, unchanged, skipped}`. N이 1보다 작거나 지금 파서 버전보다 크거나 없으면 400.
+    - 알림 조회: `{counts: {상태: 수}, items: [...], page, size, totalElements}`. 상태별 수는 상태 거르기만 빼고 세요. 내용(payload)과 중복 방지 키는 담지 않아요. 최근 것부터, size는 1~100.
+
 ## 4.5 로그인과 권한
 
 ```mermaid
@@ -150,7 +164,8 @@ sequenceDiagram
 - Spring Session JDBC로 세션을 DB에 저장 (D22). 세션 쿠키는 HttpOnly, Secure, SameSite=Lax이고 이름은 `__Host-Http-` 접두사로 시작해요 (로컬 개발·브라우저 지원이 안 되면 `__Host-`, 결정 제안서 002)
 - CSRF: 토큰을 쿠키로 내려주고, SPA가 `X-XSRF-TOKEN` 헤더로 돌려보내는 방식
 - 권한 검사는 한 곳 (`StudyAccess`)에 모으고 모든 API에 적용
-- 관리자 기능 (`/admin/**`)은 Cloudflare Access (무료, 50명까지) 뒤에 두고 앱에서도 역할 확인
+- 관리자 기능 (`/admin/**`)은 Cloudflare Access (무료, 50명까지) 뒤에 두고 앱에서도 역할 확인. 앱은 로그인한 사용자의 GitHub 숫자 ID가 허용 목록(`studybot.admin.github-ids`, 환경 변수 `STUDYBOT_ADMIN_GITHUB_IDS`, 기본 빈 목록 = 관리자 없음)에 있는지 요청마다 봐요 (결정 012, 알려진 충돌 7번)
+- 로그인한 요청마다 사용자가 탈퇴했는지 기본키로 확인하고, 탈퇴했으면 그 세션을 무효화한 뒤 로그인하지 않은 요청으로 이어 가요. 계정 삭제와 거의 동시에 일어난 로그인이 남긴 세션을 막아요 (S15 후속 PR #40, 결정 011 '세션')
 
 **주의할 것**
 
