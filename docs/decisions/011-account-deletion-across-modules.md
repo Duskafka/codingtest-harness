@@ -55,9 +55,12 @@
 세부는 이렇게 해요.
 
 - **단계와 순서:** `AccountDeletionPhase`는 `MEMBERSHIPS`(study) → `STUDY_DAYS`(progress) → `SOLVES`(verification) → `NOTIFICATIONS`(notification) → `GITHUB`(github)예요. 기동할 때 단계마다 참여자가 정확히 하나인지 확인해요 (`GithubEventHandlers.requireAllEvents`와 같은 방식).
-- **잠금:** 서비스는 처음에 사용자 행을 네이티브 `FOR UPDATE`로 잠가요. Hibernate의 `PESSIMISTIC_WRITE`는 PostgreSQL에서 `FOR NO KEY UPDATE`라서 `FOR KEY SHARE`와 부딪히지 않아요. push 처리는 풀이를 기록하기 전에 같은 사용자 행을 `FOR KEY SHARE`(+ `deleted_at IS NULL`)로 확인해요. 그래서 삭제와 겹친 push는 삭제가 끝난 뒤 무시되거나, 먼저 커밋돼 삭제가 함께 지워요.
+- **잠금:** 서비스는 처음에 사용자 행을 네이티브 `FOR UPDATE`로 잠가요. Hibernate의 `PESSIMISTIC_WRITE`는 PostgreSQL에서 `FOR NO KEY UPDATE`라서 `FOR KEY SHARE`와 부딪히지 않아요.
+    - 이 사용자의 데이터를 새로 남기는 쓰기는 먼저 같은 사용자 행을 `FOR KEY SHARE`(+ `deleted_at IS NULL`)로 확인해요 (`UserDirectory#holdActive`·`requireActive`). 삭제와 겹치면 삭제가 끝난 뒤 멈추거나(무시·잇지 않음·401), 먼저 커밋돼 삭제가 함께 지워요.
+    - 대상 경로: push 처리, 설치 연결(created 웹훅·로그인 뒤 잇기), 방장 위임(새 방장), 초대 수락, 수동 인증, 푸시 구독 등록, 레포 연결, 스터디 만들기 (S15 후속 PR #40에서 넓힘, CodeRabbit PR #39 리뷰 3·5, PR #39 열린 질문 6).
+    - 순서 원칙: 사용자 행을 다른 행(스터디·설치·멤버 일)보다 먼저 잡아요. 계정 삭제와 순서가 같아 교착하지 않아요. 위임처럼 거절할 때는 권한 확인 뒤에 거절해요(T19).
 - **study 참여자:** 활성 멤버십을 스터디 ID 오름차순으로 돌아요. 스터디 행을 잠그고(결정 006) 멤버십 행을 잠근 뒤 방장인지 봐요. 방장이면 409를 던져 전부 되돌려요.
-- **세션:** 그 사용자의 세션 행(`SPRING_SESSION.PRINCIPAL_NAME`)은 삭제 트랜잭션 안에서 지워요. 삭제와 세션 무효화가 함께 커밋돼야 탈퇴한 사용자의 세션이 남지 않아요.
+- **세션:** 그 사용자의 세션 행(`SPRING_SESSION.PRINCIPAL_NAME`)은 삭제 트랜잭션 안에서 지워요. 다만 로그인이 삭제와 거의 동시에 일어나면, 삭제가 지운 뒤에 로그인 요청이 예전 사용자 ID로 세션을 저장할 수 있어요(CodeRabbit PR #39 리뷰 1). 그래서 로그인한 요청마다 사용자가 탈퇴했는지 기본키로 확인하고, 탈퇴했으면 그 세션을 무효화한 뒤 로그인하지 않은 요청으로 이어 가요 (`DeletedUserSessionFilter`, PR #40).
 - **커밋 뒤 할 일:** `Optional<AccountDeletionFollowUp>`으로 돌려받아요. 서비스가 트랜잭션 밖에서 돌리고 결과를 응답에 담아요. 지금은 GitHub App 설치 삭제 하나예요.
 
 ## 근거
@@ -74,7 +77,8 @@
 - T30 통합 테스트: 모든 모듈의 개인정보 행이 지워지거나 익명화되고 `member_days`가 그대로임. 가입 전 설치도 지움
 - 방장인 스터디가 있으면 409이고 어느 테이블도 바뀌지 않음 (한 트랜잭션)
 - GitHub API 실패(5xx)여도 삭제는 커밋되고 응답이 제거 방법을 안내함 (커밋 뒤 할 일)
-- 삭제 트랜잭션이 사용자 행을 잠근 동안 온 push는 풀이 기록을 남기지 않음 (경합 테스트)
+- 삭제 트랜잭션이 사용자 행을 잠근 동안 온 push·설치 created·초대 수락·수동 인증·푸시 구독·스터디 만들기는 아무것도 남기지 않고, 위임과 겹쳐도 교착하지 않음 (경합 테스트, PR #40)
+- 탈퇴한 사용자의 남은 세션은 401이고 지워짐 (PR #40)
 - 참여자 단계가 빠지거나 겹치면 기동이 실패함 (단위 테스트)
 - ArchUnit `ModuleRules`를 바꾸지 않고 통과
 
