@@ -97,7 +97,7 @@ class AccountDeletionDelegationRaceIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("S15 후속: 탈퇴한 사용자에게는 위임하지 못한다 (멤버가 아닐 때와 같은 400, 권한 확인이 먼저)")
+	@DisplayName("T19·S15 후속: 탈퇴한 사용자에게는 위임하지 못한다 (멤버가 아닐 때와 같은 400, 남의 스터디는 권한 확인이 먼저라 404)")
 	void cannotDelegateToDeletedUser() {
 		StudyDayRows rows = new StudyDayRows(jdbc);
 		TestApi api = new TestApi(mvc, jdbc);

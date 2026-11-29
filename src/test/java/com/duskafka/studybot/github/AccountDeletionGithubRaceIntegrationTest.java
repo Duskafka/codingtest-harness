@@ -108,7 +108,11 @@ class AccountDeletionGithubRaceIntegrationTest {
 			executor.shutdownNow();
 		}
 
-		assertThat(rows.existingInstallation(fresh).userId()).as("탈퇴한 사용자에게 잇지 않는다").isNull();
+		GithubConnectionRows.InstallationRow row = rows.existingInstallation(fresh);
+		assertThat(row.userId()).as("탈퇴한 사용자에게 잇지 않는다").isNull();
+		// 잇지 않은 설치는 탈퇴 뒤 새로 설치한, 가입하지 않은 사람의 설치처럼 남는다 (9.8 '설치가 있는 동안'). PR #40 판단 기록
+		assertThat(row.status()).isEqualTo("ACTIVE");
+		assertThat(row.accountId()).as("계정 값은 설치가 있는 동안 남는다").isEqualTo(user.githubId());
 	}
 
 	@Test

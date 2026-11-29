@@ -23,7 +23,10 @@ class DeletedUserSessionIntegrationTest extends LoginTestSupport {
 		long userId = userIdOf(5801L);
 		anonymize(userId);
 
-		assertThat(withSession(mvc.get().uri("/api/me"), login.session())).hasStatus(HttpStatus.UNAUTHORIZED);
+		var me = withSession(mvc.get().uri("/api/me"), login.session()).exchange();
+		assertThat(me).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(setCookieHeader(me, SESSION_COOKIE)).as("세션 쿠키도 지운다")
+			.hasValueSatisfying(header -> assertThat(attributesOf(header)).contains("Max-Age=0"));
 		assertThat(jdbc.sql("select count(*) from studybot.spring_session where principal_name = :name")
 			.param("name", Long.toString(userId))
 			.query(Long.class)
@@ -38,6 +41,9 @@ class DeletedUserSessionIntegrationTest extends LoginTestSupport {
 
 		assertThat(withSession(mvc.get().uri("/actuator/health"), login.session())).hasStatus(HttpStatus.OK);
 		assertThat(withSession(mvc.get().uri("/api/push/vapid-public-key"), login.session())).hasStatus(HttpStatus.OK);
+		assertThat(withSession(mvc.get().uri("/api/invitations/{token}", "s15-no-such-token"), login.session()))
+			.as("초대 미리보기는 공개라 401이 아니라 없는 초대(404)")
+			.hasStatus(HttpStatus.NOT_FOUND);
 	}
 
 	@Test

@@ -64,9 +64,11 @@ public class GithubInstallationLinker {
 	@Transactional
 	HandlingResult created(long installationId, InstallationAccount account) {
 		Instant now = this.clock.instant();
+		// 이을 사용자의 행을 설치 행보다 먼저 잡는다. 계정 삭제(사용자 행 → 설치 행)와 잠금 순서가 같아 교착하지 않는다 (S15 후속).
+		Optional<Long> owner = eligibleOwner(account);
 		this.installations.recordCreated(installationId, account.accountId(), account.accountLogin(),
 				account.accountType(), account.installedByOwner(), now);
-		linkIfEligible(account, now);
+		owner.ifPresent(userId -> this.installations.claim(userId, account.accountId(), now));
 		return HandlingResult.PROCESSED;
 	}
 
@@ -169,15 +171,18 @@ public class GithubInstallationLinker {
 		return this.installations.recordStateIfAbsent(installationId, status.name(), now) == 1;
 	}
 
-	/** 연결 조건(개인 계정, 계정 주인이 설치)을 넘으면 그 GitHub ID로 가입한 사용자에게 잇는다. 삭제된 설치는 잇지 않는다. */
-	private void linkIfEligible(InstallationAccount account, Instant now) {
-		if (USER_ACCOUNT.equals(account.accountType()) && account.installedByOwner()) {
-			// 잇기 전에 사용자 행을 FOR KEY SHARE로 확인한다. 계정 삭제가 진행 중이면 끝날 때까지 기다렸다가 잇지 않고, 이 트랜잭션이 먼저면
-			// 삭제가 기다렸다가 이은 설치까지 지운다 (S15 후속, CodeRabbit PR #39 리뷰 3).
-			this.users.findUserIdByGithubId(account.accountId())
-				.filter(this.users::holdActive)
-				.ifPresent(userId -> this.installations.claim(userId, account.accountId(), now));
+	/**
+	 * 연결 조건(개인 계정, 계정 주인이 설치)을 넘으면 그 GitHub ID로 가입한(탈퇴하지 않은) 사용자. 잇는 쪽(claim)은 삭제된 설치를 잇지 않는다.
+	 *
+	 * <p>사용자 행을 {@code FOR KEY SHARE}로 확인한다 (S15 후속, CodeRabbit PR #39 리뷰 3). 계정 삭제가 진행 중이면 끝날 때까지 기다렸다가
+	 * 빈 값이 된다. 그러면 설치는 사용자에게 잇지 않은 채(계정 값은 남음) 남는다. 탈퇴 뒤 새로 설치한, 가입하지 않은 사람의 설치와 같다
+	 * (9.8 '가입하지 않은 사람의 값일 수 있음, 설치가 있는 동안'). 이 트랜잭션이 먼저면 삭제가 기다렸다가 이은 설치까지 지운다.
+	 */
+	private Optional<Long> eligibleOwner(InstallationAccount account) {
+		if (!USER_ACCOUNT.equals(account.accountType()) || !account.installedByOwner()) {
+			return Optional.empty();
 		}
+		return this.users.findUserIdByGithubId(account.accountId()).filter(this.users::holdActive);
 	}
 
 }
