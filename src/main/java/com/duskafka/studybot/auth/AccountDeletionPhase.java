@@ -1,0 +1,27 @@
+package com.duskafka.studybot.auth;
+
+/**
+ * 계정 삭제(5.16)의 단계. 이 순서대로 한 트랜잭션에서 지운다 (결정 제안서 011). 순서는 FK가 정한다: 센 풀이({@code study_day_solves})와
+ * 수동 인증({@code self_reports})이 풀이 기록을 가리키고, 연결 레포가 설치 행을 가리킨다. 탈퇴(멤버십)를 맨 앞에 두어 방장인 스터디가 있으면
+ * 아무것도 지우기 전에 거절한다.
+ *
+ * <p>단계마다 참여자({@link AccountDeletionParticipant})가 정확히 하나여야 앱이 뜬다.
+ */
+public enum AccountDeletionPhase {
+
+	/** study: 모든 스터디 탈퇴. 방장인 스터디가 있으면 거절 (R14, 5.16). */
+	MEMBERSHIPS,
+
+	/** progress: 센 풀이({@code study_day_solves}) 삭제. 멤버 일(판정)은 남긴다. */
+	STUDY_DAYS,
+
+	/** verification: 수동 인증과 풀이 기록 삭제. */
+	SOLVES,
+
+	/** notification: 푸시 구독과 받는 사람이 그 사용자인 알림 삭제. */
+	NOTIFICATIONS,
+
+	/** github: 연결 레포와 GitHub App 설치 행 삭제, 커밋 뒤 GitHub 쪽 설치 삭제. */
+	GITHUB
+
+}
