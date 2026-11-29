@@ -30,7 +30,11 @@
 
 서버가 사용자가 입력한 주소로 요청을 보내는 곳이 두 군데 있어요. 그대로 두면 공격자가 내부 주소 (예: 클라우드 메타데이터 주소 `169.254.169.254`)로 요청을 보내게 만들 수 있어요.
 
-- 디스코드 웹훅 URL: `https://discord.com/api/webhooks/` 같은 공식 주소로 시작하는 것만 허용 (T27)
+- 디스코드 웹훅 URL: `https://discord.com/api/webhooks/` 같은 공식 주소만 허용 (T27, S14)
+    - `https`만, 사용자 정보(`user@`) 없이, 포트는 없거나 443, 쿼리·조각 없이, 512자까지. 앞뒤 공백은 지워요
+    - 호스트는 정확히 `discord.com`, `discordapp.com`(옛 도메인), `ptb.discord.com`, `canary.discord.com` 중 하나예요. 소문자로 비교해요. IP 주소·내부 이름·다른 도메인은 모두 걸려요
+    - 경로는 `/api/webhooks/{숫자 ID}/{토큰}`이에요. API 버전이 붙은 `/api/v10/webhooks/…`도 받아요. 그 밖의 경로는 받지 않아요
+    - 통과하면 웹훅 ID·토큰만 남겨 정규화한 주소로 암호화해 저장해요. 보낼 때는 설정한 디스코드 API 주소(기본 `https://discord.com/api`)에 ID·토큰을 붙여요. 사용자가 준 호스트로는 요청이 가지 않아요
 - 웹 푸시 구독 주소: 알려진 푸시 서비스 도메인만 허용 (T28, S13)
     - `https`만, 사용자 정보(`user@`) 없이, 기본 포트(443)만, 2048자까지
     - 호스트: `fcm.googleapis.com`(Chrome), `updates.push.services.mozilla.com`(Firefox), `*.push.apple.com`(Safari), `*.notify.windows.com`(Edge·Windows). 목록은 설정 `studybot.webpush.allowed-hosts`라 브라우저가 새 푸시 서비스를 쓰면 설정으로 더해요
@@ -45,6 +49,7 @@
 - 프론트에서 `dangerouslySetInnerHTML` 쓰지 않기
 - 네이티브 쿼리는 파라미터 바인딩만
 - 디스코드 게시물은 `allowed_mentions`를 비워서 `@everyone` 장난 차단
+- 디스코드 게시물의 제목·요약(스터디 이름·멤버 이름이 들어감)은 마크다운 문자(`` \ * _ ~ ` | > [ ] ``) 앞에 `\`를 붙여 글자 그대로 보이게 함. 모양 바꾸기와 가짜 링크 차단 (5.8 '디스코드', 사람이 정함, 2026-11-28)
 
 **운영 엔드포인트와 오류**
 

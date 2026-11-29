@@ -30,7 +30,7 @@
 | [S11](S11-self-report-exemption.md) | 수동 인증과 면제권 | P1 | S09 | OD-09 | — | 완료 |
 | [S12](S12-daily-judgment.md) | 판정 배치와 기수 자동 연장 | P1 | S11 | OD-07 | — | 완료 |
 | [S13](S13-notification-webpush.md) | 알림 기반과 웹 푸시 | P1 | S11 | OD-11 | H-04 | 완료 |
-| [S14](S14-discord-share.md) | 디스코드·결과 알림·공유 카드 | P1 | S12, S13 | — | H-05 | 완료 |
+| [S14](S14-discord-share.md) | 디스코드·결과 알림·공유 카드 | P1 | S12, S13 | — | H-05, H-10 | 완료 |
 | [S15](S15-account-deletion-admin.md) | 계정 삭제와 운영 도구 | P1 | S07, S12, S13 | — | — | 대기 |
 | [S16](S16-frontend.md) | 프론트엔드 (PWA) | P1 | S10, S11, S14 | OD-10 | H-06 | 대기 |
 | [S17](S17-deploy-artifacts.md) | 배포 산출물 | P1 | S01 | — | H-07, H-08 | 대기 |
@@ -96,6 +96,7 @@ flowchart LR
 | H-07 | 인프라 계정과 서버: Supabase, 도메인, Cloudflare, Lightsail, R2, 예산 알림 (9장) | S17 적용 | |
 | H-08 | 개인정보처리방침 작성과 게시 (9.8) | 운영 시작 전 | |
 | H-09 | 클라우드 환경의 설정 스크립트에 JDK 25 설치 명령 넣기 (첫 세션 보고 참고) | S01 전 | 설정 스크립트 결과는 캐시돼요 |
+| H-10 | 디스코드 웹훅 URL 암호화 키 만들기와 보관, 운영 공개 주소 정하기 (9.6) | S14 배포 전 | 환경 변수 둘: `DISCORD_WEBHOOK_ENCRYPTION_KEY`(비밀, base64 32바이트), `STUDYBOT_PUBLIC_BASE_URL`(운영 도메인, 경로 없는 https). 둘 중 하나라도 없으면 앱이 뜨지 않아요. 키를 바꾸는 절차는 9.6 '디스코드 웹훅 URL 암호화 키' |
 
 ## P1 다음
 

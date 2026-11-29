@@ -46,6 +46,7 @@
 | `GET /api/me/push-subscriptions?page=&size=`     | 내 푸시 구독(기기) 목록                  | 로그인    | P1   |
 | `DELETE /api/me/push-subscriptions/{id}`         | 구독 해제                                | 본인      | P1   |
 | `PUT /api/studies/{id}/channels/discord`         | 디스코드 웹훅 등록·해제                  | 방장      | P1   |
+| `GET /api/studies/{id}/channels/discord`         | 디스코드 웹훅 상태 (등록 여부·켜짐·마지막 오류) | 방장      | P1   |
 | `POST /api/studies/{id}/channels/discord/test`   | 테스트 게시                              | 방장      | P1   |
 | `POST /webhooks/github`                          | GitHub 웹훅 수신                         | 서명      | P1   |
 | `POST /api/studies/{id}/appeals`                 | 이의 신청                                | 멤버      | P2   |
@@ -61,13 +62,16 @@
 
 - 오류 응답은 `application/problem+json`(RFC 9457) 형식으로 통일해요. Spring의 `ProblemDetail`을 써요.
     - 화면이 갈라 처리해야 하는 오류에는 확장 속성 `code`(대문자 스네이크)를 둬요. `detail` 문장은 바뀔 수 있어도 `code`는 바꾸지 않아요. 구분은 `type` URI가 아니라 `code`로 하고, `type`은 `about:blank` 그대로예요 (사람이 정함, 2026-11-26 S10 PR #26).
-    - 지금 있는 값 (모두 409):
+    - 지금 있는 값 (`DISCORD_UNAVAILABLE`만 503, 나머지는 409):
         - `STUDY_DAY_JUDGED`: 판정된 날에 풀이를 더하려 함. 확인 대기 지정(`PATCH /api/me/solves/{id}`, R6. 유예 안에 받았고 R4의 전날 후보인 전날이 실패로 판정된 경우 포함)과 수동 인증 제출. 화면은 이때만 이의 안내를 보여 줘요
         - `SOLVE_NOT_PENDING`: 확인 대기가 아님 / `PROBLEM_ALREADY_IN_COMMIT`: 같은 커밋에 그 문제가 이미 있음 (확인 대기 지정)
         - `SELF_REPORT_DAILY_LIMIT`: 하루 6건째 / `SELF_REPORT_APPROVAL_UNSUPPORTED`: '승인 필요' 스터디 / `PROBLEM_ALREADY_COUNTED`: 그날 이미 센 문제 / `PREVIOUS_DAY_NOT_OPEN`: 유예 중 전날에 R4가 보내지 않음(판정 대상 아님, 쉬는 날, 면제권 씀, 목표 채움), 오늘로 내야 함 (수동 인증 제출, R7)
         - `SELF_REPORT_NOT_ACCEPTED`: 인정 상태가 아님(이미 철회함 등) / `SELF_REPORT_DAY_JUDGED`: 판정된 날의 수동 인증 철회 (이의 안내 없음) / `SAME_PROBLEM_PUSHED_IN_GRACE`: 같은 문제의 풀이(수동 인증 아님)를 다음 날 유예 안에 받아 철회하면 그날 센 문제가 줆 (수동 인증 철회, R7)
         - `GOAL_ALREADY_MET`: 목표를 채운 날 / `EXEMPTION_LIMIT_REACHED`: 이번 기수 면제권을 다 씀 (면제권 사용)
-    - S11의 값과 응답 모양은 S11 PR #29에서 정했어요 (`code` 이름은 에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-26).
+        - `SOLO_STUDY_NO_SHARING`: 혼자 쓰기 스터디의 디스코드 등록·테스트 게시·공유 카드 (R15)
+        - `DISCORD_NOT_REGISTERED`: 테스트 게시인데 등록하지 않았거나 꺼짐 / `DISCORD_WEBHOOK_GONE`: 디스코드가 404·401·403을 줘서 껐음, 다시 등록해야 함 / `DISCORD_WEBHOOK_REJECTED`: 그 밖의 4xx, 끄지 않고 마지막 오류만 남김 (테스트 게시)
+        - 503 `DISCORD_UNAVAILABLE`: 디스코드가 429·5xx를 주거나 연결하지 못함, 잠시 뒤 다시 (테스트 게시)
+    - S11의 값과 응답 모양은 S11 PR #29에서 정했어요 (`code` 이름은 에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-26). 디스코드·공유 카드의 값은 S14 PR #37에서 정했어요 (같은 방식, 2026-11-28).
 - springdoc-openapi로 명세를 자동 생성하고, 이 명세로 프론트의 API 클라이언트를 만들어요 (7장).
 - 목록 API는 전부 페이지네이션해요 (Supabase egress 보호, 9.4).
 - **내 풀이 (`GET /api/me/solves`):** `status`는 선택이고, 풀이 기록 상태(`CONFIRMED`·`PENDING_IDENTIFICATION`·`IGNORED`) 하나로 걸러요. 모르는 값은 400이에요. `from`·`to`·페이지와 함께 쓸 수 있어요. 화면 7번은 확인 대기만 모아 볼 때 `status=PENDING_IDENTIFICATION`을 써요 (사람이 정함, 2026-11-26 S10 PR #26).
@@ -102,6 +106,24 @@
     - 내 구독 목록: 로그인한 사용자의 구독만 ID 순서로 줘요. `GET /api/me/solves`와 같은 페이지 모양(Spring `PagedModel`)이에요. `content[]`에 `{id, createdAt, lastSuccessAt, userAgent}`, `page`에 크기·번호·전체 수가 있어요. `page`는 0부터(기본 0), `size`는 기본 20·최대 50이고 범위 밖이면 400이에요.
         - 구독 주소(`endpoint`)와 키는 내보내지 않아요. 기기를 가리키는 비밀 주소예요 (9.8 최소 노출). 화면이 '이 기기'를 알려면 등록 응답의 `id`를 저장해 써요.
     - 해제: 204예요. 남의 것이나 없는 것은 404예요 (T19).
+- **디스코드 채널 (`/api/studies/{id}/channels/discord`, 5.8·5.9, S14):** S14 PR #37에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-28).
+    - 방장만이에요. 멤버가 아니면 404, 방장이 아닌 멤버는 403이에요. 본문보다 권한을 먼저 봐요 (T19). 등록·해제와 테스트 게시는 혼자 쓰기 스터디면 409 `SOLO_STUDY_NO_SHARING`이에요 (R15).
+    - 응답은 200과 상태 `{registered, enabled, lastError}`예요. 웹훅 주소는 다시 내보내지 않아요 (data-model '디스코드 채널 테이블').
+        - `registered`: 주소가 저장돼 있는지 / `enabled`: 게시하는지(해제했거나 404·401·403으로 꺼졌으면 거짓) / `lastError`: 마지막 실패의 까닭(예: `HTTP_404`), 없으면 `null`
+    - 상태 조회 `GET`: 설정 화면이 처음 열릴 때 쓰는 조회예요. S16에서 만들어요 (사람이 정함, 2026-11-28 "표에 P1으로, S16에서 만듦"). 등록한 적이 없거나 혼자 쓰기 스터디면 200과 `{registered: false, enabled: false, lastError: null}`이에요.
+      조회는 409를 주지 않아요. 혼자 쓰기 스터디는 화면이 스터디 모드를 보고 디스코드 칸을 숨겨요 (사람이 정함, 2026-11-28 "빈 상태, 혼자 쓰기도 200").
+    - 등록·해제 `PUT`: 본문 `{"webhookUrl": "https://discord.com/api/webhooks/…"}`면 등록, `{"webhookUrl": null}`이면 해제예요.
+        - `webhookUrl`이 없거나 문자열·`null`이 아니면 400이에요. 디스코드 공식 웹훅 주소가 아니면 400이에요 (9.7, T27).
+        - 등록하면 켜지고 마지막 오류가 지워져요.
+    - 테스트 게시 `POST …/test`: 한 번 바로 보내고 결과를 알려 줘요.
+        - 꺼져 있으면 409 `DISCORD_NOT_REGISTERED`, 404·401·403이면 끄고 409 `DISCORD_WEBHOOK_GONE`, 그 밖의 4xx는 409 `DISCORD_WEBHOOK_REJECTED`, 429·5xx·연결 실패는 503 `DISCORD_UNAVAILABLE`이에요.
+- **공유 카드 (`GET /api/studies/{id}/share-card?type=today`, 5.9, S14):** S14 PR #37에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-28).
+    - 멤버만이에요. 멤버가 아니면 404예요. 혼자 쓰기 스터디는 409 `SOLO_STUDY_NO_SHARING`이에요. `type`은 `today`만 받고, 없거나 다르면 400이에요(권한을 먼저 봄). 주간 카드는 P2예요.
+    - 200과 `{type, studyId, studyDay, title, summary, url, text, counts: {done, remaining, exempt}}`예요.
+        - `title`·`summary`·`text`는 5.9 '카드 예시' 문구예요. `text`는 '텍스트 복사'용 세 줄이에요.
+        - `url`은 오늘 현황 화면의 절대 주소예요(운영 도메인, 9.6 `STUDYBOT_PUBLIC_BASE_URL`).
+        - `counts`는 판정 대상인 멤버를 상태별로 센 수예요. 지금 탈퇴한 멤버는 빼요 (사람이 정함, 2026-11-28).
+        - 벌금 금액은 넣지 않아요. 켜는 방법은 P2예요 (사람이 정함, 2026-11-28).
 
 ## 4.5 로그인과 권한
 

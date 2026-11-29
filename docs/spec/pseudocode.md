@@ -3,7 +3,7 @@
 > 스펙 문서예요. 사람이 정한 내용만 담아요. 에이전트는 사람이 정한 결정을 `docs/` 브랜치의 문서 전용 PR로 반영하고, 그 밖에 바꿀 게 있으면 PR의 '스펙 변경 제안'에 적어요 (`docs/workflow.md` 4장).
 >
 > - 설계 의도를 보여 주는 의사코드예요. 그대로 옮기지 말고, 부딪히면 규칙(`domain-rules.md`)과 모듈 의존 규칙(`architecture.md` 4.2)을 우선해요.
-> - 알려진 충돌: '판정 배치'의 `createNotification(DAILY_RESULT, ...)`은 judgment → notification 의존이라 4.2 그래프에 없어요. 의존 규칙이 우선이에요 (`architecture.md` '알려진 충돌과 빈 곳' 2번).
+> - 판정 결과 알림(`DAILY_RESULT`)은 judgment가 부르지 않아요. study가 진행 지점을 올리는 트랜잭션에서 이벤트를 발행하고 notification이 같은 트랜잭션에서 행을 넣어요 (사람이 정함 2026-11-28, 결정 제안서 010, `architecture.md` '알려진 충돌과 빈 곳' 2번 다룸).
 
 ## 스터디 일 배정과 풀이 기록 (R4, R5)
 
@@ -97,9 +97,23 @@ every 5 minutes with ShedLock:
                     if rule.penaltyType != NONE:      -- P2부터
                         insert ledger(CHARGE, rule.fineAmount, key = "JUDGE:" + md.id)
                 md.judgedAt = now
-        study.lastJudgedDay = day                     -- 하루치가 모두 끝난 뒤
-        createNotification(DAILY_RESULT, study, day)
+        if any member failed: stop this study         -- 다음 실행이 그날부터 (5.10 처리 순서 3)
+        transaction:                                  -- 하루치가 모두 끝난 뒤 (study.markJudged)
+            if not advance(study.lastJudgedDay = day): stop   -- 이미 그날 뒤면(두 실행이 겹침) 발행하지 않음
+            publish StudyDayJudged(study, day)        -- 결과 알림은 같은 트랜잭션 (결정 제안서 010)
+        -- 이 트랜잭션이 실패하면(결과 알림 행 넣기 실패 포함) 진행 지점도 그대로예요.
+        -- 오류로 세고 이 스터디만 멈춰요. 다른 스터디는 계속 판정하고, 다음 실행이 그날부터 다시 해요.
         day = day + 1
+
+on StudyDayJudged(study, day):                        -- notification 리스너, 위 트랜잭션 안
+    if now >= cal.startOf(day + 2): return            -- 다음 스터디 일까지 지난 날(오래 꺼졌다 따라잡음)은 만들지 않음
+    if no SUCCESS, FAIL, EXEMPT_TICKET result on (study, day): return   -- 쉬는 날, 판정 대상 없음
+    expiresAt = cal.startOf(day + 2)                  -- 판정한 날 다음 스터디 일 끝
+    if study.discordEnabled:
+        insert notifications(DAILY_RESULT, DISCORD, study, day, expiresAt) on conflict do nothing
+    else:                                             -- 혼자 쓰기도 여기 (디스코드 없음, R15)
+        insert notifications(DAILY_RESULT, WEB_PUSH, owner, day, expiresAt) on conflict do nothing
+    -- payload는 숫자만 (예: "11/20 결과: 성공 1명 · 실패 2명"). 디스코드 임베드의 이름은 발송할 때 만듦
 ```
 
 ## 마감 전 알림 (5.8)
@@ -119,7 +133,7 @@ every minute with ShedLock:                          -- 생성
         if any targets:
             if study.mode != SOLO:                    -- 혼자 쓰기는 공유 유도 없음 (R15)
                 insert notifications(SHARE_PROMPT, owner, day) on conflict do nothing
-            if study.discordEnabled: insert notifications(DISCORD_STATUS, study, day) on conflict do nothing
+            if study.discordEnabled: insert notifications(DISCORD_STATUS, study, day, expiresAt = cal.startOf(day + 1)) on conflict do nothing
         study.lastRemindedDay = day
 
 every 5 seconds:                                      -- 발송
@@ -129,6 +143,11 @@ every 5 seconds:                                      -- 발송
     for n in rows:
         n.status = SENDING, n.lockedUntil = now + 2m  -- 먼저 커밋
         if now >= n.expiresAt:            n.status = EXPIRED; continue
+        if n.channel is DISCORD and not n.study.discordEnabled:   -- 해제했거나 404·401·403으로 꺼짐 (S14)
+            if n is DAILY_RESULT:                     -- 결과는 방장 웹 푸시로 대신 (사람이 정함 2026-11-28)
+                insert notifications(DAILY_RESULT, WEB_PUSH, owner, n.day, key = n.key + ":owner",
+                                     expiresAt = n.expiresAt) on conflict do nothing
+            n.status = SKIPPED; continue
         if n is REMINDER and (solved or exempted or left the study): n.status = SKIPPED; continue
         if n is RULE_CHANGED and a newer RULE_CHANGED exists for (n.study, n.user): n.status = SKIPPED; continue
         if n has a user and n.user is no longer a member of n.study: n.status = SKIPPED; continue
@@ -136,6 +155,12 @@ every 5 seconds:                                      -- 발송
         201       → SENT                          -- 한 기기라도 받음
         404, 410  → delete subscription, FAILED   -- 그 기기의 구독만 지움. 다른 기기가 받았거나 재시도면 그쪽을 따름
         429, 5xx  → PENDING, nextAttemptAt = backoff(n.attempts++)   -- Retry-After 또는 30초 × 2^(시도 횟수 − 1), 최대 30분 (5.8)
+        -- 디스코드 행 (S14): 임베드는 이때 DB에서 만들고 allowed_mentions는 비움
+        --   2xx → SENT
+        --   404·401·403 → 리비전이 같을 때 웹훅을 끄고 방장에게 DISCORD_DISABLED, FAILED.
+        --                 DAILY_RESULT면 위처럼 방장 웹 푸시로 대신
+        --   429 → PENDING, nextAttemptAt = Retry-After 헤더(없으면 본문 retry_after)
+        --   5xx·연결 실패 → PENDING, 백오프 / 그 밖 4xx → FAILED (끄지 않음, 마지막 오류만)
     -- 별도 정리: SENDING인데 lockedUntil이 지난 행은 PENDING으로 되돌림
 ```
 
