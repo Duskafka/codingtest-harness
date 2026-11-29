@@ -94,4 +94,16 @@ public interface LinkedRepositoryRepository extends JpaRepository<LinkedReposito
 	int deactivateRepositories(@Param("installationId") long installationId,
 			@Param("repoIds") Collection<Long> repoIds, @Param("now") Instant now);
 
+	/**
+	 * 이 사용자의 연결 행과, 이 사용자에게 이은 설치를 가리키는 연결 행을 지운다 (계정 삭제, 5.16). 설치 행보다 먼저 지운다(FK). 연결을 바꾸거나
+	 * 끊을 때와 달리 탈퇴 때는 행을 지운다 (data-model 'GitHub 연결 테이블').
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(value = """
+			delete from studybot.linked_repositories
+			where user_id = :userId
+				or installation_id in (select installation_id from studybot.github_installations where user_id = :userId)
+			""", nativeQuery = true)
+	int deleteForAccountDeletion(@Param("userId") long userId);
+
 }

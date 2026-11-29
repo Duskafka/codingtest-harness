@@ -1,5 +1,6 @@
 package com.duskafka.studybot.github.push;
 
+import com.duskafka.studybot.auth.UserDirectory;
 import com.duskafka.studybot.github.persistence.LinkedRepository;
 import com.duskafka.studybot.github.persistence.LinkedRepositoryRepository;
 import com.duskafka.studybot.github.webhook.GithubEvent;
@@ -52,6 +53,8 @@ class PushEventHandler implements GithubEventHandler {
 
 	private final GithubSolveRecorder solveRecorder;
 
+	private final UserDirectory userDirectory;
+
 	@Override
 	public GithubEvent event() {
 		return GithubEvent.PUSH;
@@ -70,6 +73,12 @@ class PushEventHandler implements GithubEventHandler {
 		}
 		LinkedRepository repo = found.get();
 		if (!(BRANCH_REF_PREFIX + repo.getDefaultBranch()).equals(payload.ref())) {
+			return HandlingResult.IGNORED;
+		}
+		if (!userDirectory.holdActive(repo.getUserId())) {
+			// 계정 삭제와 겹쳤다: 삭제가 사용자 행을 잠근 동안 기다렸다가, 삭제가 커밋된 것을 봤다. 연결 행은 삭제 전 상태로 읽혔지만 풀이 기록을
+			// 남기지 않는다 (S15, 결정 제안서 011 '잠금'). 삭제보다 먼저 이 트랜잭션이 잡았으면 삭제가 기다렸다가 이 풀이 기록까지 지운다.
+			log.info("탈퇴한 사용자의 push라 무시해요: inbox={}, repo={}", event.inboxId(), repoId);
 			return HandlingResult.IGNORED;
 		}
 		List<GithubCommit> commits = commits(payload);

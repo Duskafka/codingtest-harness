@@ -77,4 +77,9 @@ public interface PushSubscriptionRepository extends JpaRepository<PushSubscripti
 			nativeQuery = true)
 	int markFailure(@Param("id") long id);
 
+	/** 이 사용자의 푸시 구독을 모두 지운다 (계정 삭제, 5.16, security.md 9.8 '탈퇴 시 삭제'). */
+	@Modifying(flushAutomatically = true)
+	@Query(value = "delete from studybot.push_subscriptions where user_id = :userId", nativeQuery = true)
+	int deleteByUserId(@Param("userId") long userId);
+
 }

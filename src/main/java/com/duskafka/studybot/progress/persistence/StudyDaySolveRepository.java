@@ -100,4 +100,9 @@ public interface StudyDaySolveRepository extends JpaRepository<StudyDaySolve, Lo
 	List<MemberDayRepository.UserCount> countByUser(@Param("studyId") long studyId, @Param("fromDay") LocalDate fromDay,
 			@Param("toDay") LocalDate toDay);
 
+	/** 이 사용자가 센 풀이를 모든 스터디에서 지운다 (계정 삭제, 5.16). 멤버 일의 센 수는 고치지 않는다(판정 근거로 남김). */
+	@Modifying(flushAutomatically = true)
+	@Query(value = "delete from studybot.study_day_solves where user_id = :userId", nativeQuery = true)
+	int deleteByUserId(@Param("userId") long userId);
+
 }

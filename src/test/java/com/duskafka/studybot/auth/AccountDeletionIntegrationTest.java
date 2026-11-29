@@ -22,6 +22,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -338,12 +339,12 @@ class AccountDeletionIntegrationTest {
 		jdbc.sql("update studybot.users set avatar_url = :url where id = :id").param("url", url).param("id", userId).update();
 	}
 
-	private Instant leftAt(long membershipId) {
-		Timestamp leftAt = jdbc.sql("select left_at from studybot.memberships where id = :id")
+	private @Nullable Instant leftAt(long membershipId) {
+		return jdbc.sql("select left_at from studybot.memberships where id = :id")
 			.param("id", membershipId)
-			.query(Timestamp.class)
-			.single();
-		return leftAt == null ? null : leftAt.toInstant();
+			.query((rs, rowNum) -> rs.getTimestamp("left_at") == null ? null : rs.getTimestamp("left_at").toInstant())
+			.list()
+			.getFirst();
 	}
 
 	private long count(String table, long userId) {

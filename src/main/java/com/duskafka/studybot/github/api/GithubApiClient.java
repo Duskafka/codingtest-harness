@@ -14,6 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -136,6 +137,42 @@ public class GithubApiClient {
 							Boolean.TRUE.equals(repo.isPrivate())))
 					.toList();
 		return new RepositoryPage(body.totalCount(), repositories);
+	}
+
+	/**
+	 * GitHub App 설치를 지운다 ({@code DELETE /app/installations/{installation_id}}, App JWT). 계정 삭제가 커밋된 뒤 부른다 (S15 만들 것 3,
+	 * 5.16). GitHub는 지우면 204, 없는 설치면 404로 답한다. 404는 이미 없는 것(사용자가 먼저 지움 등)이라 지운 것으로 본다.
+	 *
+	 * @return 지웠으면 {@link InstallationRemoval#DELETED}, 이미 없었으면 {@link InstallationRemoval#ALREADY_GONE}
+	 * @throws GithubApiUnavailableException 그 밖의 응답이나 연결 실패
+	 */
+	public InstallationRemoval deleteInstallation(long installationId) {
+		try {
+			this.rest.delete()
+				.uri("/app/installations/{installationId}", installationId)
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + this.jwt.create())
+				.retrieve()
+				.toBodilessEntity();
+			return InstallationRemoval.DELETED;
+		}
+		catch (HttpClientErrorException.NotFound ex) {
+			log.info("GitHub에 이미 없는 설치예요: installation={}", installationId);
+			return InstallationRemoval.ALREADY_GONE;
+		}
+		catch (RestClientException ex) {
+			throw unavailable("설치 삭제", installationId, ex);
+		}
+	}
+
+	/** 설치 삭제의 결과. */
+	public enum InstallationRemoval {
+
+		/** 이번에 지웠다 (204). */
+		DELETED,
+
+		/** GitHub에 이미 없었다 (404). */
+		ALREADY_GONE
+
 	}
 
 	private static GithubApiUnavailableException unavailable(String operation, long installationId,

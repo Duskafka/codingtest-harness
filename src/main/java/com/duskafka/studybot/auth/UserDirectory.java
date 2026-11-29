@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 다른 모듈이 사용자를 찾을 때 쓰는 공개 API. 엔티티는 내주지 않고 필요한 값만 준다. */
@@ -30,6 +31,18 @@ public class UserDirectory {
 			return List.of();
 		}
 		return this.userRepository.findProfiles(userIds);
+	}
+
+	/**
+	 * 이 사용자가 탈퇴하지 않았는지 확인하고, 부르는 쪽 트랜잭션이 끝날 때까지 계정 삭제가 그 사이에 끼지 못하게 한다 (S15, 결정 제안서 011
+	 * '잠금'). 사용자 행을 {@code FOR KEY SHARE}로 잡는다. 계정 삭제가 진행 중이면 끝날 때까지 기다렸다가 다시 보므로, 삭제가 커밋됐으면
+	 * 거짓이다. 이 사용자의 개인정보를 새로 남기기 전(push로 풀이 기록)에 부른다.
+	 *
+	 * @return 탈퇴하지 않았으면 참
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public boolean holdActive(long userId) {
+		return this.userRepository.holdActive(userId).isPresent();
 	}
 
 }

@@ -62,8 +62,12 @@ class AccountDeletionSessionIntegrationTest extends LoginTestSupport {
 				""").param("owner", ownerId).query(Long.class).single();
 		jdbc.sql("""
 				insert into studybot.memberships (study_id, user_id, role, joined_at, judged_from)
-				values (:studyId, :userId, 'MEMBER', now(), date '2026-01-02')
-				""").param("studyId", studyId).param("userId", oldUserId).update();
+				values (:studyId, :userId, 'MEMBER', :joinedAt, date '2026-01-02')
+				""")
+			.param("studyId", studyId)
+			.param("userId", oldUserId)
+			.param("joinedAt", java.sql.Timestamp.from(clock.instant().minusSeconds(3600)))
+			.update();
 		assertThat(withSession(mvc.delete().uri("/api/me"), first.session()).cookie(new Cookie(XSRF_COOKIE, csrf))
 			.header(XSRF_HEADER, csrf)).hasStatus(HttpStatus.OK);
 

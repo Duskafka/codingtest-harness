@@ -162,4 +162,9 @@ public interface SolveRecordRepository extends JpaRepository<SolveRecord, Long> 
 	int identify(@Param("id") long id, @Param("userId") long userId, @Param("platform") String platform,
 			@Param("problemNo") String problemNo);
 
+	/** 이 사용자의 풀이 기록을 모두 지운다 (계정 삭제, 5.16, security.md 9.8 '탈퇴 시 삭제'). 센 풀이·수동 인증을 먼저 지워야 한다(FK). */
+	@Modifying(flushAutomatically = true)
+	@Query(value = "delete from studybot.solve_records where user_id = :userId", nativeQuery = true)
+	int deleteByUserId(@Param("userId") long userId);
+
 }
