@@ -52,7 +52,7 @@
 | `POST /admin/webhook-inbox/{id}/reprocess`       | 실패한 수신함 행 다시 처리 (5.17)        | 관리자    | P1   |
 | `POST /admin/studies/{id}/days/{date}/rejudge`   | 특정 스터디·날짜 다시 판정 (5.17)        | 관리자    | P1   |
 | `POST /admin/solves/reanalysis`                  | 확인 대기 풀이 다시 분석 (5.4, 5.17)     | 관리자    | P1   |
-| `GET /admin/notifications?status=&type=&studyId=&userId=&page=&size=` | 알림 발송 상태 조회 (5.17) | 관리자 | P1 |
+| `GET /admin/notifications`                       | 알림 발송 상태 조회 (5.17)               | 관리자    | P1   |
 | `POST /api/studies/{id}/appeals`                 | 이의 신청                                | 멤버      | P2   |
 | `POST /api/studies/{id}/appeals/{aid}/decision`  | 이의 결정                                | 방장      | P2   |
 | `GET /api/studies/{id}/ledger?userId=`           | 원장 조회                                | 멤버      | P2   |
