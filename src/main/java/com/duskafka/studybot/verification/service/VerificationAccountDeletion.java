@@ -3,6 +3,7 @@ package com.duskafka.studybot.verification.service;
 import com.duskafka.studybot.auth.AccountDeletionFollowUp;
 import com.duskafka.studybot.auth.AccountDeletionParticipant;
 import com.duskafka.studybot.auth.AccountDeletionPhase;
+import com.duskafka.studybot.auth.AccountToDelete;
 import com.duskafka.studybot.verification.persistence.SelfReportRepository;
 import com.duskafka.studybot.verification.persistence.SolveRecordRepository;
 import java.util.Optional;
@@ -30,7 +31,8 @@ class VerificationAccountDeletion implements AccountDeletionParticipant {
 
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
-	public Optional<AccountDeletionFollowUp> erase(long userId) {
+	public Optional<AccountDeletionFollowUp> erase(AccountToDelete account) {
+		long userId = account.userId();
 		this.selfReports.deleteByUserId(userId);
 		this.solveRecords.deleteByUserId(userId);
 		return Optional.empty();

@@ -38,7 +38,8 @@ class AdminNotificationController {
 			@RequestParam(required = false) @Nullable Long userId, @RequestParam(defaultValue = "0") @Min(0) int page,
 			@RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int size,
 			@AuthenticationPrincipal LoginUser admin) {
-		log.debug("관리자가 알림 발송 상태를 봐요: admin={}", admin.userId());
+		log.info("관리자가 알림 발송 상태를 봐요: admin={}, status={}, type={}, study={}, user={}", admin.userId(), status,
+				type, studyId, userId);
 		return this.query.find(new Filter(status, type, studyId, userId), page, size);
 	}
 

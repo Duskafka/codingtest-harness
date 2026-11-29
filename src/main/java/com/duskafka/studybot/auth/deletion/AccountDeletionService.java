@@ -3,6 +3,7 @@ package com.duskafka.studybot.auth.deletion;
 import com.duskafka.studybot.auth.AccountDeletionFollowUp;
 import com.duskafka.studybot.auth.AccountDeletionFollowUpResult;
 import com.duskafka.studybot.auth.AccountDeletionParticipant;
+import com.duskafka.studybot.auth.AccountToDelete;
 import com.duskafka.studybot.auth.persistence.UserRepository;
 import com.duskafka.studybot.auth.session.UserSessions;
 import com.duskafka.studybot.common.error.UnauthorizedException;
@@ -63,11 +64,12 @@ public class AccountDeletionService {
 	 */
 	public List<AccountDeletionFollowUpResult> delete(long userId) {
 		List<AccountDeletionFollowUp> followUps = Objects.requireNonNull(this.transaction.execute(status -> {
-			this.userRepository.lockActiveForDeletion(userId)
+			long githubId = this.userRepository.lockActiveForDeletion(userId)
 				.orElseThrow(() -> new UnauthorizedException("로그인이 필요해요."));
+			AccountToDelete account = new AccountToDelete(userId, githubId);
 			List<AccountDeletionFollowUp> pending = new ArrayList<>();
 			for (AccountDeletionParticipant participant : this.participants) {
-				participant.erase(userId).ifPresent(pending::add);
+				participant.erase(account).ifPresent(pending::add);
 			}
 			this.userSessions.deleteAll(userId);
 			Instant now = this.clock.instant();

@@ -3,6 +3,7 @@ package com.duskafka.studybot.study.service;
 import com.duskafka.studybot.auth.AccountDeletionFollowUp;
 import com.duskafka.studybot.auth.AccountDeletionParticipant;
 import com.duskafka.studybot.auth.AccountDeletionPhase;
+import com.duskafka.studybot.auth.AccountToDelete;
 import com.duskafka.studybot.common.error.ConflictException;
 import com.duskafka.studybot.study.persistence.Membership;
 import com.duskafka.studybot.study.persistence.MembershipRepository;
@@ -46,7 +47,8 @@ class StudyAccountDeletion implements AccountDeletionParticipant {
 
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
-	public Optional<AccountDeletionFollowUp> erase(long userId) {
+	public Optional<AccountDeletionFollowUp> erase(AccountToDelete account) {
+		long userId = account.userId();
 		List<Membership> memberships = new ArrayList<>();
 		List<Long> ownedStudyIds = new ArrayList<>();
 		for (long studyId : this.membershipRepository.findActiveStudyIds(userId)) {

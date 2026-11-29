@@ -18,6 +18,6 @@ public interface AccountDeletionParticipant {
 	 *
 	 * @return 커밋 뒤 트랜잭션 밖에서 할 일(외부 API 등). 없으면 빈 값
 	 */
-	Optional<AccountDeletionFollowUp> erase(long userId);
+	Optional<AccountDeletionFollowUp> erase(AccountToDelete account);
 
 }

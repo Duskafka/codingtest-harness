@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.duskafka.studybot.auth.AccountDeletionFollowUp;
 import com.duskafka.studybot.auth.AccountDeletionParticipant;
 import com.duskafka.studybot.auth.AccountDeletionPhase;
+import com.duskafka.studybot.auth.AccountToDelete;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -65,7 +66,7 @@ class AccountDeletionParticipantsTest {
 			}
 
 			@Override
-			public Optional<AccountDeletionFollowUp> erase(long userId) {
+			public Optional<AccountDeletionFollowUp> erase(AccountToDelete account) {
 				return Optional.empty();
 			}
 

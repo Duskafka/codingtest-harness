@@ -43,9 +43,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
 	 * 탈퇴하지 않은 사용자 행을 {@code FOR UPDATE}로 잠근다 (계정 삭제, 결정 제안서 011). Hibernate의 쓰기 잠금({@code FOR NO KEY UPDATE})과 달리
 	 * {@code FOR KEY SHARE}와 부딪혀서, 풀이를 기록하려는 push 처리({@link #holdActive})가 삭제가 끝날 때까지 기다린다.
 	 *
-	 * @return 잠갔으면 사용자 ID, 없거나 이미 탈퇴했으면 빈 값
+	 * @return 잠갔으면 그 사용자의 GitHub ID(익명화 전 값), 없거나 이미 탈퇴했으면 빈 값
 	 */
-	@Query(value = "select id from studybot.users where id = :id and deleted_at is null for update", nativeQuery = true)
+	@Query(value = "select github_id from studybot.users where id = :id and deleted_at is null for update",
+			nativeQuery = true)
 	Optional<Long> lockActiveForDeletion(@Param("id") long id);
 
 	/**

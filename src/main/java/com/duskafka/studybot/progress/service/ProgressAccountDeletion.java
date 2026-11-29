@@ -3,6 +3,7 @@ package com.duskafka.studybot.progress.service;
 import com.duskafka.studybot.auth.AccountDeletionFollowUp;
 import com.duskafka.studybot.auth.AccountDeletionParticipant;
 import com.duskafka.studybot.auth.AccountDeletionPhase;
+import com.duskafka.studybot.auth.AccountToDelete;
 import com.duskafka.studybot.progress.persistence.StudyDaySolveRepository;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -28,7 +29,8 @@ class ProgressAccountDeletion implements AccountDeletionParticipant {
 
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
-	public Optional<AccountDeletionFollowUp> erase(long userId) {
+	public Optional<AccountDeletionFollowUp> erase(AccountToDelete account) {
+		long userId = account.userId();
 		this.studyDaySolves.deleteByUserId(userId);
 		return Optional.empty();
 	}

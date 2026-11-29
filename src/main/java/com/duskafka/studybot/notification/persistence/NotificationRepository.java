@@ -94,12 +94,4 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 	int retryLater(@Param("id") long id, @Param("token") Instant token, @Param("nextAttemptAt") Instant nextAttemptAt,
 			@Param("lastError") String lastError);
 
-	/**
-	 * 받는 사람이 이 사용자인 알림을 모두 지운다 (계정 삭제). 발송기가 가져간 행이 지워져도 발송기는 결과를 남기지 못했다고 기록만 하고 넘어간다.
-	 * 받는 사람이 없는 스터디 알림(디스코드)은 남는다.
-	 */
-	@Modifying(flushAutomatically = true)
-	@Query(value = "delete from studybot.notifications where user_id = :userId", nativeQuery = true)
-	int deleteByUserId(@Param("userId") long userId);
-
 }

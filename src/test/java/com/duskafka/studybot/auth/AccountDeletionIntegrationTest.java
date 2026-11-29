@@ -106,8 +106,8 @@ class AccountDeletionIntegrationTest {
 		long leaverInboxId = inboxOf(leaverSolve);
 		insertSubscription(leaver);
 		long stayerSubscription = insertSubscription(stayer);
-		notifications.insertPending("REMINDER", study.studyId(), leaver, NOV_20, "{}", NOV_20_NOON,
-				NOV_20_NOON.plusSeconds(3600));
+		long leaverNotification = notifications.insertPending("REMINDER", study.studyId(), leaver, NOV_20, "{}",
+				NOV_20_NOON, NOV_20_NOON.plusSeconds(3600));
 		long stayerNotification = notifications.insertPending("REMINDER", study.studyId(), stayer, NOV_20, "{}",
 				NOV_20_NOON, NOV_20_NOON.plusSeconds(3600));
 		GithubConnectionRows.TestUser leaverAccount = account(leaver);
@@ -138,7 +138,9 @@ class AccountDeletionIntegrationTest {
 		assertThat(count("study_day_solves", leaver)).as("센 풀이").isZero();
 		assertThat(count("self_reports", leaver)).as("수동 인증").isZero();
 		assertThat(count("push_subscriptions", leaver)).as("푸시 구독").isZero();
-		assertThat(count("notifications", leaver)).as("받는 사람이 탈퇴한 사용자인 알림").isZero();
+		assertThat(notifications.byId(leaverNotification).status())
+			.as("알림 기록은 남긴다 (지표 10.1, data-model '알림 테이블'. 지우는 것은 스펙 변경 제안)")
+			.isEqualTo("PENDING");
 		assertThat(count("linked_repositories", leaver)).as("연결 레포").isZero();
 		assertThat(count("github_installations", leaver)).as("설치 행").isZero();
 		assertThat(github.installation(activeInstallation)).isEmpty();
@@ -263,6 +265,30 @@ class AccountDeletionIntegrationTest {
 		assertThat(userRow(leaver).get("github_id")).isNull();
 		assertThat(github.installation(installation)).isEmpty();
 		assertThat(GithubApiStub.deleteInstallationRequests(installation)).as("같은 요청 안에서 다시 시도하지 않는다").hasSize(1);
+	}
+
+	@Test
+	@DisplayName("9.8·S15: 가입 전에 설치했는데 아직 사용자에게 잇지 못한 설치도 지우고 GitHub에서도 지운다")
+	void deletesPreSignupInstallationNotYetClaimed() {
+		long leaver = rows.newUser("unclaimed-leaver");
+		GithubConnectionRows.TestUser account = account(leaver);
+		long unclaimed = GithubConnectionRows.newInstallationId();
+		github.insertInstallation(unclaimed, null, account.githubId(), "User", account.githubId(), "ACTIVE",
+				NOV_20_NOON.minusSeconds(3600));
+		long otherAccount = GithubConnectionRows.newInstallationId();
+		long otherGithubId = GithubConnectionRows.newGithubId();
+		github.insertInstallation(otherAccount, null, otherGithubId, "User", otherGithubId, "ACTIVE",
+				NOV_20_NOON.minusSeconds(3600));
+		GithubApiStub.stubDeleteInstallation(unclaimed, 202);
+
+		MvcTestResult result = api.delete(leaver, "/api/me");
+
+		assertThat(result).hasStatus(HttpStatus.OK);
+		assertThat(TestApi.json(result).get("githubApp").get("result").asString()).isEqualTo("REMOVED");
+		assertThat(github.installation(unclaimed)).as("이 사람 계정의 가입 전 설치").isEmpty();
+		assertThat(GithubApiStub.deleteInstallationRequests(unclaimed)).hasSize(1);
+		assertThat(github.installation(otherAccount)).as("다른 계정의 설치는 그대로").isPresent();
+		assertThat(GithubApiStub.deleteInstallationRequests(otherAccount)).isEmpty();
 	}
 
 	@Test

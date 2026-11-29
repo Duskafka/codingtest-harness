@@ -18,7 +18,7 @@ public enum AccountDeletionPhase {
 	/** verification: 수동 인증과 풀이 기록 삭제. */
 	SOLVES,
 
-	/** notification: 푸시 구독과 받는 사람이 그 사용자인 알림 삭제. */
+	/** notification: 푸시 구독 삭제. 알림 기록은 남긴다 (지표, data-model '알림 테이블'). */
 	NOTIFICATIONS,
 
 	/** github: 연결 레포와 GitHub App 설치 행 삭제, 커밋 뒤 GitHub 쪽 설치 삭제. */
