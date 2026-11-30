@@ -76,6 +76,14 @@ public class Study {
 		this.name = Objects.requireNonNull(newName, "newName");
 	}
 
+	/**
+	 * 스터디를 닫는다. 계정 삭제로 마지막 활성 멤버가 나갈 때만 부른다 (5.16, R14). 닫힌 스터디는 판정 배치·마감 전 알림·초대 수락에서
+	 * 빠진다.
+	 */
+	public void close() {
+		this.status = StudyStatus.CLOSED;
+	}
+
 	/** 방장을 바꾼다. 멤버십의 역할도 함께 바꿔야 한다 ({@link Membership#promoteToOwner()}). */
 	public void changeOwner(long newOwnerId) {
 		this.ownerId = newOwnerId;

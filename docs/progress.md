@@ -2,6 +2,14 @@
 
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
+## 2026-11-29 S15 후속: 혼자 남은 방장 탈퇴, 닫힌 스터디, 알림 90일 정리 (같은 세션, S15 마무리)
+- 한 일: S15 미체크 수용 기준 셋. 계정 삭제의 study 단계가 다른 활성 멤버가 없는 스터디의 방장도 탈퇴시키고 그 스터디를 `CLOSED`로(V13: `studies_status_ck`에 CLOSED), 닫힌 스터디의 초대 수락은 410(미리보기는 그대로), 알림 90일 정리 작업(`notification.retention`, ShedLock `notification-retention`, 매시 47분, 500행씩, 상태 무관). 배치·생성기가 목록을 읽은 뒤 닫혀도 건너뛰게 `StudySeasons#prepare`(스터디 행 잠금 뒤)·`JudgingDays#nextDue`·`ReminderDays#due`에서 상태 확인. `StudyStatus` 주석, 결정 011 '잠금'·검증 방법, S15 체크·'완료'
+- 상태: 빌드 통과 (1000개, 새 10개). 구현 전 새 테스트 10개 중 8개 실패(남은 둘은 수락이 먼저면 409·섞인 409에 닫지 않음, 지금 동작 고정). 조건 빼 보기 10개 모두 걸림. spec-reviewer '수정 필요'(필수 1: GROUP 테스트 준비 데이터) 반영
+- 사람이 정한 것 (2026-11-29, 모두 Recommended): docs PR #41의 결정(혼자 남은 방장 탈퇴, CLOSED, 남은 날 미판정, 알림 90일, '위임 먼저'), 기존 테스트 "멤버를 더해 409 유지"(`ownerCannotDeleteAccount` 준비 데이터에 활성 멤버 하나. 기대값은 그대로, PR에서 요청)
+- 다음: PR 검토 → 병합 → 새 세션 S17 배포 산출물 (architecture 4.1 Nginx `/admin/*`, 런북 rejudge·webhook-replay는 api.md '관리자 도구')
+- 막힌 것: 없음. 알려진 한계: 면제권 사용과 자기 계정 삭제의 교착(결정 011 '잠금' 알려진 예외)은 그대로
+- PR: #42
+
 ## 2026-11-29 S15 스펙 변경 제안과 열린 질문 결정 반영 (docs PR, 단계 진행 아님)
 - 한 일: PR #39 제안 1~10, PR #40 제안 1~3 반영(범위는 승인된 계획). 결정 011·012 받아 적어 확정(011 '결정'에 혼자 남은 방장 예외), '잠금'에 CodeRabbit PR #40 지적(위임이 먼저면 409). 이 PR 열린 질문 넷의 결정: 알림 90일 정리, 빈 스터디 `CLOSED`(glossary·data-model·R14·5.16), 관리자·재분석 세부를 api.md·5.17·5.4에, S15 만들 것 7·8과 새 수용 기준 둘(미체크). 3차 검토 뒤 남은 날 미판정(R14 예외), 흐름도 '위임 먼저'·스터디 닫기 백로그
 - 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎). spec-reviewer 1·2차 '수정 필요' 모두 반영, 3차 '수정 필요' 반영, 4차 검토
@@ -144,14 +152,7 @@
 - PR: #27
 
 ## 2026-11-25 S10 오늘 현황·내 풀이·확인 대기 지정 (세션 1/1)
-- 한 일: 만들 것 1~5. `GET /api/studies/{id}/today`·`/days/{date}`(progress: 그날 멤버였던 사람의 DONE/REMAINING/EXEMPT/NOT_JUDGED, 판정 결과, 최근 배정 50개를 수신 시각 순서로, 출처 = 수동 표시 자리), `GET /api/me/solves`(확인 대기 포함, from·to 오프셋 있는 ISO 8601, 크기 50까지), `PATCH /api/me/solves/{id}`(verification: 내 확인 대기 잠금 → 문제 채움 → `StudyDayAssignment#assignIdentified`). study `StudyDays`·`StudyDayContext`, auth `UserDirectory#profilesOf`, progress 조회 포트 `SolveRecordDetails`(verification 구현), `RuleVersionCalendar#graceEndOf`. 테이블 변경 없음
-- 상태: 빌드 통과 (테스트 651개). 구현 전 새 테스트 52개 중 49개 실패(통과 3개는 엔드포인트가 없어도 404인 T19, 조건 빼 보기로 확인). 조건 빼 보기 16개 모두 해당 테스트 실패(2개는 처음에 빠져 테스트를 더함). `/today`는 멤버 3명·30명 모두 9문장. 측정(18만 행): p50 11.5ms·p95 19.4ms, 주요 쿼리는 인덱스 사용. spec-reviewer '수정 필요'(코드 위반 없음, 필수 1: 아래 R6 해석) → 사람에게 물어 반영, 고려 11건 중 6건 코드·설명 반영, 나머지는 PR 판단 기록·열린 질문
-- 사람이 정한 것 (2026-11-25, 지시 "S10 시작해", 세션 선택지, 모두 Recommended): 브랜치 "feat/S10-today-status", 일부 스터디만 판정된 날 "전부 409, 아무것도 안 바꿈", 최근 풀이 "조회 포트". spec-reviewer 뒤: 유예 안 확인 대기의 전날이 이미 FAIL "FAIL이면 409"(받은 시각에는 전날로 갔을 풀이, R6. 전날이 성공·면제면 받은 날로)
-- PR 열린 질문 결정 (2026-11-26, 지시 "열린 질문을 결정해보자 선택지와 각각의 장단점을 가져와 내가 선택할게", 세션 선택지, 모두 Recommended): 상태 필터 "status 필터 추가", 409 구분 "code 속성 추가", '판정됐다' 기준 "멤버 일 결과 그대로", 가입 전 풀이 "지금대로 둠". 앞의 둘은 구현(`GET /api/me/solves?status=`, 409 `code`: STUDY_DAY_JUDGED·SOLVE_NOT_PENDING·PROBLEM_ALREADY_IN_COMMIT, `ConflictException(code, detail)`). CodeRabbit 2건도 반영: 동시 지정의 UNIQUE 위반 → 409(`pg_stat_activity`로 결정적 재현), 현황 조회 REPEATABLE_READ. 새 테스트 8개 실패 확인 뒤 구현, 조건 빼 보기 3개 모두 걸림, 빌드 통과(654개)
-- 다음: PR 검토 → 병합 → 받아들인 스펙 변경 제안을 docs PR로(R6 늦은 지정의 '그날'·'판정됐다' 기준, api.md `status` 파라미터와 오류 `code` 규칙, glossary `MemberDayStatus`·`ExemptReason`) → S11(수동 인증과 면제권, OD-09)
-- 막힌 것: 없음
-- 참고: S11·S12에 넘길 것 — 확인 대기 지정은 풀이 기록 행 → 멤버 일 행들(007 전역 순서) 순서로 잠근다. 풀이 기록과 멤버 일을 함께 잠그는 흐름(수동 인증 철회 등)은 같은 순서를 따라야 교착이 없다. 409의 '판정됐다'는 그 사용자 멤버 일의 `result`로 본다(가입 전·기수 밖 날은 결과가 없어 409 없이 기록, 판정에 영향 없음, 사람이 정함 2026-11-26). S12가 `last_judged_day`를 만들어도 이 기준은 그대로다. 현황 `status`는 지금 센 수로 정하고 판정 결과는 `result`로 따로 준다(S12가 금액 표시를 더할 자리). 화면이 갈라야 하는 오류에는 problem+json `code`를 둔다(`ConflictException(code, detail)`, 대문자 스네이크). S11·S12의 새 409도 화면이 가를 필요가 있으면 이 방식을 쓴다. 웹훅 테스트의 배정 대역은 익명 클래스가 됐다. 새 테스트는 `TestApi`(로그인·CSRF 요청 도우미)와 `StudyDayRows`(githubSolve·pendingSolve·markJudged)를 쓴다
-- PR: #26
+- 요약: `GET /api/studies/{id}/today`·`/days/{date}`, `GET /api/me/solves`(`status` 필터), `PATCH /api/me/solves/{id}`(확인 대기 지정, 풀이 기록 → 멤버 일 순서로 잠금), 409 `code`(`ConflictException(code, detail)`). 사람이 정함: 브랜치, 일부만 판정된 날 "전부 409", "조회 포트", 유예 안 확인 대기의 전날이 FAIL이면 409(R6), 열린 질문 넷. 빌드 통과(654개). PR: #26
 
 ## 2026-11-25 S09 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
 - 요약: PR #24 제안 1~3과 결정 반영(5.5 잠금 순서·배정할 때의 멤버십, 부록 D, data-model 멤버 일 메모, R4·R14, Q2, 결정 대장 007·ADR-006, S09·S10·S12 문서). spec-reviewer 1·2차 지적은 사람에게 물어 반영(같은 날 재가입, 탈퇴 기준). PR: #25
