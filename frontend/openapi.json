@@ -1,0 +1,2599 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "title" : "OpenAPI definition",
+    "version" : "v0"
+  },
+  "paths" : {
+    "/admin/notifications" : {
+      "get" : {
+        "operationId" : "notifications",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "PENDING", "SENDING", "SENT", "FAILED", "SKIPPED", "EXPIRED" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "type",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "REMINDER", "SHARE_PROMPT", "RULE_CHANGED", "DISCORD_STATUS", "DAILY_RESULT", "DISCORD_DISABLED" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "studyId",
+          "required" : false,
+          "schema" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          }
+        }, {
+          "in" : "query",
+          "name" : "userId",
+          "required" : false,
+          "schema" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "minimum" : 0
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 100,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NotificationStatusPage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-notification-controller" ]
+      }
+    },
+    "/admin/solves/reanalysis" : {
+      "post" : {
+        "operationId" : "reanalyze",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReanalysisRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReanalysisSummary"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-solve-controller" ]
+      }
+    },
+    "/admin/studies/{studyId}/days/{studyDay}/rejudge" : {
+      "post" : {
+        "operationId" : "rejudge",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "path",
+          "name" : "studyDay",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RejudgeSummary"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-judgment-controller" ]
+      }
+    },
+    "/admin/webhook-inbox/{inboxId}/reprocess" : {
+      "post" : {
+        "operationId" : "reprocess",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "inboxId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReprocessResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-webhook-inbox-controller" ]
+      }
+    },
+    "/api/github/install-url" : {
+      "get" : {
+        "operationId" : "installUrl",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InstallUrlResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "github-connection-controller" ]
+      }
+    },
+    "/api/invitations/{token}" : {
+      "get" : {
+        "operationId" : "preview",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "token",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InvitationPreviewResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "invitation-controller" ]
+      }
+    },
+    "/api/invitations/{token}/accept" : {
+      "post" : {
+        "operationId" : "accept",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "token",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AcceptInvitationResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "invitation-controller" ]
+      }
+    },
+    "/api/me" : {
+      "delete" : {
+        "operationId" : "delete",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object",
+                  "additionalProperties" : {
+                    "$ref" : "#/components/schemas/FollowUpResponse"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "me-controller" ]
+      },
+      "get" : {
+        "operationId" : "me",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MeResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "me-controller" ]
+      }
+    },
+    "/api/me/github/repositories" : {
+      "get" : {
+        "operationId" : "repositories",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "maximum" : 1000,
+            "minimum" : 0
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 30,
+            "maximum" : 100,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RepositoriesResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "github-connection-controller" ]
+      }
+    },
+    "/api/me/linked-repository" : {
+      "put" : {
+        "operationId" : "link",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LinkRepositoryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LinkResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "github-connection-controller" ]
+      }
+    },
+    "/api/me/push-subscriptions" : {
+      "get" : {
+        "operationId" : "mine",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "minimum" : 0
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 50,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelSubscriptionItemResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "push-subscription-controller" ]
+      },
+      "post" : {
+        "operationId" : "register",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "User-Agent",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SubscriptionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SubscriptionResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "push-subscription-controller" ]
+      }
+    },
+    "/api/me/push-subscriptions/{id}" : {
+      "delete" : {
+        "operationId" : "delete_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "push-subscription-controller" ]
+      }
+    },
+    "/api/me/solves" : {
+      "get" : {
+        "operationId" : "list_1",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "from",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "to",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "CONFIRMED", "PENDING_IDENTIFICATION", "IGNORED" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "minimum" : 0
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 50,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelMySolveResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "my-solve-controller" ]
+      }
+    },
+    "/api/me/solves/{solveId}" : {
+      "patch" : {
+        "operationId" : "identify",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "solveId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/IdentifyProblemRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MySolveResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "my-solve-controller" ]
+      }
+    },
+    "/api/push/vapid-public-key" : {
+      "get" : {
+        "operationId" : "vapidPublicKey",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/VapidPublicKeyResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "push-subscription-controller" ]
+      }
+    },
+    "/api/studies" : {
+      "get" : {
+        "operationId" : "list",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "minimum" : 0
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 50,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelStudySummaryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "study-controller" ]
+      },
+      "post" : {
+        "operationId" : "create",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateStudyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StudyDetailResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "study-controller" ]
+      }
+    },
+    "/api/studies/{studyId}" : {
+      "get" : {
+        "operationId" : "detail",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StudyDetailResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "study-controller" ]
+      },
+      "patch" : {
+        "operationId" : "update",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateStudyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StudyDetailResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "study-controller" ]
+      }
+    },
+    "/api/studies/{studyId}/channels/discord" : {
+      "put" : {
+        "operationId" : "change",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/JsonNode"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChannelResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "discord-channel-controller" ]
+      }
+    },
+    "/api/studies/{studyId}/channels/discord/test" : {
+      "post" : {
+        "operationId" : "test",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChannelResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "discord-channel-controller" ]
+      }
+    },
+    "/api/studies/{studyId}/days/{date}" : {
+      "get" : {
+        "operationId" : "day",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "path",
+          "name" : "date",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StudyDayStatusResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "study-day-controller" ]
+      }
+    },
+    "/api/studies/{studyId}/exemptions" : {
+      "post" : {
+        "operationId" : "use",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UseExemptionRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ExemptionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "exemption-controller" ]
+      }
+    },
+    "/api/studies/{studyId}/exemptions/{studyDay}" : {
+      "delete" : {
+        "operationId" : "cancel",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "path",
+          "name" : "studyDay",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ExemptionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "exemption-controller" ]
+      }
+    },
+    "/api/studies/{studyId}/invitations" : {
+      "post" : {
+        "operationId" : "create_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateInvitationRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CreatedInvitationResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "invitation-controller" ]
+      }
+    },
+    "/api/studies/{studyId}/invitations/{invitationId}" : {
+      "delete" : {
+        "operationId" : "revoke",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "path",
+          "name" : "invitationId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "invitation-controller" ]
+      }
+    },
+    "/api/studies/{studyId}/members/me" : {
+      "delete" : {
+        "operationId" : "leave",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "study-controller" ]
+      }
+    },
+    "/api/studies/{studyId}/rules" : {
+      "put" : {
+        "operationId" : "changeRules",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateRulesRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StudyDetailResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "study-controller" ]
+      }
+    },
+    "/api/studies/{studyId}/self-reports" : {
+      "post" : {
+        "operationId" : "submit",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SelfReportRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SelfReportResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "self-report-controller" ]
+      }
+    },
+    "/api/studies/{studyId}/self-reports/{reportId}" : {
+      "delete" : {
+        "operationId" : "withdraw",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "path",
+          "name" : "reportId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "self-report-controller" ]
+      }
+    },
+    "/api/studies/{studyId}/share-card" : {
+      "get" : {
+        "operationId" : "card",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "query",
+          "name" : "type",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ShareCardResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "share-card-controller" ]
+      }
+    },
+    "/api/studies/{studyId}/today" : {
+      "get" : {
+        "operationId" : "today",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StudyDayStatusResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "study-day-controller" ]
+      }
+    },
+    "/api/test/csrf" : {
+      "post" : {
+        "operationId" : "csrfProtected",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "object",
+                  "additionalProperties" : {
+                    "type" : "string"
+                  }
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "test-endpoints" ]
+      }
+    },
+    "/webhooks/github" : {
+      "post" : {
+        "operationId" : "receive",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "X-Hub-Signature-256",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "in" : "header",
+          "name" : "X-GitHub-Event",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "in" : "header",
+          "name" : "X-GitHub-Delivery",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "github-webhook-controller" ]
+      }
+    },
+    "/webhooks/test" : {
+      "post" : {
+        "operationId" : "webhook",
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "test-endpoints" ]
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "AcceptInvitationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "judgedFrom" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "myRole" : {
+            "type" : "string",
+            "enum" : [ "OWNER", "MEMBER" ]
+          },
+          "studyId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "judgedFrom", "myRole", "studyId" ]
+      },
+      "ChannelResponse" : {
+        "type" : "object",
+        "properties" : {
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "lastError" : {
+            "type" : [ "string", "null" ]
+          },
+          "registered" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "enabled", "registered" ]
+      },
+      "Counts" : {
+        "type" : "object",
+        "properties" : {
+          "done" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "exempt" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "remaining" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "done", "exempt", "remaining" ]
+      },
+      "CreateInvitationRequest" : {
+        "type" : "object",
+        "properties" : {
+          "maxUses" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "maximum" : 30,
+            "minimum" : 1
+          }
+        }
+      },
+      "CreateStudyRequest" : {
+        "type" : "object",
+        "properties" : {
+          "mode" : {
+            "type" : "string",
+            "enum" : [ "GROUP", "SOLO" ]
+          },
+          "name" : {
+            "type" : "string",
+            "maxLength" : 50,
+            "minLength" : 1
+          },
+          "rule" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/RuleRequest"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "startDate" : {
+            "type" : [ "string", "null" ],
+            "format" : "date"
+          },
+          "timezone" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "mode", "name" ]
+      },
+      "CreatedInvitationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "maxUses" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "token" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "expiresAt", "id", "maxUses", "token" ]
+      },
+      "ExemptionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "exemptionUsed" : {
+            "type" : "boolean"
+          },
+          "exemptionsPerSeason" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "exemptionsRemaining" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "studyDay" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        },
+        "required" : [ "exemptionUsed", "exemptionsPerSeason", "studyDay" ]
+      },
+      "FollowUpResponse" : {
+        "type" : "object",
+        "properties" : {
+          "manualRemovalUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "result" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "result" ]
+      },
+      "IdentifyProblemRequest" : {
+        "type" : "object",
+        "properties" : {
+          "platform" : {
+            "type" : "string",
+            "enum" : [ "BOJ", "PROGRAMMERS", "LEETCODE" ]
+          },
+          "problemNo" : {
+            "type" : "string",
+            "maxLength" : 10,
+            "minLength" : 0,
+            "pattern" : "[1-9][0-9]*"
+          }
+        },
+        "required" : [ "platform", "problemNo" ]
+      },
+      "InstallUrlResponse" : {
+        "type" : "object",
+        "properties" : {
+          "notice" : {
+            "type" : "string"
+          },
+          "url" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "notice", "url" ]
+      },
+      "InstallationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "accountLogin" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "accountLogin", "status" ]
+      },
+      "InvitationPreviewResponse" : {
+        "type" : "object",
+        "properties" : {
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "rule" : {
+            "$ref" : "#/components/schemas/RulePreview"
+          },
+          "season" : {
+            "$ref" : "#/components/schemas/SeasonPreview"
+          },
+          "study" : {
+            "$ref" : "#/components/schemas/StudyPreview"
+          },
+          "upcomingRules" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/UpcomingRulePreview"
+            }
+          }
+        },
+        "required" : [ "expiresAt", "rule", "season", "study", "upcomingRules" ]
+      },
+      "JsonNode" : {
+        "type" : "object",
+        "properties" : {
+          "array" : {
+            "type" : "boolean"
+          },
+          "bigDecimal" : {
+            "type" : "boolean"
+          },
+          "bigInteger" : {
+            "type" : "boolean"
+          },
+          "binary" : {
+            "type" : "boolean"
+          },
+          "boolean" : {
+            "type" : "boolean"
+          },
+          "container" : {
+            "type" : "boolean"
+          },
+          "double" : {
+            "type" : "boolean"
+          },
+          "embeddedValue" : {
+            "type" : "boolean"
+          },
+          "empty" : {
+            "type" : "boolean"
+          },
+          "float" : {
+            "type" : "boolean"
+          },
+          "floatingPointNumber" : {
+            "type" : "boolean"
+          },
+          "int" : {
+            "type" : "boolean"
+          },
+          "integralNumber" : {
+            "type" : "boolean"
+          },
+          "long" : {
+            "type" : "boolean"
+          },
+          "missingNode" : {
+            "type" : "boolean"
+          },
+          "nodeType" : {
+            "type" : "string",
+            "enum" : [ "ARRAY", "BINARY", "BOOLEAN", "MISSING", "NULL", "NUMBER", "OBJECT", "POJO", "STRING" ]
+          },
+          "null" : {
+            "type" : "boolean"
+          },
+          "number" : {
+            "type" : "boolean"
+          },
+          "object" : {
+            "type" : "boolean"
+          },
+          "pojo" : {
+            "type" : "boolean"
+          },
+          "short" : {
+            "type" : "boolean"
+          },
+          "string" : {
+            "type" : "boolean"
+          },
+          "textual" : {
+            "type" : "boolean",
+            "deprecated" : true
+          },
+          "valueNode" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "Keys" : {
+        "type" : "object",
+        "properties" : {
+          "auth" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0
+          },
+          "p256dh" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "auth", "p256dh" ]
+      },
+      "LinkRepositoryRequest" : {
+        "type" : "object",
+        "properties" : {
+          "repoId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "exclusiveMinimum" : 0
+          }
+        },
+        "required" : [ "repoId" ]
+      },
+      "LinkResponse" : {
+        "type" : "object",
+        "properties" : {
+          "defaultBranch" : {
+            "type" : "string"
+          },
+          "fullName" : {
+            "type" : "string"
+          },
+          "guide" : {
+            "type" : "string"
+          },
+          "repoId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "defaultBranch", "fullName", "guide", "repoId", "status" ]
+      },
+      "LinkedRepositoryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "defaultBranch" : {
+            "type" : "string"
+          },
+          "fullName" : {
+            "type" : "string"
+          },
+          "repoId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "defaultBranch", "fullName", "repoId", "status" ]
+      },
+      "MeResponse" : {
+        "type" : "object",
+        "properties" : {
+          "avatarUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "githubLogin" : {
+            "type" : "string"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "githubLogin", "id" ]
+      },
+      "MemberResponse" : {
+        "type" : "object",
+        "properties" : {
+          "avatarUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "exemptReason" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "REST_DAY", "TICKET", null ]
+          },
+          "exemptionUsed" : {
+            "type" : "boolean"
+          },
+          "exemptionsRemaining" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "failCount" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "fineTotal" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "login" : {
+            "type" : "string"
+          },
+          "result" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "SUCCESS", "FAIL", "EXEMPT_REST", "EXEMPT_TICKET", null ]
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [ "OWNER", "MEMBER" ]
+          },
+          "selfReportRatio" : {
+            "type" : [ "number", "null" ],
+            "format" : "double"
+          },
+          "solvedCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "DONE", "REMAINING", "EXEMPT", "NOT_JUDGED" ]
+          },
+          "userId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "exemptionUsed", "login", "role", "solvedCount", "status", "userId" ]
+      },
+      "MySolveResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "platform" : {
+            "type" : [ "string", "null" ]
+          },
+          "problemNo" : {
+            "type" : [ "string", "null" ]
+          },
+          "rawPath" : {
+            "type" : [ "string", "null" ]
+          },
+          "receivedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "source" : {
+            "type" : "string",
+            "enum" : [ "GITHUB", "SELF_REPORT", "RECOVERY" ]
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "CONFIRMED", "PENDING_IDENTIFICATION", "IGNORED" ]
+          },
+          "title" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "id", "receivedAt", "source", "status" ]
+      },
+      "NotificationStatusItem" : {
+        "type" : "object",
+        "properties" : {
+          "attempts" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "channel" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "expiresAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "lastError" : {
+            "type" : [ "string", "null" ]
+          },
+          "nextAttemptAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "sentAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "studyDay" : {
+            "type" : [ "string", "null" ],
+            "format" : "date"
+          },
+          "studyId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "type" : {
+            "type" : "string"
+          },
+          "userId" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          }
+        },
+        "required" : [ "attempts", "channel", "id", "status", "studyId", "type" ]
+      },
+      "NotificationStatusPage" : {
+        "type" : "object",
+        "properties" : {
+          "counts" : {
+            "type" : "object",
+            "additionalProperties" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/NotificationStatusItem"
+            }
+          },
+          "page" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "counts", "items", "page", "size", "totalElements" ]
+      },
+      "PageMetadata" : {
+        "type" : "object",
+        "properties" : {
+          "number" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalElements" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalPages" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "number", "size", "totalElements", "totalPages" ]
+      },
+      "PagedModelMySolveResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MySolveResponse"
+            }
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ]
+      },
+      "PagedModelRepositoryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RepositoryResponse"
+            }
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ]
+      },
+      "PagedModelStudySummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/StudySummaryResponse"
+            }
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ]
+      },
+      "PagedModelSubscriptionItemResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SubscriptionItemResponse"
+            }
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ]
+      },
+      "ReanalysisRequest" : {
+        "type" : "object",
+        "properties" : {
+          "parserVersionBelow" : {
+            "type" : "integer",
+            "format" : "int32",
+            "minimum" : 1
+          }
+        },
+        "required" : [ "parserVersionBelow" ]
+      },
+      "ReanalysisSummary" : {
+        "type" : "object",
+        "properties" : {
+          "examined" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "identified" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "parserVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "skipped" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "unchanged" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "examined", "identified", "parserVersion", "skipped", "unchanged" ]
+      },
+      "RecentSolveResponse" : {
+        "type" : "object",
+        "properties" : {
+          "login" : {
+            "type" : "string"
+          },
+          "platform" : {
+            "type" : "string"
+          },
+          "problemNo" : {
+            "type" : "string"
+          },
+          "receivedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : [ "string", "null" ]
+          },
+          "userId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "login", "platform", "problemNo", "receivedAt", "source", "userId" ]
+      },
+      "RejudgeSummary" : {
+        "type" : "object",
+        "properties" : {
+          "alreadyJudged" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "failed" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "judged" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "studyDay" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "studyId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "alreadyJudged", "failed", "judged", "studyDay", "studyId" ]
+      },
+      "RepositoriesResponse" : {
+        "type" : "object",
+        "properties" : {
+          "installation" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/InstallationResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "linkedRepository" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/LinkedRepositoryResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "notice" : {
+            "type" : "string"
+          },
+          "repositories" : {
+            "$ref" : "#/components/schemas/PagedModelRepositoryResponse"
+          }
+        },
+        "required" : [ "notice", "repositories" ]
+      },
+      "RepositoryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "defaultBranch" : {
+            "type" : "string"
+          },
+          "fullName" : {
+            "type" : "string"
+          },
+          "linked" : {
+            "type" : "boolean"
+          },
+          "private" : {
+            "type" : "boolean"
+          },
+          "repoId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "defaultBranch", "fullName", "linked", "private", "repoId" ]
+      },
+      "ReprocessResponse" : {
+        "type" : "object",
+        "properties" : {
+          "attempts" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "inboxId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "lastError" : {
+            "type" : [ "string", "null" ]
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "attempts", "inboxId", "status" ]
+      },
+      "RulePreview" : {
+        "type" : "object",
+        "properties" : {
+          "dailyGoal" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "dayBoundary" : {
+            "type" : "string",
+            "format" : "time-local"
+          },
+          "exemptionsPerSeason" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "fineAmount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "graceMinutes" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "penaltyType" : {
+            "type" : "string",
+            "enum" : [ "NONE", "FINE", "DEPOSIT_REFUND" ]
+          },
+          "restDays" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY" ]
+            }
+          },
+          "seasonLengthDays" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "selfReportMode" : {
+            "type" : "string",
+            "enum" : [ "IMMEDIATE", "APPROVAL_REQUIRED" ]
+          }
+        },
+        "required" : [ "dailyGoal", "dayBoundary", "exemptionsPerSeason", "fineAmount", "graceMinutes", "penaltyType", "restDays", "seasonLengthDays", "selfReportMode" ]
+      },
+      "RuleRequest" : {
+        "type" : "object",
+        "properties" : {
+          "dailyGoal" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "maximum" : 5,
+            "minimum" : 1
+          },
+          "dayBoundary" : {
+            "type" : [ "string", "null" ],
+            "format" : "time-local"
+          },
+          "exemptionsPerSeason" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "maximum" : 10,
+            "minimum" : 0
+          },
+          "fineAmount" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "maximum" : 10000,
+            "minimum" : 0
+          },
+          "graceMinutes" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "maximum" : 120,
+            "minimum" : 0
+          },
+          "penaltyType" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "NONE", "FINE", "DEPOSIT_REFUND", null ]
+          },
+          "reminderOffsetMinutes" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "maximum" : 360,
+            "minimum" : 30
+          },
+          "restDays" : {
+            "type" : [ "array", "null" ],
+            "items" : {
+              "type" : "string",
+              "enum" : [ "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY" ]
+            },
+            "uniqueItems" : true
+          },
+          "seasonLengthDays" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "maximum" : 56,
+            "minimum" : 7
+          },
+          "selfReportMode" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "IMMEDIATE", "APPROVAL_REQUIRED", null ]
+          }
+        }
+      },
+      "RuleResponse" : {
+        "type" : "object",
+        "properties" : {
+          "dailyGoal" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "dayBoundary" : {
+            "type" : "string",
+            "format" : "time-local"
+          },
+          "effectiveFrom" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "exemptionsPerSeason" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "fineAmount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "graceMinutes" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "penaltyType" : {
+            "type" : "string",
+            "enum" : [ "NONE", "FINE", "DEPOSIT_REFUND" ]
+          },
+          "reminderOffsetMinutes" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "restDays" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY" ]
+            }
+          },
+          "seasonLengthDays" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "selfReportMode" : {
+            "type" : "string",
+            "enum" : [ "IMMEDIATE", "APPROVAL_REQUIRED" ]
+          }
+        },
+        "required" : [ "dailyGoal", "dayBoundary", "effectiveFrom", "exemptionsPerSeason", "fineAmount", "graceMinutes", "id", "penaltyType", "reminderOffsetMinutes", "restDays", "seasonLengthDays", "selfReportMode" ]
+      },
+      "SeasonPreview" : {
+        "type" : "object",
+        "properties" : {
+          "endDay" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "seq" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "startDay" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        },
+        "required" : [ "endDay", "seq", "startDay" ]
+      },
+      "SeasonResponse" : {
+        "type" : "object",
+        "properties" : {
+          "endDay" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "seq" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "startDay" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "SCHEDULED", "ACTIVE", "SETTLING", "CLOSED" ]
+          }
+        },
+        "required" : [ "endDay", "seq", "startDay", "status" ]
+      },
+      "SelfReportRequest" : {
+        "type" : "object",
+        "properties" : {
+          "evidenceUrl" : {
+            "type" : [ "string", "null" ],
+            "maxLength" : 2000,
+            "minLength" : 0,
+            "pattern" : "(?i)https?://\\S+"
+          },
+          "memo" : {
+            "type" : [ "string", "null" ],
+            "maxLength" : 500,
+            "minLength" : 0
+          },
+          "platform" : {
+            "type" : "string",
+            "enum" : [ "BOJ", "PROGRAMMERS", "LEETCODE" ]
+          },
+          "problemNo" : {
+            "type" : "string",
+            "maxLength" : 10,
+            "minLength" : 0,
+            "pattern" : "[1-9][0-9]*"
+          },
+          "studyDay" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        },
+        "required" : [ "platform", "problemNo", "studyDay" ]
+      },
+      "SelfReportResponse" : {
+        "type" : "object",
+        "properties" : {
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "evidenceUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "memo" : {
+            "type" : [ "string", "null" ]
+          },
+          "platform" : {
+            "type" : "string",
+            "enum" : [ "BOJ", "PROGRAMMERS", "LEETCODE" ]
+          },
+          "problemNo" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "ACCEPTED", "PENDING_APPROVAL", "WITHDRAWN", "REJECTED" ]
+          },
+          "studyDay" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "studyId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "createdAt", "id", "platform", "problemNo", "status", "studyDay", "studyId" ]
+      },
+      "ShareCardResponse" : {
+        "type" : "object",
+        "properties" : {
+          "counts" : {
+            "$ref" : "#/components/schemas/Counts"
+          },
+          "studyDay" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "studyId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "summary" : {
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "type" : {
+            "type" : "string"
+          },
+          "url" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "counts", "studyDay", "studyId", "summary", "text", "title", "type", "url" ]
+      },
+      "StudyDayStatusResponse" : {
+        "type" : "object",
+        "properties" : {
+          "dailyGoal" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "endsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "fineAmount" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "graceEndsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "inSeason" : {
+            "type" : "boolean"
+          },
+          "members" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/MemberResponse"
+            }
+          },
+          "penaltyType" : {
+            "type" : "string",
+            "enum" : [ "NONE", "FINE", "DEPOSIT_REFUND" ]
+          },
+          "recentSolves" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RecentSolveResponse"
+            }
+          },
+          "restDay" : {
+            "type" : "boolean"
+          },
+          "startsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "studyDay" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "studyId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "summary" : {
+            "$ref" : "#/components/schemas/Summary"
+          },
+          "today" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "dailyGoal", "endsAt", "graceEndsAt", "inSeason", "members", "penaltyType", "recentSolves", "restDay", "startsAt", "studyDay", "studyId", "summary", "today" ]
+      },
+      "StudyDetailResponse" : {
+        "type" : "object",
+        "properties" : {
+          "capacity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "memberCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "mode" : {
+            "type" : "string",
+            "enum" : [ "GROUP", "SOLO" ]
+          },
+          "myRole" : {
+            "type" : "string",
+            "enum" : [ "OWNER", "MEMBER" ]
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "ownerUserId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "rule" : {
+            "$ref" : "#/components/schemas/RuleResponse"
+          },
+          "season" : {
+            "$ref" : "#/components/schemas/SeasonResponse"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "ACTIVE", "CLOSED" ]
+          },
+          "timezone" : {
+            "type" : "string"
+          },
+          "upcomingRules" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RuleResponse"
+            }
+          }
+        },
+        "required" : [ "capacity", "id", "memberCount", "mode", "myRole", "name", "ownerUserId", "rule", "season", "status", "timezone", "upcomingRules" ]
+      },
+      "StudyPreview" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "timezone" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "name", "timezone" ]
+      },
+      "StudySummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "mode" : {
+            "type" : "string",
+            "enum" : [ "GROUP", "SOLO" ]
+          },
+          "myRole" : {
+            "type" : "string",
+            "enum" : [ "OWNER", "MEMBER" ]
+          },
+          "name" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "mode", "myRole", "name" ]
+      },
+      "SubscriptionItemResponse" : {
+        "type" : "object",
+        "properties" : {
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "lastSuccessAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "userAgent" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "createdAt", "id" ]
+      },
+      "SubscriptionRequest" : {
+        "type" : "object",
+        "properties" : {
+          "endpoint" : {
+            "type" : "string",
+            "maxLength" : 2048,
+            "minLength" : 0
+          },
+          "expirationTime" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "keys" : {
+            "$ref" : "#/components/schemas/Keys"
+          }
+        },
+        "required" : [ "endpoint", "keys" ]
+      },
+      "SubscriptionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "createdAt", "id" ]
+      },
+      "Summary" : {
+        "type" : "object",
+        "properties" : {
+          "done" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "exempt" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "remaining" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "done", "exempt", "remaining" ]
+      },
+      "UpcomingRulePreview" : {
+        "type" : "object",
+        "properties" : {
+          "effectiveFrom" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "rule" : {
+            "$ref" : "#/components/schemas/RulePreview"
+          }
+        },
+        "required" : [ "effectiveFrom", "rule" ]
+      },
+      "UpdateRulesRequest" : {
+        "type" : "object",
+        "properties" : {
+          "basedOnRuleId" : {
+            "type" : "integer",
+            "format" : "int64",
+            "exclusiveMinimum" : 0
+          },
+          "dailyGoal" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 5,
+            "minimum" : 1
+          },
+          "dayBoundary" : {
+            "type" : "string",
+            "format" : "time-local"
+          },
+          "exemptionsPerSeason" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 10,
+            "minimum" : 0
+          },
+          "fineAmount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 10000,
+            "minimum" : 0
+          },
+          "graceMinutes" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 120,
+            "minimum" : 0
+          },
+          "penaltyType" : {
+            "type" : "string",
+            "enum" : [ "NONE", "FINE", "DEPOSIT_REFUND" ]
+          },
+          "reminderOffsetMinutes" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 360,
+            "minimum" : 30
+          },
+          "restDays" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "enum" : [ "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY" ]
+            },
+            "uniqueItems" : true
+          },
+          "seasonLengthDays" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 56,
+            "minimum" : 7
+          },
+          "selfReportMode" : {
+            "type" : "string",
+            "enum" : [ "IMMEDIATE", "APPROVAL_REQUIRED" ]
+          }
+        },
+        "required" : [ "basedOnRuleId", "dailyGoal", "dayBoundary", "exemptionsPerSeason", "fineAmount", "graceMinutes", "penaltyType", "reminderOffsetMinutes", "restDays", "seasonLengthDays", "selfReportMode" ]
+      },
+      "UpdateStudyRequest" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : [ "string", "null" ],
+            "maxLength" : 50,
+            "minLength" : 1
+          },
+          "ownerUserId" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          }
+        }
+      },
+      "UseExemptionRequest" : {
+        "type" : "object",
+        "properties" : {
+          "studyDay" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        },
+        "required" : [ "studyDay" ]
+      },
+      "VapidPublicKeyResponse" : {
+        "type" : "object",
+        "properties" : {
+          "publicKey" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "publicKey" ]
+      }
+    }
+  }
+}
