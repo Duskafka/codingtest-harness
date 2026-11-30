@@ -4,10 +4,10 @@
 
 ## 2026-11-30 S16 프론트엔드 묶음 1: 골격·랜딩·내 스터디 (세션 1)
 - 한 일: 만들 것 1·7·8, 화면 1·2, 만들 것 6은 경로만('준비 중'). `frontend/`(React·Vite·openapi-fetch·react-router·TanStack Query), `frontend/openapi.json`을 `OpenApiIntegrationTest`가 비교(갱신 `-PupdateOpenApi=true`), `common.openapi` 명세 null 변환기, 테스트 지원 엔드포인트 `@TestComponent`, CI `changes`→`frontend` 잡
-- 상태: 빌드 통과(백엔드 새 테스트 3개, 프론트 테스트 27개·lint·typecheck·build). 구현 전 프론트 27개 중 25개 실패. Playwright 흐름(가짜 API)과 실제 백엔드 로그인 전 흐름 확인. spec-reviewer '수정 필요' 필수 2(명세에 섞인 테스트 엔드포인트, 인계 기록 길이) 반영
-- 사람이 정한 것 (2026-11-30, 지시 "S16 시작해" 뒤 계획 단계 세션 선택지, 모두 Recommended): 브랜치 `feat/S16-frontend-skeleton`, "스터디마다 /today 호출 + 제안", "백엔드 테스트가 비교", "/privacy 자리 화면". PR 열린 질문(같은 날, 지시 "열린 질문 두 개를 결정하자. 선택지와 장단점을 가져와", 모두 Recommended): 처리방침 "프론트 /privacy 화면", 필수 검사 "changes·frontend 둘 다 필수", 반영 "#44에 기록, 병합 뒤 docs PR"
+- 상태: 빌드 통과(백엔드 새 테스트 3개, 프론트 테스트 27개·lint·typecheck·build). 구현 전 프론트 27개 중 25개 실패. Playwright 흐름(가짜 API)과 실제 백엔드 로그인 전 흐름 확인. spec-reviewer '수정 필요' 필수 2(명세에 섞인 테스트 엔드포인트, 인계 기록 길이) 반영. CodeRabbit 6건 중 5건 반영(프론트 테스트 30개), ①(`SelfReportRequest` 정규식 `(?i)`)은 백엔드라 PR '그 밖에 발견한 것'
+- 사람이 정한 것 (2026-11-30, 지시 "S16 시작해" 뒤 계획 단계 세션 선택지, 모두 Recommended): 브랜치 `feat/S16-frontend-skeleton`, "스터디마다 /today 호출 + 제안", "백엔드 테스트가 비교", "/privacy 자리 화면". PR 열린 질문(같은 날, 지시 "열린 질문 두 개를 결정하자. 선택지와 장단점을 가져와", 모두 Recommended): 처리방침 "프론트 /privacy 화면", 필수 검사 "changes·frontend 둘 다 필수", 반영 "#44에 기록, 병합 뒤 docs PR", CodeRabbit "②~⑥ 이 PR에서 고침, ①은 제안만"
 - 다음: PR 검토·병합 → 사람이 master 보호 규칙 필수 검사에 `changes`·`frontend` 추가(H-00) → docs PR(스펙 변경 제안 1~5: 9.8 처리방침 위치, H-00·H-08 메모 포함) → 묶음 2(스터디 만들기·초대 수락. 로그인 뒤 서버가 늘 `/`로 보내니 초대 토큰을 로그인 전에 저장)
-- 막힌 것: 없음. 실제 GitHub 로그인 확인은 H-02, 처리방침 본문은 H-08
+- 막힌 것: 없음. 실제 GitHub 로그인 확인은 H-02, 처리방침 본문은 H-08. 세션 재개 뒤 dockerd가 옛 pid로 안 뜨면 그 PID가 없는지 보고 `/var/run/docker.pid`를 지운 뒤 설정 스크립트
 - 참고: npm 10.9 `npm install`은 arborist 오류라 lockfile은 `npx npm@11 install`(`npm ci`는 npm 10도 됨). 백엔드 API를 바꾸면 명세 갱신 명령을 돌려야 build 통과. 프론트 테스트는 `src/test/fakeApi.ts`·`renderRoute`
 - PR: #44
 
