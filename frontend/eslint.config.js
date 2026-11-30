@@ -26,6 +26,11 @@ export default defineConfig([
           selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
           message: 'dangerouslySetInnerHTML은 쓰지 않아요 (security.md 9.7). 글자는 JSX로 넣어 React가 이스케이프하게 해요.',
         },
+        {
+          // createElement(..., { dangerouslySetInnerHTML }) 같은 객체 속성으로 넘기는 경우
+          selector: "Property[key.name='dangerouslySetInnerHTML'], Property[key.value='dangerouslySetInnerHTML']",
+          message: 'dangerouslySetInnerHTML은 쓰지 않아요 (security.md 9.7). 글자는 JSX로 넣어 React가 이스케이프하게 해요.',
+        },
       ],
     },
   },

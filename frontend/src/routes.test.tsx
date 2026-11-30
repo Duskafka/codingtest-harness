@@ -9,7 +9,6 @@ describe('화면 경로', () => {
     ['/studies/1/today', '오늘 현황'],
     ['/studies/1/days/2026-11-30', '그날 상세'],
     ['/studies/1/settings', '스터디 설정'],
-    ['/studies/new', '스터디 만들기'],
   ])('S16: 알림·카드·디스코드 링크의 화면 경로 %s가 열린다 (product.md 2.6 화면 경로)', async (path, title) => {
     installFakeApi({ 'GET /api/me': loggedOut });
 
@@ -17,6 +16,14 @@ describe('화면 경로', () => {
 
     expect(await screen.findByRole('heading', { name: title })).toBeTruthy();
     expect(screen.queryByText('없는 화면이에요.')).toBeNull();
+  });
+
+  it('S16: 스터디 만들기 화면 경로 /studies/new가 열린다 (화면 3, 경로는 에이전트가 정함)', async () => {
+    installFakeApi({ 'GET /api/me': loggedOut });
+
+    renderRoute('/studies/new');
+
+    expect(await screen.findByRole('heading', { name: '스터디 만들기' })).toBeTruthy();
   });
 
   it('S16: 없는 경로는 없는 화면이라고 알린다', async () => {
