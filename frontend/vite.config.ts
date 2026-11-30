@@ -1,0 +1,36 @@
+import react from '@vitejs/plugin-react';
+import { loadEnv } from 'vite';
+import { defineConfig } from 'vitest/config';
+
+/**
+ * 빌드 결과물에 들어가도 되는 환경 변수. 프론트에 넣는 값은 VAPID 공개키와 카카오 JavaScript 키뿐이다
+ * (frontend.md 7장, S16 수용 기준). VAPID 공개키는 실행 중에 GET /api/push/vapid-public-key로 받으니 여기 없다.
+ * Vite는 VITE_로 시작하는 변수만 클라이언트 코드에 넣으므로, 그 이름을 이 목록으로 막는다.
+ */
+const ALLOWED_CLIENT_ENV = new Set(['VITE_KAKAO_JAVASCRIPT_KEY']);
+
+/** Spring 앱으로 넘기는 경로 (architecture.md 4.1). 개발 서버만 쓴다. 운영은 Nginx가 같은 경로를 넘긴다 (S17). */
+const BACKEND_PATHS = ['/api', '/oauth2', '/login/oauth2', '/logout', '/github/setup'];
+
+export default defineConfig(({ mode }) => {
+  const unknown = Object.keys(loadEnv(mode, process.cwd(), 'VITE_')).filter((name) => !ALLOWED_CLIENT_ENV.has(name));
+  if (unknown.length > 0) {
+    throw new Error(
+      `빌드에 넣을 수 없는 환경 변수예요: ${unknown.join(', ')}. 프론트에는 비밀값을 두지 않아요 (frontend.md 7장).`,
+    );
+  }
+  const backend = process.env.STUDYBOT_BACKEND_URL ?? 'http://localhost:8080';
+  return {
+    plugins: [react()],
+    server: {
+      proxy: Object.fromEntries(BACKEND_PATHS.map((path) => [path, { target: backend }])),
+    },
+    test: {
+      environment: 'jsdom',
+      setupFiles: ['./src/test/setup.ts'],
+      restoreMocks: true,
+      unstubGlobals: true,
+      env: { TZ: 'Asia/Seoul' },
+    },
+  };
+});

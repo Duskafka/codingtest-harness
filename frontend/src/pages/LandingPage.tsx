@@ -1,0 +1,31 @@
+import { Link, useSearchParams } from 'react-router';
+import { LOGIN_URL } from '../api/client';
+
+/** 로그인할 때 GitHub에서 받는 정보 (product.md 2.5 전환 깔때기 '랜딩에 받는 정보 표시', 화면 1). */
+export const RECEIVED_INFO = 'GitHub ID·이름·프로필 사진';
+
+/** 랜딩 (화면 1, product.md 2.6): 한 줄 소개, 로그인, 받는 정보, 개인정보처리방침 링크. */
+export function LandingPage() {
+  const [searchParams] = useSearchParams();
+  return (
+    <section className="landing">
+      <h1 className="landing-title">풀기만 하면 인증·알림·정산은 봇이 하는 코딩테스트 스터디 서비스</h1>
+      <ol className="landing-steps" aria-label="하루 흐름">
+        <li>어느 플랫폼에서든 풀고 GitHub에 커밋하면 자동으로 인증해요.</li>
+        <li>마감 전에는 아직 못 푼 사람에게만 알려요.</li>
+        <li>마감 뒤에는 매일 판정해요. 방장은 공유 버튼만 눌러요.</li>
+      </ol>
+      {searchParams.has('login_error') ? (
+        <p className="notice notice-error" role="alert">
+          GitHub로 로그인하지 못했어요. 다시 시도해 주세요.
+        </p>
+      ) : null}
+      <a className="button button-primary button-large" href={LOGIN_URL}>
+        GitHub로 로그인
+      </a>
+      <p className="landing-consent">
+        받는 정보: {RECEIVED_INFO}뿐이에요. <Link to="/privacy">개인정보처리방침</Link>
+      </p>
+    </section>
+  );
+}
