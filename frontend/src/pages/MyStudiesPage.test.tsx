@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { member, me, study, studyPage, today } from '../test/fixtures';
 import { installFakeApi, json, loggedOut, problem } from '../test/fakeApi';
@@ -123,6 +123,63 @@ describe('내 스터디 (화면 2)', () => {
     expect(screen.queryByRole('button', { name: '더 보기' })).toBeNull();
     const listRequests = fake.requests.filter((request) => new URL(request.url).pathname === '/api/studies');
     expect(listRequests.map((request) => new URL(request.url).searchParams.get('size'))).toEqual(['20', '20']);
+  });
+
+  it('S16: 다음 페이지를 불러오지 못해도 이미 보인 목록은 남기고, 더 보기 옆에 안내를 보여 준다', async () => {
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/studies': (request: Request) =>
+        new URL(request.url).searchParams.get('page') === '1'
+          ? problem(500, '서버 오류')
+          : json(studyPage([study(1, '첫 페이지 스터디')], 0, 2)),
+      'GET /api/studies/1/today': today(1, [member()]),
+    });
+
+    renderRoute('/');
+
+    fireEvent.click(await screen.findByRole('button', { name: '더 보기' }));
+
+    expect((await screen.findByRole('alert')).textContent).toContain('더 불러오지 못했어요');
+    expect(screen.getByText('첫 페이지 스터디')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '더 보기' })).toBeTruthy();
+  });
+
+  it('S16: 로그아웃 전에 시작한 내 정보 조회가 로그아웃 뒤에 도착해도 로그인한 상태로 돌아가지 않는다', async () => {
+    let meCalls = 0;
+    let releaseLateMe: (() => void) | undefined;
+    installFakeApi({
+      'GET /api/me': () => {
+        meCalls += 1;
+        if (meCalls === 1) {
+          return json(me);
+        }
+        // 두 번째 조회(로그아웃 전에 시작)는 로그아웃이 끝난 뒤에 로그인 상태로 답한다
+        return new Promise<Response>((resolve) => {
+          releaseLateMe = () => {
+            resolve(json(me));
+          };
+        });
+      },
+      'GET /api/studies': studyPage([]),
+      'POST /logout': () => new Response(null, { status: 204 }),
+    });
+
+    const { queryClient } = renderRoute('/');
+    await screen.findByText('octo-member');
+
+    void queryClient.invalidateQueries({ queryKey: ['me'] });
+    await waitFor(() => {
+      expect(releaseLateMe).toBeDefined();
+    });
+    fireEvent.click(screen.getByRole('button', { name: '로그아웃' }));
+    await screen.findByRole('link', { name: 'GitHub로 로그인' });
+
+    releaseLateMe?.();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(screen.getByRole('link', { name: 'GitHub로 로그인' })).toBeTruthy();
+    expect(screen.queryByText('octo-member')).toBeNull();
+    expect(queryClient.getQueryData(['me'])).toBeNull();
   });
 
   it('S16: 로그아웃하면 CSRF 헤더를 붙여 POST /logout을 보내고 랜딩으로 돌아간다', async () => {

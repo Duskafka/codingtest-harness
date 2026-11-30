@@ -30,7 +30,7 @@ export function MyStudiesPage({ me }: { me: Me }) {
       </div>
       {studies.isPending ? (
         <Loading />
-      ) : studies.isError ? (
+      ) : studies.isLoadingError ? (
         <ErrorNotice error={studies.error} fallback="스터디 목록을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요." />
       ) : (
         <StudyList
@@ -38,6 +38,7 @@ export function MyStudiesPage({ me }: { me: Me }) {
           userId={me.id}
           hasMore={studies.hasNextPage}
           loadingMore={studies.isFetchingNextPage}
+          loadMoreFailed={studies.isFetchNextPageError}
           onLoadMore={() => {
             void studies.fetchNextPage();
           }}
@@ -52,12 +53,14 @@ function StudyList({
   userId,
   hasMore,
   loadingMore,
+  loadMoreFailed,
   onLoadMore,
 }: {
   studies: Parameters<typeof StudyCard>[0]['study'][];
   userId: number;
   hasMore: boolean;
   loadingMore: boolean;
+  loadMoreFailed: boolean;
   onLoadMore: () => void;
 }) {
   if (studies.length === 0) {
@@ -78,9 +81,16 @@ function StudyList({
         ))}
       </ul>
       {hasMore ? (
-        <button type="button" className="button button-quiet more" onClick={onLoadMore} disabled={loadingMore}>
-          더 보기
-        </button>
+        <div className="more">
+          <button type="button" className="button button-quiet" onClick={onLoadMore} disabled={loadingMore}>
+            더 보기
+          </button>
+          {loadMoreFailed && !loadingMore ? (
+            <span className="notice-inline" role="alert">
+              더 불러오지 못했어요. 더 보기를 다시 눌러 주세요.
+            </span>
+          ) : null}
+        </div>
       ) : null}
     </>
   );

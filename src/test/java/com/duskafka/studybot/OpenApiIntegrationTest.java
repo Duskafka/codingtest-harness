@@ -105,7 +105,10 @@ class OpenApiIntegrationTest {
 
 			JsonNode member = schemas.path("MemberResponse");
 			assertThat(texts(member.path("properties").path("result").path("type"))).contains("null");
-			assertThat(texts(member.path("properties").path("result").path("enum"))).contains("SUCCESS", "null");
+			JsonNode resultEnum = member.path("properties").path("result").path("enum");
+			assertThat(texts(resultEnum)).contains("SUCCESS");
+			// 문자열 "null"이 아니라 JSON null이어야 한다
+			assertThat(resultEnum.valueStream().anyMatch(JsonNode::isNull)).isTrue();
 
 			JsonNode repositories = schemas.path("RepositoriesResponse");
 			assertThat(texts(repositories.path("required"))).contains("repositories").doesNotContain("installation");

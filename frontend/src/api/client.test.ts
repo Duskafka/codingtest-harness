@@ -21,6 +21,16 @@ describe('API 클라이언트', () => {
     expect(fake.requests[0]?.headers.get('X-XSRF-TOKEN')).toBeNull();
   });
 
+  it('S16: CSRF 쿠키 값이 깨져 있어도(퍼센트 인코딩 오류) GET 요청은 그대로 나간다', async () => {
+    document.cookie = 'XSRF-TOKEN=%; path=/';
+    const fake = installFakeApi({ 'GET /api/me': { id: 1, githubLogin: 'a', avatarUrl: null } });
+
+    const result = await api.GET('/api/me');
+
+    expect(result.response.status).toBe(200);
+    expect(fake.requests).toHaveLength(1);
+  });
+
   it('S16: 로그아웃은 CSRF 헤더를 붙여 POST /logout을 보낸다', async () => {
     document.cookie = 'XSRF-TOKEN=token-456; path=/';
     const fake = installFakeApi({ 'POST /logout': () => new Response(null, { status: 204 }) });

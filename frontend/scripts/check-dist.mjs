@@ -3,8 +3,10 @@
 // 해시 없이 둘 수 있는 파일은 아래 목록뿐이다. PWA PR에서 sw.js·매니페스트·아이콘을 더한다.
 import { readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const DIST = new URL('../dist/', import.meta.url).pathname;
+// URL의 pathname은 공백·한글을 퍼센트 인코딩하므로 파일 경로로 바꿔 쓴다
+const DIST = fileURLToPath(new URL('../dist/', import.meta.url));
 const UNHASHED_ALLOWED = new Set(['index.html']);
 const HASHED = /-[A-Za-z0-9_-]{8,}\.[a-z0-9]+$/;
 

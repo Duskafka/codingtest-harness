@@ -13,16 +13,25 @@ export function readCookie(name: string): string | undefined {
   for (const pair of document.cookie.split(';')) {
     const [key, ...value] = pair.trim().split('=');
     if (key === name) {
-      return decodeURIComponent(value.join('='));
+      const raw = value.join('=');
+      try {
+        return decodeURIComponent(raw);
+      } catch {
+        // 퍼센트 인코딩이 깨진 값. 고치지 않고 그대로 보내 서버가 거절(403)하게 한다
+        return raw;
+      }
     }
   }
   return undefined;
 }
 
-/** 상태를 바꾸는 요청에 CSRF 토큰을 붙인다. 쿠키는 서버가 첫 GET 응답에서 내려 준다. */
+/** 상태를 바꾸는 요청에 CSRF 토큰을 붙인다. 쿠키는 서버가 첫 GET 응답에서 내려 준다. 안전한 메서드는 쿠키를 읽지 않는다. */
 function addCsrfToken(headers: Headers, method: string): void {
+  if (SAFE_METHODS.has(method.toUpperCase())) {
+    return;
+  }
   const token = readCookie(CSRF_COOKIE);
-  if (!SAFE_METHODS.has(method.toUpperCase()) && token !== undefined) {
+  if (token !== undefined) {
     headers.set(CSRF_HEADER, token);
   }
 }
