@@ -27,3 +27,55 @@ jobs:
           cache-provider: basic
 
       - run: ./gradlew build
+
+  # 프론트 잡을 돌릴지 정한다 (S16 만들 것 8: frontend/가 바뀔 때). frontend/나 이 워크플로가 바뀌었으면 돌린다.
+  # 백엔드 API를 바꾼 PR은 frontend/openapi.json도 갱신하므로(OpenApiIntegrationTest) 프론트 타입 검사도 돈다.
+  # 비교할 기준 커밋이 없으면(새 브랜치 push 등) 돌린다. 서드파티 경로 필터 액션은 쓰지 않는다.
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      frontend: ${{ steps.diff.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - id: diff
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE_SHA" ] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            echo "기준 커밋이 없어 프론트 잡을 돌려요."
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
+          elif git diff --name-only "$BASE_SHA" "$GITHUB_SHA" -- frontend/ .github/workflows/ci.yml | grep -q .; then
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "frontend=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # 프론트 설치·린트·타입 검사·테스트·빌드 (S16 만들 것 8, 수용 기준 '타입 검사와 린트가 통과하고, CI에 프론트 빌드가 들어간다').
+  # 의존성의 설치 스크립트는 돌리지 않는다(필요한 것이 없다. 있는 건 macOS 전용 fsevents뿐).
+  frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci --ignore-scripts
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
