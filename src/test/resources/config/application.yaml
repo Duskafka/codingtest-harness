@@ -39,6 +39,9 @@ studybot:
       cron: "-"
     dispatch:
       cron: "-"
+    # 알림 기록 정리 스케줄도 끈다 (S15 후속). 테스트는 notification.retention.NotificationRetention을 직접 부른다.
+    retention:
+      cron: "-"
   # 웹 푸시 VAPID (S13). 키는 테스트 안에서 만든다 (WebPushTestConfiguration). subject는 연락처 자리의 가짜 값이다.
   webpush:
     vapid:

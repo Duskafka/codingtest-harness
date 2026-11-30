@@ -17,6 +17,7 @@ import com.duskafka.studybot.study.persistence.Study;
 import com.duskafka.studybot.study.persistence.StudyRepository;
 import com.duskafka.studybot.study.persistence.StudyRule;
 import com.duskafka.studybot.study.persistence.StudyRuleRepository;
+import com.duskafka.studybot.study.persistence.StudyStatus;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -29,7 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * 초대 만들기·철회·미리보기·수락 (S05 만들 것 5·6·8, 5.1).
  *
- * <p>없는 토큰은 404, 있지만 쓸 수 없는 토큰(만료·철회·사용 횟수 소진)은 410이다 (S05 PR 판단 기록).
+ * <p>없는 토큰은 404, 있지만 쓸 수 없는 토큰(만료·철회·사용 횟수 소진, 닫힌 스터디)은 410이다 (S05 PR 판단 기록, 닫힌 스터디는 S15 후속).
+ * 미리보기는 닫힌 스터디도 막지 않는다 (수락만 막음).
  * 철회 엔드포인트는 api.md 4.4에 없지만 사람이 만들기로 정했다 (2026-11-23, S05 세션 "DELETE 엔드포인트 추가").
  */
 @Service
@@ -127,6 +129,11 @@ public class InvitationService {
 		long studyId = invitation.getStudyId();
 		Study study = this.studyRepository.findByIdForUpdate(studyId)
 			.orElseThrow(() -> new NotFoundException(NOT_FOUND_DETAIL));
+		// 닫힌 스터디(계정 삭제로 마지막 활성 멤버가 나감)의 초대는 쓸 수 없는 초대다 (5.16, 사람이 정함 2026-11-29 "닫는 상태 CLOSED 추가").
+		// 스터디 행을 잠근 뒤에 봐서, 마지막 멤버의 계정 삭제와 겹쳐도 삭제가 먼저면 410, 수락이 먼저면 삭제가 409다.
+		if (study.getStatus() != StudyStatus.ACTIVE) {
+			throw new GoneException("닫힌 스터디의 초대예요.");
+		}
 		Optional<Membership> existing = this.membershipRepository.findByStudyIdAndUserIdAndLeftAtIsNull(studyId,
 				userId);
 		if (existing.isPresent()) {

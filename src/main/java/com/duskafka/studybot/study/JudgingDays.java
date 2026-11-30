@@ -12,6 +12,7 @@ import com.duskafka.studybot.study.persistence.Study;
 import com.duskafka.studybot.study.persistence.StudyRepository;
 import com.duskafka.studybot.study.persistence.StudyRule;
 import com.duskafka.studybot.study.persistence.StudyRuleRepository;
+import com.duskafka.studybot.study.persistence.StudyStatus;
 import com.duskafka.studybot.study.service.StudyTimeline;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -66,6 +67,10 @@ public class JudgingDays {
 	public Optional<JudgingDay> nextDue(long studyId) {
 		Study study = this.studyRepository.findById(studyId)
 			.orElseThrow(() -> new NotFoundException(StudyAccess.NOT_FOUND_DETAIL));
+		// 닫힌 스터디의 남은 날은 판정하지 않는다 (R14 예외, S15 후속, 5.16: 판정 배치·알림 생성이 스터디 목록을 읽은 뒤에 계정 삭제로 닫혀도 건너뛴다)
+		if (study.getStatus() != StudyStatus.ACTIVE) {
+			return Optional.empty();
+		}
 		List<Season> seasons = this.seasonRepository.findByStudyIdOrderBySeqAsc(studyId);
 		if (seasons.isEmpty()) {
 			return Optional.empty();
