@@ -76,6 +76,19 @@ class OpenApiIntegrationTest {
 		}
 
 		/**
+		 * 테스트 지원 클래스가 {@code @Import}로만 쓰는 엔드포인트(S04 {@code LoginTestSupport})가 컴포넌트 스캔으로 다른 컨텍스트와 명세에
+		 * 섞이지 않는다 (S16). 섞이면 커밋된 명세(frontend/openapi.json)와 프론트 타입에 운영 앱에 없는 경로가 생긴다.
+		 */
+		@Test
+		@DisplayName("S16: 테스트 지원 클래스의 엔드포인트(/api/test/csrf, /webhooks/test)는 명세에 없다")
+		void testSupportEndpointsAreNotDocumented() {
+			JsonNode paths = apiDocs().path("paths");
+
+			assertThat(paths.has("/api/test/csrf")).isFalse();
+			assertThat(paths.has("/webhooks/test")).isFalse();
+		}
+
+		/**
 		 * 명세의 null 표시 (S16). 프론트 타입이 응답 필드를 모두 선택 항목으로 보지 않게, record의 구성 요소 중 jspecify {@code @Nullable}이
 		 * 없는 것은 required로, {@code @Nullable}만 있는 것은 null을 허용하는 선택 항목으로 적는다. 요청 record의 {@code @Nullable @NotNull}은
 		 * 빠지면 400이니 required이고 null을 허용하지 않는다.

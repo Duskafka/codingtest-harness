@@ -1101,27 +1101,6 @@
         "tags" : [ "study-day-controller" ]
       }
     },
-    "/api/test/csrf" : {
-      "post" : {
-        "operationId" : "csrfProtected",
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "type" : "object",
-                  "additionalProperties" : {
-                    "type" : "string"
-                  }
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "test-endpoints" ]
-      }
-    },
     "/webhooks/github" : {
       "post" : {
         "operationId" : "receive",
@@ -1153,17 +1132,6 @@
           }
         },
         "tags" : [ "github-webhook-controller" ]
-      }
-    },
-    "/webhooks/test" : {
-      "post" : {
-        "operationId" : "webhook",
-        "responses" : {
-          "200" : {
-            "description" : "OK"
-          }
-        },
-        "tags" : [ "test-endpoints" ]
       }
     }
   },
