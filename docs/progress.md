@@ -3,32 +3,12 @@
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
 ## 2026-11-30 S16 프론트엔드 묶음 1: 골격·랜딩·내 스터디 (세션 1)
-- 한 일:
-    - 만들 것 1·7·8과 화면 1·2, 만들 것 6은 경로만 열어 둠
-    - `frontend/`: React 19, Vite 8, TS 5.9, openapi-typescript + openapi-fetch, react-router 8, TanStack Query, CSS만
-    - `frontend/openapi.json`을 `OpenApiIntegrationTest`가 지금 명세와 비교한다. 갱신은 `-PupdateOpenApi=true`
-    - `common.openapi.RecordNullabilityModelConverter`: record의 required와 `@Nullable`을 명세에 적는다
-    - CSRF 헤더, 랜딩과 `/privacy` 자리 화면, 내 스터디(카드마다 `/today`), 화면 경로 '준비 중'
-    - 가드: `VITE_` 허용 목록, `check-dist`. CI는 `changes` → `frontend` 잡
-- 상태:
-    - 빌드 통과 (백엔드 1002개, 새 2개). 프론트 lint·typecheck·테스트 27개·build 통과
-    - 구현 전에 프론트 테스트 27개 중 25개가 실패했다. 통과한 2개는 껍데기로도 참이다(GET에 CSRF 없음, 성공 응답 그대로). 백엔드 새 테스트 2개도 실패를 확인했다
-    - 가짜 API로 Playwright 흐름을 돌려 스크린샷 10장을 남겼다
-    - 실제 백엔드로 로그인 전 흐름을 확인했다: 401이면 랜딩, CSRF 쿠키를 헤더로 보내면 로그아웃 204, 로그인 버튼은 302
-- 사람이 정한 것 (2026-11-30, 지시 "S16 시작해" 뒤 계획 단계 세션 선택지, 모두 Recommended):
-    - 브랜치 `feat/S16-frontend-skeleton`
-    - 오늘 내 상태: "스터디마다 /today 호출 + 제안"
-    - 명세 동기화: "백엔드 테스트가 비교"
-    - 처리방침: "/privacy 자리 화면"
-- 다음: PR 검토 → 병합 → 묶음 2(스터디 만들기, 초대 수락)
-    - 초대 링크 경로는 프론트가 정한다. 응답에는 토큰만 있다
-    - 서버가 로그인 뒤 늘 `/`로 보내니(requestCache 끔) 초대 토큰을 로그인 전에 저장했다가 돌아가야 한다
-    - 받아들인 스펙 변경 제안은 docs PR로 낸다
+- 한 일: 만들 것 1·7·8, 화면 1·2, 만들 것 6은 경로만('준비 중'). `frontend/`(React·Vite·openapi-fetch·react-router·TanStack Query), `frontend/openapi.json`을 `OpenApiIntegrationTest`가 비교(갱신 `-PupdateOpenApi=true`), `common.openapi` 명세 null 변환기, 테스트 지원 엔드포인트 `@TestComponent`, CI `changes`→`frontend` 잡
+- 상태: 빌드 통과(백엔드 새 테스트 3개, 프론트 테스트 27개·lint·typecheck·build). 구현 전 프론트 27개 중 25개 실패. Playwright 흐름(가짜 API)과 실제 백엔드 로그인 전 흐름 확인. spec-reviewer '수정 필요' 필수 2(명세에 섞인 테스트 엔드포인트, 인계 기록 길이) 반영
+- 사람이 정한 것 (2026-11-30, 지시 "S16 시작해" 뒤 계획 단계 세션 선택지, 모두 Recommended): 브랜치 `feat/S16-frontend-skeleton`, "스터디마다 /today 호출 + 제안", "백엔드 테스트가 비교", "/privacy 자리 화면"
+- 다음: PR 검토·병합 → 묶음 2(스터디 만들기·초대 수락. 로그인 뒤 서버가 늘 `/`로 보내니 초대 토큰을 로그인 전에 저장) → 받아들인 스펙 변경 제안 docs PR
 - 막힌 것: 없음. 실제 GitHub 로그인 확인은 H-02, 처리방침 본문은 H-08
-- 참고:
-    - npm 10.9 `npm install`은 arborist 오류로 멈춘다. lockfile은 `npx npm@11 install`로 고친다(`npm ci`는 npm 10도 된다)
-    - 백엔드 API를 바꾸면 명세 갱신 명령을 돌려야 build가 통과한다
-    - 프론트 테스트 도구: `src/test/fakeApi.ts`, `renderRoute`
+- 참고: npm 10.9 `npm install`은 arborist 오류라 lockfile은 `npx npm@11 install`(`npm ci`는 npm 10도 됨). 백엔드 API를 바꾸면 명세 갱신 명령을 돌려야 build 통과. 프론트 테스트는 `src/test/fakeApi.ts`·`renderRoute`
 - PR: #44
 
 ## 2026-11-30 OD-10 프론트 코드 위치 결정 반영 (docs PR, 단계 진행 아님)
