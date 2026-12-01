@@ -46,7 +46,7 @@ flowchart LR
     BAK -->|" pg_dump, age 암호화 "| R2
 ```
 
-- **같은 도메인 아래 경로로 나눠요.** Nginx가 `/`에서 프론트 정적 파일을 주고, `/api/*`, `/oauth2/*`, `/login/*`, `/logout`, `/webhooks/*`, `/github/setup`, `/actuator/health`, `/admin/*`(관리자 도구, S15. Cloudflare Access 뒤)는 Spring으로 넘겨요. 그 밖에 정적 파일이 없는 화면 경로(`/studies/…`, `/privacy` 등)는 `index.html`로 돌려줘요 (`try_files`). 알림·카드·디스코드 링크로 화면 경로에 바로 들어와도 열리게 해요 (사람이 정함, 2026-12-01 S16 PR #44).
+- **같은 도메인 아래 경로로 나눠요.** Nginx가 `/`에서 프론트 정적 파일을 주고, `/api/*`, `/oauth2/*`, `/login/*`, `/logout`, `/webhooks/*`, `/github/setup`, `/actuator/health`, `/admin/*`(관리자 도구, S15. Cloudflare Access 뒤)는 Spring으로 넘겨요. 그 밖에 정적 파일이 없는 화면 경로(`/studies/…`, `/privacy` 등)는 `index.html`로 돌려줘요 (`try_files`). 알림·카드·디스코드 링크로 화면 경로에 바로 들어와도 열리게 해요 (사람이 정함, 2026-12-01 S16 PR #44 스펙 변경 제안 4).
   브라우저 입장에서 출처가 하나라 CORS가 필요 없고 세션 쿠키를 그대로 써요.
 - **서버 한 대 안에서 역할을 나눠요.** API, 웹훅 수신, 스케줄러 (판정·알림·복구)가 한 프로세스에 있어요. 나중에 서버가 2대가 되어도 스케줄러가 한 번만 돌도록 처음부터 ShedLock을 써요.
 - 배포·보안·비용의 자세한 내용은 9장에 있어요.

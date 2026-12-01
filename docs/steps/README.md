@@ -86,7 +86,7 @@ flowchart LR
 
 | # | 할 일 | 필요한 때 | 메모 |
 |---|---|---|---|
-| H-00 | master 보호 규칙 켜기: PR 필수, 강제 push·삭제 금지, CI `build`·`changes`·`frontend` 통과 필수 | S01 전 (`changes`·`frontend`는 S16 PR #44 뒤) | 이후 모든 변경이 PR로 들어와요. `frontend`는 `frontend/`가 바뀔 때만 돌고, 건너뛰면 통과로 세요 (사람이 정함, 2026-11-30) |
+| H-00 | master 보호 규칙 켜기: PR 필수, 강제 push·삭제 금지, CI `build`·`changes`·`frontend` 통과 필수 | S01 전 (`changes`·`frontend`는 S16 PR #44 뒤) | 이후 모든 변경이 PR로 들어와요. 필수 검사 `changes`·`frontend`는 사람이 정함 (2026-11-30 S16 PR #44). `frontend`는 `frontend/`나 `.github/workflows/ci.yml`이 바뀔 때만 돌고, 건너뛴 잡은 GitHub가 통과로 세요 |
 | H-01 | 실제 커밋 샘플 모으기: 백준허브(백준·프로그래머스), LeetCode 확장. 메시지와 파일 경로를 `src/test/resources/commit-samples/`에 | S03 | 없으면 에이전트가 백준허브 공개 소스를 기준으로 만들고 '추측'으로 표시 |
 | H-02 | 개발용 GitHub App 등록 (4.6 체크리스트, 로그인용 콜백 URL·client secret 포함), 개발용 웹훅 전달 경로 | S04 실제 로그인 확인, S07·S08 실제 연동 확인 | 자동 테스트에는 필요 없어요 |
 | H-03 | H-02에 합침 (OD-02, 결정 제안서 005) | — | 번호는 다시 쓰지 않아요 |

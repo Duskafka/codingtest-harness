@@ -3,10 +3,10 @@
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
 ## 2026-12-01 S16 PR #44 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
-- 한 일: PR #44(병합) 제안 1~5 반영. api.md 4.4 목록 `today`·명세 파일과 null 규칙, security 9.7 CSP `img-src` GitHub 사진·9.8 처리방침 `/privacy`, architecture 4.1 화면 경로 `index.html`, 단계 목록 H-00 필수 검사(`build`·`changes`·`frontend`)·H-08 메모
+- 한 일: PR #44(병합) 제안 1~5 반영. S17 만들 것 3도 같은 결정(9.7·4.1)에 맞춤. api.md 4.4 목록 `today`·명세 파일과 null 규칙, security 9.7 CSP `img-src` GitHub 사진·9.8 처리방침 `/privacy`, architecture 4.1 화면 경로 `index.html`, 단계 목록 H-00 필수 검사(`build`·`changes`·`frontend`)·H-08 메모
 - 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎)
 - 사람이 정한 것: 2026-11-30 지시 "열린 질문 두 개를 결정하자. 선택지와 장단점을 가져와" 뒤 "프론트 /privacy 화면", "changes·frontend 둘 다 필수", "#44에 기록, 병합 뒤 docs PR". 2026-12-01 지시 "이어서 해" 뒤 제안 1~4 모두 반영, 다음 순서 "작은 백엔드 fix PR → 묶음 2"
-- 다음: 이 PR 병합 → `fix/S16-studies-today-and-regex`(목록 `today` 구현 + T19, `SelfReportRequest` 정규식 `(?i)` 바꾸기, 명세 갱신, `StudyCard`의 카드별 `/today` 지우기) → 새 세션 S16 묶음 2
+- 다음: 이 PR 병합 → `fix/S16-studies-today-and-regex`(목록 `today` 구현 + T19, `SelfReportRequest` 정규식 `(?i)` 바꾸기, 명세 갱신, `StudyCard`의 카드별 `/today` 지우기. `today`는 progress의 멤버 일이라 study에 포트를 두고 progress가 구현, 4.2 방향 지킴) → 새 세션 S16 묶음 2
 - 막힌 것: 없음
 - PR: (열면 적음)
 
