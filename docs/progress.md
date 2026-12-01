@@ -2,6 +2,14 @@
 
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
+## 2026-12-01 S16 PR #44 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
+- 한 일: PR #44(병합) 제안 1~5 반영. S17 만들 것 3도 같은 결정(9.7·4.1)에 맞춤. api.md 4.4 목록 `today`·명세 파일과 null 규칙, security 9.7 CSP `img-src` GitHub 사진·9.8 처리방침 `/privacy`, architecture 4.1 화면 경로 `index.html`, 단계 목록 H-00 필수 검사(`build`·`changes`·`frontend`)·H-08 메모
+- 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎)
+- 사람이 정한 것: 2026-11-30 지시 "열린 질문 두 개를 결정하자. 선택지와 장단점을 가져와" 뒤 "프론트 /privacy 화면", "changes·frontend 둘 다 필수", "#44에 기록, 병합 뒤 docs PR". 2026-12-01 지시 "이어서 해" 뒤 제안 1~4 모두 반영, 다음 순서 "작은 백엔드 fix PR → 묶음 2"
+- 다음: 이 PR 병합 → `fix/S16-studies-today-and-regex`(목록 `today` 구현 + T19, `SelfReportRequest` 정규식 `(?i)` 바꾸기, 명세 갱신, `StudyCard`의 카드별 `/today` 지우기. `today`는 progress의 멤버 일이라 study에 포트를 두고 progress가 구현, 4.2 방향 지킴) → 새 세션 S16 묶음 2
+- 막힌 것: 없음
+- PR: #45
+
 ## 2026-11-30 S16 프론트엔드 묶음 1: 골격·랜딩·내 스터디 (세션 1)
 - 한 일: 만들 것 1·7·8, 화면 1·2, 만들 것 6은 경로만('준비 중'). `frontend/`(React·Vite·openapi-fetch·react-router·TanStack Query), `frontend/openapi.json`을 `OpenApiIntegrationTest`가 비교(갱신 `-PupdateOpenApi=true`), `common.openapi` 명세 null 변환기, 테스트 지원 엔드포인트 `@TestComponent`, CI `changes`→`frontend` 잡
 - 상태: 빌드 통과(백엔드 새 테스트 3개, 프론트 테스트 27개·lint·typecheck·build). 구현 전 프론트 27개 중 25개 실패. Playwright 흐름(가짜 API)과 실제 백엔드 로그인 전 흐름 확인. spec-reviewer '수정 필요' 필수 2(명세에 섞인 테스트 엔드포인트, 인계 기록 길이) 반영. CodeRabbit 6건 중 5건 반영(프론트 테스트 30개), ①(`SelfReportRequest` 정규식 `(?i)`)은 백엔드라 PR '그 밖에 발견한 것'
@@ -140,15 +148,7 @@
 - PR: #30. 테스트 fix PR(CodeRabbit PR #29 지적, `awaitQuietly` → `awaitRelease`)은 따로 연다. spec-reviewer '수정 필요' → 필수 1(철회 막는 조건에 '수동 인증 아님' 빠짐)과 고려 반영
 
 ## 2026-11-26 S11 수동 인증과 면제권 (세션 1/1)
-- 한 일: 만들 것 1~6. V9 `self_reports`. 수동 인증 `POST·DELETE /api/studies/{id}/self-reports`(verification `SelfReportService`, 풀이 기록 SELF_REPORT → progress 포트 `SelfReportCounting`가 그 스터디의 고른 날 멤버 일을 잠그고 센다, 하루 5건은 잠근 뒤 셈, 철회하면 WITHDRAWN·풀이 기록 IGNORED). 면제권 `POST /exemptions`·`DELETE /exemptions/{studyDay}`(progress `ExemptionService`, 오늘만, 멤버십 행 → 멤버 일 행 잠금, 기수 기간에서 SUCCESS가 아닌 사용을 셈). 현황 `members[]`에 `exemptionsRemaining`, 방장에게만 `selfReportRatio`(조회 포트 `SelfReportCounts`). study `StudyAccess#lockMember`, `MemberStudies#rulesOf`(`MemberStudyRules`), `MemberStudy#seasonOn`, `StudyDayContext`에 기수 기간·기수당 면제권
-- 상태: 처음 PR을 연 때 빌드 통과 (테스트 716개). 구현 전 새 테스트 61개 중 58개 실패(통과 3개는 엔드포인트가 없어도 404인 T19). 조건 빼 보기 21개 모두 해당 테스트 실패(처음에 1개가 빠져 '마지막 면제권을 쓴 날 다시 써도 200' 테스트를 더함). spec-reviewer '수정 필요' → 필수 1(V9의 상태·결정 시각 CHECK가 승인 흐름을 막음, CHECK 뺌)과 고려 6건 반영(`solve_record_id` NULL 허용, 철회의 판정된 날 409는 `SELF_REPORT_DAY_JUDGED`, 나머지는 PR 본문)
-- 사람이 정한 것 (2026-11-26, 지시 "S11 시작해 OD-9부터 결정해야해. 선택지와 장단점을 제시하면 선택할게", 세션 선택지, 모두 Recommended): OD-09 "당일만"(docs PR #28), 브랜치 "docs PR 먼저 + feat/S11", 수동 인증 범위 "그 스터디의 고른 날만", '승인 필요' 모드 "409로 거절", 수동 인증 비율 "이번 기수"
-- PR 열린 질문 결정 (2026-11-26, 지시 "열린 질문 선택지와 장단점 알려줘 선택할게", 세션 선택지, 모두 Recommended): 유예 중 전날 수동 인증 "R4 전날 조건 적용"(잠근 전날 행으로 `AssignmentPlan.decide`, 아니면 409 `PREVIOUS_DAY_NOT_OPEN`), 철회 "다른 풀이로 바꿔 끼움"(그 스터디 일에 받은 같은 문제의 CONFIRMED·수동 인증 아님·이 스터디에서 아직 세지 않은 풀이로 집계 행을 바꿈, 조회는 `SolveRecordDetails#countableSolveIds`), 하루 5건 "철회도 셈", 남은 면제권 "모두에게"(뒤 둘은 지금대로). 결정 테스트 48개 중 5개 실패 확인 뒤 구현. 새 조건 빼 보기 9개 모두 걸림. spec-reviewer 2차 '통과'(고려 6건 반영: 바꿔 끼움 조건의 사람·에이전트 구분, 다음 날 유예 push 빈 곳을 열린 질문 5로, 받은 시각 순서·IGNORED 테스트, 409 문구, 이미 센 풀이 조회에 user_id). 빌드 통과 (테스트 725개)
-- 열린 질문 5 결정 (2026-11-26, 지시 "열린 질문 5번도 선택지와 장단점", 세션 선택지 Recommended): "그런 push가 있으면 철회를 막음". 같은 날 push로 바꿔 끼울 수 없고 같은 문제 push(수동 인증 아님)를 다음 날 유예 안 `[startOf(D+1), graceEndOf(D))`에 받았으면 철회 409 `SAME_PROBLEM_PUSHED_IN_GRACE`. 테스트 53개 중 2개 실패 확인 뒤 구현, 조건 빼 보기 6개 모두 걸림(1개는 처음에 1ns 변형이라 DB 정밀도에 묻혀 안 걸려 1초로 다시 확인, 그 경계 테스트를 00:00으로). spec-reviewer 3차 '수정 필요' → 필수 1(409 문구에 에이전트가 덧붙인 '한 번만 세요'가 목표 1에서 틀림) 반영, 고려 반영(문구 '하루가 바뀐 뒤', 막지 않는 기록 테스트). 빌드 통과 (테스트 729개)
-- 다음: PR 검토 → 병합(#28과 S11 단계 문서가 겹치면 master 병합) → 받아들인 스펙 변경 제안을 docs PR로(R7·5.6 범위, 승인 모드 409와 승인 API 제안, 비율 범위, api.md 요청·응답·`code`·남은 면제권 모두에게, data-model `self_reports` 메모·하루 5건 철회 포함, R7 유예 중 전날 R4 조건, R7·5.6 철회 때 바꿔 끼움·다음 날 유예 push면 철회 막음) → S12(판정 배치) 또는 S13
-- 막힌 것: 없음
-- 참고: S12는 면제권을 쓴 날 목표를 채우면 SUCCESS로 판정하면 된다. 남은 개수 계산이 `result IS DISTINCT FROM 'SUCCESS'`라 판정 결과만 바꾸면 면제권이 돌아온다. 잠금 순서는 이렇다: 면제권은 멤버십 → 멤버 일, 수동 인증 철회는 수동 인증 → 풀이 기록 → 멤버 일, 제출은 멤버 일 하나만. 판정은 멤버 일만 잠그니 순환이 없다. S13의 알림 대상 제외는 `exemption_used_at`으로 본다. 처음 열린 질문 넷은 모두 정함(위). #28 병합 뒤 master를 이 브랜치에 병합하고 progress·S11 단계 문서 충돌을 풀었다(두 기록 모두 남김, #28이 더한 OD-09 수용 기준 줄 체크). 세션 재시작 뒤 dockerd가 오래된 pid로 안 뜨면 `CLAUDE_CODE_REMOTE=true bash scripts/cloud-session-setup.sh`
-- PR: #29
+- 요약: V9 `self_reports`, 수동 인증 제출·철회(그 스터디의 고른 날만, 하루 5건에 철회 포함, 철회 때 바꿔 끼움·다음 날 유예 push면 409), 면제권 사용·취소(당일만), 현황 `exemptionsRemaining`·`selfReportRatio`. 사람이 정함: 2026-11-26 세션 선택지(모두 Recommended). 빌드 통과(729개). PR: #29
 
 ## 2026-11-26 OD-09 결정 반영 (docs PR, 단계 진행 아님)
 - 요약: OD-09(면제권 미리 쓰기 = 당일만)를 결정 대장·R8·pseudocode '면제권 사용'·5.7·S11 단계 문서에 반영. 사람이 정함: 2026-11-26 세션 선택지 "당일만", "docs PR 먼저 + feat/S11"(모두 Recommended). PR: #28

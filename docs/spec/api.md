@@ -16,7 +16,7 @@
 | `POST /logout`                                   | 로그아웃                                 | 로그인    | P1   |
 | `DELETE /api/me`                                 | 탈퇴                                     | 로그인    | P1   |
 | `POST /api/studies`                              | 스터디 만들기 (규칙, 첫 기수 포함)       | 로그인    | P1   |
-| `GET /api/studies`                               | 내 스터디 목록                           | 로그인    | P1   |
+| `GET /api/studies`                               | 내 스터디 목록 (오늘 내 상태 포함)       | 로그인    | P1   |
 | `GET /api/studies/{id}`                          | 스터디 상세 (현재 규칙, 예정된 변경, 기수) | 멤버      | P1   |
 | `PATCH /api/studies/{id}`                        | 이름, 방장 위임                          | 방장      | P1   |
 | `PUT /api/studies/{id}/rules`                    | 규칙 변경 (기준 버전 ID + 규칙 전체. 다음 스터디 일부터, 일부 항목은 다음 기수부터, R2) | 방장      | P1   |
@@ -76,8 +76,11 @@
         - `DISCORD_NOT_REGISTERED`: 테스트 게시인데 등록하지 않았거나 꺼짐 / `DISCORD_WEBHOOK_GONE`: 디스코드가 404·401·403을 줘서 껐음, 다시 등록해야 함 / `DISCORD_WEBHOOK_REJECTED`: 그 밖의 4xx, 끄지 않고 마지막 오류만 남김 (테스트 게시)
         - 503 `DISCORD_UNAVAILABLE`: 디스코드가 429·5xx를 주거나 연결하지 못함, 잠시 뒤 다시 (테스트 게시)
     - S11의 값과 응답 모양은 S11 PR #29에서 정했어요 (`code` 이름은 에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-26). 디스코드·공유 카드의 값은 S14 PR #37에서 정했어요 (같은 방식, 2026-11-28).
-- springdoc-openapi로 명세를 자동 생성하고, 이 명세로 프론트의 API 클라이언트를 만들어요 (7장).
+- springdoc-openapi로 명세를 자동 생성하고, 이 명세로 프론트의 API 클라이언트를 만들어요 (7장). 사람이 정함, 2026-12-01 S16 PR #44 스펙 변경 제안 2:
+    - 명세는 `frontend/openapi.json`으로 커밋해요. `OpenApiIntegrationTest`가 지금 명세와 비교해서 다르면 빌드가 실패해요. API를 바꾼 PR은 이 파일도 갱신해요 (`./gradlew test --tests 'com.duskafka.studybot.OpenApiIntegrationTest' -PupdateOpenApi=true`).
+    - 요청·응답 record의 구성 요소는 jspecify `@Nullable`이 없으면 required, `@Nullable`만 있으면 null을 허용하는 선택 항목으로 명세에 적혀요 (`common.openapi`). 응답에서 null이 될 수 있는 값은 `@Nullable`을 붙여야 프론트 타입이 맞아요.
 - 목록 API는 전부 페이지네이션해요 (Supabase egress 보호, 9.4).
+- **내 스터디 목록 (`GET /api/studies`):** 한 줄마다 요청한 사람의 오늘 멤버 일 `today: {studyDay, status, result, solvedCount, dailyGoal, endsAt}`가 있어요. 값의 뜻은 현황(`/today`)의 같은 이름과 같아요 (`status`·`result`·`solvedCount`는 `members[]`, `studyDay`·`dailyGoal`·`endsAt`은 최상위). 화면 2(내 스터디)의 '오늘 내 상태'가 카드마다 `/today`를 부르지 않게 해요 (egress, 9.4). 사람이 정함, 2026-12-01 S16 PR #44 스펙 변경 제안 1.
 - **내 풀이 (`GET /api/me/solves`):** `status`는 선택이고, 풀이 기록 상태(`CONFIRMED`·`PENDING_IDENTIFICATION`·`IGNORED`) 하나로 걸러요. 모르는 값은 400이에요. `from`·`to`·페이지와 함께 쓸 수 있어요. 화면 7번은 확인 대기만 모아 볼 때 `status=PENDING_IDENTIFICATION`을 써요 (사람이 정함, 2026-11-26 S10 PR #26).
 - **수동 인증 (`/api/studies/{id}/self-reports`, R7, S11):**
     - 제출 본문은 `studyDay`(오늘 또는 유예 중 전날), `platform`, `problemNo`, `evidenceUrl`(선택, `http`·`https`, 2000자까지), `memo`(선택, 500자까지)예요. 201과 `{id, studyId, studyDay, platform, problemNo, evidenceUrl, memo, status, createdAt}`을 줘요.
