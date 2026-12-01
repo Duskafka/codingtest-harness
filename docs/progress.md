@@ -8,7 +8,7 @@
 - 사람이 정한 것: 2026-11-30 지시 "열린 질문 두 개를 결정하자. 선택지와 장단점을 가져와" 뒤 "프론트 /privacy 화면", "changes·frontend 둘 다 필수", "#44에 기록, 병합 뒤 docs PR". 2026-12-01 지시 "이어서 해" 뒤 제안 1~4 모두 반영, 다음 순서 "작은 백엔드 fix PR → 묶음 2"
 - 다음: 이 PR 병합 → `fix/S16-studies-today-and-regex`(목록 `today` 구현 + T19, `SelfReportRequest` 정규식 `(?i)` 바꾸기, 명세 갱신, `StudyCard`의 카드별 `/today` 지우기. `today`는 progress의 멤버 일이라 study에 포트를 두고 progress가 구현, 4.2 방향 지킴) → 새 세션 S16 묶음 2
 - 막힌 것: 없음
-- PR: (열면 적음)
+- PR: #45
 
 ## 2026-11-30 S16 프론트엔드 묶음 1: 골격·랜딩·내 스터디 (세션 1)
 - 한 일: 만들 것 1·7·8, 화면 1·2, 만들 것 6은 경로만('준비 중'). `frontend/`(React·Vite·openapi-fetch·react-router·TanStack Query), `frontend/openapi.json`을 `OpenApiIntegrationTest`가 비교(갱신 `-PupdateOpenApi=true`), `common.openapi` 명세 null 변환기, 테스트 지원 엔드포인트 `@TestComponent`, CI `changes`→`frontend` 잡
