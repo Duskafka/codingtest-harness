@@ -14,6 +14,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestComponent;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -180,7 +181,12 @@ abstract class LoginTestSupport {
 			@Nullable String xsrfToken) {
 	}
 
-	/** S04 테스트에만 등록되는 엔드포인트. 테스트 클래스 안의 클래스라 컴포넌트 스캔에서 빠진다. */
+	/**
+	 * S04 테스트에만 등록되는 엔드포인트. 이 클래스의 {@code @Import}로만 등록한다. 이 클래스는 {@code @Test}가 없는 지원 클래스라
+	 * 안의 클래스도 컴포넌트 스캔 대상이 되므로 {@link TestComponent}로 스캔에서 뺀다. 빼지 않으면 다른 테스트 컨텍스트와 API 명세
+	 * (frontend/openapi.json)에 섞인다 (S16).
+	 */
+	@TestComponent
 	@RestController
 	static class TestEndpoints {
 

@@ -1,0 +1,36 @@
+import { screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import { installFakeApi, loggedOut } from './test/fakeApi';
+import { renderRoute } from './test/render';
+
+describe('화면 경로', () => {
+  it.each([
+    ['/studies/1', '스터디 상세'],
+    ['/studies/1/today', '오늘 현황'],
+    ['/studies/1/days/2026-11-30', '그날 상세'],
+    ['/studies/1/settings', '스터디 설정'],
+  ])('S16: 알림·카드·디스코드 링크의 화면 경로 %s가 열린다 (product.md 2.6 화면 경로)', async (path, title) => {
+    installFakeApi({ 'GET /api/me': loggedOut });
+
+    renderRoute(path);
+
+    expect(await screen.findByRole('heading', { name: title })).toBeTruthy();
+    expect(screen.queryByText('없는 화면이에요.')).toBeNull();
+  });
+
+  it('S16: 스터디 만들기 화면 경로 /studies/new가 열린다 (화면 3, 경로는 에이전트가 정함)', async () => {
+    installFakeApi({ 'GET /api/me': loggedOut });
+
+    renderRoute('/studies/new');
+
+    expect(await screen.findByRole('heading', { name: '스터디 만들기' })).toBeTruthy();
+  });
+
+  it('S16: 없는 경로는 없는 화면이라고 알린다', async () => {
+    installFakeApi({ 'GET /api/me': loggedOut });
+
+    renderRoute('/no-such-page');
+
+    expect(await screen.findByText('없는 화면이에요.')).toBeTruthy();
+  });
+});

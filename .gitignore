@@ -34,3 +34,9 @@ out/
 
 ### VS Code ###
 .vscode/
+
+### 프론트 (S16) ###
+frontend/node_modules/
+frontend/dist/
+# openapi.json에서 npm run gen:api가 만든다 (커밋하지 않음)
+frontend/src/api/schema.d.ts

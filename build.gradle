@@ -67,4 +67,11 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	// 프론트 API 타입의 원본 명세 (S16). OpenApiIntegrationTest가 지금 명세와 비교하니, 이 파일만 바뀌어도 테스트가 다시 돈다.
+	// inputs.files는 파일이 없어도 된다 (처음 만들 때).
+	inputs.files('frontend/openapi.json')
+		.withPropertyName('openApiSnapshot')
+		.withPathSensitivity(PathSensitivity.RELATIVE)
+	// 명세 파일 갱신: ./gradlew test --tests 'com.duskafka.studybot.OpenApiIntegrationTest' -PupdateOpenApi=true
+	systemProperty 'studybot.openapi.update', providers.gradleProperty('updateOpenApi').orElse('false').get()
 }

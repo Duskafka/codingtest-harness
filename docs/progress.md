@@ -2,6 +2,15 @@
 
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
+## 2026-11-30 S16 프론트엔드 묶음 1: 골격·랜딩·내 스터디 (세션 1)
+- 한 일: 만들 것 1·7·8, 화면 1·2, 만들 것 6은 경로만('준비 중'). `frontend/`(React·Vite·openapi-fetch·react-router·TanStack Query), `frontend/openapi.json`을 `OpenApiIntegrationTest`가 비교(갱신 `-PupdateOpenApi=true`), `common.openapi` 명세 null 변환기, 테스트 지원 엔드포인트 `@TestComponent`, CI `changes`→`frontend` 잡
+- 상태: 빌드 통과(백엔드 새 테스트 3개, 프론트 테스트 27개·lint·typecheck·build). 구현 전 프론트 27개 중 25개 실패. Playwright 흐름(가짜 API)과 실제 백엔드 로그인 전 흐름 확인. spec-reviewer '수정 필요' 필수 2(명세에 섞인 테스트 엔드포인트, 인계 기록 길이) 반영. CodeRabbit 6건 중 5건 반영(프론트 테스트 30개), ①(`SelfReportRequest` 정규식 `(?i)`)은 백엔드라 PR '그 밖에 발견한 것'
+- 사람이 정한 것 (2026-11-30, 지시 "S16 시작해" 뒤 계획 단계 세션 선택지, 모두 Recommended): 브랜치 `feat/S16-frontend-skeleton`, "스터디마다 /today 호출 + 제안", "백엔드 테스트가 비교", "/privacy 자리 화면". PR 열린 질문(같은 날, 지시 "열린 질문 두 개를 결정하자. 선택지와 장단점을 가져와", 모두 Recommended): 처리방침 "프론트 /privacy 화면", 필수 검사 "changes·frontend 둘 다 필수", 반영 "#44에 기록, 병합 뒤 docs PR", CodeRabbit "②~⑥ 이 PR에서 고침, ①은 제안만"
+- 다음: PR 검토·병합 → 사람이 master 보호 규칙 필수 검사에 `changes`·`frontend` 추가(H-00) → docs PR(스펙 변경 제안 1~5: 9.8 처리방침 위치, H-00·H-08 메모 포함) → 묶음 2(스터디 만들기·초대 수락. 로그인 뒤 서버가 늘 `/`로 보내니 초대 토큰을 로그인 전에 저장)
+- 막힌 것: 없음. 실제 GitHub 로그인 확인은 H-02, 처리방침 본문은 H-08. 세션 재개 뒤 dockerd가 옛 pid로 안 뜨면 그 PID가 없는지 보고 `/var/run/docker.pid`를 지운 뒤 설정 스크립트
+- 참고: npm 10.9 `npm install`은 arborist 오류라 lockfile은 `npx npm@11 install`(`npm ci`는 npm 10도 됨). 백엔드 API를 바꾸면 명세 갱신 명령을 돌려야 build 통과. 프론트 테스트는 `src/test/fakeApi.ts`·`renderRoute`
+- PR: #44
+
 ## 2026-11-30 OD-10 프론트 코드 위치 결정 반영 (docs PR, 단계 진행 아님)
 - 한 일: 결정 대장 OD-10 확정(같은 레포의 `frontend/`), frontend.md 머리말, S16 결정 게이트·만들 것 1(위치)·새 만들 것 8(CI 프론트 잡: `frontend/`가 바뀔 때 설치·타입 검사·빌드, 첫 PR에서)
 - 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎)
@@ -142,13 +151,7 @@
 - PR: #29
 
 ## 2026-11-26 OD-09 결정 반영 (docs PR, 단계 진행 아님)
-- 한 일: 사람이 정한 OD-09(면제권 미리 쓰기 = 당일만)를 결정 대장(확정), R8, domain-rules 머리의 '알려진 빈 곳' 줄, pseudocode '면제권 사용'(`day == cal.studyDayOf(now)`), 5.7 확인 단계, S11 단계 문서(결정 게이트, 만들 것 5, 수용 기준 한 줄, 주의할 것, 판단 기록 줄)에 반영
-- 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎)
-- 사람이 정한 것 (2026-11-26, 지시 "S11 시작해 OD-9부터 결정해야해. 선택지와 장단점을 제시하면 선택할게", 세션 선택지, 모두 Recommended): OD-09 "당일만", 브랜치 "docs PR 먼저 + feat/S11". 같은 세션에서 S11 구현 쪽 선택(수동 인증 범위 "그 스터디의 고른 날만", 승인 모드 "409로 거절", 수동 인증 비율 "이번 기수")도 정함. 이 셋은 S11 PR의 스펙 변경 제안으로 올림
-- 다음: 이 PR 병합. 같은 세션에서 S11 구현(`feat/S11-self-report-exemption`)을 이어 함
-- 막힌 것: 없음
-- 참고: 에이전트가 쓴 문장(PR 본문에 표시): S11 '판단 기록이 필요한 곳'의 '면제권의 검증 조건 (OD-09: 당일만)'(원래 줄 '면제권 미리 쓰기 (OD-09 결과에 따라 검증 조건)'을 결정에 맞춤). spec-reviewer '통과', 고려 3건 반영(경계 경합 설명 문장은 빼고 S11 PR에 적음, 오래된 S05 기록 한 줄로)
-- PR: #28
+- 요약: OD-09(면제권 미리 쓰기 = 당일만)를 결정 대장·R8·pseudocode '면제권 사용'·5.7·S11 단계 문서에 반영. 사람이 정함: 2026-11-26 세션 선택지 "당일만", "docs PR 먼저 + feat/S11"(모두 Recommended). PR: #28
 
 ## 2026-11-26 S10 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
 - 요약: PR #26 제안 다섯 개 반영(R6 늦은 지정의 '그날'·'판정됐다' 기준, api.md 내 풀이 `status` 필터와 오류 `code` 규칙, glossary `MemberDayStatus`·`ExemptReason`, S10 만들 것 3·4). 사람이 정함: 2026-11-25·26 세션 선택지(모두 Recommended). PR: #27
