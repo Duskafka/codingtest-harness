@@ -1,6 +1,7 @@
 package com.duskafka.studybot.study.persistence;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -45,6 +46,12 @@ public interface MembershipRepository extends JpaRepository<Membership, Long> {
 			select count(m) from Membership m where m.userId = :userId and m.leftAt is null
 			""")
 	Page<MyStudyRow> findMyStudies(@Param("userId") long userId, Pageable pageable);
+
+	/**
+	 * 한 사용자가 여러 스터디에 가진 멤버십 전부(탈퇴한 것 포함), ID 순서 (내 스터디 목록의 오늘, S16). 같은 날 탈퇴하고 다시 가입했으면
+	 * 둘 다 나온다. 판정 여부는 오늘 현황과 같게 {@code StudyDays#rosterOf}로 합친다 (R14).
+	 */
+	List<Membership> findByUserIdAndStudyIdInOrderByIdAsc(long userId, Collection<Long> studyIds);
 
 	/**
 	 * 스터디 일 하나 동안 멤버였던 멤버십, ID 순서 (S10 현황). 그날이 끝나기 전에 가입했고({@code joined_at < endsAt}) 그날이 시작하기 전에

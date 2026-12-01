@@ -1,6 +1,7 @@
 package com.duskafka.studybot.study.persistence;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -11,6 +12,9 @@ public interface StudyRuleRepository extends JpaRepository<StudyRule, Long> {
 
 	/** 스터디의 규칙 버전을 적용 시작일 순서로. */
 	List<StudyRule> findByStudyIdOrderByEffectiveFromAsc(long studyId);
+
+	/** 여러 스터디의 규칙 버전을 스터디·적용 시작일 순서로 한 번에 (내 스터디 목록의 오늘, S16). */
+	List<StudyRule> findByStudyIdInOrderByStudyIdAscEffectiveFromAsc(Collection<Long> studyIds);
 
 	/**
 	 * 그날부터 적용할 예정이던 버전을 지운다 (규칙을 다시 바꾸면 예정 버전을 새로 만든다, S05). 이미 적용된 버전은 지우지 않도록

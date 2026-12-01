@@ -5,7 +5,6 @@ import com.duskafka.studybot.study.PenaltyType;
 import com.duskafka.studybot.study.SeasonStatus;
 import com.duskafka.studybot.study.SelfReportMode;
 import com.duskafka.studybot.study.StudyMode;
-import com.duskafka.studybot.study.persistence.MyStudyRow;
 import com.duskafka.studybot.study.persistence.Season;
 import com.duskafka.studybot.study.persistence.StudyRule;
 import com.duskafka.studybot.study.persistence.StudyStatus;
@@ -80,15 +79,6 @@ final class StudyResponses {
 
 		static SeasonResponse from(Season season) {
 			return new SeasonResponse(season.getSeq(), season.getStartDay(), season.getEndDay(), season.getStatus());
-		}
-
-	}
-
-	/** 내 스터디 목록의 한 줄 ({@code GET /api/studies}). */
-	record StudySummaryResponse(long id, String name, StudyMode mode, MembershipRole myRole) {
-
-		static StudySummaryResponse from(MyStudyRow row) {
-			return new StudySummaryResponse(row.id(), row.name(), row.mode(), row.role());
 		}
 
 	}

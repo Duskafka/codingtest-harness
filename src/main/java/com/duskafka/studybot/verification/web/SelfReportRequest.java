@@ -18,7 +18,7 @@ import org.jspecify.annotations.Nullable;
  */
 record SelfReportRequest(@NotNull LocalDate studyDay, @NotNull Platform platform,
 		@NotNull @Pattern(regexp = "[1-9][0-9]*") @Size(max = 10) String problemNo,
-		@Nullable @Size(max = 2000) @Pattern(regexp = "(?i)https?://\\S+") String evidenceUrl,
+		@Nullable @Size(max = 2000) @Pattern(regexp = "[Hh][Tt][Tt][Pp][Ss]?://\\S+") String evidenceUrl,
 		@Nullable @Size(max = 500) String memo) {
 
 }
