@@ -8,7 +8,7 @@
 - 사람이 정한 것 (2026-12-01, 지시 "이어서해" 뒤 세션 선택지, 모두 Recommended): 제안 1 "받아들여 docs PR로 반영", 묶음 2는 "새 세션에서"
 - 다음: 이 PR 병합 → 새 세션 S16 묶음 2 `feat/S16-…`(스터디 만들기(3)·초대 수락(4). 초대 링크 화면 경로는 스펙에 없음(응답엔 토큰만), 묶음 2 PR의 판단 기록이나 열린 질문으로. 서버가 로그인 뒤 늘 `/`로 보내니 초대 토큰을 로그인 전에 저장했다가 돌아감. 초대 수락 화면은 규칙 요약과 `upcomingRules`)
 - 막힌 것: 없음
-- PR: (열면 적음)
+- PR: #47
 
 ## 2026-12-01 S16 후속: 목록의 오늘 내 상태와 수동 인증 링크 정규식 (fix PR, 단계 진행 아님)
 - 한 일: api.md 4.4 목록 `today` 구현. 목록 API를 progress 웹(`MyStudyController`)으로 옮김, study `MyStudyDays`(목록+그날 맥락 한 번에, 판정 여부는 `rosterOf`), progress `MyStudyTodayService`(내 멤버 일 한 번, `MemberDayProgress.evaluate`), `today.exemptReason` 더함. `SelfReportRequest` 정규식 `[Hh][Tt][Tt][Pp][Ss]?://\S+`. 화면 2는 카드별 `/today`를 지우고 목록 `today`로 그림. 명세 `pattern` JS 컴파일 테스트
