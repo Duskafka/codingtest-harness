@@ -4,11 +4,11 @@
 
 ## 2026-12-01 S16 후속: 목록의 오늘 내 상태와 수동 인증 링크 정규식 (fix PR, 단계 진행 아님)
 - 한 일: api.md 4.4 목록 `today` 구현. 목록 API를 progress 웹(`MyStudyController`)으로 옮김, study `MyStudyDays`(목록+그날 맥락 한 번에, 판정 여부는 `rosterOf`), progress `MyStudyTodayService`(내 멤버 일 한 번, `MemberDayProgress.evaluate`), `today.exemptReason` 더함. `SelfReportRequest` 정규식 `[Hh][Tt][Tt][Pp][Ss]?://\S+`. 화면 2는 카드별 `/today`를 지우고 목록 `today`로 그림. 명세 `pattern` JS 컴파일 테스트
-- 상태: 빌드 통과(백엔드 1011개, 새 8개. 프론트 31개·lint·typecheck·build). 구현 전 새 백엔드 8개 중 7개 실패(쿼리 수 테스트는 옛 목록도 참), 프론트 새·바뀐 테스트 5개 실패. 재가입 처리를 빼면 R14 테스트가 실패하는 것 확인
+- 상태: 빌드 통과(백엔드 1012개, 새 9개. 프론트 31개·lint·typecheck·build). 구현 전 새 백엔드 8개 중 7개 실패(쿼리 수 테스트는 옛 목록도 참), 프론트 새·바뀐 테스트 5개 실패. 재가입 처리를 빼면 R14 테스트가 실패하는 것 확인
 - 사람이 정한 것 (2026-12-01, 지시 "이어서 해" 뒤 세션 선택지, 모두 Recommended): "목록 API를 progress 웹으로 옮김", "exemptReason을 더하고 제안", 기존 프론트 테스트 '오늘 현황을 불러오지 못한 카드는…' "그 테스트를 지움"
 - 다음: PR 검토·병합 → docs PR(api.md 4.4 `today.exemptReason`, 목록 API가 progress 소속) → 새 세션 S16 묶음 2(스터디 만들기·초대 수락. 초대 토큰을 로그인 전에 저장)
 - 막힌 것: 없음
-- PR: (열면 적음)
+- PR: #46
 
 ## 2026-12-01 S16 PR #44 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
 - 한 일: PR #44(병합) 제안 1~5 반영. S17 만들 것 3도 같은 결정(9.7·4.1)에 맞춤. api.md 4.4 목록 `today`·명세 파일과 null 규칙, security 9.7 CSP `img-src` GitHub 사진·9.8 처리방침 `/privacy`, architecture 4.1 화면 경로 `index.html`, 단계 목록 H-00 필수 검사(`build`·`changes`·`frontend`)·H-08 메모
