@@ -2,6 +2,7 @@ package com.duskafka.studybot.progress.persistence;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -75,6 +76,19 @@ public interface MemberDayRepository extends JpaRepository<MemberDay, Long> {
 			where m.studyId = :studyId and m.studyDay = :studyDay
 			""")
 	List<MemberDayRow> findDayRows(@Param("studyId") long studyId, @Param("studyDay") LocalDate studyDay);
+
+	/**
+	 * 한 사용자의 여러 스터디 멤버 일 (내 스터디 목록의 오늘 상태, S16). 스터디마다 오늘이 달라(시간대·기준 시각) 날짜 구간으로 읽고 부르는
+	 * 쪽이 (스터디, 스터디 일)로 고른다. 조회 전용 DTO로 읽고 잠그지 않는다.
+	 */
+	@Query("""
+			select new com.duskafka.studybot.progress.persistence.MyMemberDayRow(m.studyId, m.studyDay, m.solvedCount,
+				m.exemptionUsedAt, m.result)
+			from MemberDay m
+			where m.userId = :userId and m.studyId in :studyIds and m.studyDay between :from and :to
+			""")
+	List<MyMemberDayRow> findMyDayRows(@Param("userId") long userId, @Param("studyIds") Collection<Long> studyIds,
+			@Param("from") LocalDate from, @Param("to") LocalDate to);
 
 	/**
 	 * 면제권을 쓴 시각을 남긴다 (5.7, S11 만들 것 5). 이미 썼으면 바꾸지 않는다. 행을 잠근 뒤에 부른다.

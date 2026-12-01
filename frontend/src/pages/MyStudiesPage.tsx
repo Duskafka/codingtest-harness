@@ -1,7 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { api, unwrap } from '../api/client';
-import type { Me } from '../auth/useMe';
 import { ErrorNotice, Loading } from '../components/Notice';
 import { StudyCard } from '../studies/StudyCard';
 
@@ -11,7 +10,7 @@ export const STUDY_PAGE_SIZE = 20;
 export const myStudiesQueryKey = ['studies', 'mine'] as const;
 
 /** 내 스터디 (화면 2, product.md 2.6): 목록, 만들기, 오늘 내 상태. */
-export function MyStudiesPage({ me }: { me: Me }) {
+export function MyStudiesPage() {
   const studies = useInfiniteQuery({
     queryKey: myStudiesQueryKey,
     queryFn: async ({ pageParam }) =>
@@ -35,7 +34,6 @@ export function MyStudiesPage({ me }: { me: Me }) {
       ) : (
         <StudyList
           studies={studies.data.pages.flatMap((page) => page.content)}
-          userId={me.id}
           hasMore={studies.hasNextPage}
           loadingMore={studies.isFetchingNextPage}
           loadMoreFailed={studies.isFetchNextPageError}
@@ -50,14 +48,12 @@ export function MyStudiesPage({ me }: { me: Me }) {
 
 function StudyList({
   studies,
-  userId,
   hasMore,
   loadingMore,
   loadMoreFailed,
   onLoadMore,
 }: {
   studies: Parameters<typeof StudyCard>[0]['study'][];
-  userId: number;
   hasMore: boolean;
   loadingMore: boolean;
   loadMoreFailed: boolean;
@@ -76,7 +72,7 @@ function StudyList({
       <ul className="study-list">
         {studies.map((study) => (
           <li key={study.id}>
-            <StudyCard study={study} userId={userId} />
+            <StudyCard study={study} />
           </li>
         ))}
       </ul>

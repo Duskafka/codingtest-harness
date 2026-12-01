@@ -2,6 +2,7 @@ package com.duskafka.studybot.study.persistence;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -12,6 +13,9 @@ public interface SeasonRepository extends JpaRepository<Season, Long> {
 
 	/** 스터디의 기수를 번호 순서로. */
 	List<Season> findByStudyIdOrderBySeqAsc(long studyId);
+
+	/** 여러 스터디의 기수를 스터디·번호 순서로 한 번에 (내 스터디 목록의 오늘, S16). */
+	List<Season> findByStudyIdInOrderByStudyIdAscSeqAsc(Collection<Long> studyIds);
 
 	/**
 	 * 시작 전 기수(SCHEDULED)의 끝 날짜를 바꾼다. 1기 시작 전에 기수 길이를 바꾸면 1기부터 적용한다 (사람이 정함, 2026-11-24

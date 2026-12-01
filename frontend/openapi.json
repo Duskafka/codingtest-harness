@@ -586,14 +586,14 @@
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/PagedModelStudySummaryResponse"
+                  "$ref" : "#/components/schemas/PagedModelMyStudyResponse"
                 }
               }
             },
             "description" : "OK"
           }
         },
-        "tags" : [ "study-controller" ]
+        "tags" : [ "my-study-controller" ]
       },
       "post" : {
         "operationId" : "create",
@@ -1599,6 +1599,64 @@
         },
         "required" : [ "id", "receivedAt", "source", "status" ]
       },
+      "MyStudyResponse" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "mode" : {
+            "type" : "string",
+            "enum" : [ "GROUP", "SOLO" ]
+          },
+          "myRole" : {
+            "type" : "string",
+            "enum" : [ "OWNER", "MEMBER" ]
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "today" : {
+            "$ref" : "#/components/schemas/MyTodayResponse"
+          }
+        },
+        "required" : [ "id", "mode", "myRole", "name", "today" ]
+      },
+      "MyTodayResponse" : {
+        "type" : "object",
+        "properties" : {
+          "dailyGoal" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "endsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "exemptReason" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "REST_DAY", "TICKET", null ]
+          },
+          "result" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "SUCCESS", "FAIL", "EXEMPT_REST", "EXEMPT_TICKET", null ]
+          },
+          "solvedCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "DONE", "REMAINING", "EXEMPT", "NOT_JUDGED" ]
+          },
+          "studyDay" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        },
+        "required" : [ "dailyGoal", "endsAt", "solvedCount", "status", "studyDay" ]
+      },
       "NotificationStatusItem" : {
         "type" : "object",
         "properties" : {
@@ -1721,13 +1779,13 @@
         },
         "required" : [ "content", "page" ]
       },
-      "PagedModelRepositoryResponse" : {
+      "PagedModelMyStudyResponse" : {
         "type" : "object",
         "properties" : {
           "content" : {
             "type" : "array",
             "items" : {
-              "$ref" : "#/components/schemas/RepositoryResponse"
+              "$ref" : "#/components/schemas/MyStudyResponse"
             }
           },
           "page" : {
@@ -1736,13 +1794,13 @@
         },
         "required" : [ "content", "page" ]
       },
-      "PagedModelStudySummaryResponse" : {
+      "PagedModelRepositoryResponse" : {
         "type" : "object",
         "properties" : {
           "content" : {
             "type" : "array",
             "items" : {
-              "$ref" : "#/components/schemas/StudySummaryResponse"
+              "$ref" : "#/components/schemas/RepositoryResponse"
             }
           },
           "page" : {
@@ -2136,7 +2194,7 @@
             "type" : [ "string", "null" ],
             "maxLength" : 2000,
             "minLength" : 0,
-            "pattern" : "(?i)https?://\\S+"
+            "pattern" : "[Hh][Tt][Tt][Pp][Ss]?://\\S+"
           },
           "memo" : {
             "type" : [ "string", "null" ],
@@ -2356,27 +2414,6 @@
           }
         },
         "required" : [ "name", "timezone" ]
-      },
-      "StudySummaryResponse" : {
-        "type" : "object",
-        "properties" : {
-          "id" : {
-            "type" : "integer",
-            "format" : "int64"
-          },
-          "mode" : {
-            "type" : "string",
-            "enum" : [ "GROUP", "SOLO" ]
-          },
-          "myRole" : {
-            "type" : "string",
-            "enum" : [ "OWNER", "MEMBER" ]
-          },
-          "name" : {
-            "type" : "string"
-          }
-        },
-        "required" : [ "id", "mode", "myRole", "name" ]
       },
       "SubscriptionItemResponse" : {
         "type" : "object",

@@ -7,13 +7,9 @@ import com.duskafka.studybot.study.service.StudyQueryService;
 import com.duskafka.studybot.study.service.StudyRuleService;
 import com.duskafka.studybot.study.service.StudySettingsService;
 import com.duskafka.studybot.study.web.StudyResponses.StudyDetailResponse;
-import com.duskafka.studybot.study.web.StudyResponses.StudySummaryResponse;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
 import java.net.URI;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -37,9 +33,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 class StudyController {
 
-	/** 목록 한 페이지의 최대 크기. 목록 API는 전부 페이지네이션한다 (api.md 4.4, Supabase egress). */
-	static final int MAX_PAGE_SIZE = 50;
-
 	private final StudyCreationService creationService;
 
 	private final StudyQueryService queryService;
@@ -57,15 +50,6 @@ class StudyController {
 		long studyId = this.creationService.create(loginUser.userId(), request.toNewStudy());
 		return ResponseEntity.created(URI.create("/api/studies/" + studyId))
 			.body(StudyDetailResponse.from(this.queryService.detail(studyId, loginUser.userId())));
-	}
-
-	/** 내 스터디 목록 (권한: 로그인). 최근에 가입한 것부터. */
-	@GetMapping
-	PagedModel<StudySummaryResponse> list(@AuthenticationPrincipal LoginUser loginUser,
-			@RequestParam(defaultValue = "0") @Min(0) int page,
-			@RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int size) {
-		return new PagedModel<>(
-				this.queryService.myStudies(loginUser.userId(), page, size).map(StudySummaryResponse::from));
 	}
 
 	/** 스터디 상세 (권한: 멤버). */

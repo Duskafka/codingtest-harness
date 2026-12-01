@@ -2,6 +2,14 @@
 
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
+## 2026-12-01 S16 후속: 목록의 오늘 내 상태와 수동 인증 링크 정규식 (fix PR, 단계 진행 아님)
+- 한 일: api.md 4.4 목록 `today` 구현. 목록 API를 progress 웹(`MyStudyController`)으로 옮김, study `MyStudyDays`(목록+그날 맥락 한 번에, 판정 여부는 `rosterOf`), progress `MyStudyTodayService`(내 멤버 일 한 번, `MemberDayProgress.evaluate`), `today.exemptReason` 더함. `SelfReportRequest` 정규식 `[Hh][Tt][Tt][Pp][Ss]?://\S+`. 화면 2는 카드별 `/today`를 지우고 목록 `today`로 그림. 명세 `pattern` JS 컴파일 테스트
+- 상태: 빌드 통과(백엔드 1012개, 새 9개. 프론트 31개·lint·typecheck·build). 구현 전 새 백엔드 8개 중 7개 실패(쿼리 수 테스트는 옛 목록도 참), 프론트 새·바뀐 테스트 5개 실패. 재가입 처리를 빼면 R14 테스트가 실패하는 것 확인
+- 사람이 정한 것 (2026-12-01, 지시 "이어서 해" 뒤 세션 선택지, 모두 Recommended): "목록 API를 progress 웹으로 옮김", "exemptReason을 더하고 제안", 기존 프론트 테스트 '오늘 현황을 불러오지 못한 카드는…' "그 테스트를 지움"
+- 다음: PR 검토·병합 → docs PR(api.md 4.4 `today.exemptReason`, 목록 API가 progress 소속) → 새 세션 S16 묶음 2(스터디 만들기·초대 수락. 초대 토큰을 로그인 전에 저장)
+- 막힌 것: 없음
+- PR: #46
+
 ## 2026-12-01 S16 PR #44 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
 - 한 일: PR #44(병합) 제안 1~5 반영. S17 만들 것 3도 같은 결정(9.7·4.1)에 맞춤. api.md 4.4 목록 `today`·명세 파일과 null 규칙, security 9.7 CSP `img-src` GitHub 사진·9.8 처리방침 `/privacy`, architecture 4.1 화면 경로 `index.html`, 단계 목록 H-00 필수 검사(`build`·`changes`·`frontend`)·H-08 메모
 - 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎)
@@ -139,13 +147,7 @@
 - PR: #32
 
 ## 2026-11-26 S11 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
-- 한 일: PR #29(병합)의 결정과 받아들인 스펙 변경 제안을 문서에 반영. R7(그 스터디의 고른 날만, 유예 중 전날은 R4 전날 후보일 때만, '승인 필요'는 승인 API 전까지 409, 하루 5건에 철회 포함, 철회 때 같은 날 다른 풀이로 바꿔 끼움·다음 날 유예 안 같은 문제 풀이가 있으면 철회 불가), 5.6(만들 것·주의할 것, 수동 인증 비율은 그날이 속한 기수·방장만), api.md 4.4(승인 API 세 줄 '미정', 수동 인증·면제권 요청·응답, 현황 `exemptionsRemaining`·`selfReportRatio`, 오류 `code` 목록), architecture 알려진 충돌 6번, data-model '수동 인증 테이블' 메모·인덱스, S11 만들 것 2·4
-- 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎)
-- 사람이 정한 것: S11 세션(2026-11-26)의 결정 "그 스터디의 고른 날만", "409로 거절", "이번 기수", "R4 전날 조건 적용", "다른 풀이로 바꿔 끼움", "철회도 셈", "모두에게", "그런 push가 있으면 철회를 막음". 2026-11-26 지시 "이제 다음은 뭘 해?" 뒤 세션 선택지: 순서 "스펙 docs PR → S12", 반영 범위 "api.md 요청·응답·오류 code", "data-model self_reports 메모", "'승인 필요' 승인 API 제안", "지난 날 상세의 기수 해석", CodeRabbit 지적 "작은 fix PR로 5곳 모두"
-- 다음: 이 PR과 테스트 fix PR 병합 → 새 세션에서 S12(판정 배치와 기수 자동 연장, 선행 S11 완료, OD-07 확정, 결정 제안서 008: 판정 시점과 따라잡기). '한 세션에 단계 하나'라 S12는 이 세션에서 하지 않음
-- 막힌 것: 없음
-- 참고: 승인 API를 맡을 단계와 승인할 때 그날이 이미 판정됐으면 어떻게 할지는 열린 질문(PR 본문)
-- PR: #30. 테스트 fix PR(CodeRabbit PR #29 지적, `awaitQuietly` → `awaitRelease`)은 따로 연다. spec-reviewer '수정 필요' → 필수 1(철회 막는 조건에 '수동 인증 아님' 빠짐)과 고려 반영
+- 요약: PR #29(병합)의 결정과 제안을 R7·5.6·api.md 4.4(수동 인증·면제권·승인 API '미정'·`code`)·data-model `self_reports`·S11 문서에 반영. 사람이 정함: 2026-11-26 세션 선택지(모두 Recommended). PR: #30
 
 ## 2026-11-26 S11 수동 인증과 면제권 (세션 1/1)
 - 요약: V9 `self_reports`, 수동 인증 제출·철회(그 스터디의 고른 날만, 하루 5건에 철회 포함, 철회 때 바꿔 끼움·다음 날 유예 push면 409), 면제권 사용·취소(당일만), 현황 `exemptionsRemaining`·`selfReportRatio`. 사람이 정함: 2026-11-26 세션 선택지(모두 Recommended). 빌드 통과(729개). PR: #29
