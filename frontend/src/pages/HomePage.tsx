@@ -12,5 +12,5 @@ export function HomePage() {
   if (me.isError) {
     return <ErrorNotice error={me.error} fallback="정보를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요." />;
   }
-  return me.data ? <MyStudiesPage me={me.data} /> : <LandingPage />;
+  return me.data ? <MyStudiesPage /> : <LandingPage />;
 }

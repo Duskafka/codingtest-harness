@@ -12,7 +12,7 @@ export interface MyDay {
   deadline: string | undefined;
 }
 
-const RESULT_LABELS: Record<NonNullable<Schemas['MemberResponse']['result']>, [string, Tone]> = {
+const RESULT_LABELS: Record<NonNullable<Schemas['MyTodayResponse']['result']>, [string, Tone]> = {
   SUCCESS: ['성공', 'good'],
   FAIL: ['실패', 'bad'],
   EXEMPT_REST: ['쉬는 날', 'neutral'],
@@ -27,29 +27,25 @@ const deadlineFormat = new Intl.DateTimeFormat('ko-KR', {
 });
 
 /**
- * 오늘 현황(GET /api/studies/{id}/today)에서 내 줄을 화면 2의 '오늘 내 상태'로 바꾼다.
+ * 목록 한 줄의 오늘 내 상태(`today`, api.md 4.4)를 화면 2의 '오늘 내 상태'로 바꾼다.
  * 판정 결과가 있으면 상태보다 먼저 보여 준다 (S10 응답 설명: result가 있으면 status보다 먼저).
  * 마감은 브라우저의 지역 시간으로 보여 준다.
  */
-export function describeMyDay(today: Schemas['StudyDayStatusResponse'], userId: number): MyDay {
-  const mine = today.members.find((member) => member.userId === userId);
-  if (mine === undefined) {
-    return { label: '판정하지 않는 날', tone: 'neutral', progress: undefined, deadline: undefined };
-  }
-  const progress = `${String(mine.solvedCount)}/${String(today.dailyGoal)}문제`;
-  if (mine.result != null) {
-    const [label, tone] = RESULT_LABELS[mine.result];
-    const counted = mine.result === 'SUCCESS' || mine.result === 'FAIL';
+export function describeMyDay(today: Schemas['MyTodayResponse']): MyDay {
+  const progress = `${String(today.solvedCount)}/${String(today.dailyGoal)}문제`;
+  if (today.result != null) {
+    const [label, tone] = RESULT_LABELS[today.result];
+    const counted = today.result === 'SUCCESS' || today.result === 'FAIL';
     return { label, tone, progress: counted ? progress : undefined, deadline: undefined };
   }
-  switch (mine.status) {
+  switch (today.status) {
     case 'DONE':
       return { label: '완료', tone: 'good', progress, deadline: undefined };
     case 'REMAINING':
       return { label: '남음', tone: 'warn', progress, deadline: deadlineFormat.format(new Date(today.endsAt)) };
     case 'EXEMPT':
       return {
-        label: mine.exemptReason === 'REST_DAY' ? '쉬는 날' : '면제권 사용',
+        label: today.exemptReason === 'REST_DAY' ? '쉬는 날' : '면제권 사용',
         tone: 'neutral',
         progress: undefined,
         deadline: undefined,

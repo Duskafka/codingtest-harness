@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { member, me, study, studyPage, today } from '../test/fixtures';
+import { me, myToday, study, studyPage } from '../test/fixtures';
 import { installFakeApi, json, loggedOut, problem } from '../test/fakeApi';
 import { renderRoute } from '../test/render';
 
@@ -9,8 +9,6 @@ describe('내 스터디 (화면 2)', () => {
     installFakeApi({
       'GET /api/me': me,
       'GET /api/studies': studyPage([study(1, '알고리즘 아침반'), study(2, '혼자 풀기', { mode: 'SOLO', myRole: 'OWNER' })]),
-      'GET /api/studies/1/today': today(1, [member()]),
-      'GET /api/studies/2/today': today(2, [member({ role: 'OWNER' })]),
     });
 
     renderRoute('/');
@@ -25,7 +23,6 @@ describe('내 스터디 (화면 2)', () => {
     installFakeApi({
       'GET /api/me': me,
       'GET /api/studies': studyPage([study(1, '알고리즘 아침반')]),
-      'GET /api/studies/1/today': today(1, [member()]),
     });
 
     renderRoute('/');
@@ -46,10 +43,8 @@ describe('내 스터디 (화면 2)', () => {
   it('S16: 카드에 오늘 내 상태가 보인다. 판정 전이면 상태, 센 수/하루 목표, 마감을 보여 준다', async () => {
     installFakeApi({
       'GET /api/me': me,
-      'GET /api/studies': studyPage([study(1, '알고리즘 아침반')]),
-      'GET /api/studies/1/today': today(1, [
-        member({ userId: 99, login: 'someone-else', status: 'DONE', solvedCount: 2 }),
-        member({ status: 'REMAINING', solvedCount: 1 }),
+      'GET /api/studies': studyPage([
+        study(1, '알고리즘 아침반', { today: myToday({ status: 'REMAINING', solvedCount: 1 }) }),
       ]),
     });
 
@@ -65,8 +60,9 @@ describe('내 스터디 (화면 2)', () => {
   it('S16: 판정된 날이면 결과를 상태보다 먼저 보여 준다', async () => {
     installFakeApi({
       'GET /api/me': me,
-      'GET /api/studies': studyPage([study(1, '알고리즘 아침반')]),
-      'GET /api/studies/1/today': today(1, [member({ status: 'REMAINING', solvedCount: 1, result: 'FAIL' })]),
+      'GET /api/studies': studyPage([
+        study(1, '알고리즘 아침반', { today: myToday({ status: 'REMAINING', solvedCount: 1, result: 'FAIL' }) }),
+      ]),
     });
 
     renderRoute('/');
@@ -79,9 +75,10 @@ describe('내 스터디 (화면 2)', () => {
   it('S16: 면제권을 쓴 날과 쉬는 날은 면제로 보여 준다', async () => {
     installFakeApi({
       'GET /api/me': me,
-      'GET /api/studies': studyPage([study(1, '면제권 쓴 스터디'), study(2, '쉬는 날 스터디')]),
-      'GET /api/studies/1/today': today(1, [member({ status: 'EXEMPT', exemptReason: 'TICKET', exemptionUsed: true })]),
-      'GET /api/studies/2/today': today(2, [member({ status: 'EXEMPT', exemptReason: 'REST_DAY' })], { restDay: true }),
+      'GET /api/studies': studyPage([
+        study(1, '면제권 쓴 스터디', { today: myToday({ status: 'EXEMPT', exemptReason: 'TICKET' }) }),
+        study(2, '쉬는 날 스터디', { today: myToday({ status: 'EXEMPT', exemptReason: 'REST_DAY' }) }),
+      ]),
     });
 
     renderRoute('/');
@@ -90,17 +87,17 @@ describe('내 스터디 (화면 2)', () => {
     expect(await within(screen.getByRole('link', { name: /쉬는 날 스터디/ })).findByText('쉬는 날')).toBeTruthy();
   });
 
-  it('S16: 오늘 현황을 불러오지 못한 카드는 그 카드에만 안내를 보여 준다', async () => {
-    installFakeApi({
+  it('S16: 오늘 내 상태는 목록 응답만으로 그리고, 스터디마다 오늘 현황을 따로 부르지 않는다 (api.md 4.4 목록의 today)', async () => {
+    const fake = installFakeApi({
       'GET /api/me': me,
-      'GET /api/studies': studyPage([study(1, '알고리즘 아침반')]),
-      'GET /api/studies/1/today': () => problem(500, '서버 오류'),
+      'GET /api/studies': studyPage([study(1, '첫 스터디'), study(2, '두 번째 스터디')]),
     });
 
     renderRoute('/');
 
-    const card = await screen.findByRole('link', { name: /알고리즘 아침반/ });
-    expect(await within(card).findByText(/오늘 상태를 불러오지 못했어요/)).toBeTruthy();
+    expect(await within(await screen.findByRole('link', { name: /두 번째 스터디/ })).findByText('남음')).toBeTruthy();
+    const todayRequests = fake.requests.filter((request) => new URL(request.url).pathname.endsWith('/today'));
+    expect(todayRequests).toEqual([]);
   });
 
   it('S16: 다음 페이지가 있으면 더 보기로 이어 불러온다 (목록 API는 페이지네이션, api.md 4.4)', async () => {
@@ -110,8 +107,6 @@ describe('내 스터디 (화면 2)', () => {
         new URL(request.url).searchParams.get('page') === '1'
           ? json(studyPage([study(2, '두 번째 페이지 스터디')], 1, 2))
           : json(studyPage([study(1, '첫 페이지 스터디')], 0, 2)),
-      'GET /api/studies/1/today': today(1, [member()]),
-      'GET /api/studies/2/today': today(2, [member()]),
     });
 
     renderRoute('/');
@@ -132,7 +127,6 @@ describe('내 스터디 (화면 2)', () => {
         new URL(request.url).searchParams.get('page') === '1'
           ? problem(500, '서버 오류')
           : json(studyPage([study(1, '첫 페이지 스터디')], 0, 2)),
-      'GET /api/studies/1/today': today(1, [member()]),
     });
 
     renderRoute('/');
