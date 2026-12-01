@@ -2,6 +2,14 @@
 
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
+## 2026-12-01 S16 후속 PR #46 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
+- 한 일: api.md 4.4 '내 스터디 목록'의 `today`에 `exemptReason`(면제 까닭, 아니면 null). PR #46 제안 2(목록 API 소속)는 스펙에 모듈별 API 표가 없어 바꿀 곳 없음
+- 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎)
+- 사람이 정한 것 (2026-12-01, 지시 "이어서해" 뒤 세션 선택지, 모두 Recommended): 제안 1 "받아들여 docs PR로 반영", 묶음 2는 "새 세션에서"
+- 다음: 이 PR 병합 → 새 세션 S16 묶음 2 `feat/S16-…`(스터디 만들기(3)·초대 수락(4). 초대 링크 경로는 프론트가 정함(응답엔 토큰만). 서버가 로그인 뒤 늘 `/`로 보내니 초대 토큰을 로그인 전에 저장했다가 돌아감. 초대 수락 화면은 규칙 요약과 `upcomingRules`)
+- 막힌 것: 없음
+- PR: (열면 적음)
+
 ## 2026-12-01 S16 후속: 목록의 오늘 내 상태와 수동 인증 링크 정규식 (fix PR, 단계 진행 아님)
 - 한 일: api.md 4.4 목록 `today` 구현. 목록 API를 progress 웹(`MyStudyController`)으로 옮김, study `MyStudyDays`(목록+그날 맥락 한 번에, 판정 여부는 `rosterOf`), progress `MyStudyTodayService`(내 멤버 일 한 번, `MemberDayProgress.evaluate`), `today.exemptReason` 더함. `SelfReportRequest` 정규식 `[Hh][Tt][Tt][Pp][Ss]?://\S+`. 화면 2는 카드별 `/today`를 지우고 목록 `today`로 그림. 명세 `pattern` JS 컴파일 테스트
 - 상태: 빌드 통과(백엔드 1012개, 새 9개. 프론트 31개·lint·typecheck·build). 구현 전 새 백엔드 8개 중 7개 실패(쿼리 수 테스트는 옛 목록도 참), 프론트 새·바뀐 테스트 5개 실패. 재가입 처리를 빼면 R14 테스트가 실패하는 것 확인
@@ -138,13 +146,7 @@
 - PR: #33
 
 ## 2026-11-27 S12 판정 배치와 기수 자동 연장 (세션 1/1)
-- 한 일: 만들 것 1~8. V10(`shedlock`, `seasons.settling_started_at` + 상태 CHECK), ShedLock 7.11.0(`common.scheduling`, DB 시각), judgment `DailyJudgmentBatch`(스터디마다 기수 준비 → 판정 시각이 지난 날을 오래된 순서로 → 멤버마다 트랜잭션 → 오류 없을 때만 진행 지점), `JudgmentSchedule`(5분, `@SchedulerLock` 30분/1분), `JudgmentRule`, study `StudySeasons`(스터디 행 잠금, 다음 기수 행 되풀이 생성·진행·72시간 뒤 종료)·`JudgingDays`(날·대상·진행 지점·정산 중), progress `MemberDayJudgments`(행 만들기·잠그기·`result IS NULL`일 때 저장, `BATCH`), 규칙 변경 때 다음 기수 행 끝 날짜 다시 세기, 현황 `penaltyType`·`fineAmount`·`members[].failCount`·`fineTotal`, `ModuleRules` judgment → study, 결정 제안서 008(기록용)
-- 상태: 빌드 통과 (테스트 761개). 구현 전 새 테스트 31개 중 30개 실패(통과 1개는 껍데기가 늘 FAIL을 돌려준 `otherwiseFail`). 조건 빼 보기 18개 모두 해당 테스트 실패. spec-reviewer '수정 필요' → 필수 1(5.10·architecture 6장 ⑤도 스펙 변경 제안에)과 고려 4건 반영(테스트 1개 더함, 008 지표 설명, 재기동 직후 구간은 열린 질문)
-- 사람이 정한 것 (2026-11-27, 지시 "S12 시작해", 세션 선택지, 모두 Recommended): 브랜치 "feat/S12-daily-judgment", 쿼리 수 "조회만 일정, 멤버별 잠금"(수용 기준 문구는 스펙 변경 제안), 정산 확정 "실제 판정 시각 + 72시간", 정산 표시 "모든 멤버에게 멤버마다". PR 열린 질문 1 (2026-11-27, 지시 "PR의 열린 질문 장단점을 비교해서 제시해 선택할게", 세션 선택지 Recommended): 기수 하나보다 긴 장애 뒤 배치가 기수 행을 채우기 전 구간은 "A. 지금대로 둠"(코드 변경 없음, 5.13 알려진 한계로 적자는 스펙 변경 제안 7)
-- 다음: PR 검토(판단 기록 '꼭 봐 주세요': 현황 응답 모양, `result_source` 값, ShedLock 시간) → 병합 → 받아들인 스펙 변경 제안을 docs PR로(쿼리 수 문구 세 곳, data-model `settling_started_at`·`result_source`, R13·5.13·3.4 정산 72시간, api.md 현황 필드, 알려진 충돌 9·11번, 5.13 알려진 한계 한 줄) → S13 또는 S14
-- 막힌 것: 없음
-- 참고: 판정 테스트는 `DailyJudgmentBatch#judgeStudy`로 스터디 하나씩 돌린다. 모든 스터디를 도는 `run()`·ShedLock 진입점은 공유 DB에 쌓인 2026년 스터디를 피하려고 2025년 날짜로 본다(멤버십 가입 시각도 그해로). 테스트 설정은 `studybot.judgment.cron: "-"`. S13 알림 생성도 `common.scheduling`과 `@SchedulerLock`을 쓰면 된다. S14 결과 알림은 판정이 남긴 `result`·`judged_at`과 `last_judged_day`로 DB에서 다시 맞출 수 있다(judgment는 notification을 부르지 않음). 정산 중은 `last_judged_day`가 끝 날짜에 닿을 때, 종료는 `settling_started_at + 72h` 뒤 첫 배치. Maven Central 429가 잦으니 의존성을 더하면 일찍 받아 두기
-- PR: #32
+- 요약: V10(`shedlock`, `seasons.settling_started_at`), `DailyJudgmentBatch`(스터디마다 기수 준비 → 판정 시각이 지난 날을 오래된 순서로, 멤버마다 트랜잭션), 다음 기수 행 자동 생성·진행·72시간 뒤 종료, 현황 `penaltyType`·`fineAmount`·`failCount`·`fineTotal`, 결정 제안서 008. 사람이 정함: 2026-11-27 세션 선택지(모두 Recommended). 빌드 통과(761개). PR: #32
 
 ## 2026-11-26 S11 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
 - 요약: PR #29(병합)의 결정과 제안을 R7·5.6·api.md 4.4(수동 인증·면제권·승인 API '미정'·`code`)·data-model `self_reports`·S11 문서에 반영. 사람이 정함: 2026-11-26 세션 선택지(모두 Recommended). PR: #30
