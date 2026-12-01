@@ -37,6 +37,8 @@ import tools.jackson.databind.JsonNode;
 @IntegrationTest
 class MyStudyTodayIntegrationTest {
 
+	private static final LocalDate NOV_19 = LocalDate.of(2026, 11, 19);
+
 	/** 금요일. */
 	private static final LocalDate NOV_20 = LocalDate.of(2026, 11, 20);
 
@@ -197,7 +199,7 @@ class MyStudyTodayIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("T19: 목록의 today에는 같은 스터디의 다른 멤버가 푼 수가 섞이지 않는다")
+	@DisplayName("S16: 목록의 today에는 같은 스터디의 다른 멤버가 푼 수가 섞이지 않는다")
 	void todayHasOnlyMyMemberDay() {
 		long alice = rows.newUser("s16-list-t19-a");
 		long bob = rows.newUser("s16-list-t19-b");
@@ -211,6 +213,31 @@ class MyStudyTodayIntegrationTest {
 		assertThat(aliceToday.get("status").asString()).isEqualTo("REMAINING");
 		assertThat(aliceToday.get("solvedCount").asInt()).isZero();
 		assertThat(bobToday.get("status").asString()).isEqualTo("DONE");
+	}
+
+	@Test
+	@DisplayName("S16: 오늘이 서로 다른 두 스터디는 각자 그 스터디의 오늘 멤버 일로 정한다 (다른 날·다른 스터디 행이 섞이지 않음)")
+	void eachStudyUsesItsOwnTodayRow() {
+		long alice = rows.newUser("s16-list-two-days");
+		// 기준 00:00 스터디는 11/20 03:00이 11/20, 기준 06:00 스터디는 같은 시각이 아직 11/19다
+		TestStudy midnight = rows.standardStudy(alice);
+		TestStudy sixAm = rows.standardStudy(alice, SEOUL, LocalTime.of(6, 0), 30, "");
+		rows.putMemberDay(midnight.studyId(), alice, NOV_19, 0, null, seoul(NOV_19, 9, 0));
+		rows.putMemberDay(midnight.studyId(), alice, NOV_20, 1, null, null);
+		rows.putMemberDay(sixAm.studyId(), alice, NOV_19, 0, null, seoul(NOV_19, 9, 0));
+		rows.putMemberDay(sixAm.studyId(), alice, NOV_20, 1, null, null);
+		clock.setInstant(seoul(NOV_20, 3, 0));
+
+		JsonNode midnightToday = todayOf(alice, midnight.studyId());
+		JsonNode sixAmToday = todayOf(alice, sixAm.studyId());
+
+		assertThat(midnightToday.get("studyDay").asString()).isEqualTo("2026-11-20");
+		assertThat(midnightToday.get("status").asString()).isEqualTo("DONE");
+		assertThat(midnightToday.get("solvedCount").asInt()).isEqualTo(1);
+		assertThat(sixAmToday.get("studyDay").asString()).isEqualTo("2026-11-19");
+		assertThat(sixAmToday.get("status").asString()).isEqualTo("EXEMPT");
+		assertThat(sixAmToday.get("exemptReason").asString()).isEqualTo("TICKET");
+		assertThat(sixAmToday.get("solvedCount").asInt()).isZero();
 	}
 
 	@Test
