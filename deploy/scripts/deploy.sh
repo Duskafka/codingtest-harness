@@ -81,11 +81,13 @@ same_pair() {
 }
 
 healthy() {
-  local env_file=$1 deadline=$((SECONDS + HEALTH_TIMEOUT_SECONDS))
+  local env_file=$1 deadline=$((SECONDS + HEALTH_TIMEOUT_SECONDS)) body
   while [ "$SECONDS" -lt "$deadline" ]; do
-    if compose "$env_file" exec -T web wget -q -O - http://127.0.0.1:8080/actuator/health 2>/dev/null | grep -q '"status":"UP"'; then
-      return 0
-    fi
+    # 응답을 다 받은 뒤 본다. 파이프로 grep -q에 넘기면 pipefail 아래에서 성공도 실패로 나올 수 있다(shellcheck SC2337).
+    body=$(compose "$env_file" exec -T web wget -q -O - http://127.0.0.1:8080/actuator/health 2>/dev/null || true)
+    case $body in
+      *'"status":"UP"'*) return 0 ;;
+    esac
     sleep "$HEALTH_INTERVAL_SECONDS"
   done
   return 1
