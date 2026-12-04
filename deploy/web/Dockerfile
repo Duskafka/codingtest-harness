@@ -7,23 +7,20 @@
 # 빌드 맥락은 레포 루트다: docker build -f deploy/web/Dockerfile .
 # 맥락은 deploy/web/Dockerfile.dockerignore가 frontend/와 deploy/web/만 남긴다.
 #
-# - 베이스는 태그와 다이제스트를 함께 적어 고정한다. Dependabot이 올린다.
+# - 베이스는 태그와 다이제스트를 함께 적어 고정한다. Dependabot이 올린다. Dependabot이 확실히 읽도록 ARG를 거치지 않고 FROM에 바로 적는다.
 # - Node는 frontend/.nvmrc(22)와 package.json engines에 맞춘다. 의존성의 설치 스크립트는 돌리지 않는다 (CI frontend 잡과 같음).
 # - Nginx는 root가 아닌 사용자로 8080에서 도는 nginxinc/nginx-unprivileged의 stable(1.30) alpine이다.
 # - 프론트에 넣는 빌드 시점 값은 카카오 JavaScript 키뿐이다 (frontend.md 7장, vite.config.ts 허용 목록). 공개 값이고, 공유 화면을 만드는
 #   S16 PR에서 빌드 인자로 더한다(H-06). 지금은 넣는 값이 없다. 비밀값은 넣지 않는다.
 
-ARG NODE_IMAGE=node:22.23.5-alpine3.25@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694
-ARG NGINX_IMAGE=nginxinc/nginx-unprivileged:1.30.6-alpine3.24@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
-
-FROM ${NODE_IMAGE} AS build
+FROM node:22.23.5-alpine3.25@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS build
 WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --ignore-scripts
 COPY frontend/ ./
 RUN npm run build
 
-FROM ${NGINX_IMAGE}
+FROM nginxinc/nginx-unprivileged:1.30.6-alpine3.24@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
 LABEL org.opencontainers.image.source="https://github.com/Duskafka/codingtest-harness" \
       org.opencontainers.image.title="studybot-web" \
       org.opencontainers.image.description="studybot 프론트(PWA) 정적 파일과 Nginx"

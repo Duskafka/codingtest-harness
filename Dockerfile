@@ -7,19 +7,18 @@
 # 빌드 맥락은 루트 .dockerignore가 build/libs의 실행 jar 하나로 줄인다.
 #
 # - 베이스는 Eclipse Temurin 25 JRE (Ubuntu Noble). 태그와 다이제스트를 함께 적어 고정한다. Dependabot이 올린다.
+#   Dependabot이 확실히 읽도록 ARG를 거치지 않고 FROM에 바로 적는다(두 스테이지가 같은 이미지).
 # - jar를 레이어로 풀어 의존성 레이어와 앱 코드 레이어를 나눈다. 코드만 바뀐 배포는 앱 레이어만 받는다.
 #   방식은 Spring Boot 4.1 문서 'Dockerfiles'(java -Djarmode=tools … extract --layers) 그대로다.
 # - root가 아닌 고정 UID(10001)로 실행한다.
 # - JVM은 컨테이너 메모리 제한을 기본으로 인식한다(UseContainerSupport). 힙은 제한의 비율로 잡는다(아래 ENTRYPOINT).
 
-ARG JRE_IMAGE=eclipse-temurin:25.0.5.1_2-jre-noble@sha256:22979b66470fe2b26bfe2716793388ddcc131cc6965772f1d0383c8154138fdd
-
-FROM ${JRE_IMAGE} AS extract
+FROM eclipse-temurin:25.0.5.1_2-jre-noble@sha256:22979b66470fe2b26bfe2716793388ddcc131cc6965772f1d0383c8154138fdd AS extract
 WORKDIR /extract
 COPY build/libs/*.jar application.jar
 RUN java -Djarmode=tools -jar application.jar extract --layers --destination extracted
 
-FROM ${JRE_IMAGE}
+FROM eclipse-temurin:25.0.5.1_2-jre-noble@sha256:22979b66470fe2b26bfe2716793388ddcc131cc6965772f1d0383c8154138fdd
 LABEL org.opencontainers.image.source="https://github.com/Duskafka/codingtest-harness" \
       org.opencontainers.image.title="studybot" \
       org.opencontainers.image.description="studybot API 서버 (Spring Boot)"
