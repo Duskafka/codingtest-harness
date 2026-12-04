@@ -1,0 +1,6 @@
+# 앱 이미지(루트 Dockerfile)의 빌드 맥락. 허용 목록 방식이다: build/libs의 실행 jar만 넣는다.
+# .env, 키 파일, .git 같은 것이 실수로라도 이미지에 들어가지 않게 한다 (infra.md 9.6 '레포, 이미지, 로그에는 비밀을 넣지 않아요').
+# web 이미지는 deploy/web/Dockerfile.dockerignore를 쓴다.
+*
+!build/libs/*.jar
+build/libs/*-plain.jar
