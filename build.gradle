@@ -72,6 +72,10 @@ tasks.named('test') {
 	inputs.files('frontend/openapi.json')
 		.withPropertyName('openApiSnapshot')
 		.withPathSensitivity(PathSensitivity.RELATIVE)
+	// 운영 DB 역할 셋 (S17). DeployDbRolesIntegrationTest가 이 파일을 그대로 돌리니, 이 파일만 바뀌어도 테스트가 다시 돈다.
+	inputs.files('deploy/db/roles.sql')
+		.withPropertyName('deployDbRoles')
+		.withPathSensitivity(PathSensitivity.RELATIVE)
 	// 명세 파일 갱신: ./gradlew test --tests 'com.duskafka.studybot.OpenApiIntegrationTest' -PupdateOpenApi=true
 	systemProperty 'studybot.openapi.update', providers.gradleProperty('updateOpenApi').orElse('false').get()
 }
