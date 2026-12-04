@@ -1,0 +1,75 @@
+# studybot 운영 구성 (S17 만들 것 2, architecture.md 4.1, infra.md 9.1·9.6).
+#
+# cloudflared → web(Nginx + 프론트) → app(Spring). 서버 한 대(Lightsail 2GB)에서 돈다.
+# - 어떤 서비스도 호스트 포트를 공개하지 않는다(ports 없음). 바깥 요청은 Cloudflare Tunnel로만 들어온다 (9.6 '컨테이너', 9.10 포트 스캔).
+# - docker.sock을 어떤 컨테이너에도 마운트하지 않는다. 이미지 교체는 호스트의 배포 타이머(scripts/deploy.sh)가 한다.
+# - 비밀값은 서버의 env 파일에서 읽는다. env 파일과 키 파일은 레포에 없다(env/*.example만). 위치는 deploy/README.md.
+# - app·web 이미지는 다이제스트로 고정한 값을 배포 스크립트가 넘긴다(STUDYBOT_APP_IMAGE, STUDYBOT_WEB_IMAGE).
+#
+# 손으로 돌릴 때 (서버, root):
+#   docker compose --env-file /var/lib/studybot/images.env -f /opt/studybot/repo/deploy/compose.yaml ps
+
+name: studybot
+
+x-logging: &logging
+  driver: json-file
+  options:
+    # 컨테이너 로그가 디스크를 채우지 않게 크기를 묶는다.
+    max-size: "10m"
+    max-file: "5"
+
+x-hardening: &hardening
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: *logging
+
+services:
+  cloudflared:
+    <<: *hardening
+    image: cloudflare/cloudflared:2026.12.0@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
+    # 원격 관리 Tunnel(대시보드에서 공개 호스트 이름 → http://web:8080을 정함, H-07). 토큰만 받는다.
+    command: ["tunnel", "--no-autoupdate", "run"]
+    env_file:
+      - ${STUDYBOT_ETC:-/etc/studybot}/tunnel.env
+    networks: [edge]
+    depends_on: [web]
+    mem_limit: 128m
+
+  web:
+    <<: *hardening
+    image: ${STUDYBOT_WEB_IMAGE:?STUDYBOT_WEB_IMAGE가 없어요. 배포 스크립트가 다이제스트로 넘겨요}
+    # Nginx가 pid·임시 파일을 /tmp에 쓴다(nginx-unprivileged 기본). 나머지는 읽기 전용.
+    tmpfs: [/tmp]
+    networks: [edge, backend]
+    depends_on: [app]
+    mem_limit: 64m
+
+  app:
+    <<: *hardening
+    image: ${STUDYBOT_APP_IMAGE:?STUDYBOT_APP_IMAGE가 없어요. 배포 스크립트가 다이제스트로 넘겨요}
+    env_file:
+      - ${STUDYBOT_ETC:-/etc/studybot}/app.env
+    environment:
+      # Nginx가 넣는 X-Forwarded-Proto·Host를 믿어서 GitHub 로그인 콜백·리다이렉트 주소를 https로 만든다.
+      # Tomcat은 내부 주소(Docker 네트워크)에서 온 헤더만 믿는다 (사람이 정함, 2026-12-04 S17 세션 "Compose 환경 변수").
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+      # GitHub App private key는 파일 경로로만 받는다 (infra.md 9.6: 권한 400, 읽기 전용 마운트).
+      GITHUB_APP_PRIVATE_KEY_PATH: /run/secrets/github-app-private-key.pem
+    volumes:
+      - ${STUDYBOT_ETC:-/etc/studybot}/secrets/github-app-private-key.pem:/run/secrets/github-app-private-key.pem:ro
+      # Supabase 서버 인증서를 검증할 CA 인증서 (9.4 sslmode=verify-full). 공개 값이다.
+      - ${STUDYBOT_ETC:-/etc/studybot}/secrets/supabase-ca.crt:/run/secrets/supabase-ca.crt:ro
+    # Tomcat 작업 폴더와 JVM 임시 파일
+    tmpfs: [/tmp]
+    networks: [backend]
+    # 컨테이너 메모리 상한. JVM 힙은 이 값의 60%다(Dockerfile ENTRYPOINT). 값의 근거는 S17 PR 판단 기록.
+    mem_limit: 1g
+    # 진행 중인 요청을 마치고 내려가게 기다린다(Spring Boot 기본 graceful shutdown).
+    stop_grace_period: 40s
+
+# 둘 다 바깥으로 나가는 연결이 필요하다(cloudflared → Cloudflare, app → Supabase·GitHub·푸시·디스코드). 들어오는 포트는 없다.
+networks:
+  edge: {}
+  backend: {}
