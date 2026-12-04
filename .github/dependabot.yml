@@ -1,0 +1,56 @@
+# 의존성 자동 갱신 (S17 만들 것 8, security.md 9.7 'Dependabot (Gradle·Docker·Actions)').
+#
+# - gradle: 백엔드 의존성 (build.gradle)
+# - docker: 앱 이미지(루트 Dockerfile)와 web 이미지(deploy/web/Dockerfile)의 베이스. 태그와 다이제스트를 함께 올린다.
+# - docker-compose: 운영 Compose의 cloudflared 이미지 (app·web 이미지는 배포 스크립트가 넘기는 값이라 대상이 아니다)
+# - github-actions: 워크플로의 액션 커밋 SHA
+#
+# 프론트(npm)는 스펙의 세 가지에 없어 넣지 않았다. S17 PR '스펙 변경 제안'에 남겼다.
+# CI의 shellcheck 이미지(.github/workflows/ci.yml의 SHELLCHECK_IMAGE)는 어느 생태계도 보지 않아 손으로 올린다.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Seoul
+    commit-message:
+      prefix: build
+      include: scope
+
+  - package-ecosystem: docker
+    directories:
+      - /
+      - /deploy/web
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Seoul
+    commit-message:
+      prefix: build
+      include: scope
+
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Seoul
+    commit-message:
+      prefix: build
+      include: scope
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Seoul
+    commit-message:
+      prefix: ci
+      include: scope
