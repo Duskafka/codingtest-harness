@@ -3,13 +3,14 @@
 #
 # systemd 타이머(deploy/systemd/studybot-backup.timer)가 매일 04시(Asia/Seoul)에 부른다. root로 돈다(docker를 다룬다).
 #
-#  pg_dump(백업 전용 계정, studybot 스키마) → age 암호화(서버에는 공개키만) → Cloudflare R2 업로드(버킷 하나에 쓰기만 하는 키)
+#  pg_dump(백업 전용 계정, studybot 스키마) → age 암호화(서버에는 공개키만) → Cloudflare R2 업로드(백업 버킷 하나로 좁힌 키)
 #
 # - pg_dump는 postgres:17 이미지(다이제스트 고정)로 돌린다. 호스트에는 docker·age·curl만 있으면 된다
 #   (사람이 정함, 2026-12-04 S17 세션 "pg_dump는 컨테이너, 나머지는 호스트").
 # - 평문 덤프는 디스크에 쓰지 않는다. pg_dump 출력을 파이프로 바로 암호화한다.
 # - 업로드는 curl의 S3 서명(--aws-sigv4)으로 한다. 키는 명령 인자에 넣지 않고 curl 설정(-K -)으로 넘긴다.
-# - 30일 지난 백업은 R2 수명 주기 규칙이 지운다(사람이 설정, H-07). 이 스크립트는 지우지 않는다(쓰기만 하는 키).
+# - 30일 지난 백업은 R2 수명 주기 규칙이 지운다(사람이 설정, H-07). 이 스크립트는 올리기만 하고 지우지 않는다.
+#   R2 토큰에는 '쓰기만' 권한이 없어(Object Read & Write가 최소) 키 자체는 지울 수도 있다. deploy/README.md 'R2'.
 # - 성공·실패를 운영 채널에 알린다 (9.9).
 #
 # 복구는 docs/ops/runbooks/restore.md.
