@@ -16,39 +16,14 @@
 -- 그래서 마이그레이션은 반드시 studybot_migrator로 돌린다. 다른 계정이 만든 테이블에는 기본 권한이 걸리지 않는다.
 -- (P2) 원장 테이블은 앱 역할에서 UPDATE·DELETE를 회수한다(9.4). 원장 마이그레이션에서 REVOKE를 더한다.
 --
--- 이 파일은 src/test/java/com/duskafka/studybot/DeployDbRolesIntegrationTest.java가 PostgreSQL 17 컨테이너에서
+-- 스키마와 권한은 같은 디렉터리의 schema.sql에 있고 이 파일 끝에서 부른다(psql \ir). 복구할 때는 스키마를 지운 뒤
+-- schema.sql만 다시 돌린다(docs/ops/runbooks/restore.md). 그래서 두 파일을 함께 둔다.
+--
+-- 두 파일은 src/test/java/com/duskafka/studybot/DeployDbRolesIntegrationTest.java가 PostgreSQL 17 컨테이너에서
 -- 슈퍼유저가 아닌 관리 계정으로 그대로 돌려 검사한다(앱 계정의 쓰기·DDL 불가, 백업 계정의 조회·pg_dump, 새 테이블의 기본 권한).
 
 CREATE ROLE studybot_migrator LOGIN PASSWORD :'migrator_password';
 CREATE ROLE studybot_app LOGIN PASSWORD :'app_password';
 CREATE ROLE studybot_backup LOGIN PASSWORD :'backup_password';
 
--- 스키마를 마이그레이션 역할이 소유하게 만들고, 기본 권한을 그 역할 이름으로 걸려면 지금 계정이 그 역할의 멤버여야 한다.
--- (PostgreSQL 16부터 CREATEROLE 계정은 자기가 만든 역할의 ADMIN 권한을 받아 자기에게 멤버십을 줄 수 있다.)
-GRANT studybot_migrator TO CURRENT_USER;
-
-CREATE SCHEMA studybot AUTHORIZATION studybot_migrator;
-
--- 접속 권한. 데이터베이스 이름은 지금 접속한 DB다.
--- PostgreSQL은 기본으로 PUBLIC에 CONNECT를 준다. 관리 계정이 DB 소유자가 아니면 'no privileges were granted' 경고가 나올 수 있는데,
--- 그 기본 권한이 남아 있으면 접속에는 문제가 없다(경고일 뿐 오류가 아니라 ON_ERROR_STOP에도 멈추지 않는다).
-DO $$
-BEGIN
-    EXECUTE format('GRANT CONNECT ON DATABASE %I TO studybot_migrator, studybot_app, studybot_backup', current_database());
-END
-$$;
-
-GRANT USAGE ON SCHEMA studybot TO studybot_app, studybot_backup;
-
--- 마이그레이션 역할이 앞으로 만드는 테이블·시퀀스
-ALTER DEFAULT PRIVILEGES FOR ROLE studybot_migrator IN SCHEMA studybot
-    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO studybot_app;
-ALTER DEFAULT PRIVILEGES FOR ROLE studybot_migrator IN SCHEMA studybot
-    GRANT USAGE, SELECT ON SEQUENCES TO studybot_app;
-ALTER DEFAULT PRIVILEGES FOR ROLE studybot_migrator IN SCHEMA studybot
-    GRANT SELECT ON TABLES TO studybot_backup;
-ALTER DEFAULT PRIVILEGES FOR ROLE studybot_migrator IN SCHEMA studybot
-    GRANT SELECT ON SEQUENCES TO studybot_backup;
-
--- 기본 권한을 걸고 나면 관리 계정의 멤버십은 거둔다. 관리 계정이 마이그레이션 역할로 행동할 이유가 없다.
-REVOKE studybot_migrator FROM CURRENT_USER;
+\ir schema.sql
