@@ -8,7 +8,7 @@
 - 사람이 정한 것 (2026-12-05): 지시 "docs PR부터 진행해 그리고 배포는 좀 나중에 진행하자. 배포 전에 마지막에 내가 보안 이슈가 터지는 걸 막기 위해 점검할 거야" 뒤 세션 선택지(모두 Recommended): 반영 범위 "1·2·3·5·6·7 모두", 제안 4 "npm 더하기", 보안 점검 "새 사람 할 일 H-11"
 - 다음: 이 PR 병합 → S16 남은 묶음(`dependabot.yml` npm 포함). `deploy/README.md` 11번 'GHCR 공개로 바꾸기'를 '공개인지 확인'으로 고치는 건 docs PR 범위 밖이라 다음 구현 PR에서. 배포(H-07)는 H-11 뒤
 - 막힌 것: 없음. 열린 Dependabot PR 중 #50(Temurin 25→26), #56(Spring Boot 4.1→4.2), #51(nginx 1.30→1.31 mainline)은 기술 기준(Java 25, Boot 4.1)과 부딪혀요. 병합 전에 사람이 정해야 해요
-- PR: #
+- PR: #57
 
 ## 2026-12-05 S17 배포 산출물 (세션 1/1)
 - 한 일: 앱·web 이미지(비root, 베이스 다이제스트 고정, web은 빌드 때 `apk upgrade`), Nginx 설정, `deploy/compose.yaml`(cloudflared·web·app, 호스트 포트·docker.sock 없음), env 예시 셋, 배포·백업·알림·Compose 검사 스크립트와 systemd 유닛, `deploy/db/roles.sql`·`schema.sql`과 `DeployDbRolesIntegrationTest`, CI `image`·`publish` 잡과 Gradle 캐시(actions/cache 대체 키), Dependabot, 결정 제안서 013(기록용), 런북 4개, `deploy/README.md`
