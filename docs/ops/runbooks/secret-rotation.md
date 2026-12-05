@@ -36,7 +36,7 @@
 
 | 비밀 | 서버 위치 | 다시 만들 것 | 순서 |
 |---|---|---|---|
-| DB 비밀번호: 앱 (`studybot_app`) | `app.env` `SPRING_DATASOURCE_PASSWORD` | app | Supabase SQL 편집기나 관리 계정 psql에서 `\password studybot_app`(값이 기록에 남지 않음) → 파일 수정 → 바로 app 다시 만들기. 비밀번호를 바꾼 순간부터 app을 다시 만들 때까지 새 DB 연결이 실패해요. 그래서 두 일을 붙여서 해요 |
+| DB 비밀번호: 앱 (`studybot_app`) | `app.env` `SPRING_DATASOURCE_PASSWORD` | app | 관리 계정 psql(`deploy/README.md` 처음 적용 5번과 같은 접속)에서 `\password studybot_app`(SCRAM 해시만 보내 값이 기록에 남지 않음). `\password`는 psql 명령이라 Supabase SQL 편집기에서는 돌지 않고, 거기서 `ALTER ROLE … PASSWORD '값'`을 쓰면 평문이 남을 수 있어 쓰지 않아요 → 파일 수정 → 바로 app 다시 만들기. 비밀번호를 바꾼 순간부터 app을 다시 만들 때까지 새 DB 연결이 실패해요. 그래서 두 일을 붙여서 해요 |
 | DB 비밀번호: 마이그레이션 (`studybot_migrator`) | `app.env` `SPRING_FLYWAY_PASSWORD` | app | 위와 같아요(`\password studybot_migrator`). 앱이 뜰 때만 써요 |
 | DB 비밀번호: 백업 (`studybot_backup`) | `ops.env` `BACKUP_PGPASSWORD` | 없음 | `\password studybot_backup` → 파일 수정 → `sudo systemctl start studybot-backup.service`로 바로 한 번 백업 |
 | GitHub App private key | `secrets/github-app-private-key.pem` | app | GitHub App 설정 → Private keys → Generate a private key(옛 키와 함께 둘 다 유효) → 서버에 같은 이름으로 넣기(`sudo install -o 10001 -g 10001 -m 400 새키.pem /etc/studybot/secrets/github-app-private-key.pem`) → app 다시 만들기 → 확인 뒤 GitHub에서 옛 키 삭제 (9.6) |
