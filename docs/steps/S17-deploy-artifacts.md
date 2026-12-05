@@ -23,7 +23,7 @@
 ## 만들 것
 
 1. **Dockerfile:** root가 아닌 사용자로 실행, JVM이 컨테이너 메모리를 인식, 베이스 이미지는 다이제스트로 고정.
-2. **Docker Compose:** cloudflared + Nginx + Spring. 내부 Docker 네트워크로만 연결하고 호스트 포트를 공개하지 않는다. `docker.sock`을 어떤 컨테이너에도 마운트하지 않는다. 비밀값은 `.env`에서 읽고, `.env`는 레포에 없다 (`.env.example`만).
+2. **Docker Compose:** cloudflared + Nginx + Spring. 내부 Docker 네트워크로만 연결하고 호스트 포트를 공개하지 않는다. `docker.sock`을 어떤 컨테이너에도 마운트하지 않는다. 비밀값은 서버의 env 파일 셋(`app.env`, `tunnel.env`, `ops.env`, infra.md 9.6 '서버 비밀 파일 셋')에서 읽고, 레포에는 예시(`deploy/env/*.env.example`)만 둔다 (사람이 정함, 2026-12-05 S17 PR #48 스펙 변경 제안 1).
 3. **Nginx 설정:** `/`는 정적 파일, `/api/*`·`/admin/*`·`/oauth2/*`·`/login/*`·`/logout`·`/webhooks/*`·`/github/setup`·`/actuator/health`는 Spring으로 (4.1). 그 밖에 정적 파일이 없는 화면 경로는 `index.html`로 (`try_files`, 4.1). 보안 헤더(CSP에 카카오 SDK 도메인과 `img-src`의 GitHub 프로필 사진 도메인만 추가(9.7), `frame-ancestors 'none'`, `X-Content-Type-Options`, `Referrer-Policy`), `client_max_body_size`, `sw.js`·`index.html`은 캐시하지 않음.
 4. **CI 확장:** 테스트 → 이미지 빌드 → Trivy 검사 → GHCR에 sha 태그 push → 통과하면 `prod` 태그 이동. 이미지 push 잡만 `packages: write`. 서드파티 액션은 커밋 SHA로 고정.
 5. **서버 배포 타이머 스크립트:** 1분마다 `prod` 다이제스트 확인 → 바뀌면 새 컨테이너 기동 → `/actuator/health` 확인 → 실패하면 직전 다이제스트로 복귀 → 운영 채널에 알림 (9.2). systemd 유닛 파일 포함.

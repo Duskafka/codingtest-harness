@@ -154,23 +154,31 @@ sequenceDiagram
 - `docker.sock`은 어떤 컨테이너에도 마운트하지 않기
 - Nginx와 Spring은 호스트 포트를 공개하지 않고 내부 Docker 네트워크로만 연결
 - 이미지는 다이제스트로 고정, CI에서 Trivy로 취약점 검사
+- 프록시 헤더: Nginx가 `X-Forwarded-Proto: https`·`Host`·`X-Forwarded-For`를 덮어써 Spring에 넘기고, 앱은 Compose 환경 변수 `SERVER_FORWARD_HEADERS_STRATEGY=native`로 그것을 믿어요. 그래서 로그인 콜백 주소와 쿠키가 https 기준이 돼요. 실제 IP는 Cloudflare가 붙이는 `CF-Connecting-IP`로 정해요 (사람이 정함, 2026-12-05 S17 PR #48 스펙 변경 제안 3)
 
 **비밀 관리**
 
 | 비밀                                    | 보관 위치                              | 유출이 의심되면                                                         |
 |-----------------------------------------|----------------------------------------|-------------------------------------------------------------------------|
-| DB 비밀번호 (앱·마이그레이션·백업 계정) | 서버 `.env` (권한 600)                 | Supabase에서 변경                                                       |
+| DB 비밀번호 (앱·마이그레이션·백업 계정) | 앱·마이그레이션: `app.env`, 백업: `ops.env` | Supabase에서 변경                                                       |
 | GitHub App private key (운영)           | 서버 파일 (권한 400, 읽기 전용 마운트). 앱은 `GITHUB_APP_PRIVATE_KEY_PATH`로 경로만 받고 키 내용을 환경 변수로 받지 않음. GitHub가 주는 PKCS#1 PEM 그대로 | 새 키 발급 후 기존 키 삭제                                              |
-| GitHub 웹훅 시크릿                      | `.env`                                 | App 설정에서 교체. 교체하는 동안은 옛 값과 새 값을 모두 받아들이게 구현 |
-| GitHub App client secret (로그인)       | `.env`                                 | 재발급                                                                  |
-| VAPID 개인키                            | `.env`                                 | 교체하면 모든 푸시 구독이 무효 → 재구독 안내 (5.8)                      |
-| 디스코드 웹훅 URL 암호화 키 (`DISCORD_WEBHOOK_ENCRYPTION_KEY`) | `.env`                    | 키 교체 후 저장된 URL 재암호화 (아래 '디스코드 웹훅 URL 암호화 키') |
-| (P3) 디스코드 봇 토큰                   | `.env`                                 | 재발급                                                                  |
-| Cloudflare Tunnel 토큰                  | `.env`                                 | 교체                                                                    |
-| R2 키 (백업 버킷 하나에 쓰기만)         | `.env`                                 | 폐기 후 재발급                                                          |
+| GitHub 웹훅 시크릿                      | `app.env`                              | App 설정에서 교체. 교체하는 동안은 옛 값과 새 값을 모두 받아들이게 구현 |
+| GitHub App client secret (로그인)       | `app.env`                              | 재발급                                                                  |
+| VAPID 개인키                            | `app.env`                              | 교체하면 모든 푸시 구독이 무효 → 재구독 안내 (5.8)                      |
+| 디스코드 웹훅 URL 암호화 키 (`DISCORD_WEBHOOK_ENCRYPTION_KEY`) | `app.env`                 | 키 교체 후 저장된 URL 재암호화 (아래 '디스코드 웹훅 URL 암호화 키') |
+| (P3) 디스코드 봇 토큰                   | `app.env`                              | 재발급                                                                  |
+| Cloudflare Tunnel 토큰                  | `tunnel.env`                           | 교체                                                                    |
+| R2 키 (백업 버킷 하나로 좁힌 Object Read & Write) | `ops.env`                    | 폐기 후 재발급                                                          |
+| 운영 채널 디스코드 웹훅 (`OPS_DISCORD_WEBHOOK_URL`) | `ops.env`                  | 채널에서 새 웹훅을 만들고 옛 웹훅 삭제                                  |
 | 백업 암호화 키                          | 공개키만 서버에, 개인키는 오프라인     | —                                                                       |
 | 카카오 JavaScript 키                    | 프론트 (공개 값)                       | 등록 도메인 제한 확인                                                   |
 
+- **서버 비밀 파일 셋:** 서버 `/etc/studybot/`에 컨테이너·스크립트별로 나눠 둬요(권한 600, root 소유). 각자 자기 비밀만 봐요 (사람이 정함, 2026-12-05 S17 PR #48 스펙 변경 제안 1, 운영 파일 분리는 사람이 정함 2026-12-04).
+    - `app.env`: 앱 컨테이너 환경 변수 (예시 `deploy/env/app.env.example`)
+    - `tunnel.env`: cloudflared의 Tunnel 토큰 (`deploy/env/tunnel.env.example`)
+    - `ops.env`: 배포·백업 타이머만 읽는 운영 값. 운영 채널 웹훅, R2 키, 백업 DB 비밀번호 (`deploy/env/ops.env.example`)
+    - 키 파일(GitHub App private key, Supabase CA 인증서 `supabase-ca.crt`)은 `/etc/studybot/secrets/`에 두고 읽기 전용으로 마운트해요.
+- **R2 키와 버킷 잠금:** R2 API 토큰에는 쓰기만 하는 권한이 없어요(Object Read & Write가 최소). 그래서 백업 버킷에 접두사 `studybot/`로 버킷 잠금 29일과 수명 주기 30일을 걸어요. 잠금은 지우기·덮어쓰기를 막고 수명 주기보다 우선하며, 규칙은 대시보드나 Admin 토큰으로만 바꿀 수 있어 서버 키로는 풀지 못해요 (사람이 정함, 2026-12-05 S17 PR #48 열린 질문 1 "잠금 29일 + 수명 주기 30일", 스펙 변경 제안 2).
 - 레포, 이미지, 로그에는 비밀을 넣지 않아요. 푸시 보호는 탐지 형식이 한정적이라 보조 수단일 뿐이에요.
 - 비밀이 레포에 한 번이라도 올라갔다면 커밋을 지우는 게 아니라 **비밀 자체를 교체**해요.
 - 교체 절차는 `docs/ops/runbooks/secret-rotation.md`에 적어 두고 한 번 연습해요.
@@ -196,7 +204,7 @@ sequenceDiagram
 flowchart LR
     A["매일 04시 systemd timer"] --> B["pg_dump (백업 전용 계정)"]
     B --> C["age로 암호화<br/>(서버에는 공개키만)"]
-    C --> D["R2 업로드<br/>(버킷 하나에 쓰기만)"]
+    C --> D["R2 업로드<br/>(버킷 하나로 좁힌 키, 잠금 29일)"]
     D --> E["30일 지난 백업 자동 삭제<br/>(수명 주기 규칙)"]
     D --> F{"실패?"}
     F -->|" 예 "| G["운영 채널 알림"]
@@ -213,6 +221,7 @@ flowchart LR
 
 ## 9.10 운영 시작 전 점검표 (P1 끝)
 
+- 서버에 배포(H-07)하기 전에 사람이 마지막으로 보안 점검을 해요 (H-11, 사람이 정함 2026-12-05 "배포 전에 마지막에 내가 보안 이슈가 터지는 걸 막기 위해 점검할 거야")
 - 외부에서 포트 스캔: 22번 (내 IP 한정) 말고 열린 포트 없음
 - `/actuator/env`, `/actuator/heapdump` 접근 불가
 - 다른 계정으로 로그인해 남의 스터디 API 호출 → 거부됨 (T19)
