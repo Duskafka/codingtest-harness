@@ -1,0 +1,180 @@
+# deploy: 서버에 적용하는 배포 산출물 (S17)
+
+운영 구성은 `docs/spec/infra.md` 9장, 배포 구성을 고른 근거는 결정 제안서 013이에요. 이 디렉터리는 사람이 서버에 적용만 하면 돌게 만든 파일들이에요 (H-07). 에이전트는 실제 서버·계정·비밀값에 손대지 않았어요.
+
+```
+GitHub master ─CI─▶ GHCR (studybot:<sha>, studybot-web:<sha>, 둘 다 :prod)
+                         ▲ 1분마다 확인 (studybot-deploy.timer → scripts/deploy.sh)
+서버: cloudflared ─▶ web(Nginx + 프론트) ─▶ app(Spring) ─▶ Supabase
+      매일 04시 studybot-backup.timer → scripts/backup.sh → R2
+```
+
+| 파일 | 내용 |
+|---|---|
+| `compose.yaml` | cloudflared + web + app. 호스트 포트 없음, docker.sock 없음 (9.6 '컨테이너') |
+| `env/*.env.example` | 서버 env 파일의 예시. 값은 모두 자리 표시예요. 실제 파일은 레포에 넣지 않아요 |
+| `web/` | web 이미지(Nginx + 프론트 빌드)의 Dockerfile과 Nginx 설정. 앱 이미지는 레포 루트 `Dockerfile` |
+| `scripts/deploy.sh` | 배포 타이머: prod 태그가 바뀌면 교체, health 확인, 실패하면 직전 버전으로 (9.2) |
+| `scripts/backup.sh` | 백업: pg_dump → age → R2 (9.6) |
+| `scripts/notify.sh` | 운영 채널(디스코드) 알림. 위 두 스크립트가 써요 |
+| `scripts/check-compose.sh` | Compose 구성 검사(CI가 돌림) |
+| `systemd/` | 배포 1분 타이머, 백업 04시 타이머 |
+| `db/roles.sql`, `db/schema.sql` | DB 역할 셋(마이그레이션·앱·백업)과 스키마·기본 권한 (9.4) |
+
+## 서버 파일 위치
+
+| 위치 | 내용 | 권한 |
+|---|---|---|
+| `/opt/studybot/repo` | 이 레포의 clone. systemd 유닛이 여기의 스크립트를 실행해요 | root |
+| `/etc/studybot/app.env` | 앱 환경 변수 (`env/app.env.example`) | 600 root:root |
+| `/etc/studybot/tunnel.env` | Tunnel 토큰 (`env/tunnel.env.example`) | 600 root:root |
+| `/etc/studybot/ops.env` | 운영 스크립트(알림, 백업 DB 계정, R2) (`env/ops.env.example`) | 600 root:root |
+| `/etc/studybot/secrets/github-app-private-key.pem` | GitHub App private key (PKCS#1 PEM 그대로) | 400, 10001:10001 (앱 컨테이너 사용자) |
+| `/etc/studybot/secrets/supabase-ca.crt` | Supabase CA 인증서 (`sslmode=verify-full`) | 644 |
+| `/etc/studybot/backup-recipients.txt` | 백업 암호화 age 공개키(`age1…`, 한 줄에 하나). 개인키는 오프라인 | 644 |
+| `/var/lib/studybot/` | 배포 상태(`images.env` 지금 짝, `images.previous.env` 직전 짝, `images.failed.env` 실패한 짝), 잠금 파일 | 700 root |
+
+env 파일을 셋으로 나눈 건 컨테이너가 자기 비밀만 보게 하려고요. 앱은 백업 계정 비밀번호·R2 키를 보지 못하고, cloudflared는 앱 비밀을 보지 못해요 (사람이 정함, 2026-12-04 S17 세션).
+
+## 처음 적용하기 (H-07)
+
+계정·서버 준비(9.6 '계정', '서버 (OS)': 2단계 인증, SSH 키만, Lightsail 방화벽 22번만, 자동 보안 업데이트, 스왑)는 끝났다고 봐요. Ubuntu 24.04 LTS 기준이에요.
+
+1. **패키지:** Docker Engine과 Compose 플러그인은 Docker 공식 apt 저장소로 설치해요([Install Docker Engine on Ubuntu](https://docs.docker.com/engine/install/ubuntu/)). 나머지는 apt로 설치해요.
+
+   ```bash
+   sudo apt-get install -y age curl git
+   docker compose version && age --version && curl --version | head -1   # curl 7.75 이상(--aws-sigv4)
+   ```
+
+2. **레포 clone:**
+
+   ```bash
+   sudo git clone https://github.com/Duskafka/codingtest-harness.git /opt/studybot/repo
+   ```
+
+3. **디렉터리:**
+
+   ```bash
+   sudo install -d -m 755 /etc/studybot /etc/studybot/secrets
+   sudo install -d -m 700 /var/lib/studybot
+   ```
+
+4. **Supabase CA 인증서:** Supabase 대시보드의 Database 설정 → SSL Configuration에서 인증서를 내려받아 넣어요. 앱과 아래 DB 역할 작업이 이 인증서로 서버를 확인해요(`sslmode=verify-full`, 9.4).
+
+   ```bash
+   sudo install -m 644 <내려받은 인증서>.crt /etc/studybot/secrets/supabase-ca.crt
+   ```
+
+5. **DB 역할 (Supabase):** 앱 테이블을 만들기 전, 첫 배포 전에 한 번 해요. 관리 계정(`postgres`)으로 psql에 들어가 `db/roles.sql`을 돌리고, 세 계정의 비밀번호를 `\password`로 넣어요. 비밀번호 셋은 새로 만들어 비밀번호 관리자에 둬요.
+
+   ```bash
+   sudo docker run --rm -it -v /opt/studybot/repo/deploy/db:/db:ro \
+     -v /etc/studybot/secrets/supabase-ca.crt:/ca.crt:ro postgres:17 \
+     psql "host=<Session pooler 호스트> port=5432 dbname=postgres user=postgres.<프로젝트 ref> sslmode=verify-full sslrootcert=/ca.crt"
+   ```
+
+   관리 계정 비밀번호는 psql이 물어봐요. 들어가면 차례로 입력해요. `\password`는 입력을 화면에 보이지 않게 두 번 받고 해시만 서버로 보내요. 비밀번호를 SQL 문장이나 명령 인자에 넣지 않아요(서버 로그와 `ps`에 남을 수 있어요, 9.6).
+
+   ```text
+   \set ON_ERROR_STOP on
+   \i /db/roles.sql
+   \password studybot_migrator
+   \password studybot_app
+   \password studybot_backup
+   \q
+   ```
+
+   'no privileges were granted' 경고는 괜찮아요(`schema.sql`의 주석). Supabase 쪽 설정(Data API 끄기, SSL 강제, IP 제한)은 9.4와 9.10을 따라요.
+6. **GitHub App private key:**
+
+   ```bash
+   sudo install -o 10001 -g 10001 -m 400 <내려받은 키>.pem /etc/studybot/secrets/github-app-private-key.pem
+   ```
+
+7. **env 파일:** 예시를 복사하고 값을 채워요. 각 값의 뜻은 예시 파일의 주석과 9.6 '비밀 관리'에 있어요. 앱은 VAPID 키, 디스코드 암호화 키, 화면 주소가 없거나 틀리면 뜨지 않아요.
+
+   ```bash
+   for f in app tunnel ops; do sudo install -m 600 /opt/studybot/repo/deploy/env/$f.env.example /etc/studybot/$f.env; done
+   sudoedit /etc/studybot/app.env /etc/studybot/tunnel.env /etc/studybot/ops.env
+   ```
+
+8. **백업 암호화 키:** 개인키가 있는 오프라인 PC에서 `age-keygen -o studybot-backup.key`로 짝을 만들고, 출력의 공개키(`age1…`)만 서버에 넣어요. 개인키는 서버에 두지 않아요.
+
+   ```bash
+   echo 'age1…' | sudo tee /etc/studybot/backup-recipients.txt
+   ```
+
+9. **Cloudflare Tunnel:** Zero Trust에서 Tunnel을 만들고(대시보드 관리 방식) 토큰을 `tunnel.env`에 넣어요. 공개 호스트 이름은 운영 도메인 → 서비스 `http://web:8080`이에요(cloudflared가 같은 Docker 네트워크에서 `web`을 찾아요). `/admin/*`에는 Cloudflare Access를 걸어요(api.md 4.5, 결정 012). Bot Fight Mode는 꺼요(9.10, 웹훅이 막혀요).
+10. **R2:** 백업 버킷을 만들고, 30일 지난 객체를 지우는 수명 주기 규칙을 걸어요(9.6). API 토큰은 그 버킷 하나로 범위를 좁힌 **Object Read & Write**로 만들어 `ops.env`에 넣어요. R2 토큰에는 '쓰기만' 하는 권한이 없어서, 이 키로 백업을 읽거나 지울 수도 있어요. 서버가 털려도 백업을 지우지 못하게 하려면 버킷 잠금(bucket lock)을 걸 수 있어요. 잠금 기간과 수명 주기 규칙을 어떻게 맞출지는 정하지 않았어요(S17 PR '스펙 변경 제안').
+11. **GHCR 패키지 공개:** master에 처음 병합되면 CI가 `ghcr.io/duskafka/studybot`과 `ghcr.io/duskafka/studybot-web`을 만들어요. GitHub의 각 패키지 설정에서 visibility를 **Public**으로 바꿔요. 서버는 로그인하지 않고 받아요(사람이 정함, 2026-12-04 S17 세션).
+12. **systemd 타이머:**
+
+    ```bash
+    sudo cp /opt/studybot/repo/deploy/systemd/studybot-* /etc/systemd/system/
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now studybot-deploy.timer studybot-backup.timer
+    systemctl list-timers 'studybot-*'
+    ```
+
+13. **첫 배포 확인:** 타이머가 1분 안에 prod 태그를 받아 띄워요. 바로 보려면 직접 실행해요.
+
+    ```bash
+    sudo systemctl start studybot-deploy.service; journalctl -u studybot-deploy -n 50 --no-pager
+    curl -s https://<운영 도메인>/actuator/health
+    ```
+
+    운영 채널에 '✅ 배포 성공'이 와요. 첫 배포가 실패하면 되돌릴 버전이 없어서 '❌'와 함께 멈춰요. 컨테이너 로그(아래 '자주 쓰는 명령')를 봐요.
+14. **백업 확인:** `sudo systemctl start studybot-backup.service` 뒤 '✅ 백업 성공'이 오는지, 그 파일이 `docs/ops/runbooks/restore.md`의 연습대로 풀리는지 봐요(9.10).
+
+그다음은 9.10 '운영 시작 전 점검표'를 따라가요.
+
+## 서버 파일 바꾸기
+
+배포 타이머는 이미지(app·web)만 바꿔요. 이 디렉터리의 Compose, 스크립트, systemd 유닛이 바뀌면 사람이 서버에 반영해요 (사람이 정함, 2026-12-04 S17 세션 "사람이 수동 반영"). Nginx 설정은 web 이미지에 들어 있어서 따로 할 일이 없어요.
+
+```bash
+sudo systemctl stop studybot-deploy.timer          # 반영하는 동안 배포가 끼어들지 않게
+cd /opt/studybot/repo && sudo git pull --ff-only
+git log --oneline -5 -- deploy/                    # 무엇이 바뀌었나
+# systemd 유닛이 바뀌었으면
+sudo cp deploy/systemd/studybot-* /etc/systemd/system/ && sudo systemctl daemon-reload
+# compose.yaml이 바뀌었으면 지금 짝으로 다시 맞춘다
+sudo docker compose --env-file /var/lib/studybot/images.env -f deploy/compose.yaml up -d --remove-orphans
+sudo systemctl start studybot-deploy.timer
+```
+
+`env/*.env.example`에 새 변수가 생겼으면 서버의 env 파일에도 더한 뒤 해당 컨테이너를 다시 만들어요(`docs/ops/runbooks/secret-rotation.md` '공통' 4번).
+
+## 수동 롤백
+
+GHCR에서 되돌릴 커밋의 sha 태그 이미지에 prod 태그를 다시 붙여요 (9.2). **app과 web을 같은 커밋으로 둘 다** 옮겨요. 배포 타이머는 두 이미지의 커밋 라벨이 같을 때만 배포해요.
+
+```bash
+# 레포 쓰기 권한이 있는 PC에서 (docker login ghcr.io 뒤)
+SHA=<되돌릴 커밋 전체 sha>
+docker buildx imagetools create --tag ghcr.io/duskafka/studybot:prod ghcr.io/duskafka/studybot:$SHA
+docker buildx imagetools create --tag ghcr.io/duskafka/studybot-web:prod ghcr.io/duskafka/studybot-web:$SHA
+```
+
+1분 안에 서버가 바꿔요. 그 짝이 전에 실패해 `images.failed.env`에 적혀 있으면 다시 시도하지 않으니 그 파일을 지워요. master에 다음 커밋이 병합되면 CI가 prod를 다시 옮겨요.
+
+## 자주 쓰는 명령
+
+```bash
+cd /opt/studybot/repo/deploy
+C="sudo docker compose --env-file /var/lib/studybot/images.env -f compose.yaml"
+$C ps                                   # 상태
+$C logs --since 1h app                  # 앱 로그 (web, cloudflared도 같음)
+$C exec -T web wget -q -O - http://127.0.0.1:8080/actuator/health
+journalctl -u studybot-deploy -n 50     # 배포 타이머 기록 (변경 없으면 아무것도 남기지 않아요)
+journalctl -u studybot-backup -n 50
+cat /var/lib/studybot/images.env        # 지금 도는 짝(다이제스트)
+```
+
+## 문제가 생기면
+
+- 비밀값 교체: `docs/ops/runbooks/secret-rotation.md`
+- 백업 복구, 복구 연습: `docs/ops/runbooks/restore.md`
+- 웹훅이 빠졌을 때: `docs/ops/runbooks/webhook-replay.md`
+- 판정이 빈 날: `docs/ops/runbooks/rejudge.md`

@@ -1,0 +1,8 @@
+# web 이미지(deploy/web/Dockerfile)의 빌드 맥락. 허용 목록 방식이다: 프론트 소스와 Nginx 설정만 넣는다.
+*
+!frontend/
+!deploy/web/nginx/
+frontend/node_modules
+frontend/dist
+frontend/src/api/schema.d.ts
+frontend/.env*

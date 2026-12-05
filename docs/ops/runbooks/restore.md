@@ -1,0 +1,119 @@
+# 백업 복구 (restore)
+
+> S17에서 만든 런북이에요. 백업 방식은 `docs/spec/infra.md` 9.6 '백업'과 결정 제안서 004 '백업과 복구'예요. 백업은 `studybot` 스키마만 담아요. 만드는 쪽은 `deploy/scripts/backup.sh`, 스키마와 권한은 `deploy/db/schema.sql`이에요.
+
+## 언제 쓰나
+
+- **분기 1회 복구 연습** (9.6): 로컬 PostgreSQL에 복원해 백업이 실제로 풀리는지 봐요. 운영 DB는 건드리지 않아요.
+- **운영 복구:** 운영 DB의 데이터가 지워졌거나 망가졌을 때, Supabase 프로젝트를 잃어 새로 만들었을 때. 운영 복구는 `studybot` 스키마를 통째로 지우고 백업 시점으로 되돌려요. 백업 뒤에 생긴 데이터는 사라져요.
+
+백업 파일은 age로 암호화돼 있고 개인키는 오프라인에만 있어요(서버에는 공개키뿐). 그래서 복원은 개인키가 있는 PC에서 해요. 아래 명령은 그 PC에 Docker가 있다고 보고 `postgres:17` 이미지로 클라이언트를 돌려요.
+
+## 순서
+
+### 1. 백업 파일 받고 풀기 (연습·운영 공통)
+
+1. Cloudflare 대시보드 → R2 → 백업 버킷에서 `studybot/YYYY/MM/studybot-<시각>.dump.age`를 내려받아요. 개인키가 서버에 없으니 서버에서 받아도 풀 수 없어요. 개인키가 있는 PC로 받아요.
+2. 레포 밖의 작업 디렉터리에서 풀어요. 평문 덤프가 레포 안에 생기지 않게 해요. 작업이 끝나면 지워요.
+
+   ```bash
+   umask 077
+   REPO=<레포 clone 경로>          # deploy/db를 쓴다
+   DUMP=$HOME/restore/studybot.dump
+   mkdir -p "$(dirname "$DUMP")"
+   age --decrypt -i <오프라인 개인키 파일> -o "$DUMP" studybot-<시각>.dump.age
+   docker run --rm -v "$DUMP:/r.dump:ro" postgres:17 pg_restore --list /r.dump | head -20
+   ```
+
+   목록에 `SCHEMA - studybot`과 `TABLE DATA studybot …` 줄이 보이면 돼요.
+
+### 2-a. 연습: 로컬 PostgreSQL에 복원
+
+```bash
+docker network create restore-practice
+docker run -d --name restore-db --network restore-practice -e POSTGRES_PASSWORD=practice postgres:17
+# 역할·스키마·기본 권한을 운영과 같게 만든다. 연습 DB라 비밀번호는 연습용 값을 바로 넣는다(운영은 \password, deploy/README.md 처음 적용 5번)
+docker run --rm --network restore-practice -e PGPASSWORD=practice -v "$REPO/deploy/db:/db:ro" postgres:17 \
+  psql -h restore-db -U postgres -v ON_ERROR_STOP=1 -f /db/roles.sql \
+  -c "ALTER ROLE studybot_migrator PASSWORD 'practice'" -c "ALTER ROLE studybot_app PASSWORD 'practice'" \
+  -c "ALTER ROLE studybot_backup PASSWORD 'practice'"
+```
+
+그다음은 아래 '3. 복원'을 `--network restore-practice`를 더하고 접속 주소 `postgresql://studybot_migrator:practice@restore-db/postgres`로 해요.
+
+### 2-b. 운영: 앱을 멈추고 스키마 비우기
+
+1. 지금 상태를 먼저 남겨요. DB가 읽히면 `sudo systemctl start studybot-backup.service`로 한 번 더 백업해요(되돌릴 길).
+2. 서버에서 배포 타이머와 앱을 멈춰요. 그동안 화면과 웹훅은 실패해요.
+
+   ```bash
+   sudo systemctl stop studybot-deploy.timer
+   cd /opt/studybot/repo/deploy
+   sudo docker compose --env-file /var/lib/studybot/images.env -f compose.yaml stop app
+   ```
+
+3. Supabase에서 복원할 PC의 IP를 접속 허용에 잠시 더해요(9.10 'IP 제한'을 켰다면).
+4. 마이그레이션 계정으로 스키마를 지우고, 관리 계정으로 빈 스키마와 기본 권한을 다시 만들어요. 기본 권한(`ALTER DEFAULT PRIVILEGES`)은 스키마와 함께 지워져서 `schema.sql`이 다시 걸어요.
+
+   ```bash
+   docker run --rm -it postgres:17 psql "<Session pooler 주소, user=studybot_migrator.<ref>>" -c 'DROP SCHEMA studybot CASCADE'
+   docker run --rm -it -v "$REPO/deploy/db:/db:ro" postgres:17 \
+     psql "<Session pooler 주소, user=postgres.<ref>>" -v ON_ERROR_STOP=1 -f /db/schema.sql
+   ```
+
+   Supabase 프로젝트를 새로 만들었다면 4번 대신 `deploy/README.md` '처음 적용하기'의 4번(CA 인증서)·5번(`roles.sql` 뒤 `\password`, 새 비밀번호)부터 하고 서버 `app.env`·`ops.env`의 접속값을 바꿔요.
+
+### 3. 복원 (연습·운영 공통)
+
+스키마 항목은 `schema.sql`이 이미 만들었으니 목록에서 빼고, **마이그레이션 계정으로** 복원해요. 그래야 테이블 소유자가 운영과 같고 앱·백업 계정 권한이 기본 권한으로 붙어요.
+
+```bash
+docker run --rm -v "$DUMP:/r.dump:ro" postgres:17 sh -c '
+  pg_restore --list /r.dump | grep -v " SCHEMA - studybot " > /tmp/restore.list &&
+  pg_restore --use-list=/tmp/restore.list --no-owner --no-privileges --exit-on-error \
+    -d "<접속 주소, user=studybot_migrator…>" /r.dump'
+```
+
+`--exit-on-error`라 오류가 하나라도 나면 멈춰요. 멈췄으면 2-b의 4번(스키마 비우기)부터 다시 해요.
+
+### 4. 운영: 앱 다시 띄우기
+
+```bash
+cd /opt/studybot/repo/deploy
+sudo docker compose --env-file /var/lib/studybot/images.env -f compose.yaml up -d app
+sudo systemctl start studybot-deploy.timer
+```
+
+백업이 지금 코드보다 오래된 마이그레이션 버전이면 앱이 뜰 때 Flyway가 마이그레이션 계정으로 나머지를 적용해요. 2-b의 3번에서 Supabase에 더한 IP는 지워요. 평문 덤프(`$DUMP`)도 지워요.
+
+## 확인 방법
+
+- **복원 명령:** `pg_restore`가 0으로 끝났어요(`--exit-on-error`).
+- **데이터:** 관리 계정으로 주요 테이블 행 수가 백업 시점과 맞는지 봐요.
+
+  ```sql
+  select (select count(*) from studybot.users) as users,
+         (select count(*) from studybot.studies) as studies,
+         (select max(received_at) from studybot.webhook_inbox) as last_webhook,
+         (select max(installed_rank) from studybot.flyway_schema_history) as migrations;
+  ```
+
+- **소유자와 권한:** 아래 두 값이 모두 0이에요. `DeployDbRolesIntegrationTest`가 CI에서 같은 절차를 검사해요.
+
+  ```sql
+  -- 마이그레이션 계정이 아닌 계정이 소유한 객체
+  select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  where n.nspname = 'studybot' and pg_get_userbyid(c.relowner) <> 'studybot_migrator';
+  -- 앱 계정의 쓰기·시퀀스 사용, 백업 계정의 조회 가운데 빠진 권한
+  select (select count(*) from pg_tables t, unnest(array['SELECT','INSERT','UPDATE','DELETE']) p
+          where t.schemaname = 'studybot' and not has_table_privilege('studybot_app', format('%I.%I', t.schemaname, t.tablename), p))
+       + (select count(*) from pg_sequences s, unnest(array['USAGE','SELECT']) p
+          where s.schemaname = 'studybot' and not has_sequence_privilege('studybot_app', format('%I.%I', s.schemaname, s.sequencename), p))
+       + (select count(*) from pg_tables t
+          where t.schemaname = 'studybot' and not has_table_privilege('studybot_backup', format('%I.%I', t.schemaname, t.tablename), 'SELECT'))
+       + (select count(*) from pg_sequences s
+          where s.schemaname = 'studybot' and not has_sequence_privilege('studybot_backup', format('%I.%I', s.schemaname, s.sequencename), 'SELECT'));
+  ```
+
+- **운영:** 앱 로그에 Flyway `Successfully validated`가 있고, health가 UP이고, 로그인과 스터디 화면이 열려요. 다음 날 04시 백업 성공 알림이 와요.
+- **연습:** 위 쿼리를 `restore-db`에서 돌려 확인한 뒤 `docker rm -f restore-db && docker network rm restore-practice`로 치우고, 연습한 날짜를 `docs/ops/`의 운영 기록에 남겨요(9.10 '백업 복구 연습 1회 성공').

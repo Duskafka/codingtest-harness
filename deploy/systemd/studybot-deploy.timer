@@ -1,0 +1,12 @@
+# 1분마다 배포 확인 (infra.md 9.2 '1분마다 prod 다이제스트 확인').
+# 앞 실행이 끝나고 1분 뒤에 다시 돈다(겹치지 않음). 스크립트도 flock으로 겹침을 막는다.
+[Unit]
+Description=studybot 배포 확인 타이머 (1분마다)
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,324 @@
+package com.duskafka.studybot;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.duskafka.studybot.github.GithubApiStub;
+import com.duskafka.studybot.github.GithubAppTestKeys;
+import com.duskafka.studybot.notification.DiscordTestKeys;
+import com.duskafka.studybot.notification.WebPushTestKeys;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.context.ConfigurableApplicationContext;
+import org.testcontainers.containers.Container.ExecResult;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.utility.MountableFile;
+
+/**
+ * 운영 DB 역할 셋({@code deploy/db/roles.sql}, {@code deploy/db/schema.sql})이 마이그레이션·앱·백업 권한을 나누고,
+ * 백업이 그 권한 그대로 복원된다 (S17 만들 것 2·6·7, infra.md 9.4 'DB 역할 분리', 결정 제안서 004 '적용 방법',
+ * {@code docs/ops/runbooks/restore.md}).
+ *
+ * <p>운영(Supabase)처럼 슈퍼유저가 아닌 관리 계정(CREATEROLE, DB에 CREATE 권한)으로 roles.sql을 그대로 돌리고,
+ * 앱을 운영과 같은 계정 나눔으로 띄운다: Flyway는 studybot_migrator, 앱은 studybot_app
+ * ({@code deploy/env/app.env.example}의 {@code SPRING_FLYWAY_USER}와 {@code SPRING_DATASOURCE_USERNAME}).
+ * 새 마이그레이션이 만드는 테이블에도 앱·백업 권한이 따라오는지(기본 권한) 이 테스트가 계속 지킨다.
+ * 앱 컨텍스트가 DB 계정 설정에 따라 달라서 {@link IntegrationTest} 컨텍스트를 쓰지 않고 {@code SessionRestartTest}처럼 직접 띄운다.
+ */
+class DeployDbRolesIntegrationTest {
+
+	private static final String DATABASE = "studybot";
+
+	private static final String RESTORE_DATABASE = "studybot_restore";
+
+	private static final String ADMIN = "studybot_admin";
+
+	private static final String MIGRATOR = "studybot_migrator";
+
+	private static final String APP = "studybot_app";
+
+	private static final String BACKUP = "studybot_backup";
+
+	// 테스트 컨테이너 안에서만 쓰는 값이다. roles.sql은 비밀번호를 넣지 않고, 운영에서는 사람이 psql \password로 넣는다
+	// (roles.sql 머리말, deploy/README.md 'DB 역할'). 테스트는 같은 관리 계정 권한으로 ALTER ROLE을 쓴다.
+	private static final String MIGRATOR_PASSWORD = "s17-migrator-test";
+
+	private static final String APP_PASSWORD = "s17-app-test";
+
+	private static final String BACKUP_PASSWORD = "s17-backup-test";
+
+	private static final String INSUFFICIENT_PRIVILEGE = "42501";
+
+	private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(DockerImageName.parse("postgres:17"))
+		.withDatabaseName(DATABASE)
+		.withCopyFileToContainer(MountableFile.forHostPath(Path.of("deploy", "db", "roles.sql")), "/deploy-db/roles.sql")
+		.withCopyFileToContainer(MountableFile.forHostPath(Path.of("deploy", "db", "schema.sql")), "/deploy-db/schema.sql");
+
+	private static ConfigurableApplicationContext application;
+
+	@BeforeAll
+	static void applyRolesAndStartApplication() throws Exception {
+		POSTGRES.start();
+		// Supabase의 postgres 계정처럼 슈퍼유저가 아닌 관리 계정. roles.sql에 필요한 것만 준다.
+		psqlAsSuperuser(DATABASE,
+				"CREATE ROLE " + ADMIN + " LOGIN CREATEROLE; GRANT CREATE ON DATABASE " + DATABASE + " TO " + ADMIN);
+		ExecResult roles = POSTGRES.execInContainer("psql", "-U", ADMIN, "-d", DATABASE, "-v", "ON_ERROR_STOP=1", "-f",
+				"/deploy-db/roles.sql");
+		assertThat(roles.getExitCode()).as("roles.sql 실행: %s", roles.getStderr()).isZero();
+		// 비밀번호는 SQL 문장이나 명령 인자로 서버에 가지 않게 roles.sql에 넣지 않는다 (infra.md 9.6 '로그에 비밀 없음').
+		assertThat(psqlValue(DATABASE,
+				"select count(*) from pg_authid where rolname in ('" + MIGRATOR + "', '" + APP + "', '" + BACKUP
+						+ "') and rolpassword is not null"))
+			.as("roles.sql이 넣은 비밀번호")
+			.isEqualTo("0");
+		setPasswordAsAdmin(MIGRATOR, MIGRATOR_PASSWORD);
+		setPasswordAsAdmin(APP, APP_PASSWORD);
+		setPasswordAsAdmin(BACKUP, BACKUP_PASSWORD);
+		application = startApplication();
+	}
+
+	@AfterAll
+	static void stopApplicationAndDatabase() {
+		if (application != null) {
+			application.close();
+		}
+		POSTGRES.stop();
+	}
+
+	@Test
+	@DisplayName("S17: Flyway는 마이그레이션 계정으로 돌고, studybot 스키마의 테이블은 모두 그 계정이 소유한다")
+	void migrationsRunAsMigrator() throws SQLException {
+		assertThat(strings("select distinct tableowner from pg_tables where schemaname = 'studybot'"))
+			.containsExactly(MIGRATOR);
+		assertThat(strings("select tablename from pg_tables where schemaname = 'studybot'")).contains("users",
+				"spring_session", "flyway_schema_history");
+		assertThat(strings("select distinct installed_by from studybot.flyway_schema_history")).containsExactly(MIGRATOR);
+		assertThat(strings("select relname from pg_class c join pg_namespace n on n.oid = c.relnamespace "
+				+ "where n.nspname = 'studybot' and pg_get_userbyid(c.relowner) <> '" + MIGRATOR + "'"))
+			.as("마이그레이션 계정이 아닌 계정이 소유한 테이블·시퀀스·인덱스")
+			.isEmpty();
+	}
+
+	@Test
+	@DisplayName("S17: 앱 계정은 모든 테이블을 조회·쓰기하고 시퀀스를 쓸 수 있다 (새 마이그레이션도 기본 권한으로 따라온다)")
+	void appRoleCanReadAndWriteEveryTable() throws SQLException {
+		assertThat(tablesMissing(APP, "SELECT", "INSERT", "UPDATE", "DELETE")).isEmpty();
+		assertThat(strings("select sequencename from pg_sequences where schemaname = 'studybot'")).isNotEmpty();
+		assertThat(sequencesMissing(APP, "USAGE", "SELECT")).isEmpty();
+
+		execute(APP, APP_PASSWORD, "insert into studybot.users (github_id, github_login, created_at) "
+				+ "values (9170001, 's17-app-role', now())");
+		execute(APP, APP_PASSWORD, "update studybot.users set github_login = 's17-app-role-2' where github_id = 9170001");
+		execute(APP, APP_PASSWORD, "delete from studybot.users where github_id = 9170001");
+	}
+
+	@Test
+	@DisplayName("S17: 앱 계정은 테이블을 만들거나 바꾸거나 지우지 못한다")
+	void appRoleCannotChangeSchema() {
+		assertInsufficientPrivilege(APP, APP_PASSWORD, "create table studybot.s17_probe (id int)");
+		assertInsufficientPrivilege(APP, APP_PASSWORD, "create table public.s17_probe (id int)");
+		assertInsufficientPrivilege(APP, APP_PASSWORD, "alter table studybot.users add column s17_probe int");
+		assertInsufficientPrivilege(APP, APP_PASSWORD, "drop table studybot.users");
+		assertInsufficientPrivilege(APP, APP_PASSWORD, "truncate studybot.users");
+	}
+
+	@Test
+	@DisplayName("S17: 백업 계정은 조회만 하고, pg_dump로 studybot 스키마를 덤프할 수 있다")
+	void backupRoleIsReadOnlyAndCanDump() throws Exception {
+		assertThat(tablesMissing(BACKUP, "SELECT")).isEmpty();
+		assertThat(sequencesMissing(BACKUP, "SELECT")).isEmpty();
+		for (String privilege : List.of("INSERT", "UPDATE", "DELETE", "TRUNCATE")) {
+			assertThat(tablesHaving(BACKUP, privilege)).as("백업 계정의 %s 권한", privilege).isEmpty();
+		}
+		assertInsufficientPrivilege(BACKUP, BACKUP_PASSWORD,
+				"insert into studybot.users (github_id, github_login, created_at) values (9170002, 's17-backup', now())");
+
+		// 백업 스크립트(deploy/scripts/backup.sh)와 같은 옵션이다.
+		ExecResult dump = POSTGRES.execInContainer("pg_dump", "-U", BACKUP, "-d", DATABASE, "--format=custom",
+				"--schema=studybot", "--no-owner", "--no-privileges", "--file=/tmp/s17-backup.dump");
+		assertThat(dump.getExitCode()).as("pg_dump: %s", dump.getStderr()).isZero();
+		ExecResult list = POSTGRES.execInContainer("pg_restore", "--list", "/tmp/s17-backup.dump");
+		assertThat(list.getStdout()).contains("TABLE DATA studybot users", "TABLE DATA studybot flyway_schema_history");
+	}
+
+	@Test
+	@DisplayName("S17: 마이그레이션 계정이 새로 만든 테이블에도 앱의 쓰기와 백업의 조회 권한이 따라온다 (기본 권한)")
+	void newMigratorTablesInheritPrivileges() throws SQLException {
+		execute(MIGRATOR, MIGRATOR_PASSWORD,
+				"create table studybot.s17_future_table (id bigint generated always as identity primary key, note text)");
+		try {
+			execute(APP, APP_PASSWORD, "insert into studybot.s17_future_table (note) values ('app')");
+			execute(APP, APP_PASSWORD, "update studybot.s17_future_table set note = 'app-2'");
+			execute(BACKUP, BACKUP_PASSWORD, "select count(*) from studybot.s17_future_table");
+			assertInsufficientPrivilege(BACKUP, BACKUP_PASSWORD,
+					"insert into studybot.s17_future_table (note) values ('backup')");
+			execute(APP, APP_PASSWORD, "delete from studybot.s17_future_table");
+		}
+		finally {
+			execute(MIGRATOR, MIGRATOR_PASSWORD, "drop table studybot.s17_future_table");
+		}
+	}
+
+	@Test
+	@DisplayName("S17: 백업 덤프를 schema.sql로 만든 빈 스키마에 복원하면 데이터·소유자·권한이 그대로다 (복구 런북)")
+	void backupRestoresIntoFreshSchemaWithSamePrivileges() throws Exception {
+		execute(APP, APP_PASSWORD, "insert into studybot.users (github_id, github_login, created_at) "
+				+ "values (9170003, 's17-restore', now())");
+		try {
+			ExecResult dump = POSTGRES.execInContainer("pg_dump", "-U", BACKUP, "-d", DATABASE, "--format=custom",
+					"--schema=studybot", "--no-owner", "--no-privileges", "--file=/tmp/s17-restore.dump");
+			assertThat(dump.getExitCode()).as("pg_dump: %s", dump.getStderr()).isZero();
+
+			// 운영 복구에서는 마이그레이션 계정이 스키마를 지운 뒤 같은 DB에서 한다. 여기서는 떠 있는 앱을 건드리지 않게 새 DB에서 한다.
+			psqlAsSuperuser(DATABASE, "CREATE DATABASE " + RESTORE_DATABASE);
+			psqlAsSuperuser(DATABASE, "GRANT CREATE ON DATABASE " + RESTORE_DATABASE + " TO " + ADMIN);
+			ExecResult schema = POSTGRES.execInContainer("psql", "-U", ADMIN, "-d", RESTORE_DATABASE, "-v",
+					"ON_ERROR_STOP=1", "-f", "/deploy-db/schema.sql");
+			assertThat(schema.getExitCode()).as("schema.sql: %s", schema.getStderr()).isZero();
+
+			// 런북과 같은 명령: 스키마 항목은 schema.sql이 만들었으니 빼고, 마이그레이션 계정으로 복원한다.
+			ExecResult restore = POSTGRES.execInContainer("sh", "-c",
+					"pg_restore --list /tmp/s17-restore.dump | grep -v ' SCHEMA - studybot ' > /tmp/s17-restore.list"
+							+ " && pg_restore --use-list=/tmp/s17-restore.list --no-owner --no-privileges --exit-on-error"
+							+ " -U " + MIGRATOR + " -d " + RESTORE_DATABASE + " /tmp/s17-restore.dump");
+			assertThat(restore.getExitCode()).as("pg_restore: %s", restore.getStderr()).isZero();
+
+			String tables = "select string_agg(tablename, ',' order by tablename) from pg_tables where schemaname = 'studybot'";
+			assertThat(psqlValue(RESTORE_DATABASE, tables)).isEqualTo(psqlValue(DATABASE, tables));
+			assertThat(psqlValue(RESTORE_DATABASE, "select github_login from studybot.users where github_id = 9170003"))
+				.isEqualTo("s17-restore");
+			assertThat(psqlValue(RESTORE_DATABASE, "select count(*) from studybot.flyway_schema_history"))
+				.isEqualTo(psqlValue(DATABASE, "select count(*) from studybot.flyway_schema_history"));
+			assertThat(psqlValue(RESTORE_DATABASE, "select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace "
+					+ "where n.nspname = 'studybot' and pg_get_userbyid(c.relowner) <> '" + MIGRATOR + "'"))
+				.as("마이그레이션 계정이 아닌 계정이 소유한 객체 수")
+				.isEqualTo("0");
+			assertThat(psqlValue(RESTORE_DATABASE, privilegeGapsQuery())).as("복원한 DB의 권한 빈틈").isEqualTo("0");
+		}
+		finally {
+			execute(APP, APP_PASSWORD, "delete from studybot.users where github_id = 9170003");
+		}
+	}
+
+	private static ConfigurableApplicationContext startApplication() {
+		Map<String, Object> properties = new HashMap<>();
+		properties.put("server.port", "0");
+		properties.put("spring.datasource.url", POSTGRES.getJdbcUrl());
+		properties.put("spring.datasource.username", APP);
+		properties.put("spring.datasource.password", APP_PASSWORD);
+		properties.put("spring.flyway.user", MIGRATOR);
+		properties.put("spring.flyway.password", MIGRATOR_PASSWORD);
+		// 앱이 뜨는 데 필요한 키와 GitHub API 주소는 SessionRestartTest와 같은 테스트 값이다.
+		return new SpringApplicationBuilder(StudybotApplication.class).properties(properties)
+			.run("--studybot.github.app.private-key-path=" + GithubAppTestKeys.pkcs1PemFile(),
+					"--studybot.github.app.api-base-url=" + GithubApiStub.baseUrl(),
+					"--studybot.webpush.vapid.public-key=" + WebPushTestKeys.vapidPublicKeyBase64Url(),
+					"--studybot.webpush.vapid.private-key=" + WebPushTestKeys.vapidPrivateKeyBase64Url(),
+					"--studybot.discord.encryption.key=" + DiscordTestKeys.current());
+	}
+
+	/** 운영에서 관리 계정이 psql {@code \password}로 하는 일. 역할을 만든 관리 계정 권한으로 비밀번호를 넣는다. */
+	private static void setPasswordAsAdmin(String role, String password) throws Exception {
+		ExecResult result = POSTGRES.execInContainer("psql", "-U", ADMIN, "-d", DATABASE, "-v", "ON_ERROR_STOP=1", "-c",
+				"ALTER ROLE " + role + " PASSWORD '" + password + "'");
+		assertThat(result.getExitCode()).as("%s 비밀번호: %s", role, result.getStderr()).isZero();
+	}
+
+	private static void psqlAsSuperuser(String database, String sql) throws Exception {
+		ExecResult result = POSTGRES.execInContainer("psql", "-U", POSTGRES.getUsername(), "-d", database, "-v",
+				"ON_ERROR_STOP=1", "-c", sql);
+		assertThat(result.getExitCode()).as("psql: %s", result.getStderr()).isZero();
+	}
+
+	private static String psqlValue(String database, String sql) throws Exception {
+		ExecResult result = POSTGRES.execInContainer("psql", "-U", POSTGRES.getUsername(), "-d", database, "-v",
+				"ON_ERROR_STOP=1", "-At", "-c", sql);
+		assertThat(result.getExitCode()).as("psql: %s", result.getStderr()).isZero();
+		return result.getStdout().strip();
+	}
+
+	/** 앱의 테이블 쓰기·시퀀스 사용, 백업의 조회 가운데 빠진 권한의 수. 복구 런북의 확인 쿼리와 같다. */
+	private static String privilegeGapsQuery() {
+		return "select (select count(*) from pg_tables t, unnest(array['SELECT','INSERT','UPDATE','DELETE']) p "
+				+ "where t.schemaname = 'studybot' and not has_table_privilege('" + APP
+				+ "', format('%I.%I', t.schemaname, t.tablename), p))"
+				+ " + (select count(*) from pg_sequences s, unnest(array['USAGE','SELECT']) p "
+				+ "where s.schemaname = 'studybot' and not has_sequence_privilege('" + APP
+				+ "', format('%I.%I', s.schemaname, s.sequencename), p))"
+				+ " + (select count(*) from pg_tables t where t.schemaname = 'studybot' and not has_table_privilege('"
+				+ BACKUP + "', format('%I.%I', t.schemaname, t.tablename), 'SELECT'))"
+				+ " + (select count(*) from pg_sequences s where s.schemaname = 'studybot' and not has_sequence_privilege('"
+				+ BACKUP + "', format('%I.%I', s.schemaname, s.sequencename), 'SELECT'))";
+	}
+
+	/** 스키마 studybot의 테이블 가운데 role에게 privileges 중 하나라도 없는 것. */
+	private static List<String> tablesMissing(String role, String... privileges) throws SQLException {
+		List<String> missing = new ArrayList<>();
+		for (String privilege : privileges) {
+			for (String table : strings("select tablename from pg_tables where schemaname = 'studybot' "
+					+ "and not has_table_privilege('" + role + "', format('%I.%I', schemaname, tablename), '" + privilege
+					+ "')")) {
+				missing.add(table + ":" + privilege);
+			}
+		}
+		return missing;
+	}
+
+	private static List<String> tablesHaving(String role, String privilege) throws SQLException {
+		return strings("select tablename from pg_tables where schemaname = 'studybot' and has_table_privilege('" + role
+				+ "', format('%I.%I', schemaname, tablename), '" + privilege + "')");
+	}
+
+	private static List<String> sequencesMissing(String role, String... privileges) throws SQLException {
+		List<String> missing = new ArrayList<>();
+		for (String privilege : privileges) {
+			for (String sequence : strings("select sequencename from pg_sequences where schemaname = 'studybot' "
+					+ "and not has_sequence_privilege('" + role + "', format('%I.%I', schemaname, sequencename), '"
+					+ privilege + "')")) {
+				missing.add(sequence + ":" + privilege);
+			}
+		}
+		return missing;
+	}
+
+	/** 카탈로그 조회는 테스트 컨테이너의 슈퍼유저로 한다. */
+	private static List<String> strings(String sql) throws SQLException {
+		try (Connection connection = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(),
+				POSTGRES.getPassword()); Statement statement = connection.createStatement();
+				ResultSet rows = statement.executeQuery(sql)) {
+			List<String> values = new ArrayList<>();
+			while (rows.next()) {
+				values.add(rows.getString(1));
+			}
+			return values;
+		}
+	}
+
+	private static void execute(String user, String password, String sql) throws SQLException {
+		try (Connection connection = DriverManager.getConnection(POSTGRES.getJdbcUrl(), user, password);
+				Statement statement = connection.createStatement()) {
+			statement.execute(sql);
+		}
+	}
+
+	private static void assertInsufficientPrivilege(String user, String password, String sql) {
+		assertThatThrownBy(() -> execute(user, password, sql)).as(sql)
+			.isInstanceOfSatisfying(SQLException.class,
+					error -> assertThat(error.getSQLState()).as(error.getMessage()).isEqualTo(INSUFFICIENT_PRIVILEGE));
+	}
+
+}

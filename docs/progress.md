@@ -2,6 +2,15 @@
 
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
+## 2026-12-05 S17 배포 산출물 (세션 1/1)
+- 한 일: 앱·web 이미지(비root, 베이스 다이제스트 고정, web은 빌드 때 `apk upgrade`), Nginx 설정, `deploy/compose.yaml`(cloudflared·web·app, 호스트 포트·docker.sock 없음), env 예시 셋, 배포·백업·알림·Compose 검사 스크립트와 systemd 유닛, `deploy/db/roles.sql`·`schema.sql`과 `DeployDbRolesIntegrationTest`, CI `image`·`publish` 잡과 Gradle 캐시(actions/cache 대체 키), Dependabot, 결정 제안서 013(기록용), 런북 4개, `deploy/README.md`
+- 상태: 빌드 통과(1018개, 새 6개). shellcheck·Compose 검사 통과, Trivy 두 이미지 0건, gitleaks 1건(S07 `PemPrivateKeysTest` 오탐). 배포 8가지 경우·백업 올리기·복구 런북을 샌드박스에서 돌림. systemd 실제 실행, GHCR·Tunnel·R2·Supabase, CI 캐시 저장·복원은 확인 못 함
+- 사람이 정한 것: 2026-12-04 지시 "S17 시작해. 추측하지말고 질문해" 뒤 세션 선택지(모두 Recommended): web 이미지 따로, 서버 파일 수동 반영, 프록시 헤더는 Compose 환경 변수, Trivy는 고친 버전 있는 CRITICAL·HIGH, Dependabot 셋(npm은 제안), DB 계정 분리, GHCR 공개, Temurin 25 JRE, pg_dump 컨테이너·age·curl 호스트, PR에서도 이미지 검사, 운영 env 따로, "빌드 때 apk upgrade". 2026-12-05 CI 캐시 "actions/cache로 대체 키"(2026-11-27 'S17에서 다룸'을 이어서), spec-reviewer 지적에 웹훅 한도 "Nginx 6m + 스펙 변경 제안", DB 비밀번호 "만든 뒤 \password로"
+- 다음: PR 검토·병합 → 첫 master 실행에서 GHCR 패키지 두 개가 생기면 사람이 공개로 바꿈 → H-07 서버 적용(`deploy/README.md` 처음 설정) → docs PR(스펙 변경 제안) → H-00 필수 검사에 `image`를 넣을지
+- 막힌 것: 사람 할 일 H-07(서버·계정·비밀값), H-08(처리방침, 운영 시작 전)
+- 참고: 샌드박스의 Docker Hub 429는 `mirror.gcr.io`에서 같은 다이제스트를 받아 태그만 붙였다. 이미지 빌드에 프록시 CA가 필요하면 Dockerfile 복사본에서만 넣는다(커밋하는 파일은 그대로)
+- PR: #48
+
 ## 2026-12-01 S16 후속 PR #46 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
 - 한 일: api.md 4.4 '내 스터디 목록'의 `today`에 `exemptReason`(면제 까닭, 아니면 null). PR #46 제안 2(목록 API 소속)는 스펙에 모듈별 API 표가 없어 바꿀 곳 없음
 - 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎)
@@ -137,13 +146,7 @@
 - PR: #34
 
 ## 2026-11-27 S12 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
-- 한 일: PR #32(병합)의 결정과 받아들인 스펙 변경 제안을 문서에 반영. 쿼리 수(S12 수용 기준, 5.10 '주의할 것', architecture 6장 ⑤: 조회는 스터디·날짜마다 한 번, 멤버마다는 잠금·저장), 정산 72시간(R13, 3.4 기수 상태, 5.13 흐름도·주의할 것, data-model `seasons.settling_started_at`), 5.13 알려진 한계(기수 하나보다 긴 장애 뒤 배치 전 구간), data-model 멤버 일(`result_source` = `BATCH`, 비어 있던 `season_id`를 판정이 채움), api.md 4.4 '현황의 정산 표시'(`penaltyType`·`fineAmount`·`failCount`·`fineTotal`), 알려진 충돌 9번 다룸·11번 ModuleRules 반영
-- 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎)
-- 사람이 정한 것: S12 세션(2026-11-27, 지시 "S12 시작해") "조회만 일정, 멤버별 잠금", "실제 판정 시각 + 72시간", "모든 멤버에게 멤버마다". PR #32 열린 질문 1(지시 "PR의 열린 질문 장단점을 비교해서 제시해 선택할게") "A. 지금대로 둠". 2026-11-27 지시 "병합했고 다음엔 뭘 하면 돼?" 뒤 세션 선택지: 순서 "docs PR → S13"(Recommended), 반영 범위 네 개 모두 "쿼리 수·알려진 한계", "정산 72시간", "result_source·season_id", "현황 응답 필드·충돌 9·11"(여러 개 고르는 질문, 추천 표시 없음), CI 캐시 "S17에서 다룸"(Recommended). spec-reviewer '통과'(필수 없음), 고려 4건 반영(알려진 한계 문구를 코드에 맞게 좁힘, R13에 예외 참조, 쿼리 수 문구 세 곳 맞춤, data-model 문구 다듬음)
-- 다음: 이 PR 병합 → 새 세션에서 S13(알림 기반과 웹 푸시, 결정 게이트 OD-11: 에이전트가 웹 푸시 라이브러리 결정 제안서를 먼저 씀, 1~5번은 진행 가능). '한 세션에 단계 하나'라 S13은 이 세션에서 하지 않음
-- 막힌 것: 없음
-- 참고: 결정 제안서 008은 '제안'이라 결정 대장 목록·ADR-006 행은 고치지 않았다(사람이 정할 때 반영). CI가 Maven Central 429로 실패하면 실패한 잡만 다시 돌린다(캐시 개선은 S17)
-- PR: #33
+- 요약: PR #32의 결정과 받아들인 스펙 변경 제안 반영(쿼리 수, 정산 72시간, 5.13 알려진 한계, `result_source` `BATCH`·`season_id`, 현황 정산 필드, 충돌 9·11). 사람이 정함: 2026-11-27 세션 선택지(순서 "docs PR → S13", CI 캐시 "S17에서 다룸"). 빌드 확인 안 함(문서만). PR: #33
 
 ## 2026-11-27 S12 판정 배치와 기수 자동 연장 (세션 1/1)
 - 요약: V10(`shedlock`, `seasons.settling_started_at`), `DailyJudgmentBatch`(스터디마다 기수 준비 → 판정 시각이 지난 날을 오래된 순서로, 멤버마다 트랜잭션), 다음 기수 행 자동 생성·진행·72시간 뒤 종료, 현황 `penaltyType`·`fineAmount`·`failCount`·`fineTotal`, 결정 제안서 008. 사람이 정함: 2026-11-27 세션 선택지(모두 Recommended). 빌드 통과(761개). PR: #32

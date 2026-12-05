@@ -1,0 +1,10 @@
+# 매일 04시(Asia/Seoul) 백업 (infra.md 9.6). 서버가 꺼져 있어 놓쳤으면 켜진 뒤 바로 한 번 돈다(Persistent).
+[Unit]
+Description=studybot DB 백업 타이머 (매일 04:00 Asia/Seoul)
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target
