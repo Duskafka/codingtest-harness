@@ -65,7 +65,7 @@
 
 **의존성과 코드**
 
-- Dependabot (Gradle·Docker·Actions)
+- Dependabot (Gradle·Docker·Actions·npm). npm(`frontend/`)은 사람이 정함 (2026-12-05 S17 PR #48 스펙 변경 제안 4 "npm 더하기"), 설정은 S16에서 더해요
 - 공개 레포라 코드 스캐닝·비밀 스캐닝 무료 사용
 
 ## 9.8 개인정보

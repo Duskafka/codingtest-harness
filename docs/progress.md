@@ -2,6 +2,14 @@
 
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
+## 2026-12-05 S17 PR #48 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
+- 한 일: PR #48 제안 1·2·3·5·6·7과 제안 4 결정을 반영. infra.md 9.6(서버 비밀 파일 셋, 비밀 표 위치·운영 웹훅 행, R2 키와 버킷 잠금, 백업 그림, 컨테이너 '프록시 헤더'), architecture 4.1 프록시 헤더, security 9.7 Dependabot npm, 5.3 웹훅 한도(앱 5MB, Nginx 6MB), 단계 목록 H-00 `image`·H-07 메모·새 H-11(배포 전 사람 보안 점검), 9.10 첫 줄, S17 만들 것 2, S16 만들 것 9(Dependabot npm)
+- 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎). PR #48 병합 뒤 master CI는 Maven Central 429로 두 번 실패, 세 번째 재실행에서 통과(Gradle 캐시 첫 저장, GHCR 두 패키지 생성, 이미 공개)
+- 사람이 정한 것 (2026-12-05): 지시 "docs PR부터 진행해 그리고 배포는 좀 나중에 진행하자. 배포 전에 마지막에 내가 보안 이슈가 터지는 걸 막기 위해 점검할 거야" 뒤 세션 선택지(모두 Recommended): 반영 범위 "1·2·3·5·6·7 모두", 제안 4 "npm 더하기", 보안 점검 "새 사람 할 일 H-11"
+- 다음: 이 PR 병합 → S16 남은 묶음(`dependabot.yml` npm 포함). `deploy/README.md` 11번 'GHCR 공개로 바꾸기'를 '공개인지 확인'으로 고치는 건 docs PR 범위 밖이라 다음 구현 PR에서. 배포(H-07)는 H-11 뒤
+- 막힌 것: 없음. 열린 Dependabot PR 중 #50(Temurin 25→26), #56(Spring Boot 4.1→4.2), #51(nginx 1.30→1.31 mainline)은 기술 기준(Java 25, Boot 4.1)과 부딪혀요. 병합 전에 사람이 정해야 해요
+- PR: #
+
 ## 2026-12-05 S17 배포 산출물 (세션 1/1)
 - 한 일: 앱·web 이미지(비root, 베이스 다이제스트 고정, web은 빌드 때 `apk upgrade`), Nginx 설정, `deploy/compose.yaml`(cloudflared·web·app, 호스트 포트·docker.sock 없음), env 예시 셋, 배포·백업·알림·Compose 검사 스크립트와 systemd 유닛, `deploy/db/roles.sql`·`schema.sql`과 `DeployDbRolesIntegrationTest`, CI `image`·`publish` 잡과 Gradle 캐시(actions/cache 대체 키), Dependabot, 결정 제안서 013(기록용), 런북 4개, `deploy/README.md`
 - 상태: 빌드 통과(1018개, 새 6개). shellcheck·Compose 검사 통과, Trivy 두 이미지 0건, gitleaks 1건(S07 `PemPrivateKeysTest` 오탐). 배포 8가지 경우·백업 올리기·복구 런북을 샌드박스에서 돌림. systemd 실제 실행, GHCR·Tunnel·R2·Supabase, CI 캐시 저장·복원은 확인 못 함
@@ -137,13 +145,7 @@
 - PR: #35
 
 ## 2026-11-27 OD-11 웹 푸시 라이브러리 결정 제안서 009 (docs PR, S13 세션 안)
-- 한 일: 결정 제안서 009(후보 A zerodep-web-push-java 2.1.5, B Tink apps-webpush 1.15.0, C nl.martijndwars web-push 5.1.2, D JDK 직접 구현. 보관된 dev.blanke, Kotlin interaso는 표에서 뺌). Maven Central POM·배포 시각, GitHub 저장소 페이지, zerodep jar의 `javap`로 확인. 사람이 A를 골라 '결정'에 받아 적고 결정 대장(OD-11 확정, 제안서 목록 009, ADR-008 행), architecture 기술 스택 '웹 푸시' 행, 5.8 '만들 것', S13 결정 게이트 칸에 반영
-- 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎). 같은 세션 시작 때 master 빌드 통과 (테스트 761개, 첫 시도는 Maven Central 429)
-- 사람이 정한 것 (2026-11-27, 지시 "S13(알림 기반과 웹 푸시)을 시작", 세션 선택지, 모두 Recommended): OD-11 흐름 "Proposal first, decide in-session (Recommended)", OD-11 "A. zerodep 2.1.5 (Recommended)"(VAPID 헤더 값과 암호문만 받고 요청은 JDK `HttpClient`로 보냄), RULE_CHANGED 방식 "Listener in the same transaction (Recommended)"(알려진 충돌 5번, S13 PR 판단 기록·스펙 변경 제안으로)
-- 다음: 이 PR 병합. 같은 세션에서 S13 구현(`feat/S13-notification-webpush`)을 이어 함. 결정은 이 PR이 병합돼야 효력이 생기니(workflow 4장) S13 PR은 이 PR 뒤에 병합
-- 막힌 것: 없음
-- 참고: zerodep이 Java 25에서 실제로 도는지는 아직 확인 못 함. 받은 jar를 빌드 밖에서 실행하는 실험은 세션 권한 설정(자동 모드)이 막아서, S13 테스트(Gradle 의존성, JDK로 복호화·JWT 서명 검증)가 처음 확인함. Maven Central에 curl을 자주 보내면 Gradle도 429를 받으니 피하기
-- PR: #34
+- 요약: 결정 제안서 009(A zerodep 2.1.5, B Tink, C nl.martijndwars, D JDK 직접), 사람이 A를 골라 결정 대장 OD-11 확정·architecture 기술 스택·5.8·S13 게이트에 반영. 사람이 정함: 2026-11-27 세션 선택지(모두 Recommended). 빌드 확인 안 함(문서만). PR: #34
 
 ## 2026-11-27 S12 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
 - 요약: PR #32의 결정과 받아들인 스펙 변경 제안 반영(쿼리 수, 정산 72시간, 5.13 알려진 한계, `result_source` `BATCH`·`season_id`, 현황 정산 필드, 충돌 9·11). 사람이 정함: 2026-11-27 세션 선택지(순서 "docs PR → S13", CI 캐시 "S17에서 다룸"). 빌드 확인 안 함(문서만). PR: #33

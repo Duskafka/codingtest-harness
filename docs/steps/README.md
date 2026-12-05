@@ -86,17 +86,18 @@ flowchart LR
 
 | # | 할 일 | 필요한 때 | 메모 |
 |---|---|---|---|
-| H-00 | master 보호 규칙 켜기: PR 필수, 강제 push·삭제 금지, CI `build`·`changes`·`frontend` 통과 필수 | S01 전 (`changes`·`frontend`는 S16 PR #44 뒤) | 이후 모든 변경이 PR로 들어와요. 필수 검사 `changes`·`frontend`는 사람이 정함 (2026-11-30 S16 PR #44). `frontend`는 `frontend/`나 `.github/workflows/ci.yml`이 바뀔 때만 돌고, 건너뛴 잡은 GitHub가 통과로 세요 |
+| H-00 | master 보호 규칙 켜기: PR 필수, 강제 push·삭제 금지, CI `build`·`changes`·`frontend`·`image` 통과 필수 | S01 전 (`changes`·`frontend`는 S16 PR #44 뒤, `image`는 S17 PR #48 뒤) | 이후 모든 변경이 PR로 들어와요. 필수 검사 `changes`·`frontend`는 사람이 정함 (2026-11-30 S16 PR #44). `frontend`는 `frontend/`나 `.github/workflows/ci.yml`이 바뀔 때만 돌고, 건너뛴 잡은 GitHub가 통과로 세요. `image`(이미지 빌드·비root·Trivy·shellcheck·Compose 검사)는 사람이 정함 (2026-12-05 S17 PR #48 열린 질문 2 "필수로 넣기"). 문서 PR에서도 돌아요 |
 | H-01 | 실제 커밋 샘플 모으기: 백준허브(백준·프로그래머스), LeetCode 확장. 메시지와 파일 경로를 `src/test/resources/commit-samples/`에 | S03 | 없으면 에이전트가 백준허브 공개 소스를 기준으로 만들고 '추측'으로 표시 |
 | H-02 | 개발용 GitHub App 등록 (4.6 체크리스트, 로그인용 콜백 URL·client secret 포함), 개발용 웹훅 전달 경로 | S04 실제 로그인 확인, S07·S08 실제 연동 확인 | 자동 테스트에는 필요 없어요 |
 | H-03 | H-02에 합침 (OD-02, 결정 제안서 005) | — | 번호는 다시 쓰지 않아요 |
 | H-04 | 운영용 VAPID 키 만들기와 보관 (9.6) | S13 배포 전 | 한 번 만들면 바꾸지 않아요. 환경 변수 셋: `WEBPUSH_VAPID_PUBLIC_KEY`, `WEBPUSH_VAPID_PRIVATE_KEY`, `WEBPUSH_VAPID_SUBJECT`(운영자 연락처, 9.6 'VAPID 키') |
 | H-05 | 테스트용 디스코드 채널 웹훅 | S14 실제 게시 확인 | |
 | H-06 | 카카오 디벨로퍼스 앱과 웹 도메인 등록, 단톡방·오픈채팅방 공유 확인 | S16 | 오픈채팅방이 안 뜨면 '텍스트 복사'가 기본 경로 |
-| H-07 | 인프라 계정과 서버: Supabase, 도메인, Cloudflare, Lightsail, R2, 예산 알림 (9장) | S17 적용 | 운영 관리자 GitHub 숫자 ID를 환경 변수 `STUDYBOT_ADMIN_GITHUB_IDS`에 넣기 (9.6, 결정 012. 비어 있으면 관리자 없음, 사람이 정함 2026-11-29) |
+| H-07 | 인프라 계정과 서버: Supabase, 도메인, Cloudflare, Lightsail, R2, 예산 알림 (9장) | S17 적용, H-11 뒤 | 순서는 `deploy/README.md` '처음 적용'. 운영 관리자 GitHub 숫자 ID를 환경 변수 `STUDYBOT_ADMIN_GITHUB_IDS`에 넣기 (9.6, 결정 012. 비어 있으면 관리자 없음, 사람이 정함 2026-11-29). S17 PR #48에서 더한 것 (사람이 정함, 2026-12-05 스펙 변경 제안 5): GHCR 패키지 `studybot`·`studybot-web`가 공개인지 확인(첫 master 실행 뒤 이미 공개였음, 서버는 로그인하지 않고 받음), 서버 파일(Compose·스크립트·systemd)은 서버의 레포 clone에서 `git pull`로 사람이 반영, Supabase CA 인증서를 `/etc/studybot/secrets/supabase-ca.crt`에 두기, R2 백업 버킷에 잠금 29일·수명 주기 30일을 걸고 서버 키로 시험 파일 지우기가 409로 막히는지 확인 |
 | H-08 | 개인정보처리방침 작성과 게시 (9.8) | 운영 시작 전 | 본문은 프론트 `/privacy` 화면에 둬요. 사람이 쓴 본문을 에이전트가 옮겨요 (사람이 정함, 2026-11-30) |
 | H-09 | 클라우드 환경의 설정 스크립트에 JDK 25 설치 명령 넣기 (첫 세션 보고 참고) | S01 전 | 설정 스크립트 결과는 캐시돼요 |
 | H-10 | 디스코드 웹훅 URL 암호화 키 만들기와 보관, 운영 공개 주소 정하기 (9.6) | S14 배포 전 | 환경 변수 둘: `DISCORD_WEBHOOK_ENCRYPTION_KEY`(비밀, base64 32바이트), `STUDYBOT_PUBLIC_BASE_URL`(운영 도메인, 경로 없는 https). 둘 중 하나라도 없으면 앱이 뜨지 않아요. 키를 바꾸는 절차는 9.6 '디스코드 웹훅 URL 암호화 키' |
+| H-11 | 배포 전 보안 점검: 서버에 배포하기 전에 사람이 마지막으로 보안 이슈를 점검 | H-07 전 | 사람이 정함 (2026-12-05, "배포는 좀 나중에 진행하자. 배포 전에 마지막에 내가 보안 이슈가 터지는 걸 막기 위해 점검할 거야"). 에이전트는 이 점검 전에 운영 배포를 진행하지 않아요. 9.10 점검표와 함께 봐요 |
 
 ## P1 다음
 
