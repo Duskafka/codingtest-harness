@@ -36,7 +36,7 @@
 - 권한: Repository → Contents 읽기 전용, Metadata 읽기 전용 (최소 권한)
 - 이벤트: `push` 구독. 설치 관련 이벤트 (`installation`, `installation_repositories`)도 받는지 확인
 - Webhook URL: `https://(도메인)/webhooks/github`
-- Webhook secret: 충분히 긴 무작위 문자열, 서버 `.env`에만 보관
+- Webhook secret: 충분히 긴 무작위 문자열, 서버 `app.env`에만 보관 (infra 9.6 '서버 비밀 파일 셋')
 - Setup URL: `https://(도메인)/github/setup` + "Redirect on update" 켜기 (레포를 추가·삭제했을 때도 돌아오게)
 - 설치 가능 범위: Any account
 - Private key: 한 번 내려받아 서버에만 보관. 레포에 절대 커밋하지 않기. 앱에는 파일 경로(`GITHUB_APP_PRIVATE_KEY_PATH`)로 넘겨요 (9.6)
@@ -46,4 +46,4 @@
 - Callback URL: `https://(도메인)/login/oauth2/code/github` (개발용 App은 개발 환경 주소)
 - Expire user authorization tokens: 켜 둠 (기본값, 사용자 토큰 8시간)
 - Request user authorization (OAuth) during installation: 끔 (켜면 Setup URL을 쓸 수 없어요)
-- Client secret: 서버 `.env`에만 보관
+- Client secret: 서버 `app.env`에만 보관 (infra 9.6 '서버 비밀 파일 셋')
