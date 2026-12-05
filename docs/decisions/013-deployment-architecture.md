@@ -69,7 +69,7 @@ E를 실제로 돌리려면 9.2에 없는 세부를 정해야 했어요. 사람�
 | CI 흐름 | PR에서도 이미지 빌드·검사. push와 prod 이동은 master push에서만, 검사한 이미지를 그대로 push. master 실행은 차례로 | publish 잡에서 다시 빌드 | 사람(PR에서도), 에이전트(나머지) | 검사한 것과 올리는 것이 같아요. 늦게 끝난 옛 커밋이 prod를 되돌리지 않아요 |
 | CI Gradle 캐시 | `actions/cache` restore(모든 실행, 대체 키로 가장 가까운 master 캐시)·save(master push의 build 잡만), setup-gradle은 `cache-provider: external` | setup-gradle 기본(Enhanced, 독점 라이브러리) / 지금처럼 basic에 다시 돌리기 | 사람(2026-11-27 'S17에서 다룸', 2026-12-05 방법) | basic은 대체 키가 없어 `build.gradle`이 바뀐 PR이 빈 캐시로 시작해 Maven Central 429를 맞았어요(PR #32). 오픈소스 그대로이고 build·image 잡이 같은 캐시를 써요 |
 | R2 백업 버킷 잠금 | 접두사 `studybot/`에 버킷 잠금 29일 + 수명 주기 30일 | 잠금 없음 / 잠금 30일 + 수명 주기 31일 | 사람(2026-12-05) | R2 토큰에는 '쓰기만' 권한이 없어 서버가 털리면 백업 키로 백업까지 지울 수 있어요. 잠금은 지우기·덮어쓰기를 막고 수명 주기보다 우선하며, 바꾸려면 Admin 권한이 필요해요. 잠금을 하루 짧게 둬 수명 주기 30일(9.6)이 그대로 돌아요 |
-| CI 필수 검사 | `image`를 master 보호 규칙의 필수 검사에 더함(H-00, 사람이 GitHub 설정에서) | 넣지 않기 / 필수로 넣되 PR에서는 취약점을 경고만 | 사람(2026-12-05) | 이미지가 깨지거나 고칠 수 있는 취약점·비밀값이 있는 PR이 병합되지 않아요. 취약점이 있으면 어차피 master의 publish가 막혀 배포가 멈추니, 막히는 때를 병합 전으로 당겨요. build와 나란히 돌아 PR 대기 시간은 늘지 않아요(PR #48: image 2분 4초, build 2분 34초) |
+| CI 필수 검사 | `image`를 master 보호 규칙의 필수 검사에 더함(H-00, 사람이 GitHub 설정에서) | 넣지 않기 / 필수로 넣되 PR에서는 취약점을 경고만 | 사람(2026-12-05) | 이미지가 깨지거나 고칠 수 있는 취약점·비밀값이 있는 PR이 병합되지 않아요. 취약점이 있으면 어차피 master의 publish가 막혀 배포가 멈추니, 막히는 때를 병합 전으로 당겨요. build와 나란히 돌아 PR 대기 시간은 거의 늘지 않아요(PR #48의 두 실행에서 두 잡 모두 약 2분, 차이는 30초 안쪽) |
 | 백업 도구 | `pg_dump`는 `postgres:17` 컨테이너(다이제스트 고정), age·curl(`--aws-sigv4`)은 호스트 | 호스트에 PostgreSQL 클라이언트 / rclone·AWS CLI | 사람 | 서버 PostgreSQL 버전과 무관하게 17 클라이언트를 써요. 호스트 패키지가 셋(docker, age, curl)뿐이에요 |
 | 베이스 이미지 | 앱: Eclipse Temurin 25 JRE(Ubuntu Noble). web: nginx/nginx-unprivileged 1.30 alpine(예전 이름 nginxinc/…는 2026-10 보관 처리돼 옮김). 태그와 다이제스트를 `FROM`에 바로 적음 | distroless / Alpine JRE / `ARG`로 이미지 지정 | 사람(Temurin), 에이전트(나머지) | Dependabot의 Dockerfile 파서는 `FROM` 줄을 글자 그대로 읽어 `ARG`를 거치면 올리지 못해요(dependabot-core `docker/file_parser.rb`의 `FROM_LINE`) |
 
@@ -94,7 +94,7 @@ E를 실제로 돌리려면 9.2에 없는 세부를 정해야 했어요. 사람�
 - **확인하지 못한 것 (추측):**
     - systemd 아래 실제 실행(샌드박스에 systemd가 없어 `systemd-analyze verify`만 했어요). 유닛의 `ProtectSystem=full`·`ProtectHome=yes`가 docker CLI를 막지 않을 거라고 봐요.
     - 실제 GHCR·Cloudflare Tunnel·R2·Supabase 동작. Supabase Session pooler에 `studybot_app.<프로젝트 ref>` 모양으로 직접 만든 역할이 로그인되는지.
-    - 실제 R2 버킷에서 서버 키(Object Read & Write)의 지우기가 잠금에 막히는지. 문서로는 잠금이 수명 주기보다 우선하고 규칙 편집은 Admin 권한이라고 확인했어요. `deploy/README.md` 처음 적용 10번의 시험 파일로 H-07에서 봐요(명령은 S3 호환 게이트웨이에서 올리기 200, 지우기 204로 돌려 봤어요).
+    - 실제 R2 버킷에서 서버 키(Object Read & Write)의 지우기가 잠금에 막히는지. 문서로는 잠금이 수명 주기보다 우선하고 규칙 편집은 대시보드나 Admin Read & Write 토큰이고, 막힌 요청은 HTTP 409(`ObjectLockedByBucketPolicy`)라고 확인했어요. `deploy/README.md` 처음 적용 10번의 시험 파일로 H-07에서 봐요(명령은 S3 호환 게이트웨이에서 올리기 200, 지우기 204로 돌려 봤어요).
     - CI Gradle 캐시가 실제로 master에서 저장되고 PR에서 복원되는지(GitHub에서만 돌아요). actionlint는 돌리지 못했어요.
 
 ## 검증 방법
