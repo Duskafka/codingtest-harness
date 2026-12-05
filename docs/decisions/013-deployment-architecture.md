@@ -65,6 +65,7 @@ E를 실제로 돌리려면 9.2에 없는 세부를 정해야 했어요. 사람�
 | Trivy 기준 | CRITICAL·HIGH 가운데 고친 버전이 있는 취약점과 이미지 안 비밀값이면 실패 | 모든 심각도 / 경고만 | 사람 | 고칠 수 없는 항목으로 배포가 막히지 않게 하면서 고칠 수 있는 건 막아요 |
 | web 이미지의 OS 패키지 | 빌드 때 `apk upgrade`로 Alpine 패키지를 올림. nginx.org에서 받은 nginx·모듈이 바뀌면 빌드 실패 | 베이스 새 판을 기다림 / Trivy 예외(`.trivyignore`) | 사람 | 베이스 1.30.8에도 busybox·OpenSSL의 고친 버전 있는 HIGH가 남아 있었어요(2026-12-04). 같은 커밋이라도 빌드한 날에 따라 OS 패키지가 달라질 수 있어요 |
 | CI 흐름 | PR에서도 이미지 빌드·검사. push와 prod 이동은 master push에서만, 검사한 이미지를 그대로 push. master 실행은 차례로 | publish 잡에서 다시 빌드 | 사람(PR에서도), 에이전트(나머지) | 검사한 것과 올리는 것이 같아요. 늦게 끝난 옛 커밋이 prod를 되돌리지 않아요 |
+| CI Gradle 캐시 | `actions/cache` restore(모든 실행, 대체 키로 가장 가까운 master 캐시)·save(master push의 build 잡만), setup-gradle은 `cache-provider: external` | setup-gradle 기본(Enhanced, 독점 라이브러리) / 지금처럼 basic에 다시 돌리기 | 사람(2026-11-27 'S17에서 다룸', 2026-12-05 방법) | basic은 대체 키가 없어 `build.gradle`이 바뀐 PR이 빈 캐시로 시작해 Maven Central 429를 맞았어요(PR #32). 오픈소스 그대로이고 build·image 잡이 같은 캐시를 써요 |
 | 백업 도구 | `pg_dump`는 `postgres:17` 컨테이너(다이제스트 고정), age·curl(`--aws-sigv4`)은 호스트 | 호스트에 PostgreSQL 클라이언트 / rclone·AWS CLI | 사람 | 서버 PostgreSQL 버전과 무관하게 17 클라이언트를 써요. 호스트 패키지가 셋(docker, age, curl)뿐이에요 |
 | 베이스 이미지 | 앱: Eclipse Temurin 25 JRE(Ubuntu Noble). web: nginx/nginx-unprivileged 1.30 alpine(예전 이름 nginxinc/…는 2026-10 보관 처리돼 옮김). 태그와 다이제스트를 `FROM`에 바로 적음 | distroless / Alpine JRE / `ARG`로 이미지 지정 | 사람(Temurin), 에이전트(나머지) | Dependabot의 Dockerfile 파서는 `FROM` 줄을 글자 그대로 읽어 `ARG`를 거치면 올리지 못해요(dependabot-core `docker/file_parser.rb`의 `FROM_LINE`) |
 
@@ -78,6 +79,7 @@ E를 실제로 돌리려면 9.2에 없는 세부를 정해야 했어요. 사람�
     - [systemd.timer](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html): `OnUnitInactiveSec`, `OnCalendar`의 시간대, `Persistent`
     - [nginx upstream `resolve`](https://nginx.org/en/docs/http/ngx_http_upstream_module.html): 배포로 바뀌는 app 컨테이너 IP를 다시 풀어요
     - [curl `--aws-sigv4`](https://curl.se/docs/manpage.html), [Cloudflare R2 S3 API](https://developers.cloudflare.com/r2/api/s3/api/), [R2 API 토큰 권한](https://developers.cloudflare.com/r2/api/tokens/), [R2 버킷 잠금](https://developers.cloudflare.com/r2/buckets/bucket-locks/)
+    - [setup-gradle 캐시 공급자](https://github.com/gradle/actions/blob/v6.4.1/docs/setup-gradle.md#basic-caching): basic은 restore keys가 없고 기본 브랜치가 아닌 실행은 캐시를 쓰지 않아요, 다른 방법으로 저장할 때는 `cache-provider: external`. [actions/cache Gradle 예시](https://github.com/actions/cache/blob/v6.1.0/examples.md#java---gradle)(경로·키·restore-keys, 데몬 잠금 주의), [restore·save 나눠 쓰기](https://github.com/actions/cache/blob/v6.1.0/caching-strategies.md)
     - trivy-action 태그 탈취 사건(2026-03, CVE-2026-33634) 뒤의 v0.36.0 커밋(`ed142fd0673e97e23eac54620cfb913e5ce36c25`)으로 고정했어요. 태그가 가리키는 커밋은 `git ls-remote`로 확인했어요
 - **이 세션의 실험** (샌드박스, Docker 29, 실제 서버·계정 없이):
     - 두 이미지 빌드, 실행 사용자(app uid 10001, web uid 101) 확인. 운영과 같은 계정 나눔(마이그레이션·앱 계정)으로 띄운 스모크 스택에서 경로, 보안·캐시 헤더, 로그인 콜백 주소가 https인지(X-Forwarded 헤더를 꾸며도), Nginx를 거친 웹훅 서명, 본문 한도(앱 5MB에서 413과 경고 로그, Nginx 6MB), 실제 IP(`CF-Connecting-IP`), CSP 위반 없음(Playwright)을 확인했어요.
@@ -89,10 +91,11 @@ E를 실제로 돌리려면 9.2에 없는 세부를 정해야 했어요. 사람�
     - systemd 아래 실제 실행(샌드박스에 systemd가 없어 `systemd-analyze verify`만 했어요). 유닛의 `ProtectSystem=full`·`ProtectHome=yes`가 docker CLI를 막지 않을 거라고 봐요.
     - 실제 GHCR·Cloudflare Tunnel·R2·Supabase 동작. Supabase Session pooler에 `studybot_app.<프로젝트 ref>` 모양으로 직접 만든 역할이 로그인되는지.
     - R2의 버킷 잠금과 30일 수명 주기 규칙이 함께 어떻게 동작하는지.
+    - CI Gradle 캐시가 실제로 master에서 저장되고 PR에서 복원되는지(GitHub에서만 돌아요). actionlint는 돌리지 못했어요.
 
 ## 검증 방법
 
-- **CI:** image 잡(shellcheck, Compose 검사, 비root, Trivy)과 publish 잡(sha 태그, prod 이동)이 master에서 처음 돌 때 두 패키지와 태그가 생기는지 봐요. `DeployDbRolesIntegrationTest`가 새 마이그레이션마다 권한과 복원을 지켜요.
+- **CI:** image 잡(shellcheck, Compose 검사, 비root, Trivy)과 publish 잡(sha 태그, prod 이동)이 master에서 처음 돌 때 두 패키지와 태그가 생기는지 봐요. 병합 뒤 master 실행의 build 잡에 'Cache saved with key', 다음 PR의 두 잡에 'Cache restored from key'가 보이는지 봐요. `DeployDbRolesIntegrationTest`가 새 마이그레이션마다 권한과 복원을 지켜요.
 - **운영 시작 전 (9.10):** 외부 포트 스캔, 롤백 1회 연습(`deploy/README.md` '수동 롤백'), 백업 복구 연습 1회(`docs/ops/runbooks/restore.md`), 배포·백업 알림 실제 수신.
 - **운영 데이터:** 배포 알림 가운데 실패·되돌림 비율, 배포 중 실패한 웹훅 수(9.2 '배포 중 웹훅', P2 복구와 비교).
 
