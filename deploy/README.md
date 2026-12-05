@@ -106,7 +106,26 @@ env 파일을 셋으로 나눈 건 컨테이너가 자기 비밀만 보게 하�
    ```
 
 9. **Cloudflare Tunnel:** Zero Trust에서 Tunnel을 만들고(대시보드 관리 방식) 토큰을 `tunnel.env`에 넣어요. 공개 호스트 이름은 운영 도메인 → 서비스 `http://web:8080`이에요(cloudflared가 같은 Docker 네트워크에서 `web`을 찾아요). `/admin/*`에는 Cloudflare Access를 걸어요(api.md 4.5, 결정 012). Bot Fight Mode는 꺼요(9.10, 웹훅이 막혀요).
-10. **R2:** 백업 버킷을 만들고, 30일 지난 객체를 지우는 수명 주기 규칙을 걸어요(9.6). API 토큰은 그 버킷 하나로 범위를 좁힌 **Object Read & Write**로 만들어 `ops.env`에 넣어요. R2 토큰에는 '쓰기만' 하는 권한이 없어서, 이 키로 백업을 읽거나 지울 수도 있어요. 서버가 털려도 백업을 지우지 못하게 하려면 버킷 잠금(bucket lock)을 걸 수 있어요. 잠금 기간과 수명 주기 규칙을 어떻게 맞출지는 정하지 않았어요(S17 PR '스펙 변경 제안').
+10. **R2:** 백업 버킷을 만들고 규칙 두 개를 걸어요. 둘 다 접두사 `studybot/`에 걸어요(사람이 정함, 2026-12-05 "잠금 29일 + 수명 주기 30일").
+    - **수명 주기(Object lifecycle rules):** 올린 지 30일 지난 객체를 지워요(9.6). 보통 만료 뒤 24시간 안에 지워져요.
+    - **버킷 잠금(Bucket lock rules):** 기간 29일(Age). 이 기간에는 어떤 키로도 객체를 지우거나 덮어쓰지 못하고, 수명 주기보다 우선해요. 잠금을 하루 짧게 둬서 두 규칙이 부딪히지 않아요.
+    - **API 토큰:** 그 버킷 하나로 범위를 좁힌 **Object Read & Write**로 만들어 `ops.env`에 넣어요. R2 토큰에는 '쓰기만' 하는 권한이 없어 이 키도 지우기 요청은 보낼 수 있지만, 잠금이 최근 29일치를 지켜요. 잠금 규칙은 버킷 설정이라 Admin 권한(대시보드)으로만 바꿀 수 있어요. 그래서 서버가 털려도 이 키로는 잠금을 풀지 못해요.
+    - **확인:** `ops.env`를 채운 뒤 서버에서 시험 파일을 올리고 같은 키로 지워 봐요. 지우기가 2xx(성공)면 잠금이 안 걸린 거예요. 규칙을 다시 보세요. 시험 파일은 30일 뒤 수명 주기가 지워요.
+
+      ```bash
+      sudo -i   # ops.env는 root만 읽어요
+      v() { grep -m1 "^$1=" /etc/studybot/ops.env | cut -d= -f2-; }
+      ep=$(v R2_ENDPOINT); url="${ep%/}/$(v R2_BUCKET)/studybot/lock-check.txt"
+      r2() { printf 'user = "%s:%s"\n' "$(v R2_ACCESS_KEY_ID)" "$(v R2_SECRET_ACCESS_KEY)" | curl -sS -K - --aws-sigv4 'aws:amz:auto:s3' -o /dev/null -w '%{http_code}\n' "$@"; }
+      printf 'bucket lock check\n' > /root/lock-check.txt
+      r2 -H "x-amz-content-sha256: $(sha256sum /root/lock-check.txt | cut -d ' ' -f 1)" -T /root/lock-check.txt "$url"   # 200: 올라감
+      r2 -H "x-amz-content-sha256: $(printf '' | sha256sum | cut -d ' ' -f 1)" -X DELETE "$url"                          # 2xx가 아니어야 해요
+      rm /root/lock-check.txt; exit
+      ```
+
+      키는 백업 스크립트처럼 curl 설정(`-K -`)으로 넘겨 명령 인자에 드러나지 않아요. `ops.env`의 다른 값(비밀번호의 특수 문자 등)은 읽지 않아요.
+    - **버킷을 비우거나 지울 때:** 잠금 규칙이 있으면 버킷을 비우지 못해요. 대시보드에서 잠금 규칙부터 지워요.
+    - 근거: Cloudflare 문서 [Bucket locks](https://developers.cloudflare.com/r2/buckets/bucket-locks/)("Bucket lock rules take precedence over lifecycle rules"), [Object lifecycles](https://developers.cloudflare.com/r2/buckets/object-lifecycles/), [API 토큰 권한](https://developers.cloudflare.com/r2/api/tokens/)
 11. **GHCR 패키지 공개:** master에 처음 병합되면 CI가 `ghcr.io/duskafka/studybot`과 `ghcr.io/duskafka/studybot-web`을 만들어요. GitHub의 각 패키지 설정에서 visibility를 **Public**으로 바꿔요. 서버는 로그인하지 않고 받아요(사람이 정함, 2026-12-04 S17 세션).
 12. **systemd 타이머:**
 

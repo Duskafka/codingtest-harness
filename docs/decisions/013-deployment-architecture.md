@@ -49,7 +49,7 @@
 
 ### S17에서 구현하며 고른 세부
 
-E를 실제로 돌리려면 9.2에 없는 세부를 정해야 했어요. 사람이 정한 것은 2026-12-04·05 S17 세션의 질문과 답이에요(지시 "S17 시작해. 추측하지말고 질문해" 뒤, 모두 추천안을 고름).
+E를 실제로 돌리려면 9.2에 없는 세부를 정해야 했어요. 사람이 정한 것은 2026-12-04·05 S17 세션의 질문과 답이에요(지시 "S17 시작해. 추측하지말고 질문해" 뒤, 모두 추천안을 고름). R2 잠금과 CI 필수 검사는 PR #48의 열린 질문이에요(2026-12-05, 지시 "내가 정해야할 것의 선택지와 장단점을 가져오면 선택할게" 뒤, 둘 다 추천안).
 
 | 항목 | 고른 것 | 다른 선택지 | 누가 | 이유 |
 |---|---|---|---|---|
@@ -68,6 +68,8 @@ E를 실제로 돌리려면 9.2에 없는 세부를 정해야 했어요. 사람�
 | web 이미지의 OS 패키지 | 빌드 때 `apk upgrade`로 Alpine 패키지를 올림. nginx.org에서 받은 nginx·모듈이 바뀌면 빌드 실패 | 베이스 새 판을 기다림 / Trivy 예외(`.trivyignore`) | 사람 | 베이스 1.30.8에도 busybox·OpenSSL의 고친 버전 있는 HIGH가 남아 있었어요(2026-12-04). 같은 커밋이라도 빌드한 날에 따라 OS 패키지가 달라질 수 있어요 |
 | CI 흐름 | PR에서도 이미지 빌드·검사. push와 prod 이동은 master push에서만, 검사한 이미지를 그대로 push. master 실행은 차례로 | publish 잡에서 다시 빌드 | 사람(PR에서도), 에이전트(나머지) | 검사한 것과 올리는 것이 같아요. 늦게 끝난 옛 커밋이 prod를 되돌리지 않아요 |
 | CI Gradle 캐시 | `actions/cache` restore(모든 실행, 대체 키로 가장 가까운 master 캐시)·save(master push의 build 잡만), setup-gradle은 `cache-provider: external` | setup-gradle 기본(Enhanced, 독점 라이브러리) / 지금처럼 basic에 다시 돌리기 | 사람(2026-11-27 'S17에서 다룸', 2026-12-05 방법) | basic은 대체 키가 없어 `build.gradle`이 바뀐 PR이 빈 캐시로 시작해 Maven Central 429를 맞았어요(PR #32). 오픈소스 그대로이고 build·image 잡이 같은 캐시를 써요 |
+| R2 백업 버킷 잠금 | 접두사 `studybot/`에 버킷 잠금 29일 + 수명 주기 30일 | 잠금 없음 / 잠금 30일 + 수명 주기 31일 | 사람(2026-12-05) | R2 토큰에는 '쓰기만' 권한이 없어 서버가 털리면 백업 키로 백업까지 지울 수 있어요. 잠금은 지우기·덮어쓰기를 막고 수명 주기보다 우선하며, 바꾸려면 Admin 권한이 필요해요. 잠금을 하루 짧게 둬 수명 주기 30일(9.6)이 그대로 돌아요 |
+| CI 필수 검사 | `image`를 master 보호 규칙의 필수 검사에 더함(H-00, 사람이 GitHub 설정에서) | 넣지 않기 / 필수로 넣되 PR에서는 취약점을 경고만 | 사람(2026-12-05) | 이미지가 깨지거나 고칠 수 있는 취약점·비밀값이 있는 PR이 병합되지 않아요. 취약점이 있으면 어차피 master의 publish가 막혀 배포가 멈추니, 막히는 때를 병합 전으로 당겨요. build와 나란히 돌아 PR 대기 시간은 늘지 않아요(PR #48: image 2분 4초, build 2분 34초) |
 | 백업 도구 | `pg_dump`는 `postgres:17` 컨테이너(다이제스트 고정), age·curl(`--aws-sigv4`)은 호스트 | 호스트에 PostgreSQL 클라이언트 / rclone·AWS CLI | 사람 | 서버 PostgreSQL 버전과 무관하게 17 클라이언트를 써요. 호스트 패키지가 셋(docker, age, curl)뿐이에요 |
 | 베이스 이미지 | 앱: Eclipse Temurin 25 JRE(Ubuntu Noble). web: nginx/nginx-unprivileged 1.30 alpine(예전 이름 nginxinc/…는 2026-10 보관 처리돼 옮김). 태그와 다이제스트를 `FROM`에 바로 적음 | distroless / Alpine JRE / `ARG`로 이미지 지정 | 사람(Temurin), 에이전트(나머지) | Dependabot의 Dockerfile 파서는 `FROM` 줄을 글자 그대로 읽어 `ARG`를 거치면 올리지 못해요(dependabot-core `docker/file_parser.rb`의 `FROM_LINE`) |
 
@@ -80,7 +82,7 @@ E를 실제로 돌리려면 9.2에 없는 세부를 정해야 했어요. 사람�
     - [docker buildx imagetools create](https://docs.docker.com/reference/cli/docker/buildx/imagetools/create/): 레지스트리 안에서 태그 옮기기
     - [systemd.timer](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html): `OnUnitInactiveSec`, `OnCalendar`의 시간대, `Persistent`
     - [nginx upstream `resolve`](https://nginx.org/en/docs/http/ngx_http_upstream_module.html): 배포로 바뀌는 app 컨테이너 IP를 다시 풀어요
-    - [curl `--aws-sigv4`](https://curl.se/docs/manpage.html), [Cloudflare R2 S3 API](https://developers.cloudflare.com/r2/api/s3/api/), [R2 API 토큰 권한](https://developers.cloudflare.com/r2/api/tokens/), [R2 버킷 잠금](https://developers.cloudflare.com/r2/buckets/bucket-locks/)
+    - [curl `--aws-sigv4`](https://curl.se/docs/manpage.html), [Cloudflare R2 S3 API](https://developers.cloudflare.com/r2/api/s3/api/), [R2 API 토큰 권한](https://developers.cloudflare.com/r2/api/tokens/), [R2 버킷 잠금](https://developers.cloudflare.com/r2/buckets/bucket-locks/)(잠금이 수명 주기보다 우선), [R2 수명 주기](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)
     - [setup-gradle 캐시 공급자](https://github.com/gradle/actions/blob/v6.4.1/docs/setup-gradle.md#basic-caching): basic은 restore keys가 없고 기본 브랜치가 아닌 실행은 캐시를 쓰지 않아요, 다른 방법으로 저장할 때는 `cache-provider: external`. [actions/cache Gradle 예시](https://github.com/actions/cache/blob/v6.1.0/examples.md#java---gradle)(경로·키·restore-keys, 데몬 잠금 주의), [restore·save 나눠 쓰기](https://github.com/actions/cache/blob/v6.1.0/caching-strategies.md)
     - trivy-action 태그 탈취 사건(2026-03, CVE-2026-33634) 뒤의 v0.36.0 커밋(`ed142fd0673e97e23eac54620cfb913e5ce36c25`)으로 고정했어요. 태그가 가리키는 커밋은 `git ls-remote`로 확인했어요
 - **이 세션의 실험** (샌드박스, Docker 29, 실제 서버·계정 없이):
@@ -92,7 +94,7 @@ E를 실제로 돌리려면 9.2에 없는 세부를 정해야 했어요. 사람�
 - **확인하지 못한 것 (추측):**
     - systemd 아래 실제 실행(샌드박스에 systemd가 없어 `systemd-analyze verify`만 했어요). 유닛의 `ProtectSystem=full`·`ProtectHome=yes`가 docker CLI를 막지 않을 거라고 봐요.
     - 실제 GHCR·Cloudflare Tunnel·R2·Supabase 동작. Supabase Session pooler에 `studybot_app.<프로젝트 ref>` 모양으로 직접 만든 역할이 로그인되는지.
-    - R2의 버킷 잠금과 30일 수명 주기 규칙이 함께 어떻게 동작하는지.
+    - 실제 R2 버킷에서 서버 키(Object Read & Write)의 지우기가 잠금에 막히는지. 문서로는 잠금이 수명 주기보다 우선하고 규칙 편집은 Admin 권한이라고 확인했어요. `deploy/README.md` 처음 적용 10번의 시험 파일로 H-07에서 봐요(명령은 S3 호환 게이트웨이에서 올리기 200, 지우기 204로 돌려 봤어요).
     - CI Gradle 캐시가 실제로 master에서 저장되고 PR에서 복원되는지(GitHub에서만 돌아요). actionlint는 돌리지 못했어요.
 
 ## 검증 방법
