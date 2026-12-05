@@ -5,7 +5,7 @@
 | 상태 | 제안 (기록용). D10~D16은 이미 확정이에요. 이 문서는 그 근거와 S17에서 구현하며 고른 세부를 남겨요 |
 | 관련 | 계획서 ADR-001, D10~D16, S17 (만들 것 9), `docs/spec/infra.md` 9.1·9.2·9.6, `docs/spec/architecture.md` 4.1, `deploy/README.md` |
 | 제안 | 에이전트, S17 PR |
-| 날짜 | 2026-12-04 |
+| 날짜 | 2026-12-04~05 |
 
 <!-- 여기부터 '검증 방법'까지 에이전트가 써요 -->
 
@@ -49,7 +49,7 @@
 
 ### S17에서 구현하며 고른 세부
 
-E를 실제로 돌리려면 9.2에 없는 세부를 정해야 했어요. 사람이 정한 것은 2026-12-04 S17 세션의 질문과 답이에요(지시 "S17 시작해. 추측하지말고 질문해" 뒤, 모두 추천안을 고름).
+E를 실제로 돌리려면 9.2에 없는 세부를 정해야 했어요. 사람이 정한 것은 2026-12-04·05 S17 세션의 질문과 답이에요(지시 "S17 시작해. 추측하지말고 질문해" 뒤, 모두 추천안을 고름).
 
 | 항목 | 고른 것 | 다른 선택지 | 누가 | 이유 |
 |---|---|---|---|---|
@@ -62,6 +62,8 @@ E를 실제로 돌리려면 9.2에 없는 세부를 정해야 했어요. 사람�
 | 비밀 파일 | 앱(`app.env`), Tunnel(`tunnel.env`), 운영 스크립트(`ops.env`)로 나누고 키는 파일로 읽기 전용 마운트 | `.env` 하나 | 사람(운영 파일 따로), 에이전트(Tunnel 분리) | 컨테이너가 자기 비밀만 봐요. 앱은 백업 계정·R2 키를, cloudflared는 앱 비밀을 보지 못해요 |
 | 프록시 헤더 | Compose 환경 변수 `SERVER_FORWARD_HEADERS_STRATEGY=native`. Nginx가 `X-Forwarded-*`를 덮어써요 | 앱 설정 파일에 넣기 / `framework` 전략 | 사람 | 앱 코드·설정은 그대로이고, 로그인 콜백 주소와 쿠키가 https 기준이 돼요([Spring Boot 4.1: Running Behind a Front-end Proxy Server](https://docs.spring.io/spring-boot/4.1/how-to/webserver.html)) |
 | DB 계정 | `deploy/db/roles.sql`·`schema.sql`로 세 역할과 기본 권한, Flyway는 마이그레이션 계정(`SPRING_FLYWAY_USER`) | 앱 계정 하나로 마이그레이션까지 | 사람 | 9.4의 세 역할 그대로예요. 앱 계정은 테이블을 만들거나 바꾸지 못해요. 새 테이블도 기본 권한으로 따라가요([PostgreSQL 17: ALTER DEFAULT PRIVILEGES](https://www.postgresql.org/docs/17/sql-alterdefaultprivileges.html)) |
+| DB 비밀번호 넣기 | `roles.sql`은 비밀번호 없이 역할만 만들고, 관리 계정 psql에서 `\password`로 넣음 | psql 변수(`-v`)로 SQL에 넣기 | 사람(2026-12-05) | `CREATE ROLE … PASSWORD`는 평문이 서버로 가 문장 로그에 남을 수 있어요. `\password`는 SCRAM 해시만 보내요([PostgreSQL 17: CREATE ROLE](https://www.postgresql.org/docs/17/sql-createrole.html), [psql `\password`](https://www.postgresql.org/docs/17/app-psql.html)) |
+| 웹훅 본문 한도 | 앱 5MB(413·전달 ID 경고 로그), Nginx 6MB | 둘 다 5MB(5.3 문구 그대로) | 사람(2026-12-05, 스펙 변경 제안 함께) | 같으면 Nginx가 먼저 413을 내 앱의 전달 ID 경고 로그가 남지 않아요(5.3 '주의할 것'이 바라는 것) |
 | Trivy 기준 | CRITICAL·HIGH 가운데 고친 버전이 있는 취약점과 이미지 안 비밀값이면 실패 | 모든 심각도 / 경고만 | 사람 | 고칠 수 없는 항목으로 배포가 막히지 않게 하면서 고칠 수 있는 건 막아요 |
 | web 이미지의 OS 패키지 | 빌드 때 `apk upgrade`로 Alpine 패키지를 올림. nginx.org에서 받은 nginx·모듈이 바뀌면 빌드 실패 | 베이스 새 판을 기다림 / Trivy 예외(`.trivyignore`) | 사람 | 베이스 1.30.8에도 busybox·OpenSSL의 고친 버전 있는 HIGH가 남아 있었어요(2026-12-04). 같은 커밋이라도 빌드한 날에 따라 OS 패키지가 달라질 수 있어요 |
 | CI 흐름 | PR에서도 이미지 빌드·검사. push와 prod 이동은 master push에서만, 검사한 이미지를 그대로 push. master 실행은 차례로 | publish 잡에서 다시 빌드 | 사람(PR에서도), 에이전트(나머지) | 검사한 것과 올리는 것이 같아요. 늦게 끝난 옛 커밋이 prod를 되돌리지 않아요 |
@@ -85,8 +87,8 @@ E를 실제로 돌리려면 9.2에 없는 세부를 정해야 했어요. 사람�
     - 두 이미지 빌드, 실행 사용자(app uid 10001, web uid 101) 확인. 운영과 같은 계정 나눔(마이그레이션·앱 계정)으로 띄운 스모크 스택에서 경로, 보안·캐시 헤더, 로그인 콜백 주소가 https인지(X-Forwarded 헤더를 꾸며도), Nginx를 거친 웹훅 서명, 본문 한도(앱 5MB에서 413과 경고 로그, Nginx 6MB), 실제 IP(`CF-Connecting-IP`), CSP 위반 없음(Playwright)을 확인했어요.
     - 앱 메모리: `mem_limit` 1GiB, `-XX:MaxRAMPercentage=60`에서 최대 힙 약 616MB, 기동 뒤 RSS 약 330MiB.
     - 배포 스크립트: 가짜 docker로 8가지 경우(첫 배포 성공·실패, 변경 없음, 새 짝 성공, 헬스 실패 뒤 롤백, 실패한 짝 건너뜀, 커밋 불일치, 라벨 없음)를 보고, 로컬 레지스트리로 실제 배포·롤백을 한 번 돌렸어요.
-    - 백업: S3 호환 게이트웨이(R2 대신)에 실제로 올리고, 받아서 age로 풀고 `pg_restore --list`까지 했어요. 복구 런북의 운영 순서(스키마 지우기 → `schema.sql` → 복원 → 앱 기동, Flyway 검증 통과)와 연습 순서를 문서 그대로 돌렸어요.
-    - `DeployDbRolesIntegrationTest`: 슈퍼유저가 아닌 관리 계정으로 `roles.sql`을 돌리고 앱을 띄워 권한을 보고, 같은 절차로 복원해요. 기본 권한 두 줄을 빼면 6개 중 3개가 실패하는 걸 봤어요.
+    - 백업: S3 호환 게이트웨이(R2 대신)에 실제로 올리고, 받아서 age로 풀고 `pg_restore --list`까지 했어요. 복구 런북의 운영 순서(스키마 지우기 → `schema.sql` → 복원 → 앱 기동, Flyway 검증 통과)와 연습 순서를 문서 그대로 돌렸어요. 가짜 docker·curl로 성공, pg_dump 실패, 중간에 종료 신호(systemd 시간 초과와 같음) 세 경우에 알림이 한 번씩 가는 걸 봤어요.
+    - `DeployDbRolesIntegrationTest`: 슈퍼유저가 아닌 관리 계정으로 `roles.sql`을 돌리고 앱을 띄워 권한을 보고, 같은 절차로 복원해요. 기본 권한 두 줄을 빼면 6개 중 3개가 실패하는 걸 봤어요. `deploy/README.md` 처음 적용 5번(`\i roles.sql` 뒤 `\password` 셋)은 psql을 직접 돌려 세 역할이 비밀번호로 로그인되고 서버 문장 로그에 평문이 없는 걸 봤어요.
 - **확인하지 못한 것 (추측):**
     - systemd 아래 실제 실행(샌드박스에 systemd가 없어 `systemd-analyze verify`만 했어요). 유닛의 `ProtectSystem=full`·`ProtectHome=yes`가 docker CLI를 막지 않을 거라고 봐요.
     - 실제 GHCR·Cloudflare Tunnel·R2·Supabase 동작. Supabase Session pooler에 `studybot_app.<프로젝트 ref>` 모양으로 직접 만든 역할이 로그인되는지.

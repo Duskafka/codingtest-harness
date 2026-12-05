@@ -6,7 +6,9 @@
 # - github-actions: 워크플로의 액션 커밋 SHA
 #
 # 프론트(npm)는 스펙의 세 가지에 없어 넣지 않았다. S17 PR '스펙 변경 제안'에 남겼다.
-# CI의 shellcheck 이미지(.github/workflows/ci.yml의 SHELLCHECK_IMAGE)는 어느 생태계도 보지 않아 손으로 올린다.
+# 어느 생태계도 보지 않아 손으로 올리는 이미지:
+#   - CI의 shellcheck 이미지 (.github/workflows/ci.yml의 SHELLCHECK_IMAGE)
+#   - 백업의 pg_dump 이미지 postgres:17 (deploy/scripts/backup.sh의 PG_IMAGE)
 version: 2
 updates:
   - package-ecosystem: gradle

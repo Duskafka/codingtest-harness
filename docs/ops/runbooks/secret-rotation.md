@@ -13,7 +13,7 @@
 ### 공통
 
 1. 무엇을 바꾸는지 아래 표에서 찾아요. 바꿀 파일과 다시 만들 컨테이너가 정해져요.
-2. 서비스에서 새 값을 발급해요. 옛 값은 확인이 끝날 때까지 지우지 않아요(되돌릴 수 있게). 유출이 확실하면 옛 값을 먼저 폐기하고 잠깐 멈추는 쪽을 골라요.
+2. 서비스에서 새 값을 발급해요. 옛 값은 확인이 끝날 때까지 지우지 않아요(되돌릴 수 있게). 유출이 의심되면 9.6 표의 '유출이 의심되면' 칸을 따라요. R2 키처럼 폐기가 먼저인 것은 옛 값을 먼저 폐기해요.
 3. 서버에서 파일을 고쳐요. 권한이 그대로인지 봐요.
 
    ```bash
@@ -45,7 +45,7 @@
 | VAPID 키 | `app.env` `WEBPUSH_VAPID_PUBLIC_KEY`, `WEBPUSH_VAPID_PRIVATE_KEY` | app | `npx web-push generate-vapid-keys`로 짝을 새로 만들어 둘 다 바꿔요. 바꾸면 모든 푸시 구독이 무효라 멤버에게 다시 구독하라고 안내해요 (9.6, 5.8). 짝이 맞지 않으면 앱이 뜨지 않아요 |
 | 디스코드 웹훅 URL 암호화 키 | `app.env` `DISCORD_WEBHOOK_ENCRYPTION_KEY`, `DISCORD_WEBHOOK_ENCRYPTION_KEY_PREVIOUS` | app (두 번) | 9.6 '디스코드 웹훅 URL 암호화 키'의 4단계 그대로예요: 새 키와 옛 키(`_PREVIOUS`)를 넣고 다시 만들기 → 앱이 다시 암호화 → 로그와 지표 `studybot.notification.discord.rewrapped`·`unreadable` 확인 → `_PREVIOUS`를 비우고 다시 만들기. 새 키는 `openssl rand -base64 32` |
 | Cloudflare Tunnel 토큰 | `tunnel.env` `TUNNEL_TOKEN` | cloudflared | Cloudflare Zero Trust의 Tunnel 화면에서 토큰을 새로 발급(교체)해요 → 파일 수정 → cloudflared 다시 만들기. 화면 이름은 Cloudflare가 바꿀 수 있어요 |
-| R2 키 (백업 버킷 하나로 좁힘) | `ops.env` `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | 없음 | R2에서 새 API 토큰 발급(권한 Object Read & Write, 백업 버킷 하나. R2에는 쓰기만 하는 권한이 없어요) → 파일 수정 → `sudo systemctl start studybot-backup.service` → 성공 알림 확인 → 옛 토큰 폐기 (9.6 '폐기 후 재발급') |
+| R2 키 (백업 버킷 하나로 좁힘) | `ops.env` `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | 없음 | 유출이 의심되면 옛 토큰을 먼저 폐기한 뒤 새로 발급해요(9.6 '폐기 후 재발급', 그동안 백업은 실패해요). 정기 교체는 새 토큰 발급 → 확인 → 옛 토큰 폐기 순서예요. 새 토큰은 권한 Object Read & Write, 백업 버킷 하나로 좁혀요(R2에는 쓰기만 하는 권한이 없어요). 발급 뒤 파일 수정 → `sudo systemctl start studybot-backup.service` → 성공 알림 확인 |
 | 운영 채널 웹훅 주소 | `ops.env` `OPS_DISCORD_WEBHOOK_URL` | 없음 | 디스코드 채널 설정에서 새 웹훅 만들기 → 파일 수정 → 백업을 한 번 돌려 알림이 오는지 확인 → 옛 웹훅 삭제 |
 | 백업 암호화 키 (age) | 서버에는 공개키만: `/etc/studybot/backup-recipients.txt` | 없음 | 오프라인 PC에서 `age-keygen -o 새키.txt`로 새 짝을 만들고, 공개키(`age1…`)를 서버 파일에 넣어요. 옛 백업(최대 30일)은 옛 개인키로만 풀려요. 개인키가 새어 나간 거라면 R2의 옛 백업은 이미 노출된 것으로 보고 지울지 정해요. 아니면 옛 개인키를 30일 더 보관해요 |
 | 카카오 JavaScript 키 | 프론트 (공개 값) | — | 비밀이 아니에요. 카카오 디벨로퍼스에서 등록 도메인 제한만 확인해요 (9.6) |

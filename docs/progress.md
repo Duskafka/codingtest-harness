@@ -5,7 +5,7 @@
 ## 2026-12-05 S17 배포 산출물 (세션 1/1)
 - 한 일: 앱·web 이미지(비root, 베이스 다이제스트 고정, web은 빌드 때 `apk upgrade`), Nginx 설정, `deploy/compose.yaml`(cloudflared·web·app, 호스트 포트·docker.sock 없음), env 예시 셋, 배포·백업·알림·Compose 검사 스크립트와 systemd 유닛, `deploy/db/roles.sql`·`schema.sql`과 `DeployDbRolesIntegrationTest`, CI `image`·`publish` 잡과 Gradle 캐시(actions/cache 대체 키), Dependabot, 결정 제안서 013(기록용), 런북 4개, `deploy/README.md`
 - 상태: 빌드 통과(1018개, 새 6개). shellcheck·Compose 검사 통과, Trivy 두 이미지 0건, gitleaks 1건(S07 `PemPrivateKeysTest` 오탐). 배포 8가지 경우·백업 올리기·복구 런북을 샌드박스에서 돌림. systemd 실제 실행, GHCR·Tunnel·R2·Supabase, CI 캐시 저장·복원은 확인 못 함
-- 사람이 정한 것: 2026-12-04 지시 "S17 시작해. 추측하지말고 질문해" 뒤 세션 선택지(모두 Recommended): web 이미지 따로, 서버 파일 수동 반영, 프록시 헤더는 Compose 환경 변수, Trivy는 고친 버전 있는 CRITICAL·HIGH, Dependabot 셋(npm은 제안), DB 계정 분리, GHCR 공개, Temurin 25 JRE, pg_dump 컨테이너·age·curl 호스트, PR에서도 이미지 검사, 운영 env 따로, "빌드 때 apk upgrade". 2026-12-05 CI 캐시 "actions/cache로 대체 키"(2026-11-27 'S17에서 다룸'을 이어서)
+- 사람이 정한 것: 2026-12-04 지시 "S17 시작해. 추측하지말고 질문해" 뒤 세션 선택지(모두 Recommended): web 이미지 따로, 서버 파일 수동 반영, 프록시 헤더는 Compose 환경 변수, Trivy는 고친 버전 있는 CRITICAL·HIGH, Dependabot 셋(npm은 제안), DB 계정 분리, GHCR 공개, Temurin 25 JRE, pg_dump 컨테이너·age·curl 호스트, PR에서도 이미지 검사, 운영 env 따로, "빌드 때 apk upgrade". 2026-12-05 CI 캐시 "actions/cache로 대체 키"(2026-11-27 'S17에서 다룸'을 이어서), spec-reviewer 지적에 웹훅 한도 "Nginx 6m + 스펙 변경 제안", DB 비밀번호 "만든 뒤 \password로"
 - 다음: PR 검토·병합 → 첫 master 실행에서 GHCR 패키지 두 개가 생기면 사람이 공개로 바꿈 → H-07 서버 적용(`deploy/README.md` 처음 설정) → docs PR(스펙 변경 제안) → H-00 필수 검사에 `image`를 넣을지
 - 막힌 것: 사람 할 일 H-07(서버·계정·비밀값), H-08(처리방침, 운영 시작 전)
 - 참고: 샌드박스의 Docker Hub 429는 `mirror.gcr.io`에서 같은 다이제스트를 받아 태그만 붙였다. 이미지 빌드에 프록시 CA가 필요하면 Dockerfile 복사본에서만 넣는다(커밋하는 파일은 그대로)
