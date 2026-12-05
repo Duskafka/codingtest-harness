@@ -35,8 +35,23 @@ log() {
   printf 'backup: %s\n' "$*" >&2
 }
 
+notified=""
+
 on_error() {
+  # 오류(ERR)와 종료 신호가 함께 와도 한 번만 알린다.
+  if [ -n "$notified" ]; then
+    return
+  fi
+  notified=1
   notify_ops "❌ 백업 실패 (${stage}). 서버에서 journalctl -u studybot-backup 로 확인하세요"
+}
+
+# systemd가 시간 제한(TimeoutStartSec)이나 stop으로 끝낼 때는 SIGTERM이 오고 ERR trap이 돌지 않는다.
+# 그때도 실패를 알린다 (9.6 '백업' 실패 → 운영 채널).
+on_signal() {
+  stage="${stage}, 중단됨(시간 초과나 종료 신호)"
+  on_error
+  exit 143
 }
 
 cleanup() {
@@ -46,6 +61,7 @@ cleanup() {
 }
 
 trap on_error ERR
+trap on_signal TERM INT
 trap cleanup EXIT
 
 require() {
