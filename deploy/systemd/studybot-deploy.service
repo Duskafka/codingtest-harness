@@ -1,0 +1,19 @@
+# 배포 확인 (S17 만들 것 5, infra.md 9.2). studybot-deploy.timer가 1분마다 띄운다.
+# 설치는 deploy/README.md. 레포는 /opt/studybot/repo에 clone해 둔다.
+[Unit]
+Description=studybot 배포 확인 (GHCR prod 다이제스트가 바뀌면 교체, 실패하면 직전 버전으로)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/studybot/ops.env
+ExecStart=/opt/studybot/repo/deploy/scripts/deploy.sh
+# 헬스 확인(최대 180초)과 되돌리기(최대 180초)를 넉넉히 덮는다.
+TimeoutStartSec=15min
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=full
+ReadWritePaths=/var/lib/studybot

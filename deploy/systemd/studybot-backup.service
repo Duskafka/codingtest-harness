@@ -1,0 +1,18 @@
+# DB 백업 (S17 만들 것 6, infra.md 9.6 '백업'). studybot-backup.timer가 매일 04시(Asia/Seoul)에 띄운다.
+# 손으로 한 번 돌리기: systemctl start studybot-backup.service
+[Unit]
+Description=studybot DB 백업 (pg_dump → age → R2)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/studybot/ops.env
+ExecStart=/opt/studybot/repo/deploy/scripts/backup.sh
+TimeoutStartSec=1h
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=full
+ReadWritePaths=/var/lib/studybot
