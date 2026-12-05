@@ -63,9 +63,10 @@ E를 실제로 돌리려면 9.2에 없는 세부를 정해야 했어요. 사람�
 | 프록시 헤더 | Compose 환경 변수 `SERVER_FORWARD_HEADERS_STRATEGY=native`. Nginx가 `X-Forwarded-*`를 덮어써요 | 앱 설정 파일에 넣기 / `framework` 전략 | 사람 | 앱 코드·설정은 그대로이고, 로그인 콜백 주소와 쿠키가 https 기준이 돼요([Spring Boot 4.1: Running Behind a Front-end Proxy Server](https://docs.spring.io/spring-boot/4.1/how-to/webserver.html)) |
 | DB 계정 | `deploy/db/roles.sql`·`schema.sql`로 세 역할과 기본 권한, Flyway는 마이그레이션 계정(`SPRING_FLYWAY_USER`) | 앱 계정 하나로 마이그레이션까지 | 사람 | 9.4의 세 역할 그대로예요. 앱 계정은 테이블을 만들거나 바꾸지 못해요. 새 테이블도 기본 권한으로 따라가요([PostgreSQL 17: ALTER DEFAULT PRIVILEGES](https://www.postgresql.org/docs/17/sql-alterdefaultprivileges.html)) |
 | Trivy 기준 | CRITICAL·HIGH 가운데 고친 버전이 있는 취약점과 이미지 안 비밀값이면 실패 | 모든 심각도 / 경고만 | 사람 | 고칠 수 없는 항목으로 배포가 막히지 않게 하면서 고칠 수 있는 건 막아요 |
+| web 이미지의 OS 패키지 | 빌드 때 `apk upgrade`로 Alpine 패키지를 올림. nginx.org에서 받은 nginx·모듈이 바뀌면 빌드 실패 | 베이스 새 판을 기다림 / Trivy 예외(`.trivyignore`) | 사람 | 베이스 1.30.8에도 busybox·OpenSSL의 고친 버전 있는 HIGH가 남아 있었어요(2026-12-04). 같은 커밋이라도 빌드한 날에 따라 OS 패키지가 달라질 수 있어요 |
 | CI 흐름 | PR에서도 이미지 빌드·검사. push와 prod 이동은 master push에서만, 검사한 이미지를 그대로 push. master 실행은 차례로 | publish 잡에서 다시 빌드 | 사람(PR에서도), 에이전트(나머지) | 검사한 것과 올리는 것이 같아요. 늦게 끝난 옛 커밋이 prod를 되돌리지 않아요 |
 | 백업 도구 | `pg_dump`는 `postgres:17` 컨테이너(다이제스트 고정), age·curl(`--aws-sigv4`)은 호스트 | 호스트에 PostgreSQL 클라이언트 / rclone·AWS CLI | 사람 | 서버 PostgreSQL 버전과 무관하게 17 클라이언트를 써요. 호스트 패키지가 셋(docker, age, curl)뿐이에요 |
-| 베이스 이미지 | 앱: Eclipse Temurin 25 JRE(Ubuntu Noble). web: nginx-unprivileged 1.30 alpine. 태그와 다이제스트를 `FROM`에 바로 적음 | distroless / Alpine JRE / `ARG`로 이미지 지정 | 사람(Temurin), 에이전트(나머지) | Dependabot의 Dockerfile 파서는 `FROM` 줄을 글자 그대로 읽어 `ARG`를 거치면 올리지 못해요(dependabot-core `docker/file_parser.rb`의 `FROM_LINE`) |
+| 베이스 이미지 | 앱: Eclipse Temurin 25 JRE(Ubuntu Noble). web: nginx/nginx-unprivileged 1.30 alpine(예전 이름 nginxinc/…는 2026-10 보관 처리돼 옮김). 태그와 다이제스트를 `FROM`에 바로 적음 | distroless / Alpine JRE / `ARG`로 이미지 지정 | 사람(Temurin), 에이전트(나머지) | Dependabot의 Dockerfile 파서는 `FROM` 줄을 글자 그대로 읽어 `ARG`를 거치면 올리지 못해요(dependabot-core `docker/file_parser.rb`의 `FROM_LINE`) |
 
 ## 근거
 
