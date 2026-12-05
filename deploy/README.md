@@ -60,23 +60,32 @@ env 파일을 셋으로 나눈 건 컨테이너가 자기 비밀만 보게 하�
    sudo install -d -m 700 /var/lib/studybot
    ```
 
-4. **DB 역할 (Supabase):** 앱 테이블을 만들기 전, 첫 배포 전에 한 번 해요. 관리 계정(`postgres`)으로 `db/roles.sql`을 돌려요. 비밀번호 셋은 새로 만들어 비밀번호 관리자에 두고, 명령 기록에 남지 않게 변수로 넘겨요.
-
-   ```bash
-   read -rs MIGRATOR_PW; read -rs APP_PW; read -rs BACKUP_PW
-   sudo docker run --rm -it -v /opt/studybot/repo/deploy/db:/db:ro postgres:17 \
-     psql "<관리 계정 접속 주소(Session pooler, sslmode=require)>" -v ON_ERROR_STOP=1 \
-     -v migrator_password="$MIGRATOR_PW" -v app_password="$APP_PW" -v backup_password="$BACKUP_PW" -f /db/roles.sql
-   unset MIGRATOR_PW APP_PW BACKUP_PW
-   ```
-
-   'no privileges were granted' 경고는 괜찮아요(`schema.sql`의 주석). Supabase 쪽 설정(Data API 끄기, SSL 강제, IP 제한)은 9.4와 9.10을 따라요.
-5. **Supabase CA 인증서:** Supabase 대시보드의 Database 설정 → SSL Configuration에서 인증서를 내려받아 넣어요.
+4. **Supabase CA 인증서:** Supabase 대시보드의 Database 설정 → SSL Configuration에서 인증서를 내려받아 넣어요. 앱과 아래 DB 역할 작업이 이 인증서로 서버를 확인해요(`sslmode=verify-full`, 9.4).
 
    ```bash
    sudo install -m 644 <내려받은 인증서>.crt /etc/studybot/secrets/supabase-ca.crt
    ```
 
+5. **DB 역할 (Supabase):** 앱 테이블을 만들기 전, 첫 배포 전에 한 번 해요. 관리 계정(`postgres`)으로 psql에 들어가 `db/roles.sql`을 돌리고, 세 계정의 비밀번호를 `\password`로 넣어요. 비밀번호 셋은 새로 만들어 비밀번호 관리자에 둬요.
+
+   ```bash
+   sudo docker run --rm -it -v /opt/studybot/repo/deploy/db:/db:ro \
+     -v /etc/studybot/secrets/supabase-ca.crt:/ca.crt:ro postgres:17 \
+     psql "host=<Session pooler 호스트> port=5432 dbname=postgres user=postgres.<프로젝트 ref> sslmode=verify-full sslrootcert=/ca.crt"
+   ```
+
+   관리 계정 비밀번호는 psql이 물어봐요. 들어가면 차례로 입력해요. `\password`는 입력을 화면에 보이지 않게 두 번 받고 해시만 서버로 보내요. 비밀번호를 SQL 문장이나 명령 인자에 넣지 않아요(서버 로그와 `ps`에 남을 수 있어요, 9.6).
+
+   ```text
+   \set ON_ERROR_STOP on
+   \i /db/roles.sql
+   \password studybot_migrator
+   \password studybot_app
+   \password studybot_backup
+   \q
+   ```
+
+   'no privileges were granted' 경고는 괜찮아요(`schema.sql`의 주석). Supabase 쪽 설정(Data API 끄기, SSL 강제, IP 제한)은 9.4와 9.10을 따라요.
 6. **GitHub App private key:**
 
    ```bash

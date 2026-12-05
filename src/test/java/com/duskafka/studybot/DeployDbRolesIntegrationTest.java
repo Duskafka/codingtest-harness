@@ -53,7 +53,8 @@ class DeployDbRolesIntegrationTest {
 
 	private static final String BACKUP = "studybot_backup";
 
-	// 테스트 컨테이너 안에서만 쓰는 값이다. 운영 비밀번호는 사람이 psql 실행 인자로만 넘긴다 (roles.sql 머리말).
+	// 테스트 컨테이너 안에서만 쓰는 값이다. roles.sql은 비밀번호를 넣지 않고, 운영에서는 사람이 psql \password로 넣는다
+	// (roles.sql 머리말, deploy/README.md 'DB 역할'). 테스트는 같은 관리 계정 권한으로 ALTER ROLE을 쓴다.
 	private static final String MIGRATOR_PASSWORD = "s17-migrator-test";
 
 	private static final String APP_PASSWORD = "s17-app-test";
@@ -75,10 +76,18 @@ class DeployDbRolesIntegrationTest {
 		// Supabase의 postgres 계정처럼 슈퍼유저가 아닌 관리 계정. roles.sql에 필요한 것만 준다.
 		psqlAsSuperuser(DATABASE,
 				"CREATE ROLE " + ADMIN + " LOGIN CREATEROLE; GRANT CREATE ON DATABASE " + DATABASE + " TO " + ADMIN);
-		ExecResult roles = POSTGRES.execInContainer("psql", "-U", ADMIN, "-d", DATABASE, "-v", "ON_ERROR_STOP=1", "-v",
-				"migrator_password=" + MIGRATOR_PASSWORD, "-v", "app_password=" + APP_PASSWORD, "-v",
-				"backup_password=" + BACKUP_PASSWORD, "-f", "/deploy-db/roles.sql");
+		ExecResult roles = POSTGRES.execInContainer("psql", "-U", ADMIN, "-d", DATABASE, "-v", "ON_ERROR_STOP=1", "-f",
+				"/deploy-db/roles.sql");
 		assertThat(roles.getExitCode()).as("roles.sql 실행: %s", roles.getStderr()).isZero();
+		// 비밀번호는 SQL 문장이나 명령 인자로 서버에 가지 않게 roles.sql에 넣지 않는다 (infra.md 9.6 '로그에 비밀 없음').
+		assertThat(psqlValue(DATABASE,
+				"select count(*) from pg_authid where rolname in ('" + MIGRATOR + "', '" + APP + "', '" + BACKUP
+						+ "') and rolpassword is not null"))
+			.as("roles.sql이 넣은 비밀번호")
+			.isEqualTo("0");
+		setPasswordAsAdmin(MIGRATOR, MIGRATOR_PASSWORD);
+		setPasswordAsAdmin(APP, APP_PASSWORD);
+		setPasswordAsAdmin(BACKUP, BACKUP_PASSWORD);
 		application = startApplication();
 	}
 
@@ -220,6 +229,13 @@ class DeployDbRolesIntegrationTest {
 					"--studybot.webpush.vapid.public-key=" + WebPushTestKeys.vapidPublicKeyBase64Url(),
 					"--studybot.webpush.vapid.private-key=" + WebPushTestKeys.vapidPrivateKeyBase64Url(),
 					"--studybot.discord.encryption.key=" + DiscordTestKeys.current());
+	}
+
+	/** 운영에서 관리 계정이 psql {@code \password}로 하는 일. 역할을 만든 관리 계정 권한으로 비밀번호를 넣는다. */
+	private static void setPasswordAsAdmin(String role, String password) throws Exception {
+		ExecResult result = POSTGRES.execInContainer("psql", "-U", ADMIN, "-d", DATABASE, "-v", "ON_ERROR_STOP=1", "-c",
+				"ALTER ROLE " + role + " PASSWORD '" + password + "'");
+		assertThat(result.getExitCode()).as("%s 비밀번호: %s", role, result.getStderr()).isZero();
 	}
 
 	private static void psqlAsSuperuser(String database, String sql) throws Exception {

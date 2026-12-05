@@ -32,10 +32,11 @@
 ```bash
 docker network create restore-practice
 docker run -d --name restore-db --network restore-practice -e POSTGRES_PASSWORD=practice postgres:17
-# 역할·스키마·기본 권한을 운영과 같게 만든다 (비밀번호는 연습용 아무 값)
+# 역할·스키마·기본 권한을 운영과 같게 만든다. 연습 DB라 비밀번호는 연습용 값을 바로 넣는다(운영은 \password, deploy/README.md 처음 적용 5번)
 docker run --rm --network restore-practice -e PGPASSWORD=practice -v "$REPO/deploy/db:/db:ro" postgres:17 \
-  psql -h restore-db -U postgres -v ON_ERROR_STOP=1 \
-  -v migrator_password=practice -v app_password=practice -v backup_password=practice -f /db/roles.sql
+  psql -h restore-db -U postgres -v ON_ERROR_STOP=1 -f /db/roles.sql \
+  -c "ALTER ROLE studybot_migrator PASSWORD 'practice'" -c "ALTER ROLE studybot_app PASSWORD 'practice'" \
+  -c "ALTER ROLE studybot_backup PASSWORD 'practice'"
 ```
 
 그다음은 아래 '3. 복원'을 `--network restore-practice`를 더하고 접속 주소 `postgresql://studybot_migrator:practice@restore-db/postgres`로 해요.
@@ -60,7 +61,7 @@ docker run --rm --network restore-practice -e PGPASSWORD=practice -v "$REPO/depl
      psql "<Session pooler 주소, user=postgres.<ref>>" -v ON_ERROR_STOP=1 -f /db/schema.sql
    ```
 
-   Supabase 프로젝트를 새로 만들었다면 4번 대신 `roles.sql`(새 비밀번호)부터 돌리고 서버 `app.env`·`ops.env`의 접속값을 바꿔요 (`deploy/README.md` 'DB 역할').
+   Supabase 프로젝트를 새로 만들었다면 4번 대신 `deploy/README.md` '처음 적용하기'의 4번(CA 인증서)·5번(`roles.sql` 뒤 `\password`, 새 비밀번호)부터 하고 서버 `app.env`·`ops.env`의 접속값을 바꿔요.
 
 ### 3. 복원 (연습·운영 공통)
 

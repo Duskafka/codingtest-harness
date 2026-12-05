@@ -1,11 +1,18 @@
 -- studybot DB 역할 셋과 권한 (S17, infra.md 9.4 'DB 역할 분리', 결정 제안서 004 '적용 방법'의 역할과 권한).
 --
 -- 운영 DB(Supabase)에 한 번 적용한다. 사람이 한다 (H-07). 앱 테이블을 만들기 전, 첫 배포 전에 돌린다.
--- 역할을 만들 수 있는 계정(Supabase는 postgres)으로 psql에서 돌리고, 비밀번호는 실행 인자로만 넘긴다(이 파일에 적지 않는다):
+-- 역할을 만들 수 있는 계정(Supabase는 postgres)으로 psql에 들어가 이 파일을 돌리고, 비밀번호는 그다음 \password로 넣는다
+-- (자세한 순서는 deploy/README.md '처음 적용하기'의 DB 역할):
 --
---   psql "<관리 계정 접속 주소>" -v ON_ERROR_STOP=1 \
---        -v migrator_password="…" -v app_password="…" -v backup_password="…" \
---        -f deploy/db/roles.sql
+--   \set ON_ERROR_STOP on
+--   \i deploy/db/roles.sql
+--   \password studybot_migrator
+--   \password studybot_app
+--   \password studybot_backup
+--
+-- 비밀번호를 이 파일(SQL 문장)이나 psql 실행 인자로 넘기지 않는다. CREATE ROLE … PASSWORD는 평문이 서버로 가서 문장 로그에
+-- 남을 수 있고(PostgreSQL 문서 CREATE ROLE의 주의), 실행 인자는 실행하는 동안 ps에 보인다 (infra.md 9.6 '로그에 비밀 없음').
+-- psql의 \password는 입력을 화면에 보이지 않게 받고 SCRAM 해시만 서버로 보낸다. 비밀번호 교체 런북도 같은 방법이다.
 --
 -- 역할
 -- - studybot_migrator: 스키마 studybot과 그 안의 테이블을 소유한다. 앱이 뜰 때 Flyway만 이 계정을 쓴다(SPRING_FLYWAY_USER).
@@ -22,8 +29,9 @@
 -- 두 파일은 src/test/java/com/duskafka/studybot/DeployDbRolesIntegrationTest.java가 PostgreSQL 17 컨테이너에서
 -- 슈퍼유저가 아닌 관리 계정으로 그대로 돌려 검사한다(앱 계정의 쓰기·DDL 불가, 백업 계정의 조회·pg_dump, 새 테이블의 기본 권한).
 
-CREATE ROLE studybot_migrator LOGIN PASSWORD :'migrator_password';
-CREATE ROLE studybot_app LOGIN PASSWORD :'app_password';
-CREATE ROLE studybot_backup LOGIN PASSWORD :'backup_password';
+-- 비밀번호가 없는 역할은 비밀번호 인증(Supabase는 SCRAM)으로 로그인할 수 없다. \password로 넣은 뒤에야 앱·백업이 접속한다.
+CREATE ROLE studybot_migrator LOGIN;
+CREATE ROLE studybot_app LOGIN;
+CREATE ROLE studybot_backup LOGIN;
 
 \ir schema.sql
