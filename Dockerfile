@@ -13,12 +13,12 @@
 # - root가 아닌 고정 UID(10001)로 실행한다.
 # - JVM은 컨테이너 메모리 제한을 기본으로 인식한다(UseContainerSupport). 힙은 제한의 비율로 잡는다(아래 ENTRYPOINT).
 
-FROM eclipse-temurin:25.0.5.1_2-jre-noble@sha256:22979b66470fe2b26bfe2716793388ddcc131cc6965772f1d0383c8154138fdd AS extract
+FROM eclipse-temurin:26.0.2.1_1-jre-noble@sha256:adfd44c114916dc79fa9a24087fbac34252096edb9892d1c2d9d82db3f8947b3 AS extract
 WORKDIR /extract
 COPY build/libs/*.jar application.jar
 RUN java -Djarmode=tools -jar application.jar extract --layers --destination extracted
 
-FROM eclipse-temurin:25.0.5.1_2-jre-noble@sha256:22979b66470fe2b26bfe2716793388ddcc131cc6965772f1d0383c8154138fdd
+FROM eclipse-temurin:26.0.2.1_1-jre-noble@sha256:adfd44c114916dc79fa9a24087fbac34252096edb9892d1c2d9d82db3f8947b3
 LABEL org.opencontainers.image.source="https://github.com/Duskafka/codingtest-harness" \
       org.opencontainers.image.title="studybot" \
       org.opencontainers.image.description="studybot API 서버 (Spring Boot)"
