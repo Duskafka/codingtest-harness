@@ -1,5 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation } from 'react-router';
 import { ApiError, api, LOGIN_URL, unwrap, type Schemas } from '../api/client';
 import { useMe } from '../auth/useMe';
@@ -33,6 +32,15 @@ export function InvitePage() {
 /** 이미 멤버인지 볼 내 스터디 수. 서버 페이지 크기 최대값이다. 이보다 많이 가입했으면 넘친 스터디는 새 가입 화면으로 보인다 */
 const MY_STUDY_IDS_LIMIT = 50;
 
+/** 내 스터디 목록 첫 페이지의 id. 앞부분이 내 스터디 키라, 가입하면 목록과 함께 다시 불러온다 */
+const myStudyIdsQuery = queryOptions({
+  queryKey: [...myStudiesQueryKey, 'ids'],
+  queryFn: async () => {
+    const page = unwrap(await api.GET('/api/studies', { params: { query: { page: 0, size: MY_STUDY_IDS_LIMIT } } }));
+    return page.content.map((study) => study.id);
+  },
+});
+
 /** 주소의 # 뒤 토큰. 퍼센트 인코딩이 깨졌으면 빈 값(올바르지 않은 링크)이다. */
 function tokenOf(hash: string): string {
   try {
@@ -49,30 +57,29 @@ function Invitation({ token }: { token: string }) {
     queryFn: async () =>
       unwrap(await api.GET('/api/invitations/{token}', { params: { path: { token } } })),
   });
-  // 수락은 멱등이라 응답만으로는 새 가입과 이미 멤버를 가르지 못한다. 수락 전 내 스터디 목록으로 가른다 (사람이 정함 2026-12-06)
-  const myStudyIds = useQuery({
-    queryKey: [...myStudiesQueryKey, 'ids'],
-    queryFn: async () => {
-      const page = unwrap(await api.GET('/api/studies', { params: { query: { page: 0, size: MY_STUDY_IDS_LIMIT } } }));
-      return page.content.map((study) => study.id);
-    },
-    enabled: me.data !== undefined,
-  });
+  // 로그인했으면 내 목록을 미리 받아 둔다(수락할 때 쓴다). 로그인하지 않았으면 me.data가 null이다
+  useQuery({ ...myStudyIdsQuery, enabled: Boolean(me.data) });
   const queryClient = useQueryClient();
-  // 가입하기를 누를 때 붙잡은 값. 수락 뒤 미리보기(초대를 다 썼거나 만료)나 내 목록을 다시 불러와도 이 값으로 그린다
-  const [atJoin, setAtJoin] = useState<{ seasonStartDay: string; myStudyIds: readonly number[] | undefined }>();
   const accept = useMutation({
-    mutationFn: async () =>
-      unwrap(await api.POST('/api/invitations/{token}/accept', { params: { path: { token } } })),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: myStudiesQueryKey });
+    // 결과에 수락할 때의 기수 시작일과 수락 전 내 목록으로 가른 값을 담는다. 수락 뒤 미리보기(초대를 다 썼거나 만료)나
+    // 내 목록을 다시 불러와도 이 값으로 그린다
+    mutationFn: async (seasonStartDay: string) => {
+      // 수락은 멱등이라 응답만으로는 새 가입과 이미 멤버를 가르지 못한다. 수락 전 내 목록으로 가른다 (사람이 정함 2026-12-06).
+      // 받아 둔 목록이 있으면 그대로 쓰고, 오는 중이면 기다린다. 못 받으면(실패) 첫 페이지에 없을 때처럼 새 가입으로 본다
+      const idsBeforeJoin = await queryClient
+        .query({ ...myStudyIdsQuery, staleTime: 'static' })
+        .catch(() => undefined);
+      const accepted = unwrap(await api.POST('/api/invitations/{token}/accept', { params: { path: { token } } }));
+      return { accepted, seasonStartDay, alreadyMember: idsBeforeJoin?.includes(accepted.studyId) ?? false };
+    },
+    onSuccess: () => {
+      // 기다리지 않는다. 앞부분이 같은 ['studies','mine','ids']도 다시 불러와, 기다리면 가입 완료 화면이 그만큼 늦게 뜬다
+      void queryClient.invalidateQueries({ queryKey: myStudiesQueryKey });
     },
   });
 
-  if (accept.isSuccess && atJoin !== undefined) {
-    // 목록을 못 받았거나(아직 오는 중, 실패) 첫 페이지에 없으면 새 가입으로 본다
-    const alreadyMember = atJoin.myStudyIds?.includes(accept.data.studyId) ?? false;
-    return <Joined accepted={accept.data} seasonStartDay={atJoin.seasonStartDay} alreadyMember={alreadyMember} />;
+  if (accept.isSuccess) {
+    return <Joined {...accept.data} />;
   }
   if (preview.isPending) {
     return <Loading />;
@@ -116,8 +123,7 @@ function Invitation({ token }: { token: string }) {
             type="button"
             className="button button-primary button-large"
             onClick={() => {
-              setAtJoin({ seasonStartDay: invitation.season.startDay, myStudyIds: myStudyIds.data });
-              accept.mutate();
+              accept.mutate(invitation.season.startDay);
             }}
             disabled={accept.isPending}
           >
