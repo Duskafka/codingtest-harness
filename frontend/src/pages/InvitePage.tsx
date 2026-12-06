@@ -152,7 +152,7 @@ function Invitation({ token }: { token: string }) {
 }
 
 /**
- * 수락 전 내 스터디 id. 받아 둔 목록이 새것이면 그대로 쓰고, 오는 중이거나(무효화 뒤 재조회 포함) 오래됐으면 받아 온다.
+ * 수락 전 내 스터디 id. 받아 둔 목록이 있으면 그대로 쓰고, 없거나 무효화됐으면 받아 온다(오는 중이면 그 요청을 기다린다).
  * 못 받거나(실패, 여기서는 다시 시도하지 않음) MY_STUDY_IDS_WAIT_MS 안에 오지 않으면 모른다(undefined, 새 가입으로 본다).
  */
 async function myStudyIdsBeforeJoin(queryClient: QueryClient): Promise<readonly number[] | undefined> {
@@ -163,7 +163,9 @@ async function myStudyIdsBeforeJoin(queryClient: QueryClient): Promise<readonly 
     }, MY_STUDY_IDS_WAIT_MS);
   });
   try {
-    return await Promise.race([queryClient.query({ ...myStudyIdsQuery, retry: false }).catch(() => undefined), giveUp]);
+    // staleTime Infinity: 규칙을 오래 읽고 눌러도 받아 둔 목록을 쓴다. 숫자 staleTime은 무효화는 따른다('static'은 무시)
+    const ids = queryClient.query({ ...myStudyIdsQuery, retry: false, staleTime: Infinity }).catch(() => undefined);
+    return await Promise.race([ids, giveUp]);
   } finally {
     clearTimeout(timer);
   }
