@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { browser } from '../browser';
+import { repositoriesQueryKey } from './GithubConnectPage';
 import {
   activeInstallation,
   me,
@@ -329,6 +330,75 @@ describe('GitHub 연결 (화면 5)', () => {
     expect(screen.getByText('octo-member/boj')).toBeTruthy();
   });
 
+  it('S16: 레포를 바꾸는 요청 중에는 그대로 두기를 누를 수 없다 (서버에서는 이미 바뀌었을 수 있음, PR #65 리뷰)', async () => {
+    const server = linkingApi([algo, boj], { ...linkedBoj, repoId: 11, fullName: 'octo-member/algo' });
+    let release: () => void = () => undefined;
+    installFakeApi({
+      ...server,
+      'PUT /api/me/linked-repository': async (request: Request) => {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return server['PUT /api/me/linked-repository'](request);
+      },
+    });
+
+    renderRoute('/github');
+    fireEvent.click(await screen.findByRole('button', { name: '레포 바꾸기' }));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '그대로 두기' }).disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'octo-member/boj 연결' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: '그대로 두기' }).disabled).toBe(true);
+    });
+    act(() => {
+      release();
+    });
+    expect(await screen.findByText(GUIDE)).toBeTruthy();
+  });
+
+  it('S16: 연결하기 전에 시작한 목록 조회가 연결한 뒤에 와도 고른 레포를 연결된 것으로 보여 준다 (PR #65 리뷰)', async () => {
+    const server = linkingApi();
+    let hold = false;
+    let release: () => void = () => undefined;
+    const fake = installFakeApi({
+      ...server,
+      'GET /api/me/github/repositories': async () => {
+        // 요청을 받은 때의 목록(아직 연결 없음)을 연결이 끝난 뒤에 돌려준다
+        const response = server['GET /api/me/github/repositories']();
+        if (hold) {
+          hold = false;
+          await new Promise<void>((resolve) => {
+            release = resolve;
+          });
+        }
+        return response;
+      },
+    });
+
+    const { queryClient } = renderRoute('/github');
+    expect(await screen.findByRole('heading', { name: '풀이 레포 고르기' })).toBeTruthy();
+    hold = true;
+    act(() => {
+      void queryClient.refetchQueries({ queryKey: repositoriesQueryKey });
+    });
+    await waitFor(() => {
+      expect(calls(fake, REPOSITORIES)).toBe(2);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'octo-member/boj 연결' }));
+    expect(await screen.findByText(GUIDE)).toBeTruthy();
+
+    act(() => {
+      release();
+    });
+    await waitFor(() => {
+      expect(queryClient.isFetching({ queryKey: repositoriesQueryKey })).toBe(0);
+    });
+    expect(screen.getByText(GUIDE)).toBeTruthy();
+    expect(screen.getByText('octo-member/boj')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: '풀이 레포 고르기' })).toBeNull();
+  });
+
   it('S16: 설치나 연결이 정지됐으면 정지를 풀라고 안내하고 그동안은 수동 인증으로 안내한다 (5.2)', async () => {
     const fake = installFakeApi({
       'GET /api/me': me,
@@ -394,6 +464,40 @@ describe('GitHub 연결 (화면 5)', () => {
     ]);
   });
 
+  it('S16: 서버가 보여 주는 앞의 1,000개(10페이지)까지 불러오면 더 보기를 멈추고 그 범위를 안내한다 (PR #65 리뷰)', async () => {
+    const fake = installFakeApi({
+      'GET /api/me': me,
+      'GET /api/me/github/repositories': (request) => {
+        const page = Number(new URL(request.url).searchParams.get('page'));
+        if (page >= 10) {
+          return problem(400, '레포 목록은 앞의 1,000개까지 볼 수 있어요.');
+        }
+        return json(
+          repositoriesResponse({
+            installation: activeInstallation,
+            repositories: [repository(100 + page, `octo-member/repo-${String(page)}`)],
+            page,
+            totalPages: 11,
+            totalElements: 1001,
+          }),
+        );
+      },
+    });
+
+    renderRoute('/github');
+    for (let page = 1; page < 10; page += 1) {
+      fireEvent.click(await screen.findByRole('button', { name: '더 보기' }));
+      expect(await screen.findByRole('button', { name: `octo-member/repo-${String(page)} 연결` })).toBeTruthy();
+    }
+
+    expect(screen.queryByRole('button', { name: '더 보기' })).toBeNull();
+    expect(screen.getByText(/앞의 1,000개까지/)).toBeTruthy();
+    const pages = fake.requests
+      .filter((request) => new URL(request.url).pathname === REPOSITORIES)
+      .map((request) => new URL(request.url).searchParams.get('page'));
+    expect(pages).toEqual(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
+  });
+
   it('S16: 로그인하지 않았으면 로그인 버튼과 받는 정보·처리방침을 보여 준다', async () => {
     const fake = installFakeApi({ 'GET /api/me': loggedOut });
 
@@ -404,6 +508,25 @@ describe('GitHub 연결 (화면 5)', () => {
     );
     expect(screen.getByRole('link', { name: '개인정보처리방침' })).toBeTruthy();
     expect(calls(fake, REPOSITORIES)).toBe(0);
+  });
+
+  it('S16: 로그인 정보를 불러오지 못하면(503) 로그인 안내 대신 서버 안내와 다시 시도를 보여 준다 (PR #65 리뷰)', async () => {
+    let fail = true;
+    const fake = installFakeApi({
+      'GET /api/me': () => (fail ? problem(503, '잠시 서비스를 쓸 수 없어요. 잠시 뒤 다시 시도해 주세요.') : json(me)),
+      'GET /api/me/github/repositories': repositoriesResponse(),
+    });
+
+    renderRoute('/github');
+
+    const main = await screen.findByRole('main');
+    expect((await within(main).findByRole('alert')).textContent).toBe('잠시 서비스를 쓸 수 없어요. 잠시 뒤 다시 시도해 주세요.');
+    expect(within(main).queryByRole('link', { name: 'GitHub로 로그인' })).toBeNull();
+    expect(calls(fake, REPOSITORIES)).toBe(0);
+    fail = false;
+    fireEvent.click(within(main).getByRole('button', { name: '다시 시도' }));
+
+    expect(await screen.findByRole('heading', { name: '백준허브 설치' })).toBeTruthy();
   });
 });
 

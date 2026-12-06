@@ -2,10 +2,9 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteD
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { api, unwrap, type Schemas } from '../api/client';
-import { useMe } from '../auth/useMe';
 import { browser } from '../browser';
-import { LoginFirst } from '../components/LoginFirst';
 import { ErrorNotice, Loading } from '../components/Notice';
+import { RequireLogin } from '../components/RequireLogin';
 import { isBackFromGithubSetup } from '../github/setupReturn';
 import { formatInstant } from '../studies/ruleText';
 
@@ -18,6 +17,12 @@ type Solve = Schemas['MySolveResponse'];
  * 끊으므로(5.2 처리 순서 4, 사람이 정함 2026-11-23) 크게 받아 그 판단이 레포 100개까지 되게 한다.
  */
 export const REPOSITORY_PAGE_SIZE = 100;
+
+/**
+ * 서버가 목록으로 보여 주고 고르게 하는 레포 수 (앞에서부터, 서버 GithubConnectionService.MAX_VISIBLE_REPOSITORIES).
+ * 서버는 이 범위를 넘는 페이지를 400으로 거절하므로 화면은 여기서 더 보기를 멈춘다 (PR #65 리뷰).
+ */
+const MAX_VISIBLE_REPOSITORIES = 1000;
 
 export const repositoriesQueryKey = ['github', 'repositories'] as const;
 
@@ -41,14 +46,11 @@ const PLATFORM_NAMES: Record<string, string> = { BOJ: '백준', PROGRAMMERS: '�
  * 연결은 서명된 웹훅이 하고, 화면은 레포 목록 API(`GET /api/me/github/repositories`)로 상태만 보여 준다.
  */
 export function GithubConnectPage() {
-  const me = useMe();
-  if (me.isPending) {
-    return <Loading />;
-  }
-  if (!me.data) {
-    return <LoginFirst title="GitHub 연결" reason="풀이 레포를 연결하려면 먼저 로그인해요." />;
-  }
-  return <GithubConnect />;
+  return (
+    <RequireLogin title="GitHub 연결" reason="풀이 레포를 연결하려면 먼저 로그인해요.">
+      <GithubConnect />
+    </RequireLogin>
+  );
 }
 
 function GithubConnect() {
@@ -85,8 +87,8 @@ function GithubConnect() {
       ),
     initialPageParam: 0,
     getNextPageParam: (last) => {
-      const { number, totalPages } = last.repositories.page;
-      return number + 1 < totalPages ? number + 1 : undefined;
+      const next = last.repositories.page.number + 1;
+      return next < last.repositories.page.totalPages && withinVisibleLimit(next) ? next : undefined;
     },
     refetchInterval: (query) => (polling && !query.state.data?.pages[0]?.installation ? SETUP_POLL_INTERVAL_MS : false),
   });
@@ -96,8 +98,10 @@ function GithubConnect() {
   const link = useMutation({
     mutationFn: async (repoId: number) =>
       unwrap(await api.PUT('/api/me/linked-repository', { body: { repoId } })),
-    onSuccess: (linked) => {
-      // 고른 레포를 목록에 바로 반영한다. 목록을 다시 받으면 GitHub를 또 부르므로 다시 받지 않는다
+    onSuccess: async (linked) => {
+      // 고른 레포를 목록에 바로 반영한다. 목록을 다시 받으면 GitHub를 또 부르므로 다시 받지 않는다.
+      // 연결 전에 시작한 목록 조회가 늦게 와서 이전 연결로 덮어쓰지 않게 먼저 멈춘다 (PR #65 리뷰)
+      await queryClient.cancelQueries({ queryKey: repositoriesQueryKey });
       queryClient.setQueryData<InfiniteData<Repositories>>(repositoriesQueryKey, (old) => old && withLink(old, linked));
       void queryClient.invalidateQueries({ queryKey: recentSolvesQueryKey });
       setChoosing(false);
@@ -157,6 +161,7 @@ function GithubConnect() {
         notice={first.notice}
         choices={pages.flatMap((page) => page.repositories.content)}
         hasMore={repositories.hasNextPage}
+        cutAtLimit={!repositories.hasNextPage && first.repositories.page.totalElements > MAX_VISIBLE_REPOSITORIES}
         loadingMore={repositories.isFetchingNextPage}
         loadMoreFailed={repositories.isFetchNextPageError}
         onLoadMore={() => {
@@ -186,6 +191,11 @@ function GithubConnect() {
       {body}
     </section>
   );
+}
+
+/** 이 페이지가 서버가 보여 주는 범위 안에 있는지 (서버: (page + 1) × size ≤ 1000). */
+function withinVisibleLimit(page: number): boolean {
+  return (page + 1) * REPOSITORY_PAGE_SIZE <= MAX_VISIBLE_REPOSITORIES;
 }
 
 function withLink(data: InfiniteData<Repositories>, linked: Schemas['LinkResponse']): InfiniteData<Repositories> {
@@ -314,6 +324,7 @@ function ChooseRepository({
   notice,
   choices,
   hasMore,
+  cutAtLimit,
   loadingMore,
   loadMoreFailed,
   onLoadMore,
@@ -325,6 +336,7 @@ function ChooseRepository({
   notice: string;
   choices: Schemas['RepositoryResponse'][];
   hasMore: boolean;
+  cutAtLimit: boolean;
   loadingMore: boolean;
   loadMoreFailed: boolean;
   onLoadMore: () => void;
@@ -387,10 +399,17 @@ function ChooseRepository({
           ) : null}
         </div>
       ) : null}
+      {cutAtLimit ? (
+        <p className="hint">
+          레포 목록은 앞의 {MAX_VISIBLE_REPOSITORIES.toLocaleString('ko-KR')}개까지 볼 수 있어요. 풀이 레포가 보이지 않으면
+          GitHub App 설정에서 풀이 레포만 골라 주세요.
+        </p>
+      ) : null}
       {linkError ? <ErrorNotice error={linkError} fallback="레포를 연결하지 못했어요. 잠시 뒤 다시 눌러 주세요." /> : null}
       {onCancel ? (
         <div className="actions">
-          <button type="button" className="button button-quiet" onClick={onCancel}>
+          {/* 연결 요청 중에는 서버에서 이미 바뀌었을 수 있어 취소처럼 보이는 동작을 막는다 (PR #65 리뷰) */}
+          <button type="button" className="button button-quiet" onClick={onCancel} disabled={linking}>
             그대로 두기
           </button>
         </div>

@@ -182,6 +182,23 @@ describe('스터디 만들기 (화면 3)', () => {
     expect(within(main).queryByLabelText('스터디 이름')).toBeNull();
   });
 
+  it('S16: 로그인 정보를 불러오지 못하면(503) 로그인 안내 대신 서버 안내와 다시 시도를 보여 준다 (PR #65 리뷰)', async () => {
+    let fail = true;
+    installFakeApi({
+      'GET /api/me': () => (fail ? problem(503, '잠시 서비스를 쓸 수 없어요. 잠시 뒤 다시 시도해 주세요.') : json(me)),
+    });
+
+    renderRoute('/studies/new');
+
+    const main = await screen.findByRole('main');
+    expect((await within(main).findByRole('alert')).textContent).toBe('잠시 서비스를 쓸 수 없어요. 잠시 뒤 다시 시도해 주세요.');
+    expect(within(main).queryByRole('link', { name: 'GitHub로 로그인' })).toBeNull();
+    fail = false;
+    fireEvent.click(within(main).getByRole('button', { name: '다시 시도' }));
+
+    expect(await within(main).findByLabelText('스터디 이름')).toBeTruthy();
+  });
+
   it('S16: 로그인 전 안내에도 받는 정보와 개인정보처리방침 링크가 보인다 (2.6 화면 1과 같게)', async () => {
     installFakeApi({ 'GET /api/me': loggedOut });
 
