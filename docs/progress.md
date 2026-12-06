@@ -2,6 +2,14 @@
 
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
+## 2026-12-06 S16 묶음 2: 스터디 만들기·초대 수락 (세션 2)
+- 한 일: 화면 3(`/studies/new`, 이름·모드·시작일 + '규칙 바꾸기' 펼침, R1 기본값, 만든 뒤 그룹이면 초대 링크 만들기·복사), 화면 4(`/invite#토큰`, 규칙 요약·예정된 변경·기수·만료, 가입, 404·410·409 안내, 가입 완료 → `/github`), 로그인 전 초대 토큰을 탭 sessionStorage에 두고 홈이 돌려보냄, `/github` 자리 화면, 만들 것 9 Dependabot npm, `deploy/README.md` 11번 '공개인지 확인'
+- 상태: 프론트 테스트 50개(새 19개)·lint·typecheck·build 통과, 구현 전 새 19개 모두 실패. 백엔드는 바꾸지 않음. Playwright로 만들기·초대 링크 복사·로그인 전 초대 → 로그인 뒤 돌아옴 → 가입·정원·만료 흐름(가짜 API) 확인
+- 사람이 정한 것 (2026-12-06, 지시 "S17을 마무리했어. 이제 남은 일을 수행해. 추측하지말고 질문해" 뒤 세션 선택지, 모두 Recommended): 초대 주소 "/invite#토큰", 초대 만들기 "만든 직후 화면 + 설정(묶음 5)", 로그인 뒤 "브라우저에 잠깐 저장", 만들기 폼 "기본 + '규칙 바꾸기' 펼치기", 가입 뒤 "가입 완료 화면 → /github", 브랜치 "feat/S16-study-create-invite, 둘 다 포함"
+- 다음: PR 검토·병합 → 묶음 3 GitHub 연결(화면 5, `/github`. 서버 `/github/setup`이 설치 뒤 돌아오는 곳) → 묶음 4·5, PWA·알림 권한, 카카오 공유(H-06)
+- 막힌 것: 없음. 실제 GitHub 로그인 확인은 H-02, 카카오 공유는 H-06
+- PR: (열면 적음)
+
 ## 2026-12-05 S17 PR #48 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
 - 한 일: PR #48 제안 1·2·3·5·6·7과 제안 4 결정을 반영. infra.md 9.6(서버 비밀 파일 셋, 비밀 표 위치·운영 웹훅 행, R2 키와 버킷 잠금, 백업 그림, 컨테이너 '프록시 헤더'), architecture 4.1 프록시 헤더, security 9.7 Dependabot npm, 5.3 웹훅 한도(앱 5MB, Nginx 6MB), 단계 목록 H-00 `image`·H-07 메모·새 H-11(배포 전 사람 보안 점검), 9.10 첫 줄, S17 만들 것 2, S16 만들 것 9(Dependabot npm)
 - 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎). PR #48 병합 뒤 master CI는 Maven Central 429로 두 번 실패, 세 번째 재실행에서 통과(Gradle 캐시 첫 저장, GHCR 두 패키지 생성, 이미 공개)
@@ -136,13 +144,7 @@
 - PR: #36
 
 ## 2026-11-27 S13 알림 기반과 웹 푸시 (세션 1/1)
-- 한 일: 만들 것 1~7. 1(결정 제안서 009)은 docs PR #34. V11(`notifications`, `push_subscriptions`, S13 종류·채널만). `RuleVersionCalendar#reminderAt`(그날 규칙). study `ReminderDays`(지금 시각의 스터디 일, 진행 지점·알림 시각)·`StudyRulesChanged`(예정 규칙이 달라지거나 취소될 때 같은 트랜잭션에서 발행). progress `ReminderTargets`(현황과 같은 '남음' 계산 + 탈퇴한 멤버 제외, 발송 직전 재확인). 규칙 변경은 예정 구간 내용이 같으면 알리지 않고, 예정 변경을 취소하면 알림(`:cancelled` 키). 내 구독 목록 `GET /api/me/push-subscriptions`. notification `outbox`(dedupe_key, payload `{type,title,body,url}`), `reminder`(1분·ShedLock, 스터디마다 트랜잭션, SOLO는 공유 유도 없음 R15), `rule.RuleChangeNotifier`(같은 트랜잭션 리스너), `dispatch`(5초·SKIP LOCKED, 20개·잠금 2분, 잠금 만료 시각이 토큰, 백오프 30초×2^(n−1)·최대 30분, Retry-After), `webpush`(zerodep으로 VAPID·aes128gcm만, JDK HttpClient로 보냄, VAPID 키 기동 검사, 허용 도메인), 구독 API 4개(공개키·등록·목록·해제), 지표, 스케줄러 스레드 4개
-- 상태: 빌드 통과 (테스트 832개). 구현 전 새 테스트 53개 중 47개 실패(통과 6개는 아무것도 안 해도 참). 조건 빼 보기 28개 모두 해당 테스트 실패(같은 트랜잭션은 커밋 전에 보이는지 테스트를 더해 가름, 혼자 쓰기 테스트는 구현 뒤 더해 조건 빼 보기로 실패 확인). zerodep이 Java 25에서 만든 요청을 테스트가 JDK로 복호화·VAPID 서명 검증해 통과. spec-reviewer 1차·2차 '통과'(필수 없음) → 1차 고려 10건: 테스트 10개 더함(구현 전 6개 실패), 조건 빼 보기 9개 중 8개 걸림(마이크로초 자르기는 PostgreSQL JDBC가 같은 방식으로 맞춰 안 걸림, 방어로 남김), 나머지는 PR 판단 기록. 열린 질문 결정 반영: 테스트 5개 구현 전 모두 실패, 조건 빼 보기 4개 모두 걸림. 3차 검토 '통과' → 테스트 2개(두 버전 취소 키, 더 새 규칙 알림이 있으면 옛것 SKIPPED), 조건 빼 보기 2개 모두 걸림
-- 사람이 정한 것 (2026-11-27, 지시 "S13(알림 기반과 웹 푸시)을 시작", 세션 선택지, 모두 Recommended): OD-11 흐름 "Proposal first, decide in-session", OD-11 "A. zerodep 2.1.5", RULE_CHANGED "Listener in the same transaction", spec-reviewer 뒤 그날 탈퇴한 멤버 "보내지 않음"(알림 시각·발송 직전에 탈퇴 상태면 빼거나 SKIPPED, 판정은 그대로). PR 열린 질문 (2026-11-28): 지시 "예정된 규칙 변경을 취소만 할 때도 알리자", '알림 구독 상태' "S13에서 목록 API로", S14 결과 알림 방식 "S14 결정 제안서에서 정함"(뒤 둘은 지시 "…선택지와 장단점을 가져오면 선택할게" 뒤 세션 선택지, 모두 Recommended)
-- 다음: (#34 병합됨, 2026-11-28. master를 이 브랜치에 병합하고 이 파일 충돌을 풀었다, 두 기록 모두 남김) 이 PR 검토(판단 기록 '꼭 봐 주세요': 구독 API·payload·RULE_CHANGED 방식·허용 도메인·VAPID 키·V11) → 병합(progress 충돌은 두 기록 모두 남김) → 받아들인 스펙 변경 제안을 docs PR로(4.2 같은 트랜잭션 리스너, data-model, api.md, 9.7 도메인, 5.8·pseudocode(탈퇴 제외 포함), infra 9.6 VAPID 형식·subject, glossary 채널, RULE_CHANGED는 내용이 바뀔 때·취소할 때와 취소 키, api.md '알림 구독 상태'를 목록 API로) → S14
-- 막힌 것: 없음. 실제 기기 수신 확인은 H-04(운영 VAPID 키, `WEBPUSH_VAPID_SUBJECT` 포함)와 S16 뒤
-- 참고: S14는 V11 CHECK와 `NotificationType`·`NotificationChannel`에 디스코드·결과 알림을 새 마이그레이션으로 더하고, `NotificationOutbox`에 디스코드용 넣기, `NotificationSender`(채널 DISCORD)를 구현하면 발송기가 그대로 보낸다(받는 사람 없는 알림은 멤버 재확인을 건너뜀). 결과 알림의 방식(알려진 충돌 2번)은 S14 결정 제안서에서 정한다(사람이 정함 2026-11-28). S15는 `notifications`·`push_subscriptions`를 사용자보다 먼저 지워야 한다(FK). 발송기 테스트는 `NotificationRows#expireLeftovers`로 다른 테스트의 발송 대기 행을 치운다. `@IntegrationTest` 밖에서 앱을 띄우는 테스트는 VAPID 테스트 키를 넣어야 뜬다(`WebPushTestKeys`)
-- PR: #35
+- 요약: V11(`notifications`, `push_subscriptions`), 마감 전 알림 생성(1분·ShedLock)·발송(5초·SKIP LOCKED, 백오프), RULE_CHANGED(같은 트랜잭션 리스너, 취소 키), 웹 푸시(zerodep, VAPID·aes128gcm, 허용 도메인), 구독 API 4개. 사람이 정함: 2026-11-27·28 세션 선택지(모두 Recommended). 빌드 통과(832개). PR: #35
 
 ## 2026-11-27 OD-11 웹 푸시 라이브러리 결정 제안서 009 (docs PR, S13 세션 안)
 - 요약: 결정 제안서 009(A zerodep 2.1.5, B Tink, C nl.martijndwars, D JDK 직접), 사람이 A를 골라 결정 대장 OD-11 확정·architecture 기술 스택·5.8·S13 게이트에 반영. 사람이 정함: 2026-11-27 세션 선택지(모두 Recommended). 빌드 확인 안 함(문서만). PR: #34
