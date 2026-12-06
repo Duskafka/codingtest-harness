@@ -3,7 +3,7 @@ import { Link, Outlet, useNavigate } from 'react-router';
 import { logout } from '../api/client';
 import { meQueryKey, useMe, type Me } from '../auth/useMe';
 
-/** 모든 화면의 틀: 머리글(서비스 이름, 로그인했으면 내 이름과 로그아웃)과 본문. */
+/** 모든 화면의 틀: 머리글(서비스 이름, 로그인했으면 GitHub 연결·내 이름·로그아웃)과 본문. */
 export function RootLayout() {
   const me = useMe();
   return (
@@ -37,6 +37,9 @@ function UserMenu({ me }: { me: Me }) {
   });
   return (
     <div className="user-menu">
+      <Link to="/github" className="user-menu-link">
+        GitHub 연결
+      </Link>
       {me.avatarUrl ? <img className="avatar" src={me.avatarUrl} alt="" width={28} height={28} /> : null}
       <span className="user-login">{me.githubLogin}</span>
       <button
