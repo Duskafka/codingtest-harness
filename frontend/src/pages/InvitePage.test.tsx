@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { defaultRule, invitationPreview, me, studyPage } from '../test/fixtures';
+import { defaultRule, invitationPreview, me, study, studyPage } from '../test/fixtures';
 import { installFakeApi, json, loggedOut, problem } from '../test/fakeApi';
 import { renderRoute } from '../test/render';
 
@@ -160,6 +160,48 @@ describe('초대 수락 (화면 4)', () => {
     fireEvent.click(await screen.findByRole('button', { name: '가입하기' }));
 
     expect(await screen.findByRole('heading', { name: '이미 방장인 스터디예요' })).toBeTruthy();
+  });
+
+  it('S16: 이미 멤버인 사람이 다시 수락하면 \'이미 가입한 스터디예요\'를 보여 주고 판정 시작일은 보이지 않는다 (사람이 정함 2026-12-06)', async () => {
+    const fake = installFakeApi({
+      'GET /api/me': me,
+      'GET /api/studies': studyPage([study(21, '알고리즘 아침반')]),
+      'GET /api/invitations/tok-again': invitationPreview(),
+      'POST /api/invitations/tok-again/accept': () => json({ studyId: 21, myRole: 'MEMBER', judgedFrom: '2026-11-02' }),
+    });
+
+    renderRoute('/invite#tok-again');
+
+    await waitFor(() => {
+      expect(fake.requests.some((request) => new URL(request.url).pathname === '/api/studies')).toBe(true);
+    });
+    fireEvent.click(await screen.findByRole('button', { name: '가입하기' }));
+
+    expect(await screen.findByRole('heading', { name: '이미 가입한 스터디예요' })).toBeTruthy();
+    expect(screen.getByText('지금처럼 계속 참여하면 돼요.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '오늘 현황 보기' }).getAttribute('href')).toBe('/studies/21/today');
+    expect(screen.queryByText(/부터 판정해요/)).toBeNull();
+    expect(screen.queryByRole('heading', { name: '가입했어요' })).toBeNull();
+  });
+
+  it('S16: 내 목록에 없던 스터디를 수락하면 새로 가입한 화면이다', async () => {
+    const fake = installFakeApi({
+      'GET /api/me': me,
+      'GET /api/studies': studyPage([study(99, '다른 스터디')]),
+      'GET /api/invitations/tok-new': invitationPreview(),
+      'POST /api/invitations/tok-new/accept': () => json({ studyId: 21, myRole: 'MEMBER', judgedFrom: '2026-12-07' }),
+    });
+
+    renderRoute('/invite#tok-new');
+
+    await waitFor(() => {
+      expect(fake.requests.some((request) => new URL(request.url).pathname === '/api/studies')).toBe(true);
+    });
+    fireEvent.click(await screen.findByRole('button', { name: '가입하기' }));
+
+    expect(await screen.findByRole('heading', { name: '가입했어요' })).toBeTruthy();
+    const listRequest = fake.requests.find((request) => new URL(request.url).pathname === '/api/studies');
+    expect(new URL(listRequest?.url ?? 'http://x').searchParams.get('size')).toBe('50');
   });
 
   it('S16: 초대 만료 시각은 스터디 시간대로 보여 준다', async () => {

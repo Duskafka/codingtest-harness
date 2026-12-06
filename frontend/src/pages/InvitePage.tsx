@@ -29,6 +29,9 @@ export function InvitePage() {
   return <Invitation token={token} />;
 }
 
+/** 이미 멤버인지 볼 내 스터디 수. 서버 페이지 크기 최대값이다. 이보다 많이 가입했으면 넘친 스터디는 새 가입 화면으로 보인다 */
+const MY_STUDY_IDS_LIMIT = 50;
+
 /** 주소의 # 뒤 토큰. 퍼센트 인코딩이 깨졌으면 빈 값(올바르지 않은 링크)이다. */
 function tokenOf(hash: string): string {
   try {
@@ -45,9 +48,18 @@ function Invitation({ token }: { token: string }) {
     queryFn: async () =>
       unwrap(await api.GET('/api/invitations/{token}', { params: { path: { token } } })),
   });
+  // 수락은 멱등이라 응답만으로는 새 가입과 이미 멤버를 가르지 못한다. 수락 전 내 스터디 목록으로 가른다 (사람이 정함 2026-12-06)
+  const myStudyIds = useQuery({
+    queryKey: [...myStudiesQueryKey, 'ids'],
+    queryFn: async () => {
+      const page = unwrap(await api.GET('/api/studies', { params: { query: { page: 0, size: MY_STUDY_IDS_LIMIT } } }));
+      return page.content.map((study) => study.id);
+    },
+    enabled: me.data !== undefined,
+  });
   const queryClient = useQueryClient();
-  // 수락할 때의 기수 시작일. 가입 완료 화면은 미리보기를 다시 불러와 실패해도(초대를 다 썼거나 만료) 이 값으로 그린다
-  const [seasonStartAtJoin, setSeasonStartAtJoin] = useState<string>();
+  // 가입하기를 누를 때 붙잡은 값. 수락 뒤 미리보기(초대를 다 썼거나 만료)나 내 목록을 다시 불러와도 이 값으로 그린다
+  const [atJoin, setAtJoin] = useState<{ seasonStartDay: string; myStudyIds: readonly number[] | undefined }>();
   const accept = useMutation({
     mutationFn: async () =>
       unwrap(await api.POST('/api/invitations/{token}/accept', { params: { path: { token } } })),
@@ -56,8 +68,10 @@ function Invitation({ token }: { token: string }) {
     },
   });
 
-  if (accept.isSuccess && seasonStartAtJoin !== undefined) {
-    return <Joined accepted={accept.data} seasonStartDay={seasonStartAtJoin} />;
+  if (accept.isSuccess && atJoin !== undefined) {
+    // 목록을 못 받았거나(아직 오는 중, 실패) 첫 페이지에 없으면 새 가입으로 본다
+    const alreadyMember = atJoin.myStudyIds?.includes(accept.data.studyId) ?? false;
+    return <Joined accepted={accept.data} seasonStartDay={atJoin.seasonStartDay} alreadyMember={alreadyMember} />;
   }
   if (preview.isPending) {
     return <Loading />;
@@ -101,7 +115,7 @@ function Invitation({ token }: { token: string }) {
             type="button"
             className="button button-primary button-large"
             onClick={() => {
-              setSeasonStartAtJoin(invitation.season.startDay);
+              setAtJoin({ seasonStartDay: invitation.season.startDay, myStudyIds: myStudyIds.data });
               accept.mutate();
             }}
             disabled={accept.isPending}
@@ -157,13 +171,35 @@ function PreviewError({ error }: { error: unknown }) {
  * 판정 시작일은 judgedFrom(가입 다음 스터디 일, R14)과 미리보기의 기수 시작일(시작 전이면 1기) 중 늦은 날이다. 1기 시작 전 날은
  * 기수 밖이라 판정하지 않는다 (R9, 사람이 정함 2026-12-06 "judgedFrom과 기수 시작일 중 늦은 날").
  */
-function Joined({ accepted, seasonStartDay }: { accepted: Schemas['AcceptInvitationResponse']; seasonStartDay: string }) {
+function Joined({
+  accepted,
+  seasonStartDay,
+  alreadyMember,
+}: {
+  accepted: Schemas['AcceptInvitationResponse'];
+  seasonStartDay: string;
+  alreadyMember: boolean;
+}) {
   if (accepted.myRole === 'OWNER') {
     // 수락은 멱등이라 방장이 자기 링크를 열어 눌러도 200이다 (5.1)
     return (
       <section className="page">
         <h1>이미 방장인 스터디예요</h1>
         <p className="muted">이 링크를 스터디 카톡방에 공유하면 멤버가 가입해요.</p>
+        <p>
+          <Link to={`/studies/${String(accepted.studyId)}/today`} className="button button-quiet">
+            오늘 현황 보기
+          </Link>
+        </p>
+      </section>
+    );
+  }
+  if (alreadyMember) {
+    // 이미 멤버면 judgedFrom은 처음 가입 때 값이라 판정 시작일을 다시 알리지 않는다 (사람이 정함 2026-12-06)
+    return (
+      <section className="page">
+        <h1>이미 가입한 스터디예요</h1>
+        <p className="muted">지금처럼 계속 참여하면 돼요.</p>
         <p>
           <Link to={`/studies/${String(accepted.studyId)}/today`} className="button button-quiet">
             오늘 현황 보기
