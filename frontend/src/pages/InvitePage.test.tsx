@@ -182,32 +182,21 @@ describe('초대 수락 (화면 4)', () => {
     expect(screen.queryByRole('heading', { name: '가입했어요' })).toBeNull();
   });
 
-  it('S16: 내 목록에 없던 스터디를 수락하면 새로 가입한 화면이다 (수락 뒤 목록에 생겨도 수락 전 목록으로 가른다)', async () => {
-    let accepted = false;
+  it('S16: 내 목록에 없던 스터디를 수락하면 새로 가입한 화면이다', async () => {
     const fake = installFakeApi({
       'GET /api/me': me,
-      'GET /api/studies': () =>
-        json(studyPage(accepted ? [study(21, '알고리즘 아침반'), study(99, '다른 스터디')] : [study(99, '다른 스터디')])),
+      'GET /api/studies': studyPage([study(99, '다른 스터디')]),
       'GET /api/invitations/tok-new': invitationPreview(),
-      'POST /api/invitations/tok-new/accept': () => {
-        accepted = true;
-        return json({ studyId: 21, myRole: 'MEMBER', judgedFrom: '2026-12-07' });
-      },
+      'POST /api/invitations/tok-new/accept': () => json({ studyId: 21, myRole: 'MEMBER', judgedFrom: '2026-12-07' }),
     });
 
     renderRoute('/invite#tok-new');
     fireEvent.click(await screen.findByRole('button', { name: '가입하기' }));
 
     expect(await screen.findByRole('heading', { name: '가입했어요' })).toBeTruthy();
-    const listRequests = fake.requests.filter((request) => new URL(request.url).pathname === '/api/studies');
-    expect(new URL(listRequests[0]?.url ?? 'http://x').searchParams.get('size')).toBe('50');
-    // 수락 뒤 목록을 다시 불러와 21이 들어와도 화면은 그대로다
-    await waitFor(() => {
-      expect(fake.requests.filter((request) => new URL(request.url).pathname === '/api/studies')).toHaveLength(2);
-    });
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(screen.getByRole('heading', { name: '가입했어요' })).toBeTruthy();
     expect(screen.queryByRole('heading', { name: '이미 가입한 스터디예요' })).toBeNull();
+    const listRequest = fake.requests.find((request) => new URL(request.url).pathname === '/api/studies');
+    expect(new URL(listRequest?.url ?? 'http://x').searchParams.get('size')).toBe('50');
   });
 
   it('S16: 로그인하지 않았으면 내 스터디 목록을 부르지 않는다', async () => {
@@ -220,7 +209,7 @@ describe('초대 수락 (화면 4)', () => {
     expect(fake.requests.some((request) => new URL(request.url).pathname === '/api/studies')).toBe(false);
   });
 
-  it('S16: 내 목록이 오기 전에 가입하기를 누르면 목록을 기다렸다가 수락하고 이미 멤버인지 가른다', async () => {
+  it('S16: 내 목록이 늦게 오면 기다렸다가 수락하고 이미 멤버인지 가른다', async () => {
     let releaseList: (() => void) | undefined;
     const fake = installFakeApi({
       'GET /api/me': me,
@@ -236,10 +225,10 @@ describe('초대 수락 (화면 4)', () => {
     const accepts = () => fake.requests.filter((request) => request.method === 'POST');
 
     renderRoute('/invite#tok-wait');
+    fireEvent.click(await screen.findByRole('button', { name: '가입하기' }));
     await waitFor(() => {
       expect(releaseList).toBeDefined();
     });
-    fireEvent.click(await screen.findByRole('button', { name: '가입하기' }));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(accepts()).toHaveLength(0);
 
@@ -305,79 +294,28 @@ describe('초대 수락 (화면 4)', () => {
     }
   });
 
-  it('S16: 내 목록을 다시 불러오는 중에 누르면 옛 목록 대신 새 목록으로 가른다', async () => {
-    let listCalls = 0;
-    let releaseList: (() => void) | undefined;
+  it('S16: 가입하기를 누를 때 내 목록을 새로 받는다 (화면을 연 뒤 다른 기기에서 나갔어도 지금 목록으로 가른다, 사람이 정함 2026-12-06)', async () => {
     const fake = installFakeApi({
       'GET /api/me': me,
-      'GET /api/studies': () => {
-        listCalls += 1;
-        if (listCalls === 1) {
-          return json(studyPage([study(21, '알고리즘 아침반')]));
-        }
-        return new Promise<Response>((resolve) => {
-          releaseList = () => {
-            resolve(json(studyPage([])));
-          };
-        });
-      },
-      'GET /api/invitations/tok-re': invitationPreview(),
-      'POST /api/invitations/tok-re/accept': () => json({ studyId: 21, myRole: 'MEMBER', judgedFrom: '2026-12-07' }),
+      'GET /api/studies': studyPage([]),
+      'GET /api/invitations/tok-fresh': invitationPreview(),
+      'POST /api/invitations/tok-fresh/accept': () => json({ studyId: 21, myRole: 'MEMBER', judgedFrom: '2026-12-07' }),
     });
+    const paths = () => fake.requests.map((request) => `${request.method} ${new URL(request.url).pathname}`);
 
-    const { queryClient } = renderRoute('/invite#tok-re');
-    const accepts = () => fake.requests.filter((request) => request.method === 'POST');
-    await waitFor(() => {
-      expect(queryClient.getQueryState(['studies', 'mine', 'ids'])?.status).toBe('success');
-    });
-    // 예: 같은 스터디의 다른 초대로 막 가입해 내 스터디 목록이 무효화되고 다시 불러오는 중
-    await act(async () => {
-      void queryClient.invalidateQueries({ queryKey: ['studies', 'mine'] });
-      await Promise.resolve();
-    });
-    await waitFor(() => {
-      expect(releaseList).toBeDefined();
-    });
-    fireEvent.click(screen.getByRole('button', { name: '가입하기' }));
+    renderRoute('/invite#tok-fresh');
+    const button = await screen.findByRole('button', { name: '가입하기' });
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(accepts()).toHaveLength(0);
-    act(() => {
-      releaseList?.();
-    });
+    // 화면을 열 때는 받지 않는다. 받아 둔 목록은 그 뒤 다른 기기에서 나가면 틀린다
+    expect(paths()).not.toContain('GET /api/studies');
+
+    fireEvent.click(button);
 
     expect(await screen.findByRole('heading', { name: '가입했어요' })).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: '이미 가입한 스터디예요' })).toBeNull();
-  });
-
-  it('S16: 규칙을 오래 읽고 눌러도 받아 둔 내 목록을 쓰고 다시 부르지 않는다', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    try {
-      let listCallsAtAccept: number | undefined;
-      const fake = installFakeApi({
-        'GET /api/me': me,
-        'GET /api/studies': studyPage([study(21, '알고리즘 아침반')]),
-        'GET /api/invitations/tok-long': invitationPreview(),
-        'POST /api/invitations/tok-long/accept': () => {
-          listCallsAtAccept = listCalls();
-          return json({ studyId: 21, myRole: 'MEMBER', judgedFrom: '2026-11-02' });
-        },
-      });
-      const listCalls = () => fake.requests.filter((request) => new URL(request.url).pathname === '/api/studies').length;
-
-      renderRoute('/invite#tok-long');
-      const button = await screen.findByRole('button', { name: '가입하기' });
-      await waitFor(() => {
-        expect(listCalls()).toBe(1);
-      });
-      await act(() => vi.advanceTimersByTimeAsync(31_000));
-      fireEvent.click(button);
-
-      expect(await screen.findByRole('heading', { name: '이미 가입한 스터디예요' })).toBeTruthy();
-      // 수락 전에는 목록을 다시 부르지 않는다 (수락 뒤 무효화로 다시 부르는 건 따로다)
-      expect(listCallsAtAccept).toBe(1);
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(screen.getByText('12월 7일부터 판정해요. 가입한 날은 판정하지 않아요.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '다음: GitHub 연결' })).toBeTruthy();
+    expect(paths().indexOf('GET /api/studies')).toBeGreaterThanOrEqual(0);
+    expect(paths().indexOf('GET /api/studies')).toBeLessThan(paths().indexOf('POST /api/invitations/tok-fresh/accept'));
   });
 
   it('S16: 가입 완료 화면은 내 목록을 다시 불러오기를 기다리지 않는다', async () => {

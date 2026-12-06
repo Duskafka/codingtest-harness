@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation } from 'react-router';
 import { ApiError, api, LOGIN_URL, unwrap, type Schemas } from '../api/client';
 import { useMe } from '../auth/useMe';
@@ -35,15 +35,6 @@ const MY_STUDY_IDS_LIMIT = 50;
 /** 수락 전에 내 목록을 기다리는 최대 시간. 넘기면 목록을 모르는 것으로 보고(새 가입 화면) 수락한다. 목록 API가 느리거나 멈춰도 가입은 막히지 않는다 */
 const MY_STUDY_IDS_WAIT_MS = 2000;
 
-/** 내 스터디 목록 첫 페이지의 id. 앞부분이 내 스터디 키라, 가입하면 목록과 함께 다시 불러온다 */
-const myStudyIdsQuery = queryOptions({
-  queryKey: [...myStudiesQueryKey, 'ids'],
-  queryFn: async () => {
-    const page = unwrap(await api.GET('/api/studies', { params: { query: { page: 0, size: MY_STUDY_IDS_LIMIT } } }));
-    return page.content.map((study) => study.id);
-  },
-});
-
 /** 주소의 # 뒤 토큰. 퍼센트 인코딩이 깨졌으면 빈 값(올바르지 않은 링크)이다. */
 function tokenOf(hash: string): string {
   try {
@@ -60,20 +51,18 @@ function Invitation({ token }: { token: string }) {
     queryFn: async () =>
       unwrap(await api.GET('/api/invitations/{token}', { params: { path: { token } } })),
   });
-  // 로그인했으면 내 목록을 미리 받아 둔다(수락할 때 쓴다). 로그인하지 않았으면 me.data가 null이다
-  useQuery({ ...myStudyIdsQuery, enabled: Boolean(me.data) });
   const queryClient = useQueryClient();
   const accept = useMutation({
     // 결과에 수락할 때의 기수 시작일과 수락 전 내 목록으로 가른 값을 담는다. 수락 뒤 미리보기(초대를 다 썼거나 만료)나
     // 내 목록을 다시 불러와도 이 값으로 그린다
     mutationFn: async (seasonStartDay: string) => {
-      // 수락은 멱등이라 응답만으로는 새 가입과 이미 멤버를 가르지 못한다. 수락 전 내 목록으로 가른다 (사람이 정함 2026-12-06)
-      const idsBeforeJoin = await myStudyIdsBeforeJoin(queryClient);
+      // 수락은 멱등이라 응답만으로는 새 가입과 이미 멤버를 가르지 못한다. 수락 직전 내 목록으로 가른다 (사람이 정함 2026-12-06)
+      const idsBeforeJoin = await myStudyIdsBeforeJoin();
       const accepted = unwrap(await api.POST('/api/invitations/{token}/accept', { params: { path: { token } } }));
       return { accepted, seasonStartDay, alreadyMember: idsBeforeJoin?.includes(accepted.studyId) ?? false };
     },
     onSuccess: () => {
-      // 기다리지 않는다. 앞부분이 같은 ['studies','mine','ids']도 다시 불러와, 기다리면 가입 완료 화면이 그만큼 늦게 뜬다
+      // 내 스터디 화면이 새 목록을 받게 한다. 가입 완료 화면은 이 재조회를 기다리지 않는다
       void queryClient.invalidateQueries({ queryKey: myStudiesQueryKey });
     },
   });
@@ -152,19 +141,24 @@ function Invitation({ token }: { token: string }) {
 }
 
 /**
- * 수락 전 내 스터디 id. 받아 둔 목록이 있으면 그대로 쓰고, 없거나 무효화됐으면 받아 온다(오는 중이면 그 요청을 기다린다).
- * 못 받거나(실패, 여기서는 다시 시도하지 않음) MY_STUDY_IDS_WAIT_MS 안에 오지 않으면 모른다(undefined, 새 가입으로 본다).
+ * 수락 직전 내 스터디 목록 첫 페이지의 id. 가입하기를 누를 때마다 새로 받는다. 화면을 연 뒤 다른 기기에서 그 스터디를
+ * 나갔다가 다시 가입하는 경우도 새 가입으로 가르기 위해서다 (사람이 정함 2026-12-06 "누를 때마다 새로 받기").
+ * 못 받거나(실패, 다시 시도하지 않음) MY_STUDY_IDS_WAIT_MS 안에 오지 않으면 모른다(undefined, 새 가입으로 본다).
  */
-async function myStudyIdsBeforeJoin(queryClient: QueryClient): Promise<readonly number[] | undefined> {
+async function myStudyIdsBeforeJoin(): Promise<readonly number[] | undefined> {
+  const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const giveUp = new Promise<undefined>((resolve) => {
     timer = setTimeout(() => {
+      controller.abort();
       resolve(undefined);
     }, MY_STUDY_IDS_WAIT_MS);
   });
+  const ids = api
+    .GET('/api/studies', { params: { query: { page: 0, size: MY_STUDY_IDS_LIMIT } }, signal: controller.signal })
+    .then((result) => unwrap(result).content.map((study) => study.id))
+    .catch(() => undefined);
   try {
-    // staleTime Infinity: 규칙을 오래 읽고 눌러도 받아 둔 목록을 쓴다. 숫자 staleTime은 무효화는 따른다('static'은 무시)
-    const ids = queryClient.query({ ...myStudyIdsQuery, retry: false, staleTime: Infinity }).catch(() => undefined);
     return await Promise.race([ids, giveUp]);
   } finally {
     clearTimeout(timer);
