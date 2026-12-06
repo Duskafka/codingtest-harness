@@ -106,6 +106,34 @@ describe('초대 수락 (화면 4)', () => {
     expect(screen.queryByText(/12월 3일부터/)).toBeNull();
   });
 
+  it('S16: 가입한 뒤 미리보기를 다시 불러오다 초대가 다 쓰여 410이 나도 가입 완료 화면을 그대로 보여 준다', async () => {
+    let previewCalls = 0;
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/invitations/tok-last': () => {
+        previewCalls += 1;
+        return previewCalls === 1 ? json(invitationPreview()) : problem(410, '사용 횟수를 다 쓴 초대예요.');
+      },
+      'POST /api/invitations/tok-last/accept': () => json({ studyId: 25, myRole: 'MEMBER', judgedFrom: '2026-12-03' }),
+    });
+
+    const { queryClient } = renderRoute('/invite#tok-last');
+
+    fireEvent.click(await screen.findByRole('button', { name: '가입하기' }));
+    await screen.findByRole('heading', { name: '가입했어요' });
+    // 창 포커스 등으로 미리보기를 다시 불러오는 경우. 다시 그려질 때까지 기다린다
+    await queryClient.refetchQueries({ queryKey: ['invitation', 'tok-last'] });
+    await waitFor(() => {
+      expect(queryClient.getQueryState(['invitation', 'tok-last'])?.status).toBe('error');
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(previewCalls).toBe(2);
+    expect(screen.getByRole('heading', { name: '가입했어요' })).toBeTruthy();
+    expect(screen.getByText(/12월 7일부터 판정해요/)).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('S16: 기수 중간에 가입하면 판정 시작일은 가입 다음 날이다', async () => {
     installFakeApi({
       'GET /api/me': me,

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { ApiError, api, LOGIN_URL, unwrap, type Schemas } from '../api/client';
 import { useMe } from '../auth/useMe';
@@ -45,6 +46,8 @@ function Invitation({ token }: { token: string }) {
       unwrap(await api.GET('/api/invitations/{token}', { params: { path: { token } } })),
   });
   const queryClient = useQueryClient();
+  // 수락할 때의 기수 시작일. 가입 완료 화면은 미리보기를 다시 불러와 실패해도(초대를 다 썼거나 만료) 이 값으로 그린다
+  const [seasonStartAtJoin, setSeasonStartAtJoin] = useState<string>();
   const accept = useMutation({
     mutationFn: async () =>
       unwrap(await api.POST('/api/invitations/{token}/accept', { params: { path: { token } } })),
@@ -53,8 +56,8 @@ function Invitation({ token }: { token: string }) {
     },
   });
 
-  if (accept.isSuccess && preview.isSuccess) {
-    return <Joined accepted={accept.data} seasonStartDay={preview.data.season.startDay} />;
+  if (accept.isSuccess && seasonStartAtJoin !== undefined) {
+    return <Joined accepted={accept.data} seasonStartDay={seasonStartAtJoin} />;
   }
   if (preview.isPending) {
     return <Loading />;
@@ -98,6 +101,7 @@ function Invitation({ token }: { token: string }) {
             type="button"
             className="button button-primary button-large"
             onClick={() => {
+              setSeasonStartAtJoin(invitation.season.startDay);
               accept.mutate();
             }}
             disabled={accept.isPending}
