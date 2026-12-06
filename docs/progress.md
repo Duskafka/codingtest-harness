@@ -2,6 +2,14 @@
 
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
+## 2026-12-06 S16 PR #58 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
+- 한 일: PR #58 스펙 변경 제안 1을 반영. product.md 2.6에 '그 밖의 화면 경로'(`/studies/new` 화면 3, `/invite#토큰` 화면 4, `/github` 화면 5)를 더함. 알림 링크 경로 네 개와 S16 만들 것 6은 그대로
+- 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎)
+- 사람이 정한 것 (2026-12-06, 지시 "이어서 해" 뒤 세션 선택지, 모두 Recommended): 범위 "세 경로 모두", Dependabot npm PR #59~#63은 "정리안만 가져오기"(병합·닫기는 사람)
+- 다음: 이 PR 병합(사람) → Dependabot npm 정리안을 사람에게 → S16 묶음 3 GitHub 연결(화면 5, `/github`)
+- 막힌 것: 없음
+- PR: #64
+
 ## 2026-12-06 S16 묶음 2: 스터디 만들기·초대 수락 (세션 2)
 - 한 일: 화면 3(`/studies/new`, 이름·모드·시작일 + '규칙 바꾸기' 펼침, R1 기본값, 만든 뒤 그룹이면 초대 링크 만들기·복사), 화면 4(`/invite#토큰`, 규칙 요약·예정된 변경·기수·만료, 가입, 404·410·409 안내, 가입 완료 → `/github`), 로그인 전 초대 토큰을 탭 sessionStorage에 두고 홈이 돌려보냄, `/github` 자리 화면, 만들 것 9 Dependabot npm, `deploy/README.md` 11번 '공개인지 확인'
 - 상태: 빌드 통과(백엔드 1018개, 백엔드 코드는 그대로). 프론트 테스트 68개(새 37개)·lint·typecheck·build 통과, 구현 전 새 테스트 모두 실패(기수 중간 가입 1개는 고치기 전에도 참). Playwright로 만들기·초대 링크 복사·로그인 전 초대 → 로그인 뒤 돌아옴 → 가입·정원·만료 흐름(가짜 API) 확인. Nginx `/api/invitations/` 접속 기록 끔(`nginx -t`, 실제 요청으로 접속 기록에 토큰 없음 확인)
@@ -135,13 +143,7 @@
 - PR: #37
 
 ## 2026-11-28 S13 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
-- 한 일: PR #35(병합)의 스펙 변경 제안 1~11을 문서에 반영. architecture 4.2(outbox 행을 넣는 통지는 같은 트랜잭션 리스너로 넣을 수 있음)·알려진 충돌 5번 다룸, data-model `notifications.created_at`·'알림 테이블 (S13)'(payload, 잠금 토큰, CHECK, 구독 재등록 이동·`failure_count`), api.md 4.4(`GET /api/me`에서 '알림 구독 상태'를 빼고 `GET /api/me/push-subscriptions` 행, '웹 푸시 구독' 요청·응답), security 9.7 푸시 도메인 규칙, 5.8(상태 그림 SKIPPED·EXPIRED는 SENDING에서, 표 SHARE_PROMPT 혼자 쓰기 없음·RULE_CHANGED 시점과 취소 키, 주의할 것 7줄), pseudocode '마감 전 알림'(탈퇴 제외, SOLO, 더 새 규칙 알림, 기기 여럿, 백오프), R2 한 마디, infra 9.6 VAPID 환경 변수 셋, H-04 메모, glossary 알림 채널
-- 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎)
-- 사람이 정한 것 (2026-11-28, 지시 "두 개 모두 병합했어 다음에 뭘 할까" 뒤 세션 선택지): 순서 "docs PR → S14 (Recommended)", 반영 범위 네 묶음 모두 "4.2 리스너·충돌 5번", "data-model·api.md", "5.8·pseudocode·R2", "9.7·9.6·glossary"(여러 개 고르는 질문, 추천 표시 없음)
-- 다음: 이 PR 병합 → 새 세션에서 S14(디스코드·결과 알림·공유 카드, 결정 게이트 없음, 첫 일은 `DAILY_RESULT` 방식 결정 제안서(알려진 충돌 2번, 사람이 정함 2026-11-28)). '한 세션에 단계 하나'라 S14는 이 세션에서 하지 않음
-- 막힌 것: 없음
-- 참고: 제안 목록 밖이라 넣지 않은 넷(5.8 흐름도·pseudocode의 '201'과 코드의 2xx, pseudocode `limit 100`과 코드 20, RULE_CHANGED 만료 24시간, 구독 주소를 등록 때만 검사)은 PR 열린 질문. 4.2 문구는 S14 결과 알림 방식을 미리 정하지 않게 '넣을 수 있어요'로 씀(PR 판단 기록). spec-reviewer '수정 필요' → 필수 2(24시간 만료, 등록 때만 검사를 스펙에서 빼고 열린 질문으로)와 고려 반영
-- PR: #36
+- 요약: PR #35 스펙 변경 제안 1~11 반영(architecture 4.2 리스너·충돌 5번, data-model 알림 테이블, api.md 구독 API, 9.7·9.6, 5.8·pseudocode 마감 전 알림, R2, glossary). 사람이 정함: 2026-11-28 세션 선택지(순서 "docs PR → S14", 네 묶음 모두). 제안 밖 넷은 PR 열린 질문. PR: #36
 
 ## 2026-11-27 S13 알림 기반과 웹 푸시 (세션 1/1)
 - 요약: V11(`notifications`, `push_subscriptions`), 마감 전 알림 생성(1분·ShedLock)·발송(5초·SKIP LOCKED, 백오프), RULE_CHANGED(같은 트랜잭션 리스너, 취소 키), 웹 푸시(zerodep, VAPID·aes128gcm, 허용 도메인), 구독 API 4개. 사람이 정함: 2026-11-27·28 세션 선택지(모두 Recommended). 빌드 통과(832개). PR: #35
