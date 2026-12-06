@@ -89,10 +89,12 @@ h1 {
 }
 
 .brand {
+  flex-shrink: 0;
   color: var(--ink);
   font-weight: 800;
   letter-spacing: -0.02em;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .user-menu {
@@ -526,4 +528,172 @@ h1 {
 .upcoming-from {
   margin: 0;
   font-weight: 600;
+}
+
+/* GitHub 연결 (화면 5) */
+
+.github h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.stack {
+  display: grid;
+  gap: 10px;
+}
+
+.notice-good {
+  border-color: var(--good);
+}
+
+.notice-warn {
+  border-color: var(--warn);
+}
+
+.user-menu-link {
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* 단계 안내: 번호 원 + 세로 줄. 실제로 이 순서로 해야 해서 순서 목록으로 그린다 */
+.connect-steps {
+  list-style: none;
+  counter-reset: step;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.connect-steps li {
+  counter-increment: step;
+  position: relative;
+  display: grid;
+  gap: 8px;
+  padding: 0 0 24px 44px;
+}
+
+.connect-steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid var(--accent);
+  background: var(--paper);
+  color: var(--accent);
+  font-weight: 800;
+  font-size: 0.95rem;
+}
+
+.connect-steps li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 15px;
+  top: 34px;
+  bottom: 4px;
+  width: 1px;
+  background: var(--line);
+}
+
+.connect-steps li:last-child {
+  padding-bottom: 0;
+}
+
+.github .connect-steps h2 {
+  margin: 3px 0 0;
+  font-size: 1.05rem;
+}
+
+.repo-list,
+.commit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.repo-list li + li,
+.commit-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.repo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.repo-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.repo-name {
+  margin: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.repo-main .badge {
+  margin-left: 8px;
+}
+
+.connected {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--good);
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.connected .repo-name {
+  font-size: 1.15rem;
+}
+
+.connected .actions {
+  margin-top: 6px;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.commit {
+  display: grid;
+  gap: 2px;
+  padding: 12px 16px;
+}
+
+.commit-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.commit-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.commit .status {
+  flex-shrink: 0;
+  font-size: 0.9rem;
 }

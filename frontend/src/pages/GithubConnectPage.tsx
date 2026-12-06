@@ -1,0 +1,495 @@
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router';
+import { api, unwrap, type Schemas } from '../api/client';
+import { useMe } from '../auth/useMe';
+import { browser } from '../browser';
+import { LoginFirst } from '../components/LoginFirst';
+import { ErrorNotice, Loading } from '../components/Notice';
+import { isBackFromGithubSetup } from '../github/setupReturn';
+import { formatInstant } from '../studies/ruleText';
+
+type Repositories = Schemas['RepositoriesResponse'];
+type LinkedRepository = Schemas['LinkedRepositoryResponse'];
+type Solve = Schemas['MySolveResponse'];
+
+/** 레포 목록 한 페이지의 크기. 서버 기본값과 같다 (최대 100). 개인 풀이 레포를 고르는 데 충분하다. */
+export const REPOSITORY_PAGE_SIZE = 30;
+
+export const repositoriesQueryKey = ['github', 'repositories'] as const;
+
+const recentSolvesQueryKey = ['me', 'solves', 'recent'] as const;
+
+/** 설치하고 돌아온 뒤 설치를 다시 확인하는 간격과 최대 시간 (사람이 정함 2026-12-06 "3초마다 최대 1분 자동"). */
+const SETUP_POLL_INTERVAL_MS = 3000;
+const SETUP_POLL_LIMIT_MS = 60_000;
+
+/** 테스트 커밋 확인에 쓸 내 풀이 수. 최근 것부터 이만큼 받아 GitHub로 받은 것만 {@link RECENT_COMMITS_SHOWN}개까지 보여 준다. */
+const RECENT_SOLVES_FETCHED = 20;
+const RECENT_COMMITS_SHOWN = 5;
+
+/** 백준허브 (references.md [S41]). */
+const BAEKJOONHUB_URL = 'https://github.com/BaekjoonHub/BaekjoonHub';
+
+const PLATFORM_NAMES: Record<string, string> = { BOJ: '백준', PROGRAMMERS: '프로그래머스', LEETCODE: 'LeetCode' };
+
+/**
+ * GitHub 연결 (화면 5, product.md 2.6): 단계 안내(백준허브 → 레포 → App 설치), 연결 상태, 테스트 커밋 확인 (5.2).
+ * 연결은 서명된 웹훅이 하고, 화면은 레포 목록 API(`GET /api/me/github/repositories`)로 상태만 보여 준다.
+ */
+export function GithubConnectPage() {
+  const me = useMe();
+  if (me.isPending) {
+    return <Loading />;
+  }
+  if (!me.data) {
+    return <LoginFirst title="GitHub 연결" reason="풀이 레포를 연결하려면 먼저 로그인해요." />;
+  }
+  return <GithubConnect />;
+}
+
+function GithubConnect() {
+  // 설치하고 돌아왔으면(홈이 라우터 상태로 알려 줌) 웹훅이 설치를 알릴 때까지 3초마다, 1분까지 다시 확인한다 (5.2 '웹훅 처리 완료까지 폴링')
+  const backFromSetup = isBackFromGithubSetup(useLocation().state);
+  const [polling, setPolling] = useState(backFromSetup);
+  useEffect(() => {
+    if (!polling) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      setPolling(false);
+    }, SETUP_POLL_LIMIT_MS);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [polling]);
+
+  const repositories = useInfiniteQuery({
+    queryKey: repositoriesQueryKey,
+    queryFn: async ({ pageParam }) =>
+      unwrap(
+        await api.GET('/api/me/github/repositories', {
+          params: { query: { page: pageParam, size: REPOSITORY_PAGE_SIZE } },
+        }),
+      ),
+    initialPageParam: 0,
+    getNextPageParam: (last) => {
+      const { number, totalPages } = last.repositories.page;
+      return number + 1 < totalPages ? number + 1 : undefined;
+    },
+    refetchInterval: (query) => (polling && !query.state.data?.pages[0]?.installation ? SETUP_POLL_INTERVAL_MS : false),
+  });
+
+  const queryClient = useQueryClient();
+  const [choosing, setChoosing] = useState(false);
+  const link = useMutation({
+    mutationFn: async (repoId: number) =>
+      unwrap(await api.PUT('/api/me/linked-repository', { body: { repoId } })),
+    onSuccess: (linked) => {
+      // 고른 레포를 목록에 바로 반영한다. 목록을 다시 받으면 GitHub를 또 부르므로 다시 받지 않는다
+      queryClient.setQueryData<InfiniteData<Repositories>>(repositoriesQueryKey, (old) => old && withLink(old, linked));
+      void queryClient.invalidateQueries({ queryKey: recentSolvesQueryKey });
+      setChoosing(false);
+    },
+  });
+
+  const pages = repositories.data?.pages ?? [];
+  const first = pages[0];
+  let body;
+  if (repositories.isPending) {
+    body = <Loading />;
+  } else if (first === undefined) {
+    body = (
+      <>
+        <ErrorNotice error={repositories.error} fallback="연결 상태를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요." />
+        <div className="actions">
+          <button
+            type="button"
+            className="button button-quiet"
+            onClick={() => {
+              void repositories.refetch();
+            }}
+            disabled={repositories.isFetching}
+          >
+            다시 시도
+          </button>
+        </div>
+      </>
+    );
+  } else if (!first.installation) {
+    body = (
+      <NotInstalled
+        notice={first.notice}
+        setup={polling ? 'checking' : backFromSetup ? 'notYet' : null}
+        rechecking={repositories.isFetching}
+        onRecheck={() => {
+          void repositories.refetch();
+        }}
+      />
+    );
+  } else if (first.installation.status !== 'ACTIVE' || first.linkedRepository?.status === 'SUSPENDED') {
+    body = <Suspended linked={first.linkedRepository ?? null} />;
+  } else if (first.linkedRepository && !choosing) {
+    body = (
+      <Connected
+        linked={first.linkedRepository}
+        guide={link.isSuccess ? link.data.guide : null}
+        onChange={() => {
+          link.reset();
+          setChoosing(true);
+        }}
+      />
+    );
+  } else {
+    body = (
+      <ChooseRepository
+        notice={first.notice}
+        choices={pages.flatMap((page) => page.repositories.content)}
+        hasMore={repositories.hasNextPage}
+        loadingMore={repositories.isFetchingNextPage}
+        loadMoreFailed={repositories.isFetchNextPageError}
+        onLoadMore={() => {
+          void repositories.fetchNextPage();
+        }}
+        linking={link.isPending}
+        linkError={link.isError ? link.error : null}
+        onLink={(repoId) => {
+          link.mutate(repoId);
+        }}
+        onCancel={
+          first.linkedRepository
+            ? () => {
+                link.reset();
+                setChoosing(false);
+              }
+            : null
+        }
+      />
+    );
+  }
+
+  return (
+    <section className="page github">
+      <h1>GitHub 연결</h1>
+      <p className="muted">풀이 레포를 연결하면 커밋할 때마다 자동으로 인증돼요.</p>
+      {body}
+    </section>
+  );
+}
+
+function withLink(data: InfiniteData<Repositories>, linked: Schemas['LinkResponse']): InfiniteData<Repositories> {
+  const linkedRepository: LinkedRepository = {
+    repoId: linked.repoId,
+    fullName: linked.fullName,
+    defaultBranch: linked.defaultBranch,
+    status: linked.status,
+  };
+  return {
+    ...data,
+    pages: data.pages.map((page) => ({
+      ...page,
+      linkedRepository,
+      repositories: {
+        ...page.repositories,
+        content: page.repositories.content.map((repo) => ({ ...repo, linked: repo.repoId === linked.repoId })),
+      },
+    })),
+  };
+}
+
+/** 설치 주소는 누를 때 받는다. 서명된 1회용 state가 붙어 있어 미리 받아 두면 만료되거나 다른 탭과 겹친다 (5.2). */
+function InstallButton({ label }: { label: string }) {
+  const install = useMutation({
+    mutationFn: async () => unwrap(await api.GET('/api/github/install-url')),
+    onSuccess: ({ url }) => {
+      browser.assign(url);
+    },
+  });
+  return (
+    <div className="actions">
+      <button
+        type="button"
+        className="button button-primary"
+        onClick={() => {
+          install.mutate();
+        }}
+        disabled={install.isPending}
+      >
+        {label}
+      </button>
+      {install.isError ? (
+        <ErrorNotice error={install.error} fallback="설치 주소를 받지 못했어요. 잠시 뒤 다시 눌러 주세요." />
+      ) : null}
+    </div>
+  );
+}
+
+function NotInstalled({
+  notice,
+  setup,
+  rechecking,
+  onRecheck,
+}: {
+  notice: string;
+  setup: 'checking' | 'notYet' | null;
+  rechecking: boolean;
+  onRecheck: () => void;
+}) {
+  return (
+    <>
+      {setup === 'checking' ? (
+        <p className="notice" role="status" aria-busy="true">
+          GitHub에서 설치를 확인하는 중이에요. 잠시만 기다려 주세요.
+        </p>
+      ) : null}
+      {setup === 'notYet' ? (
+        <div className="notice notice-warn stack" role="status">
+          <p>아직 설치를 확인하지 못했어요. GitHub에서 설치를 마쳤다면 잠시 뒤 다시 확인해 주세요.</p>
+          <div className="actions">
+            <button type="button" className="button button-quiet" onClick={onRecheck} disabled={rechecking}>
+              다시 확인
+            </button>
+          </div>
+        </div>
+      ) : null}
+      <ol className="connect-steps">
+        <li>
+          <h2>백준허브 설치</h2>
+          <p>
+            백준허브(BaekjoonHub) 같은 확장은 문제를 풀 때마다 풀이를 GitHub 레포에 커밋해 줘요. 아직 쓰지 않는다면 먼저
+            설치하고 풀이를 올릴 레포를 정해요.
+          </p>
+          <p>
+            <a href={BAEKJOONHUB_URL} target="_blank" rel="noopener noreferrer">
+              백준허브 안내 보기
+            </a>
+          </p>
+        </li>
+        <li>
+          <h2>풀이 레포 정하기</h2>
+          <p>백준허브가 커밋하는 개인 계정의 레포 하나를 풀이 레포로 써요. 한 사람에 레포 하나만 연결해요.</p>
+          <p className="hint">{notice}</p>
+        </li>
+        <li>
+          <h2>GitHub App 설치</h2>
+          <p>
+            설치 화면에서 &lsquo;Only select repositories&rsquo;를 고르고 풀이 레포만 선택해요. 레포를 하나만 고르면 바로
+            연결돼요.
+          </p>
+          <InstallButton label="GitHub App 설치하기" />
+        </li>
+      </ol>
+      <p className="muted">자동 업로드 확장을 쓰지 않으면 수동 인증으로도 시작할 수 있어요.</p>
+    </>
+  );
+}
+
+/** 설치나 연결이 정지됐다. 정지가 풀릴 때까지는 수동 인증으로 안내한다 (5.2 처리 순서 4). */
+function Suspended({ linked }: { linked: LinkedRepository | null }) {
+  return (
+    <div className="notice notice-warn stack" role="status">
+      <p>GitHub App 설치가 정지돼 있어요. GitHub 설정에서 정지를 풀면 다시 자동으로 인증돼요.</p>
+      {linked ? (
+        <p>
+          연결한 레포: <strong>{linked.fullName}</strong>
+        </p>
+      ) : null}
+      <p>그동안은 내 풀이에서 수동 인증으로 인증해 주세요.</p>
+    </div>
+  );
+}
+
+function ChooseRepository({
+  notice,
+  choices,
+  hasMore,
+  loadingMore,
+  loadMoreFailed,
+  onLoadMore,
+  linking,
+  linkError,
+  onLink,
+  onCancel,
+}: {
+  notice: string;
+  choices: Schemas['RepositoryResponse'][];
+  hasMore: boolean;
+  loadingMore: boolean;
+  loadMoreFailed: boolean;
+  onLoadMore: () => void;
+  linking: boolean;
+  linkError: unknown;
+  onLink: (repoId: number) => void;
+  onCancel: (() => void) | null;
+}) {
+  if (choices.length === 0 && !hasMore) {
+    // 설치는 했지만 GitHub App에 고른 레포가 없다 ('고른 레포'에서 모두 뺐거나 레포 없이 설치함)
+    return (
+      <div className="notice notice-warn stack" role="status">
+        <p>설치한 GitHub App에 고른 레포가 없어요. GitHub에서 풀이 레포를 더해 주세요.</p>
+        <InstallButton label="GitHub에서 레포 고르기" />
+      </div>
+    );
+  }
+  return (
+    <section className="stack" aria-labelledby="choose-repository">
+      <h2 id="choose-repository">풀이 레포 고르기</h2>
+      <p>백준허브가 커밋하는 레포 하나를 골라요. 한 사람에 레포 하나만 연결해요.</p>
+      <p className="hint">{notice}</p>
+      <ul className="repo-list">
+        {choices.map((repo) => (
+          <li key={repo.repoId} className="repo">
+            <div className="repo-main">
+              <span className="repo-name">{repo.fullName}</span>
+              <span className="hint">
+                기본 브랜치 {repo.defaultBranch}
+                {repo.private ? <span className="badge badge-quiet">비공개</span> : null}
+              </span>
+            </div>
+            {repo.linked ? (
+              <span className="status status-good">연결됨</span>
+            ) : (
+              <button
+                type="button"
+                className="button button-quiet"
+                aria-label={`${repo.fullName} 연결`}
+                onClick={() => {
+                  onLink(repo.repoId);
+                }}
+                disabled={linking}
+              >
+                연결
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {hasMore ? (
+        <div className="more">
+          <button type="button" className="button button-quiet" onClick={onLoadMore} disabled={loadingMore}>
+            더 보기
+          </button>
+          {loadMoreFailed && !loadingMore ? (
+            <span className="notice-inline" role="alert">
+              더 불러오지 못했어요. 더 보기를 다시 눌러 주세요.
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+      {linkError ? <ErrorNotice error={linkError} fallback="레포를 연결하지 못했어요. 잠시 뒤 다시 눌러 주세요." /> : null}
+      {onCancel ? (
+        <div className="actions">
+          <button type="button" className="button button-quiet" onClick={onCancel}>
+            그대로 두기
+          </button>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function Connected({
+  linked,
+  guide,
+  onChange,
+}: {
+  linked: LinkedRepository;
+  guide: string | null;
+  onChange: () => void;
+}) {
+  return (
+    <>
+      <div className="connected">
+        <span className="status status-good">연결됨</span>
+        <p className="repo-name">{linked.fullName}</p>
+        <p className="muted">기본 브랜치 {linked.defaultBranch}에 올라온 커밋으로 인증해요.</p>
+        <div className="actions">
+          <button type="button" className="button button-quiet" onClick={onChange}>
+            레포 바꾸기
+          </button>
+        </div>
+      </div>
+      {guide ? (
+        <p className="notice notice-good" role="status">
+          {guide}
+        </p>
+      ) : null}
+      <TestCommits />
+    </>
+  );
+}
+
+/**
+ * 테스트 커밋 확인 (2.5 '연결 직후 테스트 커밋 확인 화면'). push 웹훅으로 받은 최근 풀이를 보여 준다. 문제를 알아보지 못한 커밋은
+ * 확인 대기로 보이고, 내 풀이(화면 7)에서 문제를 지정한다 (사람이 정함 2026-12-06 "내 풀이 최근 기록 보여 주기").
+ */
+function TestCommits() {
+  const solves = useQuery({
+    queryKey: recentSolvesQueryKey,
+    queryFn: async () =>
+      unwrap(await api.GET('/api/me/solves', { params: { query: { size: RECENT_SOLVES_FETCHED } } })),
+    select: (page) => page.content.filter((solve) => solve.source === 'GITHUB').slice(0, RECENT_COMMITS_SHOWN),
+  });
+  return (
+    <section className="stack" aria-labelledby="test-commits">
+      <div className="section-head">
+        <h2 id="test-commits">테스트 커밋 확인</h2>
+        <button
+          type="button"
+          className="button button-quiet"
+          onClick={() => {
+            void solves.refetch();
+          }}
+          disabled={solves.isFetching}
+        >
+          다시 확인
+        </button>
+      </div>
+      <p className="muted">이 레포의 기본 브랜치에 커밋이 올라오면 받은 기록이 여기에 떠요.</p>
+      {solves.isPending ? (
+        <Loading />
+      ) : solves.isError ? (
+        <ErrorNotice error={solves.error} fallback="받은 커밋을 불러오지 못했어요. 다시 확인을 눌러 주세요." />
+      ) : solves.data.length === 0 ? (
+        <div className="empty">
+          <p>아직 받은 커밋이 없어요.</p>
+          <p className="muted">백준허브로 한 문제를 풀어 커밋하면 여기에 떠요.</p>
+        </div>
+      ) : (
+        <ul className="commit-list" aria-label="최근 받은 커밋">
+          {solves.data.map((solve) => (
+            <li key={solve.id} className="commit">
+              <div className="commit-head">
+                <span className="commit-title">{solveTitle(solve)}</span>
+                <SolveStatus status={solve.status} />
+              </div>
+              <span className="hint">{formatInstant(solve.receivedAt)}</span>
+              {solve.status === 'PENDING_IDENTIFICATION' ? (
+                <p className="hint">문제를 알아보지 못했어요. 내 풀이에서 문제를 지정하면 인증돼요.</p>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function solveTitle(solve: Solve): string {
+  if (solve.platform && solve.problemNo) {
+    const platform = PLATFORM_NAMES[solve.platform] ?? solve.platform;
+    return [platform, solve.problemNo, solve.title].filter(Boolean).join(' ');
+  }
+  return solve.rawPath ?? '문제를 알아보지 못한 커밋';
+}
+
+function SolveStatus({ status }: { status: Solve['status'] }) {
+  switch (status) {
+    case 'CONFIRMED':
+      return <span className="status status-good">인증됨</span>;
+    case 'PENDING_IDENTIFICATION':
+      return <span className="status status-warn">확인 대기</span>;
+    case 'IGNORED':
+      return <span className="status status-neutral">인증에 쓰지 않음</span>;
+  }
+}
