@@ -124,6 +124,10 @@ describe('GitHub 연결 (화면 5)', () => {
       expect(router.state.location.pathname).toBe('/github');
       expect(router.state.location.search).toBe('');
       expect(calls(fake, '/api/studies')).toBe(0);
+      // 확인을 시작하면 라우터 상태를 지워, 새로 고침이나 뒤로 가기로 다시 열 때는 자동 확인을 하지 않는다
+      await waitFor(() => {
+        expect(router.state.location.state).toBeNull();
+      });
 
       await act(() => vi.advanceTimersByTimeAsync(3000));
 
@@ -248,7 +252,7 @@ describe('GitHub 연결 (화면 5)', () => {
     });
   });
 
-  it('S16: 연결했으면 레포와 기본 브랜치, 최근 GitHub 커밋 기록(인증됨·확인 대기)을 보여 준다 (2.5 테스트 커밋 확인)', async () => {
+  it('S16: 연결했으면 레포와 기본 브랜치, 최근 GitHub 커밋 기록(확인됨·확인 대기)을 보여 준다 (2.5 테스트 커밋 확인)', async () => {
     const fake = installFakeApi({
       ...linkingApi([boj], linkedBoj),
       'GET /api/me/solves': solvePage([
@@ -276,7 +280,7 @@ describe('GitHub 연결 (화면 5)', () => {
     expect(items[0]?.textContent).toContain('확인 대기');
     expect(items[0]?.textContent).toContain('12월 6일 오후 1:00');
     expect(items[1]?.textContent).toContain('백준 1000 A+B');
-    expect(items[1]?.textContent).toContain('인증됨');
+    expect(items[1]?.textContent).toContain('확인됨');
     expect(screen.queryByText(/A-B/)).toBeNull();
     const solves = fake.requests.find((request) => new URL(request.url).pathname === SOLVES);
     expect(new URL(solves?.url ?? '').searchParams.get('size')).toBe('20');
@@ -359,7 +363,7 @@ describe('GitHub 연결 (화면 5)', () => {
     expect(await screen.findByRole('heading', { name: '백준허브 설치' })).toBeTruthy();
   });
 
-  it('S16: 레포가 한 페이지(30개)를 넘으면 더 보기로 다음 페이지를 불러온다', async () => {
+  it('S16: 레포가 한 페이지(100개)를 넘으면 더 보기로 다음 페이지를 불러온다', async () => {
     const fake = installFakeApi({
       'GET /api/me': me,
       'GET /api/me/github/repositories': (request) => {
@@ -370,7 +374,7 @@ describe('GitHub 연결 (화면 5)', () => {
             repositories: page === 0 ? [algo] : [boj],
             page,
             totalPages: 2,
-            totalElements: 31,
+            totalElements: 101,
           }),
         );
       },
@@ -385,8 +389,8 @@ describe('GitHub 연결 (화면 5)', () => {
       .filter((request) => new URL(request.url).pathname === REPOSITORIES)
       .map((request) => new URL(request.url).searchParams);
     expect(pages.map((params) => [params.get('page'), params.get('size')])).toEqual([
-      ['0', '30'],
-      ['1', '30'],
+      ['0', '100'],
+      ['1', '100'],
     ]);
   });
 

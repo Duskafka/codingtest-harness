@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { useLocation } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { api, unwrap, type Schemas } from '../api/client';
 import { useMe } from '../auth/useMe';
 import { browser } from '../browser';
@@ -13,8 +13,11 @@ type Repositories = Schemas['RepositoriesResponse'];
 type LinkedRepository = Schemas['LinkedRepositoryResponse'];
 type Solve = Schemas['MySolveResponse'];
 
-/** 레포 목록 한 페이지의 크기. 서버 기본값과 같다 (최대 100). 개인 풀이 레포를 고르는 데 충분하다. */
-export const REPOSITORY_PAGE_SIZE = 30;
+/**
+ * 레포 목록 한 페이지의 크기. 서버 최대값(GitHub per_page 최대)이다. 서버는 목록 전체가 첫 페이지에 다 보일 때만 빠진 연결 레포를
+ * 끊으므로(5.2 처리 순서 4, 사람이 정함 2026-11-23) 크게 받아 그 판단이 레포 100개까지 되게 한다.
+ */
+export const REPOSITORY_PAGE_SIZE = 100;
 
 export const repositoriesQueryKey = ['github', 'repositories'] as const;
 
@@ -50,8 +53,16 @@ export function GithubConnectPage() {
 
 function GithubConnect() {
   // 설치하고 돌아왔으면(홈이 라우터 상태로 알려 줌) 웹훅이 설치를 알릴 때까지 3초마다, 1분까지 다시 확인한다 (5.2 '웹훅 처리 완료까지 폴링')
-  const backFromSetup = isBackFromGithubSetup(useLocation().state);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [backFromSetup] = useState(() => isBackFromGithubSetup(location.state));
   const [polling, setPolling] = useState(backFromSetup);
+  // 받은 표시는 지운다. 새로 고침이나 뒤로 가기로 다시 열 때는 설치하고 돌아온 것이 아니므로 자동 확인을 하지 않는다
+  useEffect(() => {
+    if (isBackFromGithubSetup(location.state)) {
+      void navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.state, location.pathname, navigate]);
   useEffect(() => {
     if (!polling) {
       return;
@@ -445,7 +456,7 @@ function TestCommits() {
           다시 확인
         </button>
       </div>
-      <p className="muted">이 레포의 기본 브랜치에 커밋이 올라오면 받은 기록이 여기에 떠요.</p>
+      <p className="muted">GitHub에서 받은 최근 커밋이에요. 이 레포의 기본 브랜치에 커밋하면 여기에 떠요.</p>
       {solves.isPending ? (
         <Loading />
       ) : solves.isError ? (
@@ -486,7 +497,8 @@ function solveTitle(solve: Solve): string {
 function SolveStatus({ status }: { status: Solve['status'] }) {
   switch (status) {
     case 'CONFIRMED':
-      return <span className="status status-good">인증됨</span>;
+      // 문제를 알아봤다는 뜻이다. 그날 스터디에 셌는지(배정)는 오늘 현황에서 본다
+      return <span className="status status-good">확인됨</span>;
     case 'PENDING_IDENTIFICATION':
       return <span className="status status-warn">확인 대기</span>;
     case 'IGNORED':
