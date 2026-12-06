@@ -10,10 +10,11 @@ import { formatInstant, formatStudyDay, ruleLines } from '../studies/ruleText';
 
 /**
  * 초대 수락 (화면 4, product.md 2.6): 스터디 이름, 규칙 요약(예정된 변경 포함), 가입. 규칙을 가입 전에 보여 줘 분쟁을 줄인다 (5.1).
- * 주소는 `/invite#토큰`이다. 토큰은 # 뒤라 서버 접속 기록에 남지 않는다 (사람이 정함 2026-12-06).
+ * 주소는 `/invite#토큰`이다 (사람이 정함 2026-12-06). 화면 요청에는 토큰이 없고, 토큰을 경로에 싣는 미리보기·수락 API는
+ * Nginx 접속 기록에서 뺀다 (invite/pendingInvite.ts invitePath).
  */
 export function InvitePage() {
-  const token = decodeURIComponent(useLocation().hash.replace(/^#/, ''));
+  const token = tokenOf(useLocation().hash);
   if (token === '') {
     return (
       <section className="page">
@@ -25,6 +26,15 @@ export function InvitePage() {
     );
   }
   return <Invitation token={token} />;
+}
+
+/** 주소의 # 뒤 토큰. 퍼센트 인코딩이 깨졌으면 빈 값(올바르지 않은 링크)이다. */
+function tokenOf(hash: string): string {
+  try {
+    return decodeURIComponent(hash.replace(/^#/, ''));
+  } catch {
+    return '';
+  }
 }
 
 function Invitation({ token }: { token: string }) {
@@ -43,8 +53,8 @@ function Invitation({ token }: { token: string }) {
     },
   });
 
-  if (accept.isSuccess) {
-    return <Joined accepted={accept.data} />;
+  if (accept.isSuccess && preview.isSuccess) {
+    return <Joined accepted={accept.data} seasonStartDay={preview.data.season.startDay} />;
   }
   if (preview.isPending) {
     return <Loading />;
@@ -80,7 +90,7 @@ function Invitation({ token }: { token: string }) {
       ) : null}
       <p className="muted">
         {invitation.study.timezone === 'Asia/Seoul' ? '시각은 한국 시간 기준이에요.' : `시각은 ${invitation.study.timezone} 기준이에요.`}{' '}
-        이 초대는 {formatInstant(invitation.expiresAt)}까지 쓸 수 있어요.
+        이 초대는 {formatInstant(invitation.expiresAt, invitation.study.timezone)}까지 쓸 수 있어요.
       </p>
       {me.data ? (
         <div className="actions">
@@ -138,12 +148,31 @@ function PreviewError({ error }: { error: unknown }) {
   return <ErrorNotice error={error} fallback="초대를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요." />;
 }
 
-/** 가입 완료. 다음은 GitHub 연결이다 (5.1 '가입 완료, GitHub 연결 안내로 이동', 화면 5 주소 /github, 사람이 정함 2026-12-06). */
-function Joined({ accepted }: { accepted: Schemas['AcceptInvitationResponse'] }) {
+/**
+ * 가입 완료. 다음은 GitHub 연결이다 (5.1 '가입 완료, GitHub 연결 안내로 이동', 화면 5 주소 /github, 사람이 정함 2026-12-06).
+ * 판정 시작일은 judgedFrom(가입 다음 스터디 일, R14)과 미리보기의 기수 시작일(시작 전이면 1기) 중 늦은 날이다. 1기 시작 전 날은
+ * 기수 밖이라 판정하지 않는다 (R9, 사람이 정함 2026-12-06 "judgedFrom과 기수 시작일 중 늦은 날").
+ */
+function Joined({ accepted, seasonStartDay }: { accepted: Schemas['AcceptInvitationResponse']; seasonStartDay: string }) {
+  if (accepted.myRole === 'OWNER') {
+    // 수락은 멱등이라 방장이 자기 링크를 열어 눌러도 200이다 (5.1)
+    return (
+      <section className="page">
+        <h1>이미 방장인 스터디예요</h1>
+        <p className="muted">이 링크를 스터디 카톡방에 공유하면 멤버가 가입해요.</p>
+        <p>
+          <Link to={`/studies/${String(accepted.studyId)}/today`} className="button button-quiet">
+            오늘 현황 보기
+          </Link>
+        </p>
+      </section>
+    );
+  }
+  const firstJudgedDay = accepted.judgedFrom > seasonStartDay ? accepted.judgedFrom : seasonStartDay;
   return (
     <section className="page">
       <h1>가입했어요</h1>
-      <p>{formatStudyDay(accepted.judgedFrom)}부터 판정해요. 가입한 날은 판정하지 않아요.</p>
+      <p>{formatStudyDay(firstJudgedDay)}부터 판정해요. 가입한 날은 판정하지 않아요.</p>
       <p className="muted">풀이를 자동으로 인증하려면 GitHub 풀이 레포를 연결해요.</p>
       <div className="actions">
         <Link to="/github" className="button button-primary">

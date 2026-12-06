@@ -181,4 +181,31 @@ describe('스터디 만들기 (화면 3)', () => {
     expect(await within(main).findByRole('link', { name: 'GitHub로 로그인' })).toBeTruthy();
     expect(within(main).queryByLabelText('스터디 이름')).toBeNull();
   });
+
+  it('S16: 로그인 전 안내에도 받는 정보와 개인정보처리방침 링크가 보인다 (2.6 화면 1과 같게)', async () => {
+    installFakeApi({ 'GET /api/me': loggedOut });
+
+    renderRoute('/studies/new');
+
+    const main = await screen.findByRole('main');
+    expect(await within(main).findByText(/GitHub ID·이름·프로필 사진/)).toBeTruthy();
+    expect(within(main).getByRole('link', { name: '개인정보처리방침' }).getAttribute('href')).toBe('/privacy');
+  });
+
+  it('S16: 초대 링크 만료 시각은 스터디 시간대로 보여 준다', async () => {
+    installFakeApi({
+      'GET /api/me': me,
+      'POST /api/studies': () => json(studyDetail(16, 'UTC 반', { timezone: 'UTC' }), 201),
+      'POST /api/studies/16/invitations': () =>
+        json({ id: 2, token: 'tok-utc', expiresAt: '2026-12-13T03:00:00Z', maxUses: 30 }, 201),
+    });
+
+    renderRoute('/studies/new');
+
+    fireEvent.change(await screen.findByLabelText('스터디 이름'), { target: { value: 'UTC 반' } });
+    fireEvent.click(screen.getByRole('button', { name: '스터디 만들기' }));
+    fireEvent.click(await screen.findByRole('button', { name: '초대 링크 만들기' }));
+
+    expect(await screen.findByText(/12월 13일 오전 3:00까지/)).toBeTruthy();
+  });
 });

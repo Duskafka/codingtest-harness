@@ -23,7 +23,10 @@ export function takePendingInvite(): string | null {
   }
 }
 
-/** 초대 화면 주소. 토큰은 # 뒤에 둬 서버 접속 기록에 남지 않게 한다 (사람이 정함 2026-12-06 "/invite#토큰"). */
+/**
+ * 초대 화면 주소. 토큰은 # 뒤에 둔다 (사람이 정함 2026-12-06 "/invite#토큰"). 그래서 화면을 여는 요청과 Referer에는 토큰이 없다.
+ * 미리보기·수락 API는 경로에 토큰을 실어 보내므로, 그 경로는 Nginx 접속 기록에서 뺀다 (deploy/web/nginx/default.conf).
+ */
 export function invitePath(token: string): string {
   return `/invite#${token}`;
 }

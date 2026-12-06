@@ -22,16 +22,18 @@ export function formatStudyDay(day: string): string {
   return `${String(month)}월 ${String(date)}일`;
 }
 
-const instantFormat = new Intl.DateTimeFormat('ko-KR', {
-  month: 'long',
-  day: 'numeric',
-  hour: 'numeric',
-  minute: '2-digit',
-});
-
-/** 시각을 브라우저 지역 시간으로 "12월 13일 오후 12:00". */
-export function formatInstant(instant: string): string {
-  return instantFormat.format(new Date(instant));
+/**
+ * 시각을 "12월 13일 오후 12:00"으로. 시간대를 주면 그 시간대(스터디 시간대)로, 안 주면 브라우저 지역 시간으로 보인다.
+ * 초대·스터디 화면은 "시각은 스터디 시간대 기준"이라고 안내하므로 스터디 시간대를 넘긴다.
+ */
+export function formatInstant(instant: string, timeZone?: string): string {
+  return new Intl.DateTimeFormat('ko-KR', {
+    month: 'long',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone,
+  }).format(new Date(instant));
 }
 
 function penaltyText(rule: Pick<Rule, 'penaltyType' | 'fineAmount'>): string {

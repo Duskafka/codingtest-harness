@@ -6,6 +6,7 @@ import { useMe } from '../auth/useMe';
 import { ErrorNotice, Loading } from '../components/Notice';
 import { invitePath } from '../invite/pendingInvite';
 import { DAYS_OF_WEEK, formatInstant, formatStudyDay, ruleLines } from '../studies/ruleText';
+import { RECEIVED_INFO } from './LandingPage';
 import { myStudiesQueryKey } from './MyStudiesPage';
 
 type RuleRequest = Required<{ [K in keyof Schemas['RuleRequest']]: NonNullable<Schemas['RuleRequest'][K]> }>;
@@ -46,6 +47,9 @@ export function CreateStudyPage() {
           <a className="button button-primary" href={LOGIN_URL}>
             GitHub로 로그인
           </a>
+        </p>
+        <p className="landing-consent">
+          받는 정보: {RECEIVED_INFO}뿐이에요. <Link to="/privacy">개인정보처리방침</Link>
         </p>
       </section>
     );
@@ -291,7 +295,7 @@ function Created({ study }: { study: Schemas['StudyDetailResponse'] }) {
         {study.name} · {String(study.season.seq)}기 {formatStudyDay(study.season.startDay)} ~ {formatStudyDay(study.season.endDay)}
       </p>
       {study.mode === 'GROUP' ? (
-        <InviteLink studyId={study.id} />
+        <InviteLink studyId={study.id} timeZone={study.timezone} />
       ) : (
         <p className="muted">혼자 쓰기 스터디라 초대는 없어요.</p>
       )}
@@ -304,7 +308,7 @@ function Created({ study }: { study: Schemas['StudyDetailResponse'] }) {
   );
 }
 
-function InviteLink({ studyId }: { studyId: number }) {
+function InviteLink({ studyId, timeZone }: { studyId: number; timeZone: string }) {
   const [copied, setCopied] = useState(false);
   const invite = useMutation({
     mutationFn: async () =>
@@ -364,7 +368,7 @@ function InviteLink({ studyId }: { studyId: number }) {
         </button>
       </div>
       <p className="hint">
-        {formatInstant(invite.data.expiresAt)}까지, {String(invite.data.maxUses)}명까지 쓸 수 있어요. 이 링크는 지금만 보여요. 잃어버리면
+        {formatInstant(invite.data.expiresAt, timeZone)}까지, {String(invite.data.maxUses)}명까지 쓸 수 있어요. 이 링크는 지금만 보여요. 잃어버리면
         새로 만들어요.
       </p>
     </div>

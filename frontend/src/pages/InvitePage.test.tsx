@@ -91,6 +91,72 @@ describe('초대 수락 (화면 4)', () => {
     expect(accept?.headers.get('X-XSRF-TOKEN')).toBe('tok-csrf');
   });
 
+  it('S16: 1기 시작 전에 가입하면 판정 시작일은 가입 다음 날이 아니라 1기 시작일이다 (R9, 사람이 정함 2026-12-06)', async () => {
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/invitations/tok-early': invitationPreview(),
+      'POST /api/invitations/tok-early/accept': () => json({ studyId: 22, myRole: 'MEMBER', judgedFrom: '2026-12-03' }),
+    });
+
+    renderRoute('/invite#tok-early');
+
+    fireEvent.click(await screen.findByRole('button', { name: '가입하기' }));
+
+    expect(await screen.findByText(/12월 7일부터 판정해요/)).toBeTruthy();
+    expect(screen.queryByText(/12월 3일부터/)).toBeNull();
+  });
+
+  it('S16: 기수 중간에 가입하면 판정 시작일은 가입 다음 날이다', async () => {
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/invitations/tok-mid': invitationPreview(),
+      'POST /api/invitations/tok-mid/accept': () => json({ studyId: 23, myRole: 'MEMBER', judgedFrom: '2026-12-15' }),
+    });
+
+    renderRoute('/invite#tok-mid');
+
+    fireEvent.click(await screen.findByRole('button', { name: '가입하기' }));
+
+    expect(await screen.findByText(/12월 15일부터 판정해요/)).toBeTruthy();
+  });
+
+  it('S16: 방장이 자기 초대 링크로 가입하면 이미 방장인 스터디라고 알린다 (수락은 멱등, 5.1)', async () => {
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/invitations/tok-owner': invitationPreview(),
+      'POST /api/invitations/tok-owner/accept': () => json({ studyId: 24, myRole: 'OWNER', judgedFrom: '2026-12-07' }),
+    });
+
+    renderRoute('/invite#tok-owner');
+
+    fireEvent.click(await screen.findByRole('button', { name: '가입하기' }));
+
+    expect(await screen.findByRole('heading', { name: '이미 방장인 스터디예요' })).toBeTruthy();
+  });
+
+  it('S16: 초대 만료 시각은 스터디 시간대로 보여 준다', async () => {
+    installFakeApi({
+      'GET /api/me': loggedOut,
+      'GET /api/invitations/tok-utc': invitationPreview({
+        study: { name: 'UTC 스터디', timezone: 'UTC' },
+        expiresAt: '2026-12-13T03:00:00Z',
+      }),
+    });
+
+    renderRoute('/invite#tok-utc');
+
+    expect(await screen.findByText(/12월 13일 오전 3:00까지/)).toBeTruthy();
+    expect(screen.getByText(/UTC 기준/)).toBeTruthy();
+  });
+
+  it('S16: 퍼센트 인코딩이 깨진 초대 주소(#%)는 올바르지 않은 링크라고 알린다', async () => {
+    installFakeApi({ 'GET /api/me': loggedOut });
+
+    renderRoute('/invite#%');
+
+    expect((await screen.findByRole('alert')).textContent).toContain('초대 링크가 올바르지 않아요');
+  });
+
   it('S16: 만료·철회·다 쓴 초대는 서버 안내를 보여 주고 가입 버튼을 보여 주지 않는다 (410)', async () => {
     installFakeApi({ 'GET /api/me': me, 'GET /api/invitations/tok-6': () => problem(410, '만료된 초대예요.') });
 
