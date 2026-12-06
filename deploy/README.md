@@ -132,7 +132,7 @@ env 파일을 셋으로 나눈 건 컨테이너가 자기 비밀만 보게 하�
     - **업로드 실패 알림이 왔는데 백업이 있을 때:** 백업 스크립트는 업로드를 3번까지 다시 보내요. 첫 업로드가 저장됐는데 응답만 잃으면, 다시 보낸 업로드가 같은 키를 덮어쓰는 셈이라 잠금에 막혀 409가 나요. 그러면 '❌ 백업 실패 (R2 업로드)'가 와도 백업은 있어요. 이 알림이 오면 먼저 대시보드에서 그 시각의 객체가 있는지 봐요.
     - **버킷을 비우거나 지울 때:** 잠금 규칙이 있으면 버킷을 비우지 못해요. 대시보드에서 잠금 규칙부터 지워요.
     - 근거: Cloudflare 문서 [Bucket locks](https://developers.cloudflare.com/r2/buckets/bucket-locks/)("Bucket lock rules take precedence over lifecycle rules", 막힌 요청은 HTTP 409 `ObjectLockedByBucketPolicy`), [Object lifecycles](https://developers.cloudflare.com/r2/buckets/object-lifecycles/), [API 토큰 권한](https://developers.cloudflare.com/r2/api/tokens/)
-11. **GHCR 패키지 공개:** master에 처음 병합되면 CI가 `ghcr.io/duskafka/studybot`과 `ghcr.io/duskafka/studybot-web`을 만들어요. GitHub의 각 패키지 설정에서 visibility를 **Public**으로 바꿔요. 서버는 로그인하지 않고 받아요(사람이 정함, 2026-12-04 S17 세션).
+11. **GHCR 패키지가 공개인지 확인:** master에 처음 병합되면 CI가 `ghcr.io/duskafka/studybot`과 `ghcr.io/duskafka/studybot-web`을 만들어요. 서버는 로그인하지 않고 받으니 두 패키지의 visibility가 **Public**이어야 해요(사람이 정함, 2026-12-04 S17 세션). 2026-12-05 첫 master 실행에서 두 패키지는 이미 공개로 만들어졌어요. GitHub의 각 패키지 설정에서 Public인지 보고, Private이면 Public으로 바꿔요.
 12. **systemd 타이머:**
 
     ```bash
