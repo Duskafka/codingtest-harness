@@ -26,7 +26,8 @@ export function InvitePage() {
       </section>
     );
   }
-  return <Invitation token={token} />;
+  // 같은 탭에서 다른 초대(#토큰)를 열면 가입 상태를 새로 시작한다. 같은 초대의 미리보기 재조회에는 상태를 그대로 둔다
+  return <Invitation key={token} token={token} />;
 }
 
 /** 이미 멤버인지 볼 내 스터디 수. 서버 페이지 크기 최대값이다. 이보다 많이 가입했으면 넘친 스터디는 새 가입 화면으로 보인다 */

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { defaultRule, invitationPreview, me, study, studyPage } from '../test/fixtures';
 import { installFakeApi, json, loggedOut, problem } from '../test/fakeApi';
@@ -202,6 +202,25 @@ describe('초대 수락 (화면 4)', () => {
     expect(await screen.findByRole('heading', { name: '가입했어요' })).toBeTruthy();
     const listRequest = fake.requests.find((request) => new URL(request.url).pathname === '/api/studies');
     expect(new URL(listRequest?.url ?? 'http://x').searchParams.get('size')).toBe('50');
+  });
+
+  it('S16: 가입한 뒤 같은 탭에서 다른 초대 링크(#토큰)를 열면 그 초대의 미리보기를 보여 준다', async () => {
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/invitations/tok-a': invitationPreview(),
+      'POST /api/invitations/tok-a/accept': () => json({ studyId: 21, myRole: 'MEMBER', judgedFrom: '2026-12-07' }),
+      'GET /api/invitations/tok-b': invitationPreview({ study: { name: '저녁 스터디', timezone: 'Asia/Seoul' } }),
+    });
+
+    const { router } = renderRoute('/invite#tok-a');
+    fireEvent.click(await screen.findByRole('button', { name: '가입하기' }));
+    expect(await screen.findByRole('heading', { name: '가입했어요' })).toBeTruthy();
+
+    await act(() => router.navigate('/invite#tok-b'));
+
+    expect(await screen.findByRole('heading', { name: '저녁 스터디' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '가입하기' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: '가입했어요' })).toBeNull();
   });
 
   it('S16: 초대 만료 시각은 스터디 시간대로 보여 준다', async () => {
