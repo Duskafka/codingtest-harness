@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createQueryClient } from '../queryClient';
 import { defaultRule, invitationPreview, me, study, studyPage } from '../test/fixtures';
 import { installFakeApi, json, loggedOut, problem } from '../test/fakeApi';
 import { renderRoute } from '../test/render';
@@ -262,6 +263,87 @@ describe('초대 수락 (화면 4)', () => {
     fireEvent.click(await screen.findByRole('button', { name: '가입하기' }));
 
     expect(await screen.findByRole('heading', { name: '가입했어요' })).toBeTruthy();
+  });
+
+  it('S16: 내 목록이 오지 않아도 가입은 막히지 않는다 (2초 기다린 뒤 새 가입으로 수락)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      installFakeApi({
+        'GET /api/me': me,
+        'GET /api/studies': () => new Promise<Response>(() => undefined),
+        'GET /api/invitations/tok-hang': invitationPreview(),
+        'POST /api/invitations/tok-hang/accept': () => json({ studyId: 21, myRole: 'MEMBER', judgedFrom: '2026-12-07' }),
+      });
+
+      renderRoute('/invite#tok-hang');
+      fireEvent.click(await screen.findByRole('button', { name: '가입하기' }));
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+
+      expect(await screen.findByRole('heading', { name: '가입했어요' }, { timeout: 300 })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('S16: 운영 재시도 설정에서 내 목록이 5xx여도 가입은 2초 안에 끝난다', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      installFakeApi({
+        'GET /api/me': me,
+        'GET /api/studies': () => problem(500, '잠시 뒤 다시 시도해 주세요.'),
+        'GET /api/invitations/tok-5xx': invitationPreview(),
+        'POST /api/invitations/tok-5xx/accept': () => json({ studyId: 21, myRole: 'MEMBER', judgedFrom: '2026-12-07' }),
+      });
+
+      renderRoute('/invite#tok-5xx', createQueryClient());
+      fireEvent.click(await screen.findByRole('button', { name: '가입하기' }));
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+
+      expect(await screen.findByRole('heading', { name: '가입했어요' }, { timeout: 300 })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('S16: 내 목록을 다시 불러오는 중에 누르면 옛 목록 대신 새 목록으로 가른다', async () => {
+    let listCalls = 0;
+    let releaseList: (() => void) | undefined;
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/studies': () => {
+        listCalls += 1;
+        if (listCalls === 1) {
+          return json(studyPage([study(21, '알고리즘 아침반')]));
+        }
+        return new Promise<Response>((resolve) => {
+          releaseList = () => {
+            resolve(json(studyPage([])));
+          };
+        });
+      },
+      'GET /api/invitations/tok-re': invitationPreview(),
+      'POST /api/invitations/tok-re/accept': () => json({ studyId: 21, myRole: 'MEMBER', judgedFrom: '2026-12-07' }),
+    });
+
+    const { queryClient } = renderRoute('/invite#tok-re');
+    await waitFor(() => {
+      expect(queryClient.getQueryState(['studies', 'mine', 'ids'])?.status).toBe('success');
+    });
+    // 예: 같은 스터디의 다른 초대로 막 가입해 내 스터디 목록이 무효화되고 다시 불러오는 중
+    await act(async () => {
+      void queryClient.invalidateQueries({ queryKey: ['studies', 'mine'] });
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(releaseList).toBeDefined();
+    });
+    fireEvent.click(screen.getByRole('button', { name: '가입하기' }));
+    act(() => {
+      releaseList?.();
+    });
+
+    expect(await screen.findByRole('heading', { name: '가입했어요' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: '이미 가입한 스터디예요' })).toBeNull();
   });
 
   it('S16: 가입 완료 화면은 내 목록을 다시 불러오기를 기다리지 않는다', async () => {

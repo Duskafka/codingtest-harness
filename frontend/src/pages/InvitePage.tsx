@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Link, useLocation } from 'react-router';
 import { ApiError, api, LOGIN_URL, unwrap, type Schemas } from '../api/client';
 import { useMe } from '../auth/useMe';
@@ -32,6 +32,9 @@ export function InvitePage() {
 /** 이미 멤버인지 볼 내 스터디 수. 서버 페이지 크기 최대값이다. 이보다 많이 가입했으면 넘친 스터디는 새 가입 화면으로 보인다 */
 const MY_STUDY_IDS_LIMIT = 50;
 
+/** 수락 전에 내 목록을 기다리는 최대 시간. 넘기면 목록을 모르는 것으로 보고(새 가입 화면) 수락한다. 목록 API가 느리거나 멈춰도 가입은 막히지 않는다 */
+const MY_STUDY_IDS_WAIT_MS = 2000;
+
 /** 내 스터디 목록 첫 페이지의 id. 앞부분이 내 스터디 키라, 가입하면 목록과 함께 다시 불러온다 */
 const myStudyIdsQuery = queryOptions({
   queryKey: [...myStudiesQueryKey, 'ids'],
@@ -64,11 +67,8 @@ function Invitation({ token }: { token: string }) {
     // 결과에 수락할 때의 기수 시작일과 수락 전 내 목록으로 가른 값을 담는다. 수락 뒤 미리보기(초대를 다 썼거나 만료)나
     // 내 목록을 다시 불러와도 이 값으로 그린다
     mutationFn: async (seasonStartDay: string) => {
-      // 수락은 멱등이라 응답만으로는 새 가입과 이미 멤버를 가르지 못한다. 수락 전 내 목록으로 가른다 (사람이 정함 2026-12-06).
-      // 받아 둔 목록이 있으면 그대로 쓰고, 오는 중이면 기다린다. 못 받으면(실패) 첫 페이지에 없을 때처럼 새 가입으로 본다
-      const idsBeforeJoin = await queryClient
-        .query({ ...myStudyIdsQuery, staleTime: 'static' })
-        .catch(() => undefined);
+      // 수락은 멱등이라 응답만으로는 새 가입과 이미 멤버를 가르지 못한다. 수락 전 내 목록으로 가른다 (사람이 정함 2026-12-06)
+      const idsBeforeJoin = await myStudyIdsBeforeJoin(queryClient);
       const accepted = unwrap(await api.POST('/api/invitations/{token}/accept', { params: { path: { token } } }));
       return { accepted, seasonStartDay, alreadyMember: idsBeforeJoin?.includes(accepted.studyId) ?? false };
     },
@@ -149,6 +149,24 @@ function Invitation({ token }: { token: string }) {
       )}
     </section>
   );
+}
+
+/**
+ * 수락 전 내 스터디 id. 받아 둔 목록이 새것이면 그대로 쓰고, 오는 중이거나(무효화 뒤 재조회 포함) 오래됐으면 받아 온다.
+ * 못 받거나(실패, 여기서는 다시 시도하지 않음) MY_STUDY_IDS_WAIT_MS 안에 오지 않으면 모른다(undefined, 새 가입으로 본다).
+ */
+async function myStudyIdsBeforeJoin(queryClient: QueryClient): Promise<readonly number[] | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const giveUp = new Promise<undefined>((resolve) => {
+    timer = setTimeout(() => {
+      resolve(undefined);
+    }, MY_STUDY_IDS_WAIT_MS);
+  });
+  try {
+    return await Promise.race([queryClient.query({ ...myStudyIdsQuery, retry: false }).catch(() => undefined), giveUp]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function RuleSummary({ rule }: { rule: Schemas['RulePreview'] }) {
