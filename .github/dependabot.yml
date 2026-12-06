@@ -1,11 +1,11 @@
-# 의존성 자동 갱신 (S17 만들 것 8, security.md 9.7 'Dependabot (Gradle·Docker·Actions)').
+# 의존성 자동 갱신 (S17 만들 것 8, S16 만들 것 9, security.md 9.7 'Dependabot').
 #
 # - gradle: 백엔드 의존성 (build.gradle)
 # - docker: 앱 이미지(루트 Dockerfile)와 web 이미지(deploy/web/Dockerfile)의 베이스. 태그와 다이제스트를 함께 올린다.
 # - docker-compose: 운영 Compose의 cloudflared 이미지 (app·web 이미지는 배포 스크립트가 넘기는 값이라 대상이 아니다)
 # - github-actions: 워크플로의 액션 커밋 SHA
-#
-# 프론트(npm)는 스펙의 세 가지에 없어 넣지 않았다. S17 PR '스펙 변경 제안'에 남겼다.
+# - npm: 프론트 의존성 (frontend/package.json, package-lock.json). 사람이 정함 2026-12-05 S17 PR #48 스펙 변경 제안 4 "npm 더하기"
+#   package.json은 버전을 정확히 고정하므로(save-exact) Dependabot도 정확한 버전으로 올린다.
 # 어느 생태계도 보지 않아 손으로 올리는 이미지:
 #   - CI의 shellcheck 이미지 (.github/workflows/ci.yml의 SHELLCHECK_IMAGE)
 #   - 백업의 pg_dump 이미지 postgres:17 (deploy/scripts/backup.sh의 PG_IMAGE)
@@ -55,4 +55,16 @@ updates:
       timezone: Asia/Seoul
     commit-message:
       prefix: ci
+      include: scope
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Seoul
+    versioning-strategy: increase
+    commit-message:
+      prefix: build
       include: scope

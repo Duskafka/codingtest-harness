@@ -1,7 +1,9 @@
 import type { RouteObject } from 'react-router';
 import { RootLayout } from './components/RootLayout';
 import { ComingSoonPage } from './pages/ComingSoonPage';
+import { CreateStudyPage } from './pages/CreateStudyPage';
 import { HomePage } from './pages/HomePage';
+import { InvitePage } from './pages/InvitePage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { PrivacyPage } from './pages/PrivacyPage';
 
@@ -15,7 +17,11 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <HomePage /> },
       { path: 'privacy', element: <PrivacyPage /> },
-      { path: 'studies/new', element: <ComingSoonPage title="스터디 만들기" /> },
+      { path: 'studies/new', element: <CreateStudyPage /> },
+      // 초대 링크. 토큰은 # 뒤에 있다 (사람이 정함 2026-12-06)
+      { path: 'invite', element: <InvitePage /> },
+      // GitHub 연결 (화면 5, 묶음 3). 경로는 사람이 정함 2026-12-06
+      { path: 'github', element: <ComingSoonPage title="GitHub 연결" /> },
       { path: 'studies/:studyId', element: <ComingSoonPage title="스터디 상세" /> },
       { path: 'studies/:studyId/today', element: <ComingSoonPage title="오늘 현황" /> },
       { path: 'studies/:studyId/days/:date', element: <ComingSoonPage title="그날 상세" /> },

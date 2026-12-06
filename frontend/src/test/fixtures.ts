@@ -36,3 +36,48 @@ export function study(id: number, name: string, overrides: Partial<Schemas['MySt
     ...overrides,
   } satisfies Schemas['MyStudyResponse'];
 }
+
+const defaultRule = {
+  dailyGoal: 1,
+  dayBoundary: '00:00',
+  graceMinutes: 30,
+  restDays: [],
+  penaltyType: 'NONE',
+  fineAmount: 1000,
+  exemptionsPerSeason: 4,
+  selfReportMode: 'IMMEDIATE',
+  seasonLengthDays: 28,
+} satisfies Schemas['RulePreview'];
+
+/** 스터디 상세 (만들기 응답). 규칙은 R1 기본값, 1기는 2026-12-07~2027-01-03. */
+export function studyDetail(id: number, name: string, overrides: Partial<Schemas['StudyDetailResponse']> = {}) {
+  return {
+    id,
+    name,
+    mode: 'GROUP',
+    timezone: 'Asia/Seoul',
+    status: 'ACTIVE',
+    myRole: 'OWNER',
+    ownerUserId: me.id,
+    memberCount: 1,
+    capacity: 30,
+    rule: { ...defaultRule, id: 501, effectiveFrom: '2026-12-07', reminderOffsetMinutes: 120 },
+    upcomingRules: [],
+    season: { seq: 1, startDay: '2026-12-07', endDay: '2027-01-03', status: 'SCHEDULED' },
+    ...overrides,
+  } satisfies Schemas['StudyDetailResponse'];
+}
+
+/** 초대 미리보기. 규칙은 R1 기본값. */
+export function invitationPreview(overrides: Partial<Schemas['InvitationPreviewResponse']> = {}) {
+  return {
+    study: { name: '알고리즘 아침반', timezone: 'Asia/Seoul' },
+    rule: defaultRule,
+    upcomingRules: [],
+    season: { seq: 1, startDay: '2026-12-07', endDay: '2027-01-03' },
+    expiresAt: '2026-12-13T03:00:00Z',
+    ...overrides,
+  } satisfies Schemas['InvitationPreviewResponse'];
+}
+
+export { defaultRule };

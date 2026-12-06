@@ -26,6 +26,14 @@ describe('화면 경로', () => {
     expect(await screen.findByRole('heading', { name: '스터디 만들기' })).toBeTruthy();
   });
 
+  it('S16: GitHub 연결 화면 경로 /github가 열린다 (화면 5, 묶음 3 전까지 준비 중, 사람이 정함 2026-12-06)', async () => {
+    installFakeApi({ 'GET /api/me': loggedOut });
+
+    renderRoute('/github');
+
+    expect(await screen.findByRole('heading', { name: 'GitHub 연결' })).toBeTruthy();
+  });
+
   it('S16: 없는 경로는 없는 화면이라고 알린다', async () => {
     installFakeApi({ 'GET /api/me': loggedOut });
 
