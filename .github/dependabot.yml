@@ -6,6 +6,7 @@
 # - github-actions: 워크플로의 액션 커밋 SHA
 # - npm: 프론트 의존성 (frontend/package.json, package-lock.json). 사람이 정함 2026-12-05 S17 PR #48 스펙 변경 제안 4 "npm 더하기"
 #   package.json은 버전을 정확히 고정하므로(save-exact) Dependabot도 정확한 버전으로 올린다.
+#   typescript·@types/node의 메이저 업데이트는 무시한다 (아래 ignore, 사람이 정함 2026-12-06).
 # 어느 생태계도 보지 않아 손으로 올리는 이미지:
 #   - CI의 shellcheck 이미지 (.github/workflows/ci.yml의 SHELLCHECK_IMAGE)
 #   - 백업의 pg_dump 이미지 postgres:17 (deploy/scripts/backup.sh의 PG_IMAGE)
@@ -65,6 +66,14 @@ updates:
       time: "09:00"
       timezone: Asia/Seoul
     versioning-strategy: increase
+    # 메이저 업데이트는 받지 않고 손으로 올린다 (사람이 정함 2026-12-06, #61·#63을 닫고 "무시 설정을 묶음 3에").
+    ignore:
+      # openapi-typescript·typescript-eslint가 새 메이저를 지원할 때 함께 올린다 (#63: TypeScript 7은 peer 범위 밖이라 npm ci 실패)
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      # 프론트 Node 런타임(22, .nvmrc·engines·web 이미지)에 맞춘다. 런타임을 올릴 때 함께 올린다 (#61)
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: build
       include: scope
