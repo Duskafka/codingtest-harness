@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { useMe } from '../auth/useMe';
+import { isLoginUnknown, useMe } from '../auth/useMe';
 import { GITHUB_SETUP_PARAM, githubSetupResult, type GithubSetupState } from '../github/setupReturn';
 import { invitePath, takePendingInvite } from '../invite/pendingInvite';
 import { Loading } from '../components/Notice';
@@ -37,12 +37,16 @@ export function HomePage() {
   if (me.isPending || (loggedIn && githubSetup !== null)) {
     return <Loading />;
   }
-  // 받아 둔 사용자가 있으면 다시 조회가 실패해도 내 스터디를 그대로 둔다. 처음부터 확인하지 못했으면 다시 시도를 보여 준다 (PR #65 리뷰)
+  // 받아 둔 답이 있으면 다시 조회가 실패해도 그대로 둔다(내 스터디 또는 랜딩). 처음부터 확인하지 못했으면 다시 시도를 보여 준다 (PR #65 리뷰)
   if (me.data) {
     return <MyStudiesPage />;
   }
-  if (me.isError) {
-    return <LoginCheckFailed me={me} />;
+  if (isLoginUnknown(me)) {
+    return (
+      <section className="page">
+        <LoginCheckFailed me={me} />
+      </section>
+    );
   }
   return <LandingPage />;
 }

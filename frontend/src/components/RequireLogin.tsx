@@ -1,14 +1,14 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { LOGIN_URL } from '../api/client';
-import { useMe } from '../auth/useMe';
+import { isLoginUnknown, useMe } from '../auth/useMe';
 import { RECEIVED_INFO } from '../pages/LandingPage';
 import { ErrorNotice, Loading } from './Notice';
 
 /**
  * 로그인해야 쓰는 화면의 입구. 로그인했으면 화면을, 로그인하지 않았으면(401) 로그인 안내를 보여 준다.
  * 로그인 여부를 확인하지 못하면(서버 오류) 로그인 안내 대신 서버 안내와 다시 시도를 보여 준다 (PR #65 리뷰).
- * 한 번 확인한 뒤 다시 조회하다 실패하면 받아 둔 사용자로 화면을 그대로 둔다.
+ * 한 번 확인한 뒤 다시 조회하다 실패하면 받아 둔 답(사용자 또는 로그인하지 않음)으로 화면을 그대로 둔다.
  */
 export function RequireLogin({ title, reason, children }: { title: string; reason: string; children: ReactNode }) {
   const me = useMe();
@@ -18,7 +18,7 @@ export function RequireLogin({ title, reason, children }: { title: string; reaso
   if (me.data) {
     return children;
   }
-  if (me.isError) {
+  if (isLoginUnknown(me)) {
     return (
       <section className="page">
         <h1>{title}</h1>

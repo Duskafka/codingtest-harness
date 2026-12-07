@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { meQueryKey } from '../auth/useMe';
 import { createQueryClient } from '../queryClient';
 import { defaultRule, invitationPreview, me, study, studyPage } from '../test/fixtures';
 import { installFakeApi, json, loggedOut, problem } from '../test/fakeApi';
@@ -72,6 +73,28 @@ describe('초대 수락 (화면 4)', () => {
     fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
 
     expect(await screen.findByRole('button', { name: '가입하기' })).toBeTruthy();
+  });
+
+  it('S16: 로그인하지 않은 것을 확인한 뒤 다시 조회만 실패하면(503) 로그인 버튼을 그대로 보여 준다 (PR #65 리뷰)', async () => {
+    let fail = false;
+    installFakeApi({
+      'GET /api/me': () => (fail ? problem(503, '잠시 서비스를 쓸 수 없어요. 잠시 뒤 다시 시도해 주세요.') : loggedOut()),
+      'GET /api/invitations/tok-out': invitationPreview(),
+    });
+
+    const { queryClient } = renderRoute('/invite#tok-out');
+    expect(await screen.findByRole('link', { name: 'GitHub로 로그인하고 가입하기' })).toBeTruthy();
+    fail = true;
+    act(() => {
+      void queryClient.refetchQueries({ queryKey: meQueryKey });
+    });
+    await waitFor(() => {
+      expect(queryClient.getQueryState(meQueryKey)?.status).toBe('error');
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    expect(screen.getByRole('link', { name: 'GitHub로 로그인하고 가입하기' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('S16: 로그인 뒤 홈으로 돌아오면 저장한 초대 화면으로 다시 가고, 저장한 값은 지운다', async () => {

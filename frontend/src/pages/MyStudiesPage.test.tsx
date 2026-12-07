@@ -240,9 +240,30 @@ describe('내 스터디 (화면 2)', () => {
     await waitFor(() => {
       expect(queryClient.getQueryState(meQueryKey)?.status).toBe('error');
     });
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
 
     expect(screen.getByText('알고리즘 아침반')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('S16: 로그인하지 않은 것을 확인한 뒤 다시 조회만 실패하면(503) 랜딩을 그대로 보여 준다 (PR #65 리뷰)', async () => {
+    let fail = false;
+    installFakeApi({
+      'GET /api/me': () => (fail ? problem(503, '잠시 서비스를 쓸 수 없어요. 잠시 뒤 다시 시도해 주세요.') : loggedOut()),
+    });
+
+    const { queryClient } = renderRoute('/');
+    expect(await screen.findByRole('link', { name: 'GitHub로 로그인' })).toBeTruthy();
+    fail = true;
+    act(() => {
+      void queryClient.refetchQueries({ queryKey: meQueryKey });
+    });
+    await waitFor(() => {
+      expect(queryClient.getQueryState(meQueryKey)?.status).toBe('error');
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    expect(screen.getByRole('link', { name: 'GitHub로 로그인' })).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });

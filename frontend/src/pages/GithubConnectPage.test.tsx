@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { browser } from '../browser';
+import { meQueryKey } from '../auth/useMe';
 import { repositoriesQueryKey } from './GithubConnectPage';
 import {
   activeInstallation,
@@ -508,6 +509,28 @@ describe('GitHub 연결 (화면 5)', () => {
     );
     expect(screen.getByRole('link', { name: '개인정보처리방침' })).toBeTruthy();
     expect(calls(fake, REPOSITORIES)).toBe(0);
+  });
+
+  it('S16: 로그인하지 않은 것을 확인한 뒤 다시 조회만 실패하면(503) 로그인 안내를 그대로 보여 준다 (PR #65 리뷰)', async () => {
+    let fail = false;
+    installFakeApi({
+      'GET /api/me': () => (fail ? problem(503, '잠시 서비스를 쓸 수 없어요. 잠시 뒤 다시 시도해 주세요.') : loggedOut()),
+    });
+
+    const { queryClient } = renderRoute('/github');
+    const main = await screen.findByRole('main');
+    expect(await within(main).findByRole('link', { name: 'GitHub로 로그인' })).toBeTruthy();
+    fail = true;
+    act(() => {
+      void queryClient.refetchQueries({ queryKey: meQueryKey });
+    });
+    await waitFor(() => {
+      expect(queryClient.getQueryState(meQueryKey)?.status).toBe('error');
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+
+    expect(within(main).getByRole('link', { name: 'GitHub로 로그인' })).toBeTruthy();
+    expect(within(main).queryByRole('alert')).toBeNull();
   });
 
   it('S16: 로그인 정보를 불러오지 못하면(503) 로그인 안내 대신 서버 안내와 다시 시도를 보여 준다 (PR #65 리뷰)', async () => {
