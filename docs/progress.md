@@ -11,6 +11,14 @@
 - 막힌 것: 없음. 실제 App 설치·웹훅 흐름 확인은 H-02(GitHub App 등록)
 - PR: #65
 
+## 2026-12-06 S16 PR #58 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
+- 한 일: PR #58 스펙 변경 제안 1을 반영. product.md 2.6에 '그 밖의 화면 경로'(`/studies/new` 화면 3, `/invite#토큰` 화면 4, `/github` 화면 5)를 더함. 알림 링크 경로 네 개와 S16 만들 것 6은 그대로
+- 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎)
+- 사람이 정한 것 (2026-12-06, 지시 "이어서 해" 뒤 세션 선택지, 모두 Recommended): 범위 "세 경로 모두", Dependabot npm PR #59~#63은 "정리안만 가져오기"(병합·닫기는 사람)
+- 다음: 이 PR 병합(사람) → Dependabot npm 정리안을 사람에게 → S16 묶음 3 GitHub 연결(화면 5, `/github`)
+- 막힌 것: 없음
+- PR: #64
+
 ## 2026-12-06 S16 묶음 2: 스터디 만들기·초대 수락 (세션 2)
 - 한 일: 화면 3(`/studies/new`, 이름·모드·시작일 + '규칙 바꾸기' 펼침, R1 기본값, 만든 뒤 그룹이면 초대 링크 만들기·복사), 화면 4(`/invite#토큰`, 규칙 요약·예정된 변경·기수·만료, 가입, 404·410·409 안내, 가입 완료 → `/github`), 로그인 전 초대 토큰을 탭 sessionStorage에 두고 홈이 돌려보냄, `/github` 자리 화면, 만들 것 9 Dependabot npm, `deploy/README.md` 11번 '공개인지 확인'
 - 상태: 빌드 통과(백엔드 1018개, 백엔드 코드는 그대로). 프론트 테스트 68개(새 37개)·lint·typecheck·build 통과, 구현 전 새 테스트 모두 실패(기수 중간 가입 1개는 고치기 전에도 참). Playwright로 만들기·초대 링크 복사·로그인 전 초대 → 로그인 뒤 돌아옴 → 가입·정원·만료 흐름(가짜 API) 확인. Nginx `/api/invitations/` 접속 기록 끔(`nginx -t`, 실제 요청으로 접속 기록에 토큰 없음 확인)
@@ -134,14 +142,7 @@
 - PR: #38 (열린 질문 없음, 2026-11-28 모두 정함)
 
 ## 2026-11-28 S14 디스코드·결과 알림·공유 카드 (세션 1/1)
-- 한 일: 만들 것 1~6. 결정 제안서 010(DAILY_RESULT = 같은 트랜잭션 리스너). V12(`study_channels`, notifications 종류·채널 CHECK). study `StudyDayJudged`(`markJudged`가 진행 지점을 올린 트랜잭션에서 발행)·`StudyProfiles`, progress `StudyDayBoards`, judgment는 `markJudged` 예외를 오류로 세고 그 스터디만 멈춤. notification `discord`(공식 주소만 T27, AES-256-GCM·기동 때 재암호화, JDK HttpClient, 429 Retry-After→본문 retry_after, 404·401·403은 리비전이 같을 때 끄고 방장 `DISCORD_DISABLED`, 임베드는 발송 때 DB에서), 채널 `PUT`·테스트 게시, `DISCORD_STATUS`, `result.DailyResultNotifier`·`DailyResultFallback`(꺼진 채널의 결과는 방장 웹 푸시로), 공유 카드(지금 탈퇴한 멤버 뺌), `link.PublicLinks`, `card.Cards`
-- 상태: 빌드 통과 (테스트 930개, 이 PR의 새 테스트 98개). 처음 구현 전 새 테스트 82개 중 79개 실패(통과 3개는 아무것도 안 해도 참: 쉬는 날 알림 없음, toString, 엔드포인트가 없어도 404인 T19). 조건 빼 보기 30개 모두 걸림. 처음 구현에서 기존 판정 테스트 2개가 실패해(리스너가 날짜 검사로 판정을 막음) 결과 수를 멤버 일만 읽게 고침. spec-reviewer '수정 필요' → 필수 2(010 'A의 세부'의 judgment 변경, 인계 기록)와 고려(`run()` 테스트) 반영. 열린 질문 결정 반영은 테스트 16개 중 10개 구현 전 실패, 조건 빼 보기 7개 모두 걸림, spec-reviewer 2차 '통과'(고려 중 테스트·주석 반영)
-- 사람이 정한 것 (2026-11-28, 지시 "S14를 시작해. 브랜치명은 CLAUDE.md에 명시된 규칙처럼 해" 뒤 계획 단계 세션 선택지, 모두 Recommended): 브랜치 `feat/S14-discord-share`, DAILY_RESULT "같은 트랜잭션 리스너", 혼자 쓰기 "둘 다 거절"(디스코드·공유 카드 409), 벌금 금액 "S14는 늘 뺌", 디스코드 설정 조회 "PUT 응답에만 담고 제안"
-- PR 열린 질문 결정 (2026-11-28, 지시 "이 열린질문의 선택지와 선택지의 장단점을 가져오면 내가 선택할게. 선택 후 결정해서 PR에 기록한 후 MERGE할까?" 뒤 세션 선택지, 모두 Recommended): 1 금액 켜기 "P2로 미룸", 2 테스트 게시 제한 "P2 백로그 그대로", 3 "401·403도 404처럼 끄고 방장 알림"(구현), 4 운영 환경 변수 둘 "새 H-10 하나로", 5 그날 탈퇴한 멤버 "카드·현황 게시에서 뺌"(구현, 결과는 그대로), 6 화면 경로 "지금 경로를 규칙으로 확정", 7 꺼진 채널의 결과 알림 "방장 웹 푸시로 대신 보냄"(구현, 키 `DAILY_RESULT:{study}:{day}:owner`), 병합 "반영·기록까지, 병합은 사람"
-- 다음: 사람이 PR #37 검토·병합(판단 기록 '꼭 봐 주세요') → docs PR(결정 대장 010, PR 스펙 변경 제안 1~14: 4.2·알려진 충돌 2번, 5.8·5.9·5.10, data-model, api.md, R15, 9.7, 9.6, glossary, backlog 금액 켜기, 화면 경로 규칙, 단계 목록 H-10, testing T18·S14 401·403) → S15 또는 S16(OD-10)
-- 막힌 것: 사람 할 일 H-05(실제 디스코드 게시 확인). H-10(암호화 키·공개 주소)은 docs PR에서 목록에 더함
-- 참고: S15는 `study_channels`도 스터디를 지울 때 함께 지워야 함(FK). `@IntegrationTest` 밖에서 앱을 띄우는 테스트는 디스코드 키(`DiscordTestKeys`)도 넣어야 뜸. 디스코드 테스트는 `DiscordStub`(WireMock), 결과 알림 테스트는 `DailyJudgmentBatch#judgeStudy`(`run()`은 2025년 날짜로). 이 컨테이너는 Gradle 캐시가 비어 Maven Central 429로 첫 빌드가 여러 번 실패해 백오프로 다시 돌림
-- PR: #37
+- 요약: 결정 제안서 010(DAILY_RESULT = 같은 트랜잭션 리스너), V12(`study_channels`, 알림 종류·채널 CHECK), 디스코드 채널 `PUT`·테스트 게시(공식 주소만, AES-256-GCM, 404·401·403이면 끄고 방장 `DISCORD_DISABLED`), 결과 알림(꺼진 채널이면 방장 웹 푸시), 공유 카드(지금 탈퇴한 멤버 뺌). 사람이 정함: 2026-11-28 계획 단계 세션 선택지와 PR 열린 질문 7개(모두 Recommended). 빌드 통과(930개). PR: #37
 
 ## 2026-11-28 S13 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
 - 요약: PR #35 스펙 변경 제안 1~11 반영(architecture 4.2 리스너·충돌 5번, data-model 알림 테이블, api.md 구독 API, 9.7·9.6, 5.8·pseudocode 마감 전 알림, R2, glossary). 사람이 정함: 2026-11-28 세션 선택지(순서 "docs PR → S14", 네 묶음 모두). 제안 밖 넷은 PR 열린 질문. PR: #36
