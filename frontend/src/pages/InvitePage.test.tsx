@@ -56,6 +56,24 @@ describe('초대 수락 (화면 4)', () => {
     expect(sessionStorage.getItem(PENDING_KEY)).toBe('tok-3');
   });
 
+  it('S16: 로그인 정보를 불러오지 못하면(503) 미리보기는 보여 주고 로그인 버튼 대신 서버 안내와 다시 시도를 보여 준다 (PR #65 리뷰)', async () => {
+    let fail = true;
+    installFakeApi({
+      'GET /api/me': () => (fail ? problem(503, '잠시 서비스를 쓸 수 없어요. 잠시 뒤 다시 시도해 주세요.') : json(me)),
+      'GET /api/invitations/tok-me': invitationPreview(),
+    });
+
+    renderRoute('/invite#tok-me');
+
+    expect(await screen.findByRole('heading', { name: '알고리즘 아침반' })).toBeTruthy();
+    expect((await screen.findByRole('alert')).textContent).toBe('잠시 서비스를 쓸 수 없어요. 잠시 뒤 다시 시도해 주세요.');
+    expect(screen.queryByRole('link', { name: 'GitHub로 로그인하고 가입하기' })).toBeNull();
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+
+    expect(await screen.findByRole('button', { name: '가입하기' })).toBeTruthy();
+  });
+
   it('S16: 로그인 뒤 홈으로 돌아오면 저장한 초대 화면으로 다시 가고, 저장한 값은 지운다', async () => {
     sessionStorage.setItem(PENDING_KEY, 'tok-4');
     installFakeApi({

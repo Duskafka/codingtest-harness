@@ -3,7 +3,8 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { useMe } from '../auth/useMe';
 import { GITHUB_SETUP_PARAM, githubSetupResult, type GithubSetupState } from '../github/setupReturn';
 import { invitePath, takePendingInvite } from '../invite/pendingInvite';
-import { ErrorNotice, Loading } from '../components/Notice';
+import { Loading } from '../components/Notice';
+import { LoginCheckFailed } from '../components/RequireLogin';
 import { LandingPage } from './LandingPage';
 import { MyStudiesPage } from './MyStudiesPage';
 
@@ -36,8 +37,12 @@ export function HomePage() {
   if (me.isPending || (loggedIn && githubSetup !== null)) {
     return <Loading />;
   }
-  if (me.isError) {
-    return <ErrorNotice error={me.error} fallback="정보를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요." />;
+  // 받아 둔 사용자가 있으면 다시 조회가 실패해도 내 스터디를 그대로 둔다. 처음부터 확인하지 못했으면 다시 시도를 보여 준다 (PR #65 리뷰)
+  if (me.data) {
+    return <MyStudiesPage />;
   }
-  return me.data ? <MyStudiesPage /> : <LandingPage />;
+  if (me.isError) {
+    return <LoginCheckFailed me={me} />;
+  }
+  return <LandingPage />;
 }

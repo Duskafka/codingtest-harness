@@ -1,5 +1,6 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { meQueryKey } from '../auth/useMe';
 import { me, myToday, study, studyPage } from '../test/fixtures';
 import { installFakeApi, json, loggedOut, problem } from '../test/fakeApi';
 import { renderRoute } from '../test/render';
@@ -204,5 +205,44 @@ describe('내 스터디 (화면 2)', () => {
     renderRoute('/');
 
     expect(await screen.findByText('octo-member')).toBeTruthy();
+  });
+
+  it('S16: 홈에서 로그인 정보를 불러오지 못하면(503) 서버 안내와 다시 시도를 보여 주고, 다시 시도가 되면 내 스터디를 보여 준다 (PR #65 리뷰)', async () => {
+    let fail = true;
+    installFakeApi({
+      'GET /api/me': () => (fail ? problem(503, '잠시 서비스를 쓸 수 없어요. 잠시 뒤 다시 시도해 주세요.') : json(me)),
+      'GET /api/studies': studyPage([study(1, '알고리즘 아침반')]),
+    });
+
+    renderRoute('/');
+
+    const main = await screen.findByRole('main');
+    expect((await within(main).findByRole('alert')).textContent).toBe('잠시 서비스를 쓸 수 없어요. 잠시 뒤 다시 시도해 주세요.');
+    fail = false;
+    fireEvent.click(within(main).getByRole('button', { name: '다시 시도' }));
+
+    expect(await screen.findByText('알고리즘 아침반')).toBeTruthy();
+  });
+
+  it('S16: 내 스터디를 연 뒤 로그인 정보를 다시 불러오다 실패해도(503) 내 스터디를 그대로 보여 준다 (PR #65 리뷰)', async () => {
+    let fail = false;
+    installFakeApi({
+      'GET /api/me': () => (fail ? problem(503, '잠시 서비스를 쓸 수 없어요. 잠시 뒤 다시 시도해 주세요.') : json(me)),
+      'GET /api/studies': studyPage([study(1, '알고리즘 아침반')]),
+    });
+
+    const { queryClient } = renderRoute('/');
+    expect(await screen.findByText('알고리즘 아침반')).toBeTruthy();
+    fail = true;
+    act(() => {
+      void queryClient.refetchQueries({ queryKey: meQueryKey });
+    });
+    await waitFor(() => {
+      expect(queryClient.getQueryState(meQueryKey)?.status).toBe('error');
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(screen.getByText('알고리즘 아침반')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

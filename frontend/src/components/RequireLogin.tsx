@@ -22,23 +22,37 @@ export function RequireLogin({ title, reason, children }: { title: string; reaso
     return (
       <section className="page">
         <h1>{title}</h1>
-        <ErrorNotice error={me.error} fallback="로그인 정보를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요." />
-        <div className="actions">
-          <button
-            type="button"
-            className="button button-quiet"
-            onClick={() => {
-              void me.refetch();
-            }}
-            disabled={me.isFetching}
-          >
-            다시 시도
-          </button>
-        </div>
+        <LoginCheckFailed me={me} />
       </section>
     );
   }
   return <LoginFirst title={title} reason={reason} />;
+}
+
+/**
+ * 로그인 여부를 확인하지 못했다(`GET /api/me`가 401이 아닌 오류). 로그인 안내 대신 서버 안내와 다시 시도를 보여 준다.
+ * 로그인해야 쓰는 화면(화면 3·5), 초대(화면 4), 홈이 함께 쓴다 (PR #65 리뷰, 화면 4·홈은 사람이 정함 2026-12-06 "PR #65에서 함께 고치기").
+ * 부르는 쪽의 조회 결과를 받는다. 여기서 useMe()를 새로 부르면 오류 상태의 조회를 다시 시작해(받은 값이 없으면 확인 중으로 돌아감)
+ * 이 칸이 사라졌다 나타나기를 되풀이한다.
+ */
+export function LoginCheckFailed({ me }: { me: ReturnType<typeof useMe> }) {
+  return (
+    <>
+      <ErrorNotice error={me.error} fallback="로그인 정보를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요." />
+      <div className="actions">
+        <button
+          type="button"
+          className="button button-quiet"
+          onClick={() => {
+            void me.refetch();
+          }}
+          disabled={me.isFetching}
+        >
+          다시 시도
+        </button>
+      </div>
+    </>
+  );
 }
 
 /** 로그인하지 않고 열었을 때. 랜딩처럼 받는 정보와 처리방침을 함께 보여 준다. */
