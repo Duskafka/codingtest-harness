@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation } from 'react-router';
 import { ApiError, api, LOGIN_URL, unwrap, type Schemas } from '../api/client';
-import { useMe } from '../auth/useMe';
+import { isLoginUnknown, useMe } from '../auth/useMe';
 import { ErrorNotice, Loading } from '../components/Notice';
+import { LoginCheckFailed } from '../components/RequireLogin';
 import { savePendingInvite } from '../invite/pendingInvite';
 import { myStudiesQueryKey } from './MyStudiesPage';
 import { RECEIVED_INFO } from './LandingPage';
@@ -120,7 +121,10 @@ function Invitation({ token }: { token: string }) {
           </button>
           {accept.isError ? <ErrorNotice error={accept.error} fallback="가입하지 못했어요. 잠시 뒤 다시 눌러 주세요." /> : null}
         </div>
-      ) : me.isPending ? null : (
+      ) : me.isPending ? null : isLoginUnknown(me) ? (
+        // 로그인 여부를 모르면 로그인 버튼 대신 다시 시도를 보여 준다. 미리보기는 공개라 그대로 둔다 (PR #65 리뷰)
+        <LoginCheckFailed me={me} />
+      ) : (
         <div className="actions">
           <a
             className="button button-primary button-large"

@@ -1,12 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type SyntheticEvent } from 'react';
 import { Link } from 'react-router';
-import { api, LOGIN_URL, unwrap, type Schemas } from '../api/client';
-import { useMe } from '../auth/useMe';
-import { ErrorNotice, Loading } from '../components/Notice';
+import { api, unwrap, type Schemas } from '../api/client';
+import { ErrorNotice } from '../components/Notice';
+import { RequireLogin } from '../components/RequireLogin';
 import { invitePath } from '../invite/pendingInvite';
 import { DAYS_OF_WEEK, formatInstant, formatStudyDay, ruleLines } from '../studies/ruleText';
-import { RECEIVED_INFO } from './LandingPage';
 import { myStudiesQueryKey } from './MyStudiesPage';
 
 type RuleRequest = Required<{ [K in keyof Schemas['RuleRequest']]: NonNullable<Schemas['RuleRequest'][K]> }>;
@@ -34,27 +33,11 @@ const STUDY_NAME_MAX = 50;
  * 시간대는 서버 기본(Asia/Seoul)이고 만든 뒤 바꾸지 않는다 (5.1).
  */
 export function CreateStudyPage() {
-  const me = useMe();
-  if (me.isPending) {
-    return <Loading />;
-  }
-  if (!me.data) {
-    return (
-      <section className="page">
-        <h1>스터디 만들기</h1>
-        <p>스터디를 만들려면 먼저 로그인해요.</p>
-        <p>
-          <a className="button button-primary" href={LOGIN_URL}>
-            GitHub로 로그인
-          </a>
-        </p>
-        <p className="landing-consent">
-          받는 정보: {RECEIVED_INFO}뿐이에요. <Link to="/privacy">개인정보처리방침</Link>
-        </p>
-      </section>
-    );
-  }
-  return <CreateStudy />;
+  return (
+    <RequireLogin title="스터디 만들기" reason="스터디를 만들려면 먼저 로그인해요.">
+      <CreateStudy />
+    </RequireLogin>
+  );
 }
 
 function CreateStudy() {

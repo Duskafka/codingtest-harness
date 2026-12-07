@@ -81,3 +81,56 @@ export function invitationPreview(overrides: Partial<Schemas['InvitationPreviewR
 }
 
 export { defaultRule };
+
+/** 서버의 조직 레포 안내 (GithubConnectionResponses.ORGANIZATION_NOTICE). */
+export const ORGANIZATION_NOTICE =
+  '조직(Organization) 레포는 조직 관리자의 승인이 있어야 연결할 수 있어요. 개인 계정의 레포를 골라 주세요.';
+
+export const activeInstallation = { accountLogin: me.githubLogin, status: 'ACTIVE' } satisfies Schemas['InstallationResponse'];
+
+export function repository(repoId: number, fullName: string, overrides: Partial<Schemas['RepositoryResponse']> = {}) {
+  return { repoId, fullName, defaultBranch: 'main', private: false, linked: false, ...overrides } satisfies Schemas['RepositoryResponse'];
+}
+
+/** 내 설치와 레포 목록 한 페이지 (GET /api/me/github/repositories). 기본은 설치 전이다. */
+export function repositoriesResponse({
+  installation = null,
+  linkedRepository = null,
+  repositories = [],
+  page = 0,
+  totalPages = 1,
+  totalElements = repositories.length,
+}: {
+  installation?: Schemas['InstallationResponse'] | null;
+  linkedRepository?: Schemas['LinkedRepositoryResponse'] | null;
+  repositories?: Schemas['RepositoryResponse'][];
+  page?: number;
+  totalPages?: number;
+  totalElements?: number;
+} = {}): Schemas['RepositoriesResponse'] {
+  return {
+    installation,
+    linkedRepository,
+    notice: ORGANIZATION_NOTICE,
+    repositories: { content: repositories, page: { size: 30, number: page, totalElements, totalPages } },
+  };
+}
+
+/** 내 풀이 한 건 (GET /api/me/solves). 기본은 push 웹훅으로 받아 인증된 백준 1000번이다. */
+export function mySolve(id: number, overrides: Partial<Schemas['MySolveResponse']> = {}) {
+  return {
+    id,
+    platform: 'BOJ',
+    problemNo: '1000',
+    title: 'A+B',
+    rawPath: null,
+    receivedAt: '2026-12-06T03:10:00Z',
+    source: 'GITHUB',
+    status: 'CONFIRMED',
+    ...overrides,
+  } satisfies Schemas['MySolveResponse'];
+}
+
+export function solvePage(content: Schemas['MySolveResponse'][]): Schemas['PagedModelMySolveResponse'] {
+  return { content, page: { size: 20, number: 0, totalElements: content.length, totalPages: 1 } };
+}
