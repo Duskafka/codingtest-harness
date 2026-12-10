@@ -8,6 +8,12 @@
 #
 # - 베이스는 Eclipse Temurin 25 JRE (Ubuntu Noble). 태그와 다이제스트를 함께 적어 고정한다. Dependabot이 올린다.
 #   Dependabot이 확실히 읽도록 ARG를 거치지 않고 FROM에 바로 적는다(두 스테이지가 같은 이미지).
+# - 마지막 스테이지에서 Ubuntu 패키지를 올린다(사람이 정함, 2026-12-10 "빌드 때 apt 업그레이드", web 이미지의 apk upgrade와 같은 방식).
+#   베이스가 새로 나오기 전에도 glibc 같은 OS 패키지의 보안 수정이 먼저 나와 Trivy(CRITICAL·HIGH, 고친 버전 있는 것)가 막기 때문이다
+#   (2026-12-10 CVE-2026-136270, libc6 2.39-0ubuntu8.12 → 8.13).
+#   upgrade는 새 패키지를 깔지 않는다. Ubuntu의 단계적 배포(phased updates)로 보안 수정이 빠지지 않게 모두 받는다.
+#   Temurin(/opt/java/openjdk)은 apt 패키지가 아니라 바뀌지 않는다. 바뀌면 빌드를 실패시킨다.
+#   같은 커밋이라도 빌드한 날에 따라 OS 패키지 버전이 달라질 수 있다.
 # - jar를 레이어로 풀어 의존성 레이어와 앱 코드 레이어를 나눈다. 코드만 바뀐 배포는 앱 레이어만 받는다.
 #   방식은 Spring Boot 4.1 문서 'Dockerfiles'(java -Djarmode=tools … extract --layers) 그대로다.
 # - root가 아닌 고정 UID(10001)로 실행한다.
@@ -22,6 +28,13 @@ FROM eclipse-temurin:25.0.5.1_2-jre-noble@sha256:22979b66470fe2b26bfe2716793388d
 LABEL org.opencontainers.image.source="https://github.com/Duskafka/codingtest-harness" \
       org.opencontainers.image.title="studybot" \
       org.opencontainers.image.description="studybot API 서버 (Spring Boot)"
+
+RUN before="$(java -version 2>&1)" \
+    && apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Get::Always-Include-Phased-Updates=true upgrade -y \
+    && rm -rf /var/lib/apt/lists/* \
+    && after="$(java -version 2>&1)" \
+    && if [ "$after" != "$before" ]; then printf 'apt-get upgrade가 Java를 바꿨어요.\n전: %s\n뒤: %s\n' "$before" "$after" >&2; exit 1; fi
 
 RUN groupadd --system --gid 10001 studybot \
     && useradd --system --uid 10001 --gid studybot --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin studybot
