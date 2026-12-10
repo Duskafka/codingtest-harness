@@ -11,10 +11,12 @@
 # - 마지막 스테이지에서 Ubuntu 패키지를 올린다(사람이 정함, 2026-12-10 "빌드 때 apt 업그레이드", web 이미지의 apk upgrade와 같은 방식).
 #   베이스가 새로 나오기 전에도 glibc 같은 OS 패키지의 보안 수정이 먼저 나와 Trivy(CRITICAL·HIGH, 고친 버전 있는 것)가 막기 때문이다
 #   (2026-12-10 CVE-2026-136270, libc6 2.39-0ubuntu8.12 → 8.13).
-#   upgrade는 새 패키지를 깔지 않는다. Ubuntu의 단계적 배포(phased updates)로 보안 수정이 빠지지 않게 모두 받는다.
-#   Temurin(/opt/java/openjdk)은 apt 패키지가 아니라 바뀌지 않는다. 바뀌면 빌드를 실패시킨다.
-#   같은 커밋이라도 빌드한 날에 따라 OS 패키지 버전이 달라질 수 있다.
-# - jar를 레이어로 풀어 의존성 레이어와 앱 코드 레이어를 나눈다. 코드만 바뀐 배포는 앱 레이어만 받는다.
+#   upgrade는 새 패키지를 깔지 않는다. 보안 수정은 단계적 배포(phased updates)를 거치지 않아 기본 설정으로 바로 받는다
+#   (Ubuntu Server 문서 'About apt upgrade and phased updates': "security updates are never phased").
+#   Temurin(/opt/java/openjdk)은 apt 패키지가 아니라 바뀌지 않아야 한다. java -version 출력이 바뀌면 빌드를 실패시킨다.
+#   같은 커밋이라도 빌드한 날에 따라 OS 패키지 버전이 달라질 수 있다. 이 층은 빌드마다 새로 만들어져 배포마다 다시 받는다
+#   (2026-12-10 압축 약 18MB).
+# - jar를 레이어로 풀어 의존성 레이어와 앱 코드 레이어를 나눈다. 코드만 바뀐 배포는 앱 레이어만 받는다(위 OS 패키지 층은 빼고).
 #   방식은 Spring Boot 4.1 문서 'Dockerfiles'(java -Djarmode=tools … extract --layers) 그대로다.
 # - root가 아닌 고정 UID(10001)로 실행한다.
 # - JVM은 컨테이너 메모리 제한을 기본으로 인식한다(UseContainerSupport). 힙은 제한의 비율로 잡는다(아래 ENTRYPOINT).
@@ -31,7 +33,7 @@ LABEL org.opencontainers.image.source="https://github.com/Duskafka/codingtest-ha
 
 RUN before="$(java -version 2>&1)" \
     && apt-get update \
-    && DEBIAN_FRONTEND=noninteractive apt-get -o APT::Get::Always-Include-Phased-Updates=true upgrade -y \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/* \
     && after="$(java -version 2>&1)" \
     && if [ "$after" != "$before" ]; then printf 'apt-get upgrade가 Java를 바꿨어요.\n전: %s\n뒤: %s\n' "$before" "$after" >&2; exit 1; fi

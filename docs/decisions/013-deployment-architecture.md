@@ -49,7 +49,7 @@
 
 ### S17에서 구현하며 고른 세부
 
-E를 실제로 돌리려면 9.2에 없는 세부를 정해야 했어요. 사람이 정한 것은 2026-12-04·05 S17 세션의 질문과 답이에요(지시 "S17 시작해. 추측하지말고 질문해" 뒤, 모두 추천안을 고름). R2 잠금과 CI 필수 검사는 PR #48의 열린 질문이에요(2026-12-05, 지시 "내가 정해야할 것의 선택지와 장단점을 가져오면 선택할게" 뒤, 둘 다 추천안).
+E를 실제로 돌리려면 9.2에 없는 세부를 정해야 했어요. 사람이 정한 것은 2026-12-04·05 S17 세션의 질문과 답이에요(지시 "S17 시작해. 추측하지말고 질문해" 뒤, 모두 추천안을 고름). R2 잠금과 CI 필수 검사는 PR #48의 열린 질문이에요(2026-12-05, 지시 "내가 정해야할 것의 선택지와 장단점을 가져오면 선택할게" 뒤, 둘 다 추천안). 앱 이미지의 OS 패키지는 S17 뒤에 더했어요(2026-12-10 세션 선택지 "빌드 때 apt 업그레이드", 추천안. CVE-2026-136270으로 모든 PR의 `image`가 막혀서).
 
 | 항목 | 고른 것 | 다른 선택지 | 누가 | 이유 |
 |---|---|---|---|---|
@@ -66,7 +66,7 @@ E를 실제로 돌리려면 9.2에 없는 세부를 정해야 했어요. 사람�
 | 웹훅 본문 한도 | 앱 5MB(413·전달 ID 경고 로그), Nginx 6MB | 둘 다 5MB(5.3 문구 그대로) | 사람(2026-12-05, 스펙 변경 제안 함께) | 같으면 Nginx가 먼저 413을 내 앱의 전달 ID 경고 로그가 남지 않아요(5.3 '주의할 것'이 바라는 것) |
 | Trivy 기준 | CRITICAL·HIGH 가운데 고친 버전이 있는 취약점과 이미지 안 비밀값이면 실패 | 모든 심각도 / 경고만 | 사람 | 고칠 수 없는 항목으로 배포가 막히지 않게 하면서 고칠 수 있는 건 막아요 |
 | web 이미지의 OS 패키지 | 빌드 때 `apk upgrade`로 Alpine 패키지를 올림. nginx.org에서 받은 nginx·모듈이 바뀌면 빌드 실패 | 베이스 새 판을 기다림 / Trivy 예외(`.trivyignore`) | 사람 | 베이스 1.30.8에도 busybox·OpenSSL의 고친 버전 있는 HIGH가 남아 있었어요(2026-12-04). 같은 커밋이라도 빌드한 날에 따라 OS 패키지가 달라질 수 있어요 |
-| 앱 이미지의 OS 패키지 | 빌드 때 `apt-get upgrade`로 Ubuntu 패키지를 올림(단계적 배포 포함). Temurin(`/opt/java/openjdk`)이 바뀌면 빌드 실패 | 베이스 새 판을 기다림 / Trivy 예외(`.trivyignore`) | 사람(2026-12-10) | 베이스 25.0.5.1_2-jre-noble(Docker Hub 12-04 판)에 glibc CVE-2026-136270(HIGH, 고친 버전 2.39-0ubuntu8.13)이 남아 모든 PR의 `image`가 막혔어요. web 이미지와 같은 방식이에요. 같은 커밋이라도 빌드한 날에 따라 OS 패키지가 달라질 수 있어요 |
+| 앱 이미지의 OS 패키지 | 빌드 때 `apt-get upgrade`로 Ubuntu 패키지를 올림. `java -version` 출력이 바뀌면 빌드 실패 | 베이스 새 판을 기다림 / Trivy 예외(`.trivyignore`) | 사람(2026-12-10, apt 업그레이드), 에이전트(Java 확인) | 베이스 25.0.5.1_2-jre-noble(Docker Hub 12-04 판)에 glibc CVE-2026-136270(HIGH, 고친 버전 2.39-0ubuntu8.13)이 남아 모든 PR의 `image`가 막혔어요. web 이미지와 같은 방식이에요. 보안 수정은 단계적 배포를 거치지 않아 기본 설정으로 받아요. 같은 커밋이라도 빌드한 날에 따라 OS 패키지가 달라질 수 있고, 이 층은 빌드마다 새로 만들어져 배포마다 다시 받아요(압축 약 18MB) |
 | CI 흐름 | PR에서도 이미지 빌드·검사. push와 prod 이동은 master push에서만, 검사한 이미지를 그대로 push. master 실행은 차례로 | publish 잡에서 다시 빌드 | 사람(PR에서도), 에이전트(나머지) | 검사한 것과 올리는 것이 같아요. 늦게 끝난 옛 커밋이 prod를 되돌리지 않아요 |
 | CI Gradle 캐시 | `actions/cache` restore(모든 실행, 대체 키로 가장 가까운 master 캐시)·save(master push의 build 잡만), setup-gradle은 `cache-provider: external` | setup-gradle 기본(Enhanced, 독점 라이브러리) / 지금처럼 basic에 다시 돌리기 | 사람(2026-11-27 'S17에서 다룸', 2026-12-05 방법) | basic은 대체 키가 없어 `build.gradle`이 바뀐 PR이 빈 캐시로 시작해 Maven Central 429를 맞았어요(PR #32). 오픈소스 그대로이고 build·image 잡이 같은 캐시를 써요 |
 | R2 백업 버킷 잠금 | 접두사 `studybot/`에 버킷 잠금 29일 + 수명 주기 30일 | 잠금 없음 / 잠금 30일 + 수명 주기 31일 | 사람(2026-12-05) | R2 토큰에는 '쓰기만' 권한이 없어 서버가 털리면 백업 키로 백업까지 지울 수 있어요. 잠금은 지우기·덮어쓰기를 막고 수명 주기보다 우선하며, 바꾸려면 Admin 권한이 필요해요. 잠금을 하루 짧게 둬 수명 주기 30일(9.6)이 그대로 돌아요 |
@@ -85,6 +85,7 @@ E를 실제로 돌리려면 9.2에 없는 세부를 정해야 했어요. 사람�
     - [nginx upstream `resolve`](https://nginx.org/en/docs/http/ngx_http_upstream_module.html): 배포로 바뀌는 app 컨테이너 IP를 다시 풀어요
     - [curl `--aws-sigv4`](https://curl.se/docs/manpage.html), [Cloudflare R2 S3 API](https://developers.cloudflare.com/r2/api/s3/api/), [R2 API 토큰 권한](https://developers.cloudflare.com/r2/api/tokens/), [R2 버킷 잠금](https://developers.cloudflare.com/r2/buckets/bucket-locks/)(잠금이 수명 주기보다 우선), [R2 수명 주기](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)
     - [setup-gradle 캐시 공급자](https://github.com/gradle/actions/blob/v6.4.1/docs/setup-gradle.md#basic-caching): basic은 restore keys가 없고 기본 브랜치가 아닌 실행은 캐시를 쓰지 않아요, 다른 방법으로 저장할 때는 `cache-provider: external`. [actions/cache Gradle 예시](https://github.com/actions/cache/blob/v6.1.0/examples.md#java---gradle)(경로·키·restore-keys, 데몬 잠금 주의), [restore·save 나눠 쓰기](https://github.com/actions/cache/blob/v6.1.0/caching-strategies.md)
+    - [Ubuntu Server: About apt upgrade and phased updates](https://ubuntu.com/server/docs/explanation/software/about-apt-upgrade-and-phased-updates/): "security updates are *never* phased". 앱 이미지의 `apt-get upgrade`가 보안 수정을 기본 설정으로 받아요(2026-12-10)
     - trivy-action 태그 탈취 사건(2026-03, CVE-2026-33634) 뒤의 v0.36.0 커밋(`ed142fd0673e97e23eac54620cfb913e5ce36c25`)으로 고정했어요. 태그가 가리키는 커밋은 `git ls-remote`로 확인했어요
 - **이 세션의 실험** (샌드박스, Docker 29, 실제 서버·계정 없이):
     - 두 이미지 빌드, 실행 사용자(app uid 10001, web uid 101) 확인. 운영과 같은 계정 나눔(마이그레이션·앱 계정)으로 띄운 스모크 스택에서 경로, 보안·캐시 헤더, 로그인 콜백 주소가 https인지(X-Forwarded 헤더를 꾸며도), Nginx를 거친 웹훅 서명, 본문 한도(앱 5MB에서 413과 경고 로그, Nginx 6MB), 실제 IP(`CF-Connecting-IP`), CSP 위반 없음(Playwright)을 확인했어요.
