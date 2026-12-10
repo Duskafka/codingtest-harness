@@ -2,6 +2,7 @@
 #
 # - gradle: 백엔드 의존성 (build.gradle)
 # - docker: 앱 이미지(루트 Dockerfile)와 web 이미지(deploy/web/Dockerfile)의 베이스. 태그와 다이제스트를 함께 올린다.
+#   nginx의 마이너 업데이트는 무시한다 (아래 ignore, 사람이 정함 2026-12-10). 다음 stable은 손으로 올린다.
 # - docker-compose: 운영 Compose의 cloudflared 이미지 (app·web 이미지는 배포 스크립트가 넘기는 값이라 대상이 아니다)
 # - github-actions: 워크플로의 액션 커밋 SHA
 # - npm: 프론트 의존성 (frontend/package.json, package-lock.json). 사람이 정함 2026-12-05 S17 PR #48 스펙 변경 제안 4 "npm 더하기"
@@ -32,6 +33,11 @@ updates:
       day: monday
       time: "09:00"
       timezone: Asia/Seoul
+    ignore:
+      # nginx는 stable(짝수 마이너, 지금 1.30)만 쓴다 (deploy/web/Dockerfile). mainline(홀수 마이너, 예: 1.31) PR을 받지 않으려고
+      # 마이너 업데이트를 무시하고, 다음 stable(1.32)은 손으로 올린다. 패치(1.30.x)는 계속 받는다 (사람이 정함 2026-12-10, #51·#71 같은 PR).
+      - dependency-name: "nginx/nginx-unprivileged"
+        update-types: ["version-update:semver-minor"]
     commit-message:
       prefix: build
       include: scope
