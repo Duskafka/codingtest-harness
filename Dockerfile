@@ -14,8 +14,11 @@
 #   upgrade는 새 패키지를 깔지 않는다. 보안 수정은 단계적 배포(phased updates)를 거치지 않아 기본 설정으로 바로 받는다
 #   (Ubuntu Server 문서 'About apt upgrade and phased updates': "security updates are never phased").
 #   Temurin(/opt/java/openjdk)은 apt 패키지가 아니라 바뀌지 않아야 한다. java -version 출력이 바뀌면 빌드를 실패시킨다.
-#   같은 커밋이라도 빌드한 날에 따라 OS 패키지 버전이 달라질 수 있다. 이 층은 빌드마다 새로 만들어져 배포마다 다시 받는다
-#   (2026-12-10 압축 약 18MB).
+#   같은 커밋이라도 빌드한 날에 따라 OS 패키지 버전이 달라질 수 있다.
+#   CI image 잡은 빌드 캐시가 없는 새 러너에서 만들고 publish 잡은 그 이미지를 그대로 올리니, 배포 이미지는 이 층을 매번 새로 만들고
+#   서버는 배포마다 이 층을 다시 받는다(2026-12-10 압축 약 18MB).
+#   같은 빌더에서 다시 빌드하면(로컬 등) RUN 층은 캐시에서 그대로 쓰여 upgrade가 다시 돌지 않는다. 최신 패키지로 만들려면 --no-cache를 붙인다
+#   (Docker 문서 'Build cache invalidation': "The cache for RUN instructions isn't invalidated automatically between builds.").
 # - jar를 레이어로 풀어 의존성 레이어와 앱 코드 레이어를 나눈다. 코드만 바뀐 배포는 앱 레이어만 받는다(위 OS 패키지 층은 빼고).
 #   방식은 Spring Boot 4.1 문서 'Dockerfiles'(java -Djarmode=tools … extract --layers) 그대로다.
 # - root가 아닌 고정 UID(10001)로 실행한다.
