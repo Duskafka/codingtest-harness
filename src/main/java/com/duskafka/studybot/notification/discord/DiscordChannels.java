@@ -26,8 +26,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 스터디 디스코드 채널 웹훅의 등록·해제·테스트 게시와 웹훅이 지워졌을 때의 처리 (S14 만들 것 1·2·4, api.md 4.4 {@code PUT·POST
- * /api/studies/{id}/channels/discord…}).
+ * 스터디 디스코드 채널 웹훅의 상태 조회·등록·해제·테스트 게시와 웹훅이 지워졌을 때의 처리 (S14 만들 것 1·2·4, 상태 조회는 S16 만들 것
+ * 2-5, api.md 4.4 {@code GET·PUT·POST /api/studies/{id}/channels/discord…}).
  *
  * <ul>
  * <li>권한: 방장만. 멤버가 아니면 404, 방장이 아니면 403이다 ({@link StudyAccess#requireOwner}). 본문 검사보다 먼저 한다 (T19).</li>
@@ -165,12 +165,25 @@ public class DiscordChannels {
 			.orElseThrow(() -> new IllegalStateException("저장된 디스코드 웹훅 주소가 공식 주소가 아니에요"));
 	}
 
+	/**
+	 * 설정 화면이 처음 열릴 때 읽는 상태 (S16 만들 것 2-5, api.md 4.4 '디스코드 채널' 상태 조회). 방장만: 멤버가 아니면 404, 방장이
+	 * 아니면 403이다 (T19). 등록한 적이 없거나 혼자 쓰기 스터디면 빈 상태이고, 혼자 쓰기여도 409를 주지 않는다. 화면이 스터디 모드를 보고
+	 * 칸을 숨긴다 (사람이 정함 2026-11-28 "빈 상태, 혼자 쓰기도 200"). 웹훅 주소는 담지 않는다.
+	 */
+	public ChannelStatus read(long studyId, long userId) {
+		this.studyAccess.requireOwner(studyId, userId);
+		if (this.studyProfiles.of(studyId).mode() == StudyMode.SOLO) {
+			return ChannelStatus.NONE;
+		}
+		return status(studyId);
+	}
+
 	/** 지금 상태. 행이 없으면 등록 안 됨. */
 	public ChannelStatus status(long studyId) {
 		Optional<StudyChannel> channel = this.channels.findById(studyId);
 		return channel.map(row -> new ChannelStatus(row.getDiscordWebhookUrlEnc() != null, row.isDiscordEnabled(),
 				row.getDiscordLastError()))
-			.orElse(new ChannelStatus(false, false, null));
+			.orElse(ChannelStatus.NONE);
 	}
 
 	private StudyProfile requireSharingOwner(long studyId, long userId) {
@@ -190,6 +203,9 @@ public class DiscordChannels {
 	 * @param lastError 마지막 실패의 까닭 (예: {@code HTTP_404}). 없으면 {@code null}
 	 */
 	public record ChannelStatus(boolean registered, boolean enabled, @Nullable String lastError) {
+
+		/** 등록한 적이 없거나 혼자 쓰기 스터디의 빈 상태. */
+		public static final ChannelStatus NONE = new ChannelStatus(false, false, null);
 
 	}
 
