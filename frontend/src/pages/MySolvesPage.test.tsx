@@ -852,6 +852,61 @@ describe('철회한 수동 인증은 낸 직후 안내와 목록이 함께 본�
     expect(within(solveRow('백준 1001')).queryByRole('button', { name: '철회' })).toBeNull();
     expect(deletes(fake)).toBe(1);
   });
+
+  it('S16: 낸 직후 안내의 철회가 실패한 뒤 목록에서 같은 인증을 철회하면 안내는 철회했다고만 보이고 실패 안내는 사라진다', async () => {
+    const api = submitAndWithdrawApi();
+    let attempts = 0;
+    const fake = installFakeApi({
+      ...api,
+      // 첫 철회(안내)는 서버 오류, 다음 철회(목록)는 성공한다
+      'DELETE /api/studies/1/self-reports/31': () => {
+        attempts += 1;
+        return attempts === 1 ? problem(500, '잠시 뒤 다시 시도해 주세요.') : api['DELETE /api/studies/1/self-reports/31']();
+      },
+    });
+
+    renderRoute('/solves');
+
+    const form = await submit1001();
+    fireEvent.click(within(form).getByRole('button', { name: '철회' }));
+    expect(await within(form).findByText('잠시 뒤 다시 시도해 주세요.')).toBeTruthy();
+    const row = solveRow('백준 1001');
+    fireEvent.click(within(row).getByRole('button', { name: '철회' }));
+    fireEvent.click(within(row).getByRole('button', { name: '철회' }));
+
+    expect(await within(form).findByText('수동 인증을 철회했어요.')).toBeTruthy();
+    expect(within(form).queryByText('잠시 뒤 다시 시도해 주세요.')).toBeNull();
+    expect(within(form).queryByRole('alert')).toBeNull();
+    expect(deletes(fake)).toBe(2);
+  });
+
+  it('S16: 철회한 뒤 새로 내면 낸 직후 안내는 새 인증을 가리키고 철회할 수 있다', async () => {
+    installFakeApi({
+      ...submitAndWithdrawApi(),
+      'POST /api/studies/1/self-reports': async (request: Request) => {
+        const body = (await request.clone().json()) as { problemNo: string };
+        return body.problemNo === '1001'
+          ? json(submittedReport, 201)
+          : json(selfReport(33, { problemNo: body.problemNo }), 201);
+      },
+    });
+
+    renderRoute('/solves');
+
+    const form = await screen.findByRole('region', { name: '수동 인증' });
+    await within(form).findByLabelText('오늘 (12월 12일)');
+    fireEvent.change(within(form).getByLabelText('문제 번호'), { target: { value: '1001' } });
+    fireEvent.click(within(form).getByRole('button', { name: '수동 인증 내기' }));
+    fireEvent.click(await within(form).findByRole('button', { name: '철회' }));
+    await within(form).findByText('수동 인증을 철회했어요.');
+
+    fireEvent.change(within(form).getByLabelText('문제 번호'), { target: { value: '1002' } });
+    fireEvent.click(within(form).getByRole('button', { name: '수동 인증 내기' }));
+
+    expect(await within(form).findByText('수동 인증을 냈어요: 12월 12일 · 알고리즘 아침반 · 백준 1002')).toBeTruthy();
+    expect(within(form).queryByText('수동 인증을 철회했어요.')).toBeNull();
+    expect(within(form).getByRole('button', { name: '철회' })).toBeTruthy();
+  });
 });
 
 describe('판정된 날의 이의 안내 (api.md 4.4 STUDY_DAY_JUDGED)', () => {

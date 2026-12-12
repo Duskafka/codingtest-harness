@@ -301,7 +301,8 @@ function SelfReportForm({
               </div>
             </>
           )}
-          {withdraw.isError ? (
+          {/* 안내에서 실패한 뒤 목록에서 철회했으면 실패 안내는 더 맞지 않는다 */}
+          {withdraw.isError && !withdrawals.has(submitted.report.id) ? (
             <ErrorNotice error={withdraw.error} fallback="철회하지 못했어요. 다시 눌러 주세요." />
           ) : null}
         </div>
