@@ -6,7 +6,7 @@
 - 한 일: PR #80 제안 1~3과 판단 기록 '마감 표기'를 반영. product.md 2.6 '그 밖의 화면 경로'에 `/solves`(화면 7, `?study=`로 수동 인증 스터디 미리 고름)와 면제권(화면 8)은 오늘 현황 '내 오늘' 칸, 새 항목 '마감 표기'(화면도 5.9처럼 그 스터디 일 00:00부터 센 시각). api.md 4.4 내 풀이에 `selfReport: {id, studyId, studyDay, status}`(출처가 `SELF_REPORT`일 때, 아니면 `null`), 새 항목 '스터디 상세'에 `firstStudyDay`(만든 시각이 속한 스터디 일, 전날 링크 하한). 인계 기록이 16개가 되어 가장 오래된 전체 기록(2026-11-29 S15 docs PR, #41)을 한 줄로 줄임
 - 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎)
 - 사람이 정한 것 (2026-12-12, 지시 "병합했어. 스펙 변경 제안 docs PR 진행해" 뒤 세션 선택지, 모두 Recommended): 반영 범위 "셋 다 반영", 마감 표기 "24:00으로 통일 + 스펙에", 끝난 오늘 "지금대로 멈추고 다시 고르기"(PR #80의 '꼭 봐 주세요'. 코드·스펙 그대로), 브랜치·순서 "docs/s16-solves-spec-changes, 뒤는 작은 PR → 묶음 5"
-- 다음: 이 PR 병합(사람) → 새 세션에서 S16 후속 작은 PR(백엔드 `MySolveResponse.selfReport`·`StudyDetailResponse.firstStudyDay`와 `openapi.json` 갱신, 화면 7 목록 철회, 그날 상세의 만든 날 전날 링크 숨김, 화면 2 마감 `24:00` 표기) → 묶음 5 설정(9)·알림 설정(10)·디스코드 상태 GET + T19 → PWA·알림 권한, 카카오 공유(H-06)
+- 다음: 이 PR 병합(사람) → 새 세션에서 S16 후속 작은 PR(백엔드 `MySolveResponse.selfReport`·`StudyDetailResponse.firstStudyDay`(그날 상세가 막는 하한과 같게 `StudyDays`의 `calendar.studyDayOf(createdAt)`로)와 `openapi.json` 갱신, 화면 7 목록 철회, 그날 상세의 만든 날 전날 링크 숨김, 화면 2 마감 `24:00` 표기) → 묶음 5 설정(9)·알림 설정(10)·디스코드 상태 GET + T19 → PWA·알림 권한, 카카오 공유(H-06)
 - 막힌 것: 없음
 - PR: (열면 적음)
 
