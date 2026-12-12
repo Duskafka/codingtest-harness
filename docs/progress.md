@@ -2,6 +2,14 @@
 
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
+## 2026-12-12 S16 후속: 목록 철회, 만든 날 전날 링크, 화면 2 마감 24:00 (fix PR, 단계 진행 아님)
+- 한 일: docs PR #81이 스펙에 넣은 것을 구현. 백엔드는 내 풀이 `selfReport`(`SolveRecordRepository` 세 쿼리를 `left join SelfReport`로, count 그대로), 스터디 상세 `firstStudyDay`(`StudyDays`와 같은 `calendar.studyDayOf(createdAt)`), 내 스터디 목록 한 줄 `timezone`(스펙 변경 제안 1), `openapi.json` 갱신. 화면 7은 인정된 수동 인증 줄에서 한 번 더 묻고 철회(철회한 줄은 '철회함'), 화면 6은 만든 날과 그 전에 전날 링크 없음, 화면 2는 마감 `24:00` 표기(한국 시간 아닌 스터디만 시간대 안내)
+- 상태: 빌드 통과(1022개). 프론트 185개(새 9개)·lint·typecheck·build 통과. 구현 전 새 테스트 13개(백엔드 4, 프론트 9) 모두 실패 확인. Playwright 10개 확인. spec-reviewer '수정 필요'(필수: 기존 테스트 기대값 변경은 사람 승인 먼저)는 세션 선택지로 승인받아 반영, 고려·참고는 PR 본문에 적음
+- 사람이 정한 것 (2026-12-12, 모두 Recommended): 지시 "병합했어. 다음으로 뭘 할까" 뒤 "이 세션에서 바로", "목록에 timezone을 더하고 제안", "한 번 더 묻기", "fix/S16-solves-withdraw-first-day". spec-reviewer 지적 뒤 기존 테스트 기대값 한 줄 "Approve this one line"(`MyStudiesPage.test.tsx` '카드에 오늘 내 상태가 보인다'의 `/마감 12월 1일 오전 4:00/` → `/마감 28:00/`, 커밋 `4e55718`)
+- 다음: PR 검토·병합(사람) → docs PR(제안 1: api.md 4.4 목록 한 줄 `timezone`) → 묶음 5 설정(9)·알림 설정(10)·디스코드 상태 GET + T19 → PWA·알림 권한, 카카오 공유(H-06)
+- 막힌 것: 없음. 참고: 워커 재시작 뒤 dockerd가 "timeout waiting for containerd"로 뜨지 않으면 `CLAUDE_CODE_REMOTE=true bash scripts/cloud-session-setup.sh`
+- PR: #82
+
 ## 2026-12-12 S16 PR #80 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
 - 한 일: PR #80 제안 1~3과 판단 기록 '마감 표기'를 반영. product.md 2.6 '그 밖의 화면 경로'에 `/solves`(화면 7, `?study=`로 수동 인증 스터디 미리 고름)와 면제권(화면 8)은 오늘 현황 '내 오늘' 칸, 새 항목 '마감 표기'(화면도 5.9처럼 그 스터디 일 00:00부터 센 시각). api.md 4.4 내 풀이에 `selfReport: {id, studyId, studyDay, status}`(출처가 `SELF_REPORT`일 때, 아니면 `null`), 새 항목 '스터디 상세'에 `firstStudyDay`(만든 시각이 속한 스터디 일, 전날 링크 하한). 인계 기록이 16개가 되어 가장 오래된 전체 기록(2026-11-29 S15 docs PR, #41)을 한 줄로 줄임
 - 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎)
@@ -119,12 +127,7 @@
 - PR: #43
 
 ## 2026-11-29 S15 후속: 혼자 남은 방장 탈퇴, 닫힌 스터디, 알림 90일 정리 (같은 세션, S15 마무리)
-- 한 일: S15 미체크 수용 기준 셋. 계정 삭제의 study 단계가 다른 활성 멤버가 없는 스터디의 방장도 탈퇴시키고 그 스터디를 `CLOSED`로(V13: `studies_status_ck`에 CLOSED), 닫힌 스터디의 초대 수락은 410(미리보기는 그대로), 알림 90일 정리 작업(`notification.retention`, ShedLock `notification-retention`, 매시 47분, 500행씩, 상태 무관). 배치·생성기가 목록을 읽은 뒤 닫혀도 건너뛰게 `StudySeasons#prepare`(스터디 행 잠금 뒤)·`JudgingDays#nextDue`·`ReminderDays#due`에서 상태 확인. `StudyStatus` 주석, 결정 011 '잠금'·검증 방법, S15 체크·'완료'
-- 상태: 빌드 통과 (1000개, 새 10개). 구현 전 새 테스트 10개 중 8개 실패(남은 둘은 수락이 먼저면 409·섞인 409에 닫지 않음, 지금 동작 고정). 조건 빼 보기 10개 모두 걸림. spec-reviewer '수정 필요'(필수 1: GROUP 테스트 준비 데이터) 반영
-- 사람이 정한 것 (2026-11-29, 모두 Recommended): docs PR #41의 결정(혼자 남은 방장 탈퇴, CLOSED, 남은 날 미판정, 알림 90일, '위임 먼저'), 기존 테스트 "멤버를 더해 409 유지"(`ownerCannotDeleteAccount` 준비 데이터에 활성 멤버 하나. 기대값은 그대로, PR에서 요청)
-- 다음: PR 검토 → 병합 → 새 세션 S17 배포 산출물 (architecture 4.1 Nginx `/admin/*`, 런북 rejudge·webhook-replay는 api.md '관리자 도구')
-- 막힌 것: 없음. 알려진 한계: 면제권 사용과 자기 계정 삭제의 교착(결정 011 '잠금' 알려진 예외)은 그대로
-- PR: #42
+- 요약: S15 미체크 수용 기준 셋. 다른 활성 멤버가 없는 스터디의 방장도 계정 삭제 때 탈퇴시키고 스터디를 `CLOSED`로(V13), 닫힌 스터디 초대 수락 410, 알림 90일 정리 작업(ShedLock `notification-retention`), 배치·생성기의 닫힌 스터디 건너뛰기. 사람이 정함: 2026-11-29 세션 선택지(모두 Recommended, 기존 테스트는 "멤버를 더해 409 유지": 기대값 그대로). 빌드 통과(1000개). PR: #42
 
 ## 2026-11-29 S15 스펙 변경 제안과 열린 질문 결정 반영 (docs PR, 단계 진행 아님)
 - 요약: PR #39 제안 1~10, PR #40 제안 1~3 반영, 결정 011·012 확정(혼자 남은 방장 예외, 위임이 먼저면 409), 이 PR 열린 질문 넷의 결정(알림 90일 정리, 빈 스터디 `CLOSED`, 관리자·재분석 세부, S15 만들 것 7·8과 새 수용 기준 둘), 남은 날 미판정(R14 예외)·스터디 닫기 백로그. 사람이 정함: 2026-11-29 세션 선택지(모두 Recommended). 다음은 코드 PR `fix/S15-sole-owner-deletion`. PR: #41
