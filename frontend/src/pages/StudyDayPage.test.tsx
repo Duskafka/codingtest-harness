@@ -481,7 +481,7 @@ describe('면제권 (화면 8, 오늘 현황의 내 오늘 칸, 사람이 정함
     expect(within(myPanel()).getByText('이번 기수 면제권을 다 썼어요.')).toBeTruthy();
   });
 
-  it('S16: 규칙의 기수당 면제권이 0개면 다 썼다고 하지 않고 면제권이 없는 스터디라고 안내한다 (R1 범위 0~10)', async () => {
+  it('S16: 이번 기수 규칙의 기수당 면제권이 0개면 다 썼다고 하지 않고 이번 기수에는 면제권이 없다고 안내한다 (R1 범위 0~10, R2 다음 기수부터 바뀜)', async () => {
     const noTickets = studyDetail(1, '알고리즘 아침반', {
       myRole: 'MEMBER',
       ownerUserId: 8,
@@ -492,7 +492,7 @@ describe('면제권 (화면 8, 오늘 현황의 내 오늘 칸, 사람이 정함
     renderRoute(TODAY);
 
     await screen.findByRole('heading', { name: '내 오늘' });
-    expect(within(myPanel()).getByText('이 스터디는 면제권을 쓰지 않아요.')).toBeTruthy();
+    expect(within(myPanel()).getByText('이번 기수에는 면제권이 없어요.')).toBeTruthy();
     expect(within(myPanel()).queryByText(/남은 면제권/)).toBeNull();
     expect(within(myPanel()).queryByText('이번 기수 면제권을 다 썼어요.')).toBeNull();
     expect(within(myPanel()).queryByRole('button', { name: '면제권 쓰기' })).toBeNull();

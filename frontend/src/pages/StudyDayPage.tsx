@@ -243,10 +243,11 @@ function Exemption({
   const canUse = !mine.exemptionUsed && mine.status === 'REMAINING' && remaining > 0;
   const busy = use.isPending || cancel.isPending;
   if (perSeason === 0 && !mine.exemptionUsed) {
-    // 규칙의 기수당 면제권이 0개(R1 범위 0~10)면 쓴 적이 없으니 '다 썼다'고 하지 않는다
+    // 이번 기수 규칙의 기수당 면제권이 0개(R1 범위 0~10)면 쓴 적이 없으니 '다 썼다'고 하지 않는다.
+    // 기수당 면제권은 다음 기수부터 바뀔 수 있어(R2) 스터디가 아니라 이번 기수를 두고 말한다
     return (
       <div className="exemption">
-        <p className="muted">이 스터디는 면제권을 쓰지 않아요.</p>
+        <p className="muted">이번 기수에는 면제권이 없어요.</p>
       </div>
     );
   }

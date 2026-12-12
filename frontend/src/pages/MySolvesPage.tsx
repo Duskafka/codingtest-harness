@@ -120,6 +120,7 @@ function SelfReportForm({ studies, preselected }: { studies: MyStudy[]; preselec
   const [invalid, setInvalid] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState<Submitted | null>(null);
   const refresh = useRefreshAfterSolve();
+  const queryClient = useQueryClient();
 
   const selected = studies.find((study) => String(study.id) === studyId);
   const today = selected?.today.studyDay;
@@ -152,11 +153,12 @@ function SelfReportForm({ studies, preselected }: { studies: MyStudy[]; preselec
       setWantsYesterday(false);
       await refresh();
     },
-    onError: async (error) => {
-      // 전날은 이제 R4가 보내지 않는다(그새 목표를 채움 등). 서버 안내대로 오늘로 돌리고, 어제 선택지를 다시 확인한다 (R7)
+    onError: (error, { id }) => {
+      // 전날은 이제 R4가 보내지 않는다(그새 목표를 채움 등). 서버 안내대로 오늘로 돌리고, 어제 선택지를 다시 확인한다 (R7).
+      // 안내가 늦지 않게 기다리지 않고, 풀이 목록은 바뀌지 않았으니 어제 확인만 다시 한다
       if (error instanceof ApiError && error.code === 'PREVIOUS_DAY_NOT_OPEN') {
         setWantsYesterday(false);
-        await refresh();
+        void queryClient.invalidateQueries({ queryKey: [...studyQueryKey(id), YESTERDAY_CHECK] });
       }
     },
   });
@@ -344,6 +346,9 @@ function SelfReportForm({ studies, preselected }: { studies: MyStudy[]; preselec
   );
 }
 
+/** 어제 확인 조회 키의 이름. 스터디 키 아래에 둔다. */
+const YESTERDAY_CHECK = 'self-report-yesterday';
+
 /**
  * 고른 스터디의 어제(유예 중인 전날)로 낼 수 있는지. 지금이 그날 유예 안이고, 내 그날이 남음·판정 전일 때만 R4가 전날로 보낸다
  * (R7: 판정 대상, 쉬는 날 아님, 판정 전, 면제권 안 씀, 목표 미달). 최종 판단은 서버가 한다(아니면 409 PREVIOUS_DAY_NOT_OPEN).
@@ -354,7 +359,7 @@ function useYesterdayOpen(study: MyStudy | undefined): { open: false } | { open:
   const studyId = study?.id ?? 0;
   const studyDay = study ? addDays(study.today.studyDay, -1) : '';
   const check = useQuery({
-    queryKey: [...studyQueryKey(studyId), 'self-report-yesterday', studyDay],
+    queryKey: [...studyQueryKey(studyId), YESTERDAY_CHECK, studyDay],
     queryFn: async () => {
       const day = unwrap(
         await api.GET('/api/studies/{studyId}/days/{date}', { params: { path: { studyId, date: studyDay } } }),

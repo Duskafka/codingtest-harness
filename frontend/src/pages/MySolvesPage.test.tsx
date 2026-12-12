@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Schemas } from '../api/client';
 import { browser } from '../browser';
 import {
@@ -68,10 +68,6 @@ function selfReportForm(): HTMLElement {
 function bodyOf(fake: { requests: Request[] }, method: string): Promise<unknown> | undefined {
   return fake.requests.find((request) => request.method === method)?.json();
 }
-
-afterEach(() => {
-  vi.useRealTimers();
-});
 
 describe('내 풀이 목록 (화면 7)', () => {
   it('S16: 내 풀이를 출처·상태와 함께 보여 주고, 확인 대기 풀이는 받은 파일 경로도 보여 준다 (2.6 화면 7)', async () => {
@@ -360,6 +356,8 @@ describe('수동 인증 (화면 7, R7)', () => {
     fireEvent.click(await within(form).findByRole('button', { name: '철회' }));
 
     expect(await within(form).findByText('판정이 끝난 날의 수동 인증은 철회할 수 없어요.')).toBeTruthy();
+    // 판정된 날의 철회(SELF_REPORT_DAY_JUDGED)에는 이의 안내가 없다 (api.md 4.4)
+    expect(within(form).queryByText(/이의/)).toBeNull();
   });
 
   it('S16: 가입한 스터디가 없으면 수동 인증 대신 안내를 보여 준다', async () => {
@@ -477,6 +475,7 @@ describe('판정된 날의 이의 안내 (api.md 4.4 STUDY_DAY_JUDGED)', () => {
     fireEvent.click(within(row).getByRole('button', { name: '지정' }));
 
     expect(await within(row).findByText(JUDGED_NOTICE)).toBeTruthy();
+    expect(within(row).queryByText('판정된 날이에요.')).toBeNull();
   });
 
   it('S16: 수동 인증이 STUDY_DAY_JUDGED로 거절되면 화면이 이의 안내를 보여 준다', async () => {
@@ -493,26 +492,6 @@ describe('판정된 날의 이의 안내 (api.md 4.4 STUDY_DAY_JUDGED)', () => {
     fireEvent.click(within(form).getByRole('button', { name: '수동 인증 내기' }));
 
     expect(await within(form).findByText(JUDGED_NOTICE)).toBeTruthy();
-  });
-
-  it('S16: 판정된 날의 수동 인증 철회(SELF_REPORT_DAY_JUDGED)에는 이의 안내를 보여 주지 않는다', async () => {
-    installFakeApi({
-      ...solvesApi([]),
-      'POST /api/studies/1/self-reports': () => json(selfReport(31), 201),
-      'DELETE /api/studies/1/self-reports/31': () =>
-        problem(409, '판정이 끝난 날의 수동 인증은 철회할 수 없어요.', 'SELF_REPORT_DAY_JUDGED'),
-    });
-
-    renderRoute('/solves');
-
-    const form = await screen.findByRole('region', { name: '수동 인증' });
-    await within(form).findByLabelText('오늘 (12월 12일)');
-    fireEvent.change(within(form).getByLabelText('문제 번호'), { target: { value: '1000' } });
-    fireEvent.click(within(form).getByRole('button', { name: '수동 인증 내기' }));
-    fireEvent.click(await within(form).findByRole('button', { name: '철회' }));
-
-    expect(await within(form).findByText('판정이 끝난 날의 수동 인증은 철회할 수 없어요.')).toBeTruthy();
-    expect(within(form).queryByText(/이의/)).toBeNull();
   });
 });
 
