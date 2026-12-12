@@ -1,0 +1,661 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import type { Schemas } from '../api/client';
+import { dayMember, defaultRule, me, studyDayStatus, studyDetail } from '../test/fixtures';
+import { installFakeApi, json, problem } from '../test/fakeApi';
+import { renderRoute } from '../test/render';
+
+const SETTINGS = '/studies/1/settings';
+const WEBHOOK_URL = 'https://discord.com/api/webhooks/123456/secret-token';
+
+type Detail = Schemas['StudyDetailResponse'];
+type Channel = Schemas['ChannelResponse'];
+
+const ownerStudy = studyDetail(1, '알고리즘 아침반', { memberCount: 3 });
+/** 1기가 시작한 스터디. 기본 fixture는 1기 시작 전(SCHEDULED)이다. */
+const activeStudy = studyDetail(1, '알고리즘 아침반', {
+  memberCount: 3,
+  season: { seq: 1, startDay: '2026-12-07', endDay: '2027-01-03', status: 'ACTIVE' },
+});
+const notRegistered: Channel = { registered: false, enabled: false, lastError: null };
+const registered: Channel = { registered: true, enabled: true, lastError: null };
+const today = studyDayStatus({
+  members: [
+    dayMember(me.id, me.githubLogin, { role: 'OWNER' }),
+    dayMember(8, 'octo-friend'),
+    dayMember(9, 'octo-two'),
+  ],
+});
+
+/** 1기(12월 7일 시작) 전의 오늘 현황. */
+const preSeasonToday = studyDayStatus({ studyDay: '2026-12-05', inSeason: false, members: today.members });
+
+function ruleVersion(id: number, effectiveFrom: string, overrides: Partial<Schemas['RuleResponse']> = {}) {
+  return { ...defaultRule, id, effectiveFrom, reminderOffsetMinutes: 120, ...overrides } satisfies Schemas['RuleResponse'];
+}
+
+function settingsApi(detail: Detail | (() => Response) = ownerStudy, extra: Record<string, unknown> = {}) {
+  return {
+    'GET /api/me': me,
+    'GET /api/studies/1': detail,
+    'GET /api/studies/1/today': today,
+    'GET /api/studies/1/channels/discord': notRegistered,
+    ...extra,
+  };
+}
+
+function requestsOf(requests: Request[], method: string, path: string) {
+  return requests.filter((request) => request.method === method && new URL(request.url).pathname === path);
+}
+
+async function bodyOf(requests: Request[], method: string, path: string): Promise<unknown> {
+  const request = requestsOf(requests, method, path).at(-1);
+  if (request === undefined) {
+    throw new Error(`요청이 없어요: ${method} ${path}`);
+  }
+  return request.json();
+}
+
+function section(name: string): HTMLElement {
+  return screen.getByRole('region', { name });
+}
+
+describe('스터디 설정 (화면 9)', () => {
+  it('S16: 방장이 아니면 방장만 바꿀 수 있다고 알리고 상세 링크를 준다. 디스코드 상태는 조회하지 않는다', async () => {
+    const fake = installFakeApi(settingsApi(studyDetail(1, '알고리즘 아침반', { myRole: 'MEMBER', ownerUserId: 8 })));
+
+    renderRoute(SETTINGS);
+
+    expect(await screen.findByText(/방장만 스터디 설정을 바꿀 수 있어요/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: '스터디 상세' }).getAttribute('href')).toBe('/studies/1');
+    expect(screen.queryByRole('button', { name: '규칙 저장' })).toBeNull();
+    expect(requestsOf(fake.requests, 'GET', '/api/studies/1/channels/discord')).toHaveLength(0);
+  });
+
+  it('S16: 멤버가 아니거나 없는 스터디면 찾지 못했다고 알린다 (404)', async () => {
+    installFakeApi(settingsApi(() => problem(404, '스터디를 찾을 수 없어요.')));
+
+    renderRoute(SETTINGS);
+
+    expect(await screen.findByText('스터디를 찾지 못했어요. 탈퇴했거나 없는 스터디예요.')).toBeTruthy();
+  });
+
+  it('S16: 방장은 스터디 이름과 설정 칸들을 보고, 상세와 오늘 현황으로 갈 수 있다', async () => {
+    installFakeApi(settingsApi());
+
+    renderRoute(SETTINGS);
+
+    expect(await screen.findByRole('heading', { name: '알고리즘 아침반', level: 1 })).toBeTruthy();
+    expect(screen.getByText('스터디 설정')).toBeTruthy();
+    for (const name of ['이름', '규칙', '초대 링크', '디스코드 채널', '멤버와 방장 넘기기']) {
+      expect(section(name)).toBeTruthy();
+    }
+    expect(screen.getByRole('link', { name: '스터디 상세' }).getAttribute('href')).toBe('/studies/1');
+    expect(screen.getByRole('link', { name: '오늘 현황' }).getAttribute('href')).toBe('/studies/1/today');
+  });
+
+  describe('이름', () => {
+    it('S16: 스터디 이름을 바꾼다 (PATCH /api/studies/{id}의 name)', async () => {
+      const fake = installFakeApi(
+        settingsApi(ownerStudy, { 'PATCH /api/studies/1': { ...ownerStudy, name: '알고리즘 저녁반' } }),
+      );
+      renderRoute(SETTINGS);
+
+      const input = await screen.findByLabelText('스터디 이름');
+      fireEvent.change(input, { target: { value: '  알고리즘 저녁반 ' } });
+      fireEvent.click(screen.getByRole('button', { name: '이름 바꾸기' }));
+
+      expect(await screen.findByText('이름을 바꿨어요.')).toBeTruthy();
+      expect(await bodyOf(fake.requests, 'PATCH', '/api/studies/1')).toEqual({ name: '알고리즘 저녁반' });
+      expect(screen.getByRole('heading', { name: '알고리즘 저녁반', level: 1 })).toBeTruthy();
+    });
+
+    it('S16: 이름이 비어 있으면 보내지 않고 적어 달라고 한다', async () => {
+      const fake = installFakeApi(settingsApi());
+      renderRoute(SETTINGS);
+
+      fireEvent.change(await screen.findByLabelText('스터디 이름'), { target: { value: '   ' } });
+      fireEvent.click(screen.getByRole('button', { name: '이름 바꾸기' }));
+
+      expect(screen.getByText('스터디 이름을 적어 주세요.')).toBeTruthy();
+      expect(requestsOf(fake.requests, 'PATCH', '/api/studies/1')).toHaveLength(0);
+    });
+  });
+
+  describe('규칙 (api.md 4.4 규칙 변경, R2)', () => {
+    it('S16: 폼은 마지막 예정 버전으로 채우고 그 id를 basedOnRuleId로, 규칙 전체를 보낸다 (S16 만들 것 2-5)', async () => {
+      const detail = { ...ownerStudy, upcomingRules: [ruleVersion(502, '2026-12-13', { dailyGoal: 2 })] };
+      const fake = installFakeApi(settingsApi(detail, { 'PUT /api/studies/1/rules': detail }));
+      renderRoute(SETTINGS);
+
+      const goal = await screen.findByLabelText<HTMLInputElement>('하루 목표 문제 수');
+      expect(goal.value).toBe('2');
+      fireEvent.change(screen.getByLabelText('유예(분)'), { target: { value: '60' } });
+      fireEvent.click(screen.getByRole('button', { name: '규칙 저장' }));
+
+      await waitFor(() => {
+        expect(requestsOf(fake.requests, 'PUT', '/api/studies/1/rules')).toHaveLength(1);
+      });
+      expect(await bodyOf(fake.requests, 'PUT', '/api/studies/1/rules')).toEqual({
+        basedOnRuleId: 502,
+        dailyGoal: 2,
+        dayBoundary: '00:00',
+        graceMinutes: 60,
+        restDays: [],
+        penaltyType: 'NONE',
+        fineAmount: 1000,
+        exemptionsPerSeason: 4,
+        reminderOffsetMinutes: 120,
+        selfReportMode: 'IMMEDIATE',
+        seasonLengthDays: 28,
+      });
+    });
+
+    it('S16: 예정된 변경이 없으면 지금 규칙으로 채우고 그 id를 보낸다', async () => {
+      const fake = installFakeApi(settingsApi(ownerStudy, { 'PUT /api/studies/1/rules': ownerStudy }));
+      renderRoute(SETTINGS);
+
+      fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '3' } });
+      fireEvent.click(screen.getByRole('button', { name: '규칙 저장' }));
+
+      await waitFor(() => {
+        expect(requestsOf(fake.requests, 'PUT', '/api/studies/1/rules')).toHaveLength(1);
+      });
+      expect(await bodyOf(fake.requests, 'PUT', '/api/studies/1/rules')).toMatchObject({ basedOnRuleId: 501, dailyGoal: 3 });
+    });
+
+    it('S16: 기수 중에는 바꾼 항목이 다음 스터디 일부터인지 다음 기수부터인지 저장 전에 보여 주고, 바꾼 것이 없으면 저장하지 않는다 (R2)', async () => {
+      installFakeApi(settingsApi(activeStudy));
+      renderRoute(SETTINGS);
+
+      const save = await screen.findByRole<HTMLButtonElement>('button', { name: '규칙 저장' });
+      expect(save.disabled).toBe(true);
+      expect(screen.getByText('바꾼 항목이 없어요.')).toBeTruthy();
+
+      fireEvent.change(screen.getByLabelText('하루 목표 문제 수'), { target: { value: '2' } });
+      fireEvent.change(screen.getByLabelText('하루 기준 시각'), { target: { value: '02:00' } });
+
+      const groups = screen.getByRole('region', { name: '바꾸려는 규칙' });
+      expect(within(groups).getByText('다음 스터디 일부터')).toBeTruthy();
+      expect(within(groups).getByText('하루 목표 1문제 → 2문제')).toBeTruthy();
+      expect(within(groups).getByText('다음 기수부터')).toBeTruthy();
+      expect(within(groups).getByText('하루 기준 시각 00:00 → 02:00')).toBeTruthy();
+      expect(within(groups).getByText(/새 기준 시각이 적용되는 첫날은 26시간이에요/)).toBeTruthy();
+      expect(save.disabled).toBe(false);
+    });
+
+    it('S16: 1기가 시작하기 전에는 바꾼 항목을 모두 1기 시작일부터로 보여 주고 첫날 길이는 말하지 않는다 (R2)', async () => {
+      installFakeApi(settingsApi(ownerStudy, { 'GET /api/studies/1/today': preSeasonToday }));
+      renderRoute(SETTINGS);
+
+      fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '2' } });
+      fireEvent.change(screen.getByLabelText('하루 기준 시각'), { target: { value: '02:00' } });
+
+      const groups = screen.getByRole('region', { name: '바꾸려는 규칙' });
+      expect(await within(groups).findByText('1기 시작일(12월 7일)부터')).toBeTruthy();
+      expect(within(groups).getByText('하루 목표 1문제 → 2문제')).toBeTruthy();
+      expect(within(groups).getByText('하루 기준 시각 00:00 → 02:00')).toBeTruthy();
+      expect(within(groups).queryByText('다음 스터디 일부터')).toBeNull();
+      expect(within(groups).queryByText('다음 기수부터')).toBeNull();
+      // 1기 시작일부터 첫 버전이 되어 첫날도 새 기준 시각에 시작한다 (24시간)
+      expect(within(groups).queryByText(/첫날은/)).toBeNull();
+    });
+
+    it('S16: 1기가 시작하기 전에 저장하면 1기 시작일부터 바뀐다고 알린다', async () => {
+      const saved = { ...ownerStudy, rule: { ...ownerStudy.rule, id: 505, dailyGoal: 2 } };
+      installFakeApi(settingsApi(ownerStudy, { 'GET /api/studies/1/today': preSeasonToday, 'PUT /api/studies/1/rules': saved }));
+      renderRoute(SETTINGS);
+
+      fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '2' } });
+      fireEvent.click(screen.getByRole('button', { name: '규칙 저장' }));
+
+      expect(await screen.findByText('규칙을 저장했어요. 1기 시작일(12월 7일)부터 바뀌어요.')).toBeTruthy();
+      expect(within(section('규칙')).getByText('바꾼 항목이 없어요.')).toBeTruthy();
+    });
+
+    it('S16: 1기 시작일이 지났는데 기수 상태가 아직 SCHEDULED면(판정 배치 전) 날짜를 따라 기수 중으로 본다 (5.13 주의, R2)', async () => {
+      // 기본 상세는 1기 12월 7일 시작·SCHEDULED, 오늘 현황은 12월 12일
+      installFakeApi(settingsApi(ownerStudy));
+      renderRoute(SETTINGS);
+
+      fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '2' } });
+      fireEvent.change(screen.getByLabelText('하루 기준 시각'), { target: { value: '02:00' } });
+
+      const groups = screen.getByRole('region', { name: '바꾸려는 규칙' });
+      expect(await within(groups).findByText('다음 기수부터')).toBeTruthy();
+      expect(within(groups).getByText('다음 스터디 일부터')).toBeTruthy();
+      expect(within(groups).queryByText(/1기 시작일/)).toBeNull();
+      expect(within(groups).getByText('새 기준 시각이 적용되는 첫날은 26시간이에요.')).toBeTruthy();
+    });
+
+    it('S16: 1기 시작 전인지 알려고 받는 오늘 현황을 불러오지 못하면 적용 시점을 짐작하지 않는다', async () => {
+      const fake = installFakeApi(settingsApi(ownerStudy, { 'GET /api/studies/1/today': () => problem(500, '잠시 뒤 다시 시도해 주세요.') }));
+      renderRoute(SETTINGS);
+
+      fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '2' } });
+      fireEvent.change(screen.getByLabelText('하루 기준 시각'), { target: { value: '02:00' } });
+
+      const groups = screen.getByRole('region', { name: '바꾸려는 규칙' });
+      expect(await within(groups).findByText('바꾸는 항목')).toBeTruthy();
+      expect(within(groups).getByText('하루 목표 1문제 → 2문제')).toBeTruthy();
+      expect(within(groups).queryByText(/1기 시작일/)).toBeNull();
+      expect(within(groups).queryByText('다음 기수부터')).toBeNull();
+      expect(within(groups).queryByText(/첫날은/)).toBeNull();
+
+      // 규칙 칸에서 알리고 다시 불러올 수 있다 (혼자 쓰기는 멤버 칸이 없다)
+      const rules = section('규칙');
+      expect(within(rules).getByText(/적용 시점을 확인하지 못했어요/)).toBeTruthy();
+      const before = requestsOf(fake.requests, 'GET', '/api/studies/1/today').length;
+      fireEvent.click(within(rules).getByRole('button', { name: '다시 불러오기' }));
+      await waitFor(() => {
+        expect(requestsOf(fake.requests, 'GET', '/api/studies/1/today').length).toBeGreaterThan(before);
+      });
+    });
+
+    it('S16: 1기 전날 연 화면에서 저장하는 사이 1기 첫날이 됐으면, 저장 뒤 안내는 새로 받은 오늘 현황을 따른다 (R2)', async () => {
+      let todayCalls = 0;
+      const saved = { ...ownerStudy, upcomingRules: [ruleVersion(506, '2026-12-13', { dailyGoal: 2 })] };
+      installFakeApi(
+        settingsApi(ownerStudy, {
+          'GET /api/studies/1/today': () => {
+            todayCalls += 1;
+            return json(todayCalls === 1 ? preSeasonToday : today);
+          },
+          'PUT /api/studies/1/rules': saved,
+        }),
+      );
+      renderRoute(SETTINGS);
+
+      fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '2' } });
+      expect(await screen.findByText('1기 시작일(12월 7일)부터')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: '규칙 저장' }));
+
+      expect(await screen.findByText('규칙을 저장했어요. 예정된 규칙 변경에 적힌 날부터 바뀌어요.')).toBeTruthy();
+      expect(within(section('규칙')).getByText('12월 13일부터')).toBeTruthy();
+    });
+
+    it('S16: 지금 규칙으로 되돌려 저장해 예정된 변경이 없어지면 지금 규칙이 이어진다고 알린다', async () => {
+      const scheduled = { ...activeStudy, upcomingRules: [ruleVersion(602, '2026-12-13', { dailyGoal: 2 })] };
+      installFakeApi(settingsApi(scheduled, { 'PUT /api/studies/1/rules': activeStudy }));
+      renderRoute(SETTINGS);
+
+      fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '1' } });
+      fireEvent.click(screen.getByRole('button', { name: '규칙 저장' }));
+
+      expect(await screen.findByText('규칙을 저장했어요. 예정된 규칙 변경이 없어져 지금 규칙이 그대로 이어져요.')).toBeTruthy();
+      expect(within(section('규칙')).getByText('예정된 규칙 변경이 없어요.')).toBeTruthy();
+    });
+
+    it('S16: 예정된 변경이 이미 기준 시각을 바꿨으면 첫날 길이는 지금 기준 시각과 비교한다 (R2)', async () => {
+      const scheduled = { ...activeStudy, upcomingRules: [ruleVersion(601, '2027-01-04', { dayBoundary: '02:00' })] };
+      installFakeApi(settingsApi(scheduled));
+      renderRoute(SETTINGS);
+
+      const boundary = await screen.findByLabelText<HTMLInputElement>('하루 기준 시각');
+      expect(boundary.value).toBe('02:00');
+      fireEvent.change(boundary, { target: { value: '03:00' } });
+
+      const groups = screen.getByRole('region', { name: '바꾸려는 규칙' });
+      expect(within(groups).getByText('하루 기준 시각 02:00 → 03:00')).toBeTruthy();
+      // 지난 기수 마지막 날은 지금 기준 시각(00:00)으로 끝난다: 24 + 3 - 0
+      expect(within(groups).getByText('새 기준 시각이 적용되는 첫날은 27시간이에요.')).toBeTruthy();
+
+      // 지금 기준 시각으로 되돌리면 예정된 변경을 취소하는 것이라 첫날 길이가 바뀌지 않는다
+      fireEvent.change(boundary, { target: { value: '00:00' } });
+      expect(within(groups).getByText('하루 기준 시각 02:00 → 00:00')).toBeTruthy();
+      expect(within(groups).queryByText(/첫날은/)).toBeNull();
+    });
+
+    it('S16: 저장하면 예정된 변경과 적용 시작일을 보여 준다', async () => {
+      const saved = { ...activeStudy, upcomingRules: [ruleVersion(503, '2026-12-13', { dailyGoal: 2 })] };
+      installFakeApi(settingsApi(activeStudy, { 'PUT /api/studies/1/rules': saved }));
+      renderRoute(SETTINGS);
+
+      fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '2' } });
+      fireEvent.click(screen.getByRole('button', { name: '규칙 저장' }));
+
+      expect(await screen.findByText('규칙을 저장했어요. 예정된 규칙 변경에 적힌 날부터 바뀌어요.')).toBeTruthy();
+      const rules = section('규칙');
+      expect(within(rules).getByText('12월 13일부터')).toBeTruthy();
+      expect(within(rules).getAllByText('하루 목표 1문제 → 2문제').length).toBeGreaterThan(0);
+      expect(within(rules).getByText('바꾼 항목이 없어요.')).toBeTruthy();
+    });
+
+    it('S16: 409면 상세를 다시 불러와 새 마지막 버전으로 폼을 다시 채우고, 확인한 뒤 다시 저장하라고 안내한다', async () => {
+      const changedElsewhere = { ...ownerStudy, upcomingRules: [ruleVersion(504, '2026-12-13', { dailyGoal: 3 })] };
+      let detailCalls = 0;
+      const fake = installFakeApi(
+        settingsApi(
+          () => {
+            detailCalls += 1;
+            return json(detailCalls === 1 ? ownerStudy : changedElsewhere);
+          },
+          { 'PUT /api/studies/1/rules': () => problem(409, '규칙이 그사이 바뀌었거나 예정된 변경을 반영하지 않은 값이에요.') },
+        ),
+      );
+      renderRoute(SETTINGS);
+
+      fireEvent.change(await screen.findByLabelText('유예(분)'), { target: { value: '60' } });
+      fireEvent.click(screen.getByRole('button', { name: '규칙 저장' }));
+
+      expect(await screen.findByText(/다른 곳에서 규칙이 바뀌어 최신 규칙으로 다시 채웠어요/)).toBeTruthy();
+      expect(screen.getByLabelText<HTMLInputElement>('하루 목표 문제 수').value).toBe('3');
+      expect(screen.getByLabelText<HTMLInputElement>('유예(분)').value).toBe('30');
+      expect(requestsOf(fake.requests, 'GET', '/api/studies/1').length).toBeGreaterThanOrEqual(2);
+    });
+
+    it('S16: 409인데 마지막 버전이 그대로면(1기 첫날이 이미 시작) 입력을 그대로 두고 서버 안내를 보여 준다 (R2)', async () => {
+      const firstDayStarted = '이 기준 시각으로 바꾸면 1기 첫날이 이미 시작돼요. 1기가 시작한 뒤에 바꾸면 다음 기수부터 적용돼요.';
+      installFakeApi(settingsApi(ownerStudy, { 'PUT /api/studies/1/rules': () => problem(409, firstDayStarted) }));
+      renderRoute(SETTINGS);
+
+      fireEvent.change(await screen.findByLabelText('하루 기준 시각'), { target: { value: '05:00' } });
+      fireEvent.click(screen.getByRole('button', { name: '규칙 저장' }));
+
+      expect(await screen.findByText(firstDayStarted)).toBeTruthy();
+      expect(screen.getByLabelText<HTMLInputElement>('하루 기준 시각').value).toBe('05:00');
+      expect(screen.queryByText(/최신 규칙으로 다시 채웠어요/)).toBeNull();
+    });
+
+    it('S16: 범위 밖이면(400) 서버 안내를 보여 주고 입력을 그대로 둔다', async () => {
+      installFakeApi(settingsApi(ownerStudy, { 'PUT /api/studies/1/rules': () => problem(400, 'dailyGoal: 5 이하여야 합니다') }));
+      renderRoute(SETTINGS);
+
+      fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '9' } });
+      fireEvent.click(screen.getByRole('button', { name: '규칙 저장' }));
+
+      expect(await screen.findByText('dailyGoal: 5 이하여야 합니다')).toBeTruthy();
+      expect(screen.getByLabelText<HTMLInputElement>('하루 목표 문제 수').value).toBe('9');
+    });
+
+    it('S16: 저장하려는데 방장이 아니게 됐으면(403) 상세를 다시 불러와 방장이 아닌 화면을 보여 준다', async () => {
+      let detailCalls = 0;
+      installFakeApi(
+        settingsApi(
+          () => {
+            detailCalls += 1;
+            return json(detailCalls === 1 ? ownerStudy : { ...ownerStudy, myRole: 'MEMBER', ownerUserId: 8 });
+          },
+          { 'PUT /api/studies/1/rules': () => problem(403, '방장만 할 수 있어요.') },
+        ),
+      );
+      renderRoute(SETTINGS);
+
+      fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '2' } });
+      fireEvent.click(screen.getByRole('button', { name: '규칙 저장' }));
+
+      expect(await screen.findByText(/방장만 스터디 설정을 바꿀 수 있어요/)).toBeTruthy();
+    });
+  });
+
+  it('S16: 그룹 스터디는 설정에서 초대 링크를 만든다 (사람이 정함 2026-12-06 "만든 직후 화면 + 설정")', async () => {
+    const fake = installFakeApi(
+      settingsApi(ownerStudy, {
+        'POST /api/studies/1/invitations': () =>
+          json({ id: 31, token: 'tok-settings', expiresAt: '2026-12-13T03:00:00Z', maxUses: 30 }, 201),
+      }),
+    );
+    renderRoute(SETTINGS);
+
+    fireEvent.click(await screen.findByRole('button', { name: '초대 링크 만들기' }));
+
+    const url = await screen.findByRole<HTMLInputElement>('textbox', { name: '초대 링크' });
+    expect(url.value).toBe(`${window.location.origin}/invite#tok-settings`);
+    expect(requestsOf(fake.requests, 'POST', '/api/studies/1/invitations')).toHaveLength(1);
+  });
+
+  it('S16: 혼자 쓰기 스터디는 초대·디스코드·방장 넘기기 칸을 숨기고 디스코드 상태를 조회하지 않는다 (사람이 정함 2026-11-28)', async () => {
+    // 1기가 시작한 스터디: 규칙 칸이 1기 시작 전인지 알려고 오늘 현황을 받지 않아도 된다
+    const solo = studyDetail(1, '혼자 풀기', { mode: 'SOLO', season: { ...activeStudy.season } });
+    const fake = installFakeApi(settingsApi(solo));
+
+    renderRoute(SETTINGS);
+
+    expect(await screen.findByRole('button', { name: '규칙 저장' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: '초대 링크' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '디스코드 채널' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '멤버와 방장 넘기기' })).toBeNull();
+    expect(requestsOf(fake.requests, 'GET', '/api/studies/1/channels/discord')).toHaveLength(0);
+    expect(requestsOf(fake.requests, 'GET', '/api/studies/1/today')).toHaveLength(0);
+  });
+
+  it('S16: 1기 전 혼자 쓰기 스터디도 초대·디스코드·방장 넘기기 칸을 숨기고, 오늘 현황은 규칙 칸의 적용 시점에만 받는다', async () => {
+    const fake = installFakeApi(
+      settingsApi(studyDetail(1, '혼자 풀기', { mode: 'SOLO' }), { 'GET /api/studies/1/today': preSeasonToday }),
+    );
+
+    renderRoute(SETTINGS);
+
+    fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '2' } });
+    expect(await screen.findByText('1기 시작일(12월 7일)부터')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: '초대 링크' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '디스코드 채널' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '멤버와 방장 넘기기' })).toBeNull();
+    expect(requestsOf(fake.requests, 'GET', '/api/studies/1/channels/discord')).toHaveLength(0);
+    expect(requestsOf(fake.requests, 'GET', '/api/studies/1/today')).toHaveLength(1);
+  });
+
+  describe('디스코드 채널 (api.md 4.4 디스코드 채널)', () => {
+    it('S16: 처음 열 때 상태를 조회해, 404로 꺼졌으면 꺼짐과 마지막 오류와 다시 등록 안내를 보여 준다', async () => {
+      installFakeApi(
+        settingsApi(ownerStudy, {
+          'GET /api/studies/1/channels/discord': { registered: true, enabled: false, lastError: 'HTTP_404' },
+        }),
+      );
+      renderRoute(SETTINGS);
+
+      const discord = await screen.findByRole('region', { name: '디스코드 채널' });
+      expect(await within(discord).findByText('꺼짐')).toBeTruthy();
+      expect(within(discord).getByText(/마지막 오류: HTTP_404/)).toBeTruthy();
+      expect(within(discord).getByText(/웹훅을 다시 만들어 등록해 주세요/)).toBeTruthy();
+      expect(within(discord).queryByRole('button', { name: '테스트 게시' })).toBeNull();
+    });
+
+    it('S16: 등록하지 않았으면 그렇다고 보여 준다', async () => {
+      installFakeApi(settingsApi());
+      renderRoute(SETTINGS);
+
+      const discord = await screen.findByRole('region', { name: '디스코드 채널' });
+      expect(await within(discord).findByText('등록하지 않았어요')).toBeTruthy();
+      expect(within(discord).queryByRole('button', { name: '웹훅 지우기' })).toBeNull();
+    });
+
+    it('S16: 웹훅 주소를 등록하면 상태를 바꾸고, 입력칸을 비워 주소를 다시 보여 주지 않는다 (2.6 화면 9 주의)', async () => {
+      const fake = installFakeApi(settingsApi(ownerStudy, { 'PUT /api/studies/1/channels/discord': registered }));
+      renderRoute(SETTINGS);
+
+      const discord = await screen.findByRole('region', { name: '디스코드 채널' });
+      await within(discord).findByText('등록하지 않았어요');
+      const input = within(discord).getByLabelText<HTMLInputElement>('디스코드 채널 웹훅 주소');
+      fireEvent.change(input, { target: { value: ` ${WEBHOOK_URL} ` } });
+      fireEvent.click(within(discord).getByRole('button', { name: '웹훅 등록' }));
+
+      expect(await within(discord).findByText('게시 중')).toBeTruthy();
+      expect(within(discord).getByText(/등록했어요. 웹훅 주소는 다시 보여 주지 않아요/)).toBeTruthy();
+      expect(input.value).toBe('');
+      expect(document.body.textContent).not.toContain('secret-token');
+      expect(await bodyOf(fake.requests, 'PUT', '/api/studies/1/channels/discord')).toEqual({ webhookUrl: WEBHOOK_URL });
+    });
+
+    it('S16: 주소가 비어 있으면 보내지 않는다', async () => {
+      const fake = installFakeApi(settingsApi());
+      renderRoute(SETTINGS);
+
+      const discord = await screen.findByRole('region', { name: '디스코드 채널' });
+      await within(discord).findByText('등록하지 않았어요');
+      fireEvent.click(within(discord).getByRole('button', { name: '웹훅 등록' }));
+
+      expect(within(discord).getByText('웹훅 주소를 붙여 넣어 주세요.')).toBeTruthy();
+      expect(requestsOf(fake.requests, 'PUT', '/api/studies/1/channels/discord')).toHaveLength(0);
+    });
+
+    it('S16: 공식 웹훅 주소가 아니면(400, T27) 서버 안내를 보여 주고 입력은 그대로 둔다', async () => {
+      const notOfficial = '디스코드 채널 웹훅 주소(https://discord.com/api/webhooks/…)만 등록할 수 있어요.';
+      installFakeApi(settingsApi(ownerStudy, { 'PUT /api/studies/1/channels/discord': () => problem(400, notOfficial) }));
+      renderRoute(SETTINGS);
+
+      const discord = await screen.findByRole('region', { name: '디스코드 채널' });
+      await within(discord).findByText('등록하지 않았어요');
+      const input = within(discord).getByLabelText<HTMLInputElement>('디스코드 채널 웹훅 주소');
+      fireEvent.change(input, { target: { value: 'https://example.com/hook' } });
+      fireEvent.click(within(discord).getByRole('button', { name: '웹훅 등록' }));
+
+      expect(await within(discord).findByText(notOfficial)).toBeTruthy();
+      expect(input.value).toBe('https://example.com/hook');
+    });
+
+    it('S16: 웹훅 지우기는 한 번 더 물은 뒤 webhookUrl null을 보낸다', async () => {
+      const fake = installFakeApi(
+        settingsApi(ownerStudy, {
+          'GET /api/studies/1/channels/discord': registered,
+          'PUT /api/studies/1/channels/discord': notRegistered,
+        }),
+      );
+      renderRoute(SETTINGS);
+
+      const discord = await screen.findByRole('region', { name: '디스코드 채널' });
+      fireEvent.click(await within(discord).findByRole('button', { name: '웹훅 지우기' }));
+      expect(within(discord).getByText(/웹훅을 지울까요\?/)).toBeTruthy();
+      expect(requestsOf(fake.requests, 'PUT', '/api/studies/1/channels/discord')).toHaveLength(0);
+      fireEvent.click(within(discord).getByRole('button', { name: '지우기' }));
+
+      expect(await within(discord).findByText('등록하지 않았어요')).toBeTruthy();
+      expect(await bodyOf(fake.requests, 'PUT', '/api/studies/1/channels/discord')).toEqual({ webhookUrl: null });
+    });
+
+    it('S16: 테스트 게시가 성공하면 디스코드 채널을 확인하라고 알린다', async () => {
+      const fake = installFakeApi(
+        settingsApi(ownerStudy, {
+          'GET /api/studies/1/channels/discord': registered,
+          'POST /api/studies/1/channels/discord/test': registered,
+        }),
+      );
+      renderRoute(SETTINGS);
+
+      const discord = await screen.findByRole('region', { name: '디스코드 채널' });
+      fireEvent.click(await within(discord).findByRole('button', { name: '테스트 게시' }));
+
+      expect(await within(discord).findByText('테스트 메시지를 보냈어요. 디스코드 채널을 확인해 주세요.')).toBeTruthy();
+      expect(requestsOf(fake.requests, 'POST', '/api/studies/1/channels/discord/test')).toHaveLength(1);
+    });
+
+    it.each([
+      [409, 'DISCORD_NOT_REGISTERED', '등록한 웹훅이 없거나 꺼져 있어요.', true],
+      [409, 'DISCORD_WEBHOOK_GONE', '테스트 게시를 보내지 못했어요. 디스코드에서 이 웹훅을 더 쓸 수 없어요.', true],
+      [409, 'DISCORD_WEBHOOK_REJECTED', '디스코드가 웹훅 요청을 거절했어요. 웹훅을 다시 만들어 등록해 주세요.', true],
+      [503, 'DISCORD_UNAVAILABLE', '디스코드에 지금 닿지 않아요. 잠시 뒤 다시 눌러 주세요.', false],
+    ])('S16: 테스트 게시가 %i %s면 code에 맞게 안내한다 (api.md 4.4)', async (status, code, message, refetches) => {
+      const fake = installFakeApi(
+        settingsApi(ownerStudy, {
+          'GET /api/studies/1/channels/discord': registered,
+          'POST /api/studies/1/channels/discord/test': () => problem(status, '서버 문장', code),
+        }),
+      );
+      renderRoute(SETTINGS);
+
+      const discord = await screen.findByRole('region', { name: '디스코드 채널' });
+      fireEvent.click(await within(discord).findByRole('button', { name: '테스트 게시' }));
+
+      expect(await within(discord).findByText(message)).toBeTruthy();
+      if (refetches) {
+        await waitFor(() => {
+          expect(requestsOf(fake.requests, 'GET', '/api/studies/1/channels/discord')).toHaveLength(2);
+        });
+      } else {
+        expect(requestsOf(fake.requests, 'GET', '/api/studies/1/channels/discord')).toHaveLength(1);
+      }
+    });
+
+    it('S16: 상태를 불러오지 못하면 안내와 다시 불러오기를 보여 준다', async () => {
+      installFakeApi(settingsApi(ownerStudy, { 'GET /api/studies/1/channels/discord': () => json({}, 500) }));
+      renderRoute(SETTINGS);
+
+      const discord = await screen.findByRole('region', { name: '디스코드 채널' });
+      expect(await within(discord).findByText('디스코드 채널 상태를 불러오지 못했어요.')).toBeTruthy();
+      expect(within(discord).getByRole('button', { name: '다시 불러오기' })).toBeTruthy();
+    });
+  });
+
+  describe('멤버와 방장 넘기기', () => {
+    it('S16: 멤버 목록은 오늘 현황의 멤버이고, 넘길 사람에서 나는 뺀다', async () => {
+      installFakeApi(settingsApi());
+      renderRoute(SETTINGS);
+
+      const members = await screen.findByRole('region', { name: '멤버와 방장 넘기기' });
+      const list = await within(members).findByRole('list', { name: '멤버' });
+      expect(within(list).getByText('octo-friend')).toBeTruthy();
+      expect(within(list).getByText(me.githubLogin)).toBeTruthy();
+      const select = within(members).getByLabelText<HTMLSelectElement>('새 방장');
+      const options = Array.from(select.options).map((option) => option.textContent);
+      expect(options).toContain('octo-friend');
+      expect(options).toContain('octo-two');
+      expect(options).not.toContain(me.githubLogin);
+    });
+
+    it('S16: 한 번 더 물은 뒤 ownerUserId를 보내고, 넘긴 뒤에는 방장이 아닌 화면이 된다 (PATCH /api/studies/{id})', async () => {
+      const fake = installFakeApi(
+        settingsApi(ownerStudy, { 'PATCH /api/studies/1': { ...ownerStudy, myRole: 'MEMBER', ownerUserId: 8 } }),
+      );
+      renderRoute(SETTINGS);
+
+      const members = await screen.findByRole('region', { name: '멤버와 방장 넘기기' });
+      await within(members).findByLabelText('새 방장');
+      fireEvent.change(within(members).getByLabelText('새 방장'), { target: { value: '8' } });
+      fireEvent.click(within(members).getByRole('button', { name: '방장 넘기기' }));
+      expect(within(members).getByText(/정말 octo-friend에게 방장을 넘길까요\?/)).toBeTruthy();
+      expect(requestsOf(fake.requests, 'PATCH', '/api/studies/1')).toHaveLength(0);
+      fireEvent.click(within(members).getByRole('button', { name: '넘기기' }));
+
+      expect(await screen.findByText('octo-friend에게 방장을 넘겼어요.')).toBeTruthy();
+      expect(screen.getByText(/방장만 스터디 설정을 바꿀 수 있어요/)).toBeTruthy();
+      expect(await bodyOf(fake.requests, 'PATCH', '/api/studies/1')).toEqual({ ownerUserId: 8 });
+    });
+
+    it('S16: 넘기기를 물을 때 그대로 두면 요청하지 않는다', async () => {
+      const fake = installFakeApi(settingsApi());
+      renderRoute(SETTINGS);
+
+      const members = await screen.findByRole('region', { name: '멤버와 방장 넘기기' });
+      await within(members).findByLabelText('새 방장');
+      fireEvent.click(within(members).getByRole('button', { name: '방장 넘기기' }));
+      fireEvent.click(within(members).getByRole('button', { name: '그대로 두기' }));
+
+      expect(within(members).getByRole('button', { name: '방장 넘기기' })).toBeTruthy();
+      expect(requestsOf(fake.requests, 'PATCH', '/api/studies/1')).toHaveLength(0);
+    });
+
+    it('S16: 넘길 사람이 이미 나갔으면(400) 서버 안내를 보여 주고, 그 사람을 목록과 넘길 사람에서 뺀다', async () => {
+      const fake = installFakeApi(
+        settingsApi(ownerStudy, {
+          'PATCH /api/studies/1': () => problem(400, '위임할 사람이 이 스터디의 멤버가 아니에요.'),
+        }),
+      );
+      renderRoute(SETTINGS);
+
+      const members = await screen.findByRole('region', { name: '멤버와 방장 넘기기' });
+      await within(members).findByLabelText('새 방장');
+      fireEvent.click(within(members).getByRole('button', { name: '방장 넘기기' }));
+      fireEvent.click(within(members).getByRole('button', { name: '넘기기' }));
+
+      expect(await within(members).findByText('위임할 사람이 이 스터디의 멤버가 아니에요.')).toBeTruthy();
+      // 오늘 현황 명단에는 오늘 나간 사람도 남아 있어(R14) 다시 받아도 같다. 400을 받은 사람은 화면에서 뺀다
+      const select = within(members).getByLabelText<HTMLSelectElement>('새 방장');
+      expect(Array.from(select.options).map((option) => option.text)).toEqual(['octo-two']);
+      expect(within(within(members).getByRole('list', { name: '멤버' })).queryByText('octo-friend')).toBeNull();
+      expect(await bodyOf(fake.requests, 'PATCH', '/api/studies/1')).toEqual({ ownerUserId: 8 });
+    });
+
+    it('S16: 넘길 멤버가 없으면 초대 링크로 멤버를 먼저 모으라고 안내한다', async () => {
+      installFakeApi(
+        settingsApi(ownerStudy, {
+          'GET /api/studies/1/today': studyDayStatus({ members: [dayMember(me.id, me.githubLogin, { role: 'OWNER' })] }),
+        }),
+      );
+      renderRoute(SETTINGS);
+
+      const members = await screen.findByRole('region', { name: '멤버와 방장 넘기기' });
+      expect(await within(members).findByText(/넘길 멤버가 없어요/)).toBeTruthy();
+      expect(within(members).queryByRole('button', { name: '방장 넘기기' })).toBeNull();
+    });
+  });
+});

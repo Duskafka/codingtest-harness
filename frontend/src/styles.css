@@ -1006,3 +1006,67 @@ h1 {
 .identify-row .button {
   min-height: 36px;
 }
+
+/* 스터디 상세·설정 (/studies/{id}, 화면 9) */
+
+.study-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+}
+
+.rule-apply-note {
+  display: grid;
+  gap: 4px;
+  font-size: 0.88rem;
+}
+
+.study-detail h2,
+.settings h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.settings-section {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.channel-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.change-groups {
+  display: grid;
+  gap: 8px;
+}
+
+.change-groups p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.study-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.settings h3 {
+  margin: 0;
+  font-size: 1rem;
+}

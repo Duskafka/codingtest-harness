@@ -94,3 +94,81 @@ export function ruleLines(rule: Rule): string[] {
     `기수 ${String(rule.seasonLengthDays)}일`,
   ];
 }
+
+/** 규칙 버전의 R1 항목 전체 (버전 id·적용 시작일 뺌). 상세의 규칙 버전과 설정 폼 값이 같은 모양이다. */
+type FullRule = Omit<Schemas['RuleResponse'], 'id' | 'effectiveFrom'>;
+
+/** 알림 시각 한 줄. 공개 초대 미리보기에는 알림 시각이 없어 ruleLines에 넣지 않았다 (S05 PR 판단 기록). */
+export function reminderLine(rule: Pick<FullRule, 'reminderOffsetMinutes'>): string {
+  return `마감 ${String(rule.reminderOffsetMinutes)}분 전에 아직 못 푼 사람에게 알림`;
+}
+
+/** 바뀐 항목이 언제부터 적용되는지 (R2). */
+export type ApplyFrom = 'NEXT_DAY' | 'NEXT_SEASON';
+
+export interface RuleChange {
+  from: ApplyFrom;
+  text: string;
+}
+
+function restDaysText(rule: Pick<FullRule, 'restDays'>): string {
+  const labels = DAYS_OF_WEEK.filter((day) => rule.restDays.includes(day.value)).map((day) => day.label);
+  return labels.length === 0 ? '없음' : labels.join('·');
+}
+
+function selfReportText(mode: FullRule['selfReportMode']): string {
+  return mode === 'IMMEDIATE' ? '바로 인정' : '방장 승인 필요';
+}
+
+/**
+ * 두 규칙 버전 사이에 바뀐 항목. R2의 순서(다음 스터디 일부터 → 다음 기수부터)로 준다.
+ * - 다음 스터디 일부터: 하루 목표, 유예, 쉬는 요일, 알림 시각, 수동 인증 방식
+ * - 다음 기수부터: 하루 기준 시각, 기수 길이, 기수당 면제권, 벌금(방식·금액)
+ */
+export function ruleChanges(before: FullRule, after: FullRule): RuleChange[] {
+  const changes: RuleChange[] = [];
+  const add = (from: ApplyFrom, changed: boolean, text: string) => {
+    if (changed) changes.push({ from, text });
+  };
+  add('NEXT_DAY', before.dailyGoal !== after.dailyGoal, `하루 목표 ${String(before.dailyGoal)}문제 → ${String(after.dailyGoal)}문제`);
+  add('NEXT_DAY', before.graceMinutes !== after.graceMinutes, `유예 ${String(before.graceMinutes)}분 → ${String(after.graceMinutes)}분`);
+  add('NEXT_DAY', restDaysText(before) !== restDaysText(after), `쉬는 요일 ${restDaysText(before)} → ${restDaysText(after)}`);
+  add(
+    'NEXT_DAY',
+    before.reminderOffsetMinutes !== after.reminderOffsetMinutes,
+    `알림 시각 마감 ${String(before.reminderOffsetMinutes)}분 전 → ${String(after.reminderOffsetMinutes)}분 전`,
+  );
+  add(
+    'NEXT_DAY',
+    before.selfReportMode !== after.selfReportMode,
+    `수동 인증 ${selfReportText(before.selfReportMode)} → ${selfReportText(after.selfReportMode)}`,
+  );
+  add('NEXT_SEASON', before.dayBoundary !== after.dayBoundary, `하루 기준 시각 ${before.dayBoundary} → ${after.dayBoundary}`);
+  add('NEXT_SEASON', before.seasonLengthDays !== after.seasonLengthDays, `기수 ${String(before.seasonLengthDays)}일 → ${String(after.seasonLengthDays)}일`);
+  add(
+    'NEXT_SEASON',
+    before.exemptionsPerSeason !== after.exemptionsPerSeason,
+    `기수당 면제권 ${String(before.exemptionsPerSeason)}개 → ${String(after.exemptionsPerSeason)}개`,
+  );
+  add('NEXT_SEASON', penaltyText(before) !== penaltyText(after), `${penaltyText(before)} → ${penaltyText(after)}`);
+  return changes;
+}
+
+function minutesOf(clock: string): number {
+  const [hours = 0, minutes = 0] = clock.split(':').map(Number);
+  return hours * 60 + minutes;
+}
+
+/**
+ * 하루 기준 시각이 바뀌는 날 그 하루의 길이 (R2: 지난 날은 옛 기준 시각에 끝나고, 새 규칙의 첫날은 거기서 시작해 새 기준 시각에 끝나요).
+ * 기준 시각 범위가 00:00~06:00이라 18~30시간이다. 바뀌지 않으면 null.
+ */
+export function firstDayLengthText(before: Pick<FullRule, 'dayBoundary'>, after: Pick<FullRule, 'dayBoundary'>): string | null {
+  if (before.dayBoundary === after.dayBoundary) {
+    return null;
+  }
+  const total = 24 * 60 + minutesOf(after.dayBoundary) - minutesOf(before.dayBoundary);
+  const hours = Math.floor(total / 60);
+  const minutes = total % 60;
+  return minutes === 0 ? `${String(hours)}시간` : `${String(hours)}시간 ${String(minutes)}분`;
+}
