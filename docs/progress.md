@@ -2,6 +2,14 @@
 
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
+## 2026-12-12 S16 묶음 5: 스터디 설정·스터디 상세·디스코드 상태 조회 (세션 5)
+- 한 일: 백엔드 `GET /api/studies/{id}/channels/discord`(방장만, 혼자 쓰기는 200 빈 상태, T19)와 `openapi.json` 갱신. 화면 9 `/studies/:id/settings`(이름, 규칙 변경: 마지막 예정 버전으로 채워 `basedOnRuleId`·저장 전 적용 시점 묶음·409면 최신으로 다시 채움, 초대 링크, 디스코드 상태·등록·테스트 게시·지우기, 방장 넘기기: 후보는 `/today`의 `members[]`). `/studies/:id`를 읽기 전용 상세로(지금 규칙, 예정된 변경과 적용 시작일, R2 안내, 멤버의 스터디 나가기, 방장·혼자 쓰기는 안내). `ComingSoonPage` 지움. 규칙 폼·초대 링크·조회 키를 `src/studies/`로 옮김. 오늘 현황 머리에 상세·설정 링크. 단계 문서 T19 체크
+- 상태: 빌드 통과(1027개, 새 5개는 구현 전 405로 실패 확인). 프론트 테스트 235개(새 45개, 구현 전 모두 실패 확인)·lint·typecheck·build 통과. 기존 테스트 기대값은 그대로. Playwright 13개 확인(규칙 저장·409, 디스코드 등록·테스트·GONE·지우기, 방장 넘기기, 상세 나가기, 휴대폰·어두운 모드). 눌러 보다 문구 두 곳 고침. spec-reviewer: (검토 뒤 채움)
+- 사람이 정한 것 (2026-12-12, 지시 "S16 묶음 5 시작해" 뒤 세션 선택지, 모두 Recommended): 범위 "9만, 10은 PWA와 다음 PR", 화면 10 테스트 알림 "기기 안에서만 띄우기"(서비스 워커 `showNotification`, 백엔드·스펙 변경 없음), 상세·나가기 "읽기 전용 상세 + 나가기", 브랜치 "feat/S16-study-settings"
+- 다음: PR 검토·병합(사람) → 스펙 변경 제안(1. 오늘 현황 `MemberResponse`에 `active` 또는 방장용 멤버 목록 API, 2. product.md 2.6 `/studies/{id}` 상세 내용)을 받아들이면 docs PR → 새 세션 S16 묶음 6: 화면 10 알림 설정 + 서비스 워커·매니페스트·알림 권한(만들 것 3·4, `sw.js`·`index.html` 캐시 안 함 수용 기준), 테스트 알림은 기기 안 `showNotification` → 카카오 공유(H-06)
+- 막힌 것: 없음
+- PR: (열면 채움)
+
 ## 2026-12-12 S16 후속: 철회한 수동 인증을 낸 직후 안내와 목록이 함께 보기 (fix PR, 단계 진행 아님)
 - 한 일: PR #82 CodeRabbit 지적 2개를 고침. 화면 7에서 철회에 성공한 수동 인증 id를 페이지 상태로 올려 낸 직후 안내와 아래 목록이 함께 봄(한쪽에서 철회하면 다른 쪽도 철회한 것으로 보여 같은 인증에 DELETE를 다시 보내지 않음). 철회(204) 뒤 내 풀이 다시 받기가 실패해도 그 줄은 서버 철회 결과처럼 '인증에 쓰지 않음'·'철회함'이고 철회 버튼이 없음. 다른 탭에서 철회한 것은 다시 받은 목록으로만 앎
 - 상태: 빌드 통과(1022개, 백엔드 코드는 그대로). 프론트 테스트 190개(새 5개, 구현 전 4개 실패, 회귀 1개는 처음부터 통과)·lint·typecheck·build 통과. Playwright로 세 장면 12개 확인. 기존 테스트 기대값은 그대로. spec-reviewer '통과', 고려 1개(안내 철회 실패 뒤 목록 철회면 실패 안내 숨김)·참고 2개 반영
@@ -118,12 +126,7 @@
 - PR: #46
 
 ## 2026-12-01 S16 PR #44 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
-- 한 일: PR #44(병합) 제안 1~5 반영. S17 만들 것 3도 같은 결정(9.7·4.1)에 맞춤. api.md 4.4 목록 `today`·명세 파일과 null 규칙, security 9.7 CSP `img-src` GitHub 사진·9.8 처리방침 `/privacy`, architecture 4.1 화면 경로 `index.html`, 단계 목록 H-00 필수 검사(`build`·`changes`·`frontend`)·H-08 메모
-- 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎)
-- 사람이 정한 것: 2026-11-30 지시 "열린 질문 두 개를 결정하자. 선택지와 장단점을 가져와" 뒤 "프론트 /privacy 화면", "changes·frontend 둘 다 필수", "#44에 기록, 병합 뒤 docs PR". 2026-12-01 지시 "이어서 해" 뒤 제안 1~4 모두 반영, 다음 순서 "작은 백엔드 fix PR → 묶음 2"
-- 다음: 이 PR 병합 → `fix/S16-studies-today-and-regex`(목록 `today` 구현 + T19, `SelfReportRequest` 정규식 `(?i)` 바꾸기, 명세 갱신, `StudyCard`의 카드별 `/today` 지우기. `today`는 progress의 멤버 일이라 study에 포트를 두고 progress가 구현, 4.2 방향 지킴) → 새 세션 S16 묶음 2
-- 막힌 것: 없음
-- PR: #45
+- 요약: PR #44 제안 1~5 반영(api.md 4.4 목록 `today`·명세 파일과 null 규칙, security 9.7 CSP `img-src`·9.8 처리방침 `/privacy`, architecture 4.1 화면 경로, 단계 목록 H-00 필수 검사·H-08 메모, S17 만들 것 3도 맞춤). 사람이 정함: 2026-11-30 지시 "열린 질문 두 개를 결정하자. 선택지와 장단점을 가져와" 뒤 "프론트 /privacy 화면", "changes·frontend 둘 다 필수", 2026-12-01 지시 "이어서 해" 뒤 제안 1~4 반영, "작은 백엔드 fix PR → 묶음 2". 빌드 확인 안 함(문서만). PR: #45
 
 ## 2026-11-30 S16 프론트엔드 묶음 1: 골격·랜딩·내 스터디 (세션 1)
 - 요약: 만들 것 1·7·8, 화면 1·2(만들 것 6은 경로만). `frontend/`(React·Vite·openapi-fetch·react-router·TanStack Query), `frontend/openapi.json`을 `OpenApiIntegrationTest`가 비교(갱신 `-PupdateOpenApi=true`), CI `changes`→`frontend` 잡. 사람이 정함: 2026-11-30 지시 "S16 시작해" 뒤 세션 선택지(모두 Recommended, 브랜치 `feat/S16-frontend-skeleton`, "스터디마다 /today 호출 + 제안", "백엔드 테스트가 비교", "/privacy 자리 화면"), 열린 질문(처리방침 "프론트 /privacy 화면", 필수 검사 "changes·frontend 둘 다 필수", CodeRabbit "②~⑥ 이 PR에서 고침, ①은 제안만"). 빌드 통과(프론트 30개). 참고: dockerd가 옛 pid로 안 뜨면 PID가 없는지 보고 `/var/run/docker.pid`를 지운 뒤 설정 스크립트, lockfile은 `npx npm@11 install`. PR: #44
