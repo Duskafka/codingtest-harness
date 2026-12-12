@@ -54,8 +54,9 @@ describe('내 스터디 (화면 2)', () => {
     const card = await screen.findByRole('link', { name: /알고리즘 아침반/ });
     expect(await within(card).findByText('남음')).toBeTruthy();
     expect(within(card).getByText('1/2문제')).toBeTruthy();
-    // 마감은 그날이 끝나는 시각(endsAt)이다. 테스트는 Asia/Seoul로 돈다 (vite.config.ts)
-    expect(within(card).getByText(/마감 12월 1일 오전 4:00/)).toBeTruthy();
+    // 마감은 그날이 끝나는 시각(endsAt)을 스터디 날짜(11월 30일)의 0시부터 세어 보여 준다 (product.md 2.6 마감 표기,
+    // 사람이 정함 2026-12-12 "24:00으로 통일"). 기본 픽스처의 마감은 한국 시간 12월 1일 오전 4시라 28:00이다
+    expect(within(card).getByText(/마감 28:00/)).toBeTruthy();
   });
 
   it('S16: 마감은 스터디 시간대에서 그 스터디 일 날짜의 0시부터 센 시각으로 보여 준다 (product.md 2.6 마감 표기, 사람이 정함 2026-12-12 "24:00으로 통일")', async () => {
