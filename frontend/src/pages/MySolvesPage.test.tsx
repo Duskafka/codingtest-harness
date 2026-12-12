@@ -492,7 +492,7 @@ describe('수동 인증 (화면 7, R7)', () => {
   });
 });
 
-describe('하루가 바뀐 뒤 (CodeRabbit 리뷰)', () => {
+describe('하루가 바뀐 뒤 (화면 7 수동 인증, R7 오늘·유예 중인 전날, CodeRabbit 리뷰)', () => {
   /** 12/12의 하루가 끝난 뒤 서버가 주는 목록: 오늘은 12/13이다. */
   const nextDay = study(1, '알고리즘 아침반', { today: myToday({ studyDay: '2026-12-13', endsAt: '2026-12-13T15:00:00Z' }) });
 
@@ -571,6 +571,27 @@ describe('하루가 바뀐 뒤 (CodeRabbit 리뷰)', () => {
 
     expect(await within(form).findByText('수동 인증을 냈어요: 12월 12일 · 알고리즘 아침반 · 백준 1000')).toBeTruthy();
     expect(listRequestsBeforePost(fake)).toBe(1);
+  });
+
+  it('S16: 다시 받은 목록에 고른 스터디가 없으면(다른 곳에서 나감 등) 날짜 안내 대신 그대로 보내 서버 안내를 보여 준다 (spec-reviewer)', async () => {
+    const list = listThen(morning, study(2, '다른 스터디'));
+    const fake = installFakeApi({
+      ...solvesApi([]),
+      'GET /api/studies': list.route,
+      'POST /api/studies/1/self-reports': () => problem(403, '이 스터디의 멤버가 아니에요.'),
+    });
+
+    renderRoute('/solves');
+
+    const form = await screen.findByRole('region', { name: '수동 인증' });
+    await within(form).findByLabelText('오늘 (12월 12일)');
+    clock.mockReturnValue(Date.parse('2026-12-12T15:01:00Z'));
+    fireEvent.change(within(form).getByLabelText('문제 번호'), { target: { value: '1000' } });
+    fireEvent.click(within(form).getByRole('button', { name: '수동 인증 내기' }));
+
+    expect(await within(form).findByText('이 스터디의 멤버가 아니에요.')).toBeTruthy();
+    expect(within(form).queryByText('날짜가 바뀌었어요. 날짜를 확인하고 다시 내 주세요.')).toBeNull();
+    expect(fake.requests.some((request) => request.method === 'POST')).toBe(true);
   });
 
   it('S16: 서버가 고른 날로 낼 수 없다고 거절하면(400) 서버 안내를 보여 주고 목록을 다시 받아 새 오늘을 보여 준다 (기기 시계가 늦은 경우)', async () => {

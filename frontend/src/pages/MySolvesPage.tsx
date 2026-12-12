@@ -163,14 +163,16 @@ function SelfReportForm({ studies, preselected }: { studies: MyStudy[]; preselec
   const submit = useMutation({
     mutationFn: async ({ id, body, shown }: { id: number; body: Schemas['SelfReportRequest']; shown: MyStudy['today'] }) => {
       // 화면에 보인 오늘이 끝났으면(기기 시계 기준) 목록을 다시 받는다. 오늘이 바뀌었으면 옛 날짜로 보내지 않고 새 오늘을 보여 준다.
-      // 기기 시계가 앞서 오늘이 그대로면 그대로 낸다 (CodeRabbit 리뷰)
+      // 끝난 날은 '오늘'이라는 이름표와 달리 유예 중인 전날(R7)이라, 낸 사람이 어느 날을 뜻했는지 다시 고르게 한다.
+      // 기기 시계가 앞서 오늘이 그대로이거나, 목록에 고른 스터디가 없으면(다른 곳에서 나감 등) 그대로 내서 서버가 가린다 (CodeRabbit 리뷰)
       if (browser.now() >= Date.parse(shown.endsAt)) {
         const fresh = await queryClient.query({
           queryKey: studyChoicesQueryKey,
           queryFn: loadStudyChoices,
           staleTime: 0,
         });
-        if (fresh.find((study) => study.id === id)?.today.studyDay !== shown.studyDay) {
+        const current = fresh.find((study) => study.id === id);
+        if (current !== undefined && current.today.studyDay !== shown.studyDay) {
           throw new StudyDayChanged();
         }
       }
@@ -195,7 +197,8 @@ function SelfReportForm({ studies, preselected }: { studies: MyStudy[]; preselec
         setYesterdayPick(null);
         void queryClient.invalidateQueries({ queryKey: [...studyQueryKey(id), YESTERDAY_CHECK] });
       }
-      // 고른 날로 낼 수 없다는 400(기기 시계가 늦어 하루가 바뀐 줄 모름 등): 목록을 다시 받아 새 오늘을 보여 준다
+      // 고른 날로 낼 수 없다는 400(기기 시계가 늦어 하루가 바뀐 줄 모름 등): 목록을 다시 받아 오늘이 바뀌었으면 새 오늘을 보여 준다.
+      // 하루는 그대로이고 전날의 유예만 끝난 경우는 어제 선택지가 남는다(기기 시계로 가림, 판단 기록)
       if (error instanceof ApiError && error.status === 400) {
         void queryClient.invalidateQueries({ queryKey: studyChoicesQueryKey });
       }
