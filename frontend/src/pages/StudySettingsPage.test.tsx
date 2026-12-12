@@ -184,7 +184,7 @@ describe('스터디 설정 (화면 9)', () => {
       fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '2' } });
       fireEvent.click(screen.getByRole('button', { name: '규칙 저장' }));
 
-      expect(await screen.findByText('규칙을 저장했어요. 아래 적용 시작일부터 바뀌어요.')).toBeTruthy();
+      expect(await screen.findByText('규칙을 저장했어요. 예정된 규칙 변경에 적힌 날부터 바뀌어요.')).toBeTruthy();
       const rules = section('규칙');
       expect(within(rules).getByText('12월 13일부터')).toBeTruthy();
       expect(within(rules).getAllByText('하루 목표 1문제 → 2문제').length).toBeGreaterThan(0);
@@ -393,7 +393,7 @@ describe('스터디 설정 (화면 9)', () => {
 
     it.each([
       [409, 'DISCORD_NOT_REGISTERED', '등록한 웹훅이 없거나 꺼져 있어요.', true],
-      [409, 'DISCORD_WEBHOOK_GONE', '디스코드에서 웹훅이 지워졌거나 쓸 수 없어 게시를 껐어요. 웹훅을 다시 만들어 등록해 주세요.', true],
+      [409, 'DISCORD_WEBHOOK_GONE', '테스트 게시를 보내지 못했어요. 디스코드에서 이 웹훅을 더 쓸 수 없어요.', true],
       [409, 'DISCORD_WEBHOOK_REJECTED', '디스코드가 웹훅 요청을 거절했어요. 웹훅을 다시 만들어 등록해 주세요.', true],
       [503, 'DISCORD_UNAVAILABLE', '디스코드에 지금 닿지 않아요. 잠시 뒤 다시 눌러 주세요.', false],
     ])('S16: 테스트 게시가 %i %s면 code에 맞게 안내한다 (api.md 4.4)', async (status, code, message, refetches) => {

@@ -212,7 +212,7 @@ function RulesSection({ study }: { study: Study }) {
     onSuccess: (updated) => {
       queryClient.setQueryData(studyDetailQueryKey(study.id), updated);
       refill(latestRule(updated));
-      setNotice({ tone: 'good', text: '규칙을 저장했어요. 아래 적용 시작일부터 바뀌어요.' });
+      setNotice({ tone: 'good', text: '규칙을 저장했어요. 예정된 규칙 변경에 적힌 날부터 바뀌어요.' });
     },
     onError: async (error) => {
       refreshIfNotOwner(queryClient, study.id, error);
@@ -308,7 +308,7 @@ function RulesSection({ study }: { study: Study }) {
 const TEST_POST_FAILURES: Record<string, { text: string; refetch: boolean }> = {
   DISCORD_NOT_REGISTERED: { text: '등록한 웹훅이 없거나 꺼져 있어요.', refetch: true },
   DISCORD_WEBHOOK_GONE: {
-    text: '디스코드에서 웹훅이 지워졌거나 쓸 수 없어 게시를 껐어요. 웹훅을 다시 만들어 등록해 주세요.',
+    text: '테스트 게시를 보내지 못했어요. 디스코드에서 이 웹훅을 더 쓸 수 없어요.',
     refetch: true,
   },
   DISCORD_WEBHOOK_REJECTED: { text: '디스코드가 웹훅 요청을 거절했어요. 웹훅을 다시 만들어 등록해 주세요.', refetch: true },
