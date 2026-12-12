@@ -32,6 +32,7 @@ export function study(id: number, name: string, overrides: Partial<Schemas['MySt
     name,
     mode: 'GROUP',
     myRole: 'MEMBER',
+    timezone: 'Asia/Seoul',
     today: myToday(),
     ...overrides,
   } satisfies Schemas['MyStudyResponse'];
@@ -49,7 +50,7 @@ const defaultRule = {
   seasonLengthDays: 28,
 } satisfies Schemas['RulePreview'];
 
-/** 스터디 상세 (만들기 응답). 규칙은 R1 기본값, 1기는 2026-12-07~2027-01-03. */
+/** 스터디 상세 (만들기 응답). 규칙은 R1 기본값, 1기는 2026-12-07~2027-01-03. 만든 날은 2026-12-01이다. */
 export function studyDetail(id: number, name: string, overrides: Partial<Schemas['StudyDetailResponse']> = {}) {
   return {
     id,
@@ -64,6 +65,7 @@ export function studyDetail(id: number, name: string, overrides: Partial<Schemas
     rule: { ...defaultRule, id: 501, effectiveFrom: '2026-12-07', reminderOffsetMinutes: 120 },
     upcomingRules: [],
     season: { seq: 1, startDay: '2026-12-07', endDay: '2027-01-03', status: 'SCHEDULED' },
+    firstStudyDay: '2026-12-01',
     ...overrides,
   } satisfies Schemas['StudyDetailResponse'];
 }
@@ -127,6 +129,7 @@ export function mySolve(id: number, overrides: Partial<Schemas['MySolveResponse'
     receivedAt: '2026-12-06T03:10:00Z',
     source: 'GITHUB',
     status: 'CONFIRMED',
+    selfReport: null,
     ...overrides,
   } satisfies Schemas['MySolveResponse'];
 }

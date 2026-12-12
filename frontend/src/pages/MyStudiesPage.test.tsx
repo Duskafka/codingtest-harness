@@ -58,6 +58,44 @@ describe('내 스터디 (화면 2)', () => {
     expect(within(card).getByText(/마감 12월 1일 오전 4:00/)).toBeTruthy();
   });
 
+  it('S16: 마감은 스터디 시간대에서 그 스터디 일 날짜의 0시부터 센 시각으로 보여 준다 (product.md 2.6 마감 표기, 사람이 정함 2026-12-12 "24:00으로 통일")', async () => {
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/studies': studyPage([
+        study(1, '알고리즘 아침반', { today: myToday({ studyDay: '2026-12-12', endsAt: '2026-12-12T15:00:00Z' }) }),
+        // 하루 기준 시각이 새벽 2시면 마감은 26:00이다
+        study(2, '새벽 스터디', { today: myToday({ studyDay: '2026-12-12', endsAt: '2026-12-12T17:00:00Z' }) }),
+      ]),
+    });
+
+    renderRoute('/');
+
+    const midnight = await screen.findByRole('link', { name: /알고리즘 아침반/ });
+    expect(within(midnight).getByText('마감 24:00')).toBeTruthy();
+    // 한국 시간 스터디는 카드마다 시간대를 덧붙이지 않는다
+    expect(within(midnight).queryByText(/기준이에요/)).toBeNull();
+    expect(within(screen.getByRole('link', { name: /새벽 스터디/ })).getByText('마감 26:00')).toBeTruthy();
+  });
+
+  it('S16: 스터디 시간대가 한국 시간이 아니면 그 시간대로 센 마감과 시간대를 함께 보여 준다 (목록 timezone, 화면 6과 같은 안내)', async () => {
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/studies': studyPage([
+        // 뉴욕(12월은 UTC-5)의 12월 12일 자정 마감은 UTC 12월 13일 05:00이다. 테스트는 Asia/Seoul로 돈다 (vite.config.ts)
+        study(1, '뉴욕 스터디', {
+          timezone: 'America/New_York',
+          today: myToday({ studyDay: '2026-12-12', endsAt: '2026-12-13T05:00:00Z' }),
+        }),
+      ]),
+    });
+
+    renderRoute('/');
+
+    const card = await screen.findByRole('link', { name: /뉴욕 스터디/ });
+    expect(within(card).getByText('마감 24:00')).toBeTruthy();
+    expect(within(card).getByText('시각은 America/New_York 기준이에요.')).toBeTruthy();
+  });
+
   it('S16: 판정된 날이면 결과를 상태보다 먼저 보여 준다', async () => {
     installFakeApi({
       'GET /api/me': me,

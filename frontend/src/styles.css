@@ -956,6 +956,26 @@ h1 {
   gap: 6px 8px;
 }
 
+/* 목록 한 줄의 수동 인증 철회. 누르면 그 줄에서 한 번 더 묻는다 */
+.withdraw {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.withdraw-confirm {
+  display: grid;
+  gap: 6px;
+}
+
+.withdraw-confirm p {
+  margin: 0;
+}
+
+.withdraw .button {
+  min-height: 36px;
+}
+
 /* 이름표와 칸이 다른 줄로 갈라지지 않게 짝으로 묶는다 (좁은 화면) */
 .identify-pair {
   display: inline-flex;

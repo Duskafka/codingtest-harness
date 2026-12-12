@@ -70,7 +70,7 @@ function StudyDay({ kind }: { kind: Kind }) {
         <h1>{TITLES[kind]}</h1>
         <ErrorNotice error={failed} fallback="현황을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요." />
         {kind === 'day' ? (
-          // 스터디를 만든 날 전·아직 오지 않은 날은 400이다. 만든 날을 화면이 몰라 전날 링크를 숨기지 못하니 돌아갈 길을 준다 (CodeRabbit 리뷰)
+          // 스터디를 만든 날 전·아직 오지 않은 날은 400이다. 화면의 링크는 그런 날로 가지 않지만 주소를 직접 열 수 있으니 돌아갈 길을 준다 (CodeRabbit 리뷰)
           <p>
             <Link to={`/studies/${String(studyId)}/today`}>오늘 현황으로</Link>
           </p>
@@ -161,7 +161,7 @@ function StudyDayView({
         </ul>
       </section>
       <RecentSolves day={day} timeZone={study.timezone} />
-      <DayNav studyId={study.id} day={day} />
+      <DayNav studyId={study.id} firstStudyDay={study.firstStudyDay} day={day} />
     </section>
   );
 }
@@ -429,14 +429,16 @@ function RecentSolves({ day, timeZone }: { day: Day; timeZone: string }) {
 /**
  * 앞뒤 날로 가는 링크. 서버는 아직 오지 않은 날에 400을 주니 오늘에서는 다음 날 링크를 두지 않는다.
  * 오늘이 아닌 날은 지난 날이라 다음 날은 늘 오늘이거나 그 전이다.
+ * 스터디를 만든 날 전도 400이라 만든 날(`firstStudyDay`)과 그 전에는 전날 링크를 두지 않는다 (api.md 4.4 스터디 상세).
+ * 날짜는 yyyy-MM-dd라 글자 비교가 날짜 비교와 같다.
  */
-function DayNav({ studyId, day }: { studyId: number; day: Day }) {
+function DayNav({ studyId, firstStudyDay, day }: { studyId: number; firstStudyDay: string; day: Day }) {
   const base = `/studies/${String(studyId)}`;
   const previous = addDays(day.studyDay, -1);
   const next = addDays(day.studyDay, 1);
   return (
     <nav className="day-nav" aria-label="다른 날">
-      <Link to={`${base}/days/${previous}`}>{`← ${formatStudyDay(previous)}`}</Link>
+      {day.studyDay > firstStudyDay ? <Link to={`${base}/days/${previous}`}>{`← ${formatStudyDay(previous)}`}</Link> : null}
       {day.today ? null : (
         <>
           <Link to={`${base}/today`}>오늘 현황으로</Link>

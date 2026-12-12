@@ -614,6 +614,129 @@ describe('하루가 바뀐 뒤 (화면 7 수동 인증, R7 오늘·유예 중인
   });
 });
 
+describe('목록에서 수동 인증 철회 (화면 7, api.md 4.4 내 풀이 selfReport, 사람이 정함 2026-12-12 "한 번 더 묻기")', () => {
+  /** 스터디 2에 낸 인정된 수동 인증(31)의 풀이 기록(7). 철회 경로가 스터디 id를 selfReport에서 읽는지 보려고 스터디 2로 둔다. */
+  const reported = mySolve(7, {
+    source: 'SELF_REPORT',
+    problemNo: '1001',
+    title: null,
+    receivedAt: '2026-12-12T05:00:00Z',
+    selfReport: { id: 31, studyId: 2, studyDay: '2026-12-12', status: 'ACCEPTED' },
+  });
+  const DELETE_PATH = 'DELETE /api/studies/2/self-reports/31';
+
+  /** 철회하면 서버처럼 풀이 기록은 인증에 쓰지 않음, 수동 인증은 철회함이 된다 (SelfReportService#withdraw). */
+  function withdrawApi(rows: Solve[]) {
+    let current = rows;
+    return {
+      ...solvesApi([]),
+      'GET /api/me/solves': () => json(solvePage(current)),
+      [DELETE_PATH]: () => {
+        current = current.map((row) =>
+          row.selfReport?.id === 31
+            ? { ...row, status: 'IGNORED' as const, selfReport: { ...row.selfReport, status: 'WITHDRAWN' as const } }
+            : row,
+        );
+        return new Response(null, { status: 204 });
+      },
+    };
+  }
+
+  function deletes(fake: { requests: Request[] }): number {
+    return fake.requests.filter((request) => request.method === 'DELETE').length;
+  }
+
+  it('S16: 인정된 수동 인증 줄의 철회를 누르면 한 번 더 묻고, 철회하면 그 스터디의 수동 인증을 철회해 철회함으로 바뀐다', async () => {
+    const fake = installFakeApi(withdrawApi([reported, mySolve(1)]));
+
+    renderRoute('/solves');
+
+    await screen.findByText('백준 1001');
+    const row = solveRow('백준 1001');
+    fireEvent.click(within(row).getByRole('button', { name: '철회' }));
+
+    expect(within(row).getByText(/정말 철회할까요\?/)).toBeTruthy();
+    expect(deletes(fake)).toBe(0);
+    fireEvent.click(within(row).getByRole('button', { name: '철회' }));
+
+    expect(await within(solveRow('백준 1001')).findByText('철회함')).toBeTruthy();
+    expect(within(solveRow('백준 1001')).getByText('인증에 쓰지 않음')).toBeTruthy();
+    expect(within(solveRow('백준 1001')).queryByRole('button', { name: '철회' })).toBeNull();
+    expect(fake.requests.find((request) => request.method === 'DELETE')?.url).toMatch(/\/api\/studies\/2\/self-reports\/31$/);
+    expect(deletes(fake)).toBe(1);
+  });
+
+  it('S16: 그대로 두기를 누르면 보내지 않고 묻기 전으로 돌아간다', async () => {
+    const fake = installFakeApi(withdrawApi([reported]));
+
+    renderRoute('/solves');
+
+    await screen.findByText('백준 1001');
+    const row = solveRow('백준 1001');
+    fireEvent.click(within(row).getByRole('button', { name: '철회' }));
+    fireEvent.click(within(row).getByRole('button', { name: '그대로 두기' }));
+
+    expect(within(row).queryByText(/정말 철회할까요\?/)).toBeNull();
+    expect(within(row).getByRole('button', { name: '철회' })).toBeTruthy();
+    expect(deletes(fake)).toBe(0);
+  });
+
+  it('S16: GitHub 풀이와 이미 철회한 수동 인증 줄에는 철회가 없고, 철회한 줄은 철회함을 보여 준다', async () => {
+    installFakeApi(
+      withdrawApi([
+        mySolve(1),
+        mySolve(8, {
+          source: 'SELF_REPORT',
+          status: 'IGNORED',
+          problemNo: '2557',
+          title: null,
+          selfReport: { id: 32, studyId: 1, studyDay: '2026-12-11', status: 'WITHDRAWN' },
+        }),
+      ]),
+    );
+
+    renderRoute('/solves');
+
+    await screen.findByText('백준 2557');
+    expect(within(solveRow('백준 1000 A+B')).queryByRole('button', { name: '철회' })).toBeNull();
+    const withdrawn = solveRow('백준 2557');
+    expect(within(withdrawn).getByText('철회함')).toBeTruthy();
+    expect(within(withdrawn).queryByRole('button', { name: '철회' })).toBeNull();
+  });
+
+  it('S16: 철회를 보내는 동안에는 철회 버튼을 끈다', async () => {
+    installFakeApi({ ...withdrawApi([reported]), [DELETE_PATH]: () => new Promise<Response>(() => undefined) });
+
+    renderRoute('/solves');
+
+    await screen.findByText('백준 1001');
+    const row = solveRow('백준 1001');
+    fireEvent.click(within(row).getByRole('button', { name: '철회' }));
+    fireEvent.click(within(row).getByRole('button', { name: '철회' }));
+
+    await waitFor(() => {
+      expect(within(row).getByRole<HTMLButtonElement>('button', { name: '철회' }).disabled).toBe(true);
+    });
+  });
+
+  it('S16: 철회가 거절되면(409 SELF_REPORT_DAY_JUDGED) 그 줄에 서버 안내만 보여 주고 이의 안내는 없다 (api.md 4.4)', async () => {
+    installFakeApi({
+      ...withdrawApi([reported]),
+      [DELETE_PATH]: () => problem(409, '판정이 끝난 날의 수동 인증은 철회할 수 없어요.', 'SELF_REPORT_DAY_JUDGED'),
+    });
+
+    renderRoute('/solves');
+
+    await screen.findByText('백준 1001');
+    const row = solveRow('백준 1001');
+    fireEvent.click(within(row).getByRole('button', { name: '철회' }));
+    fireEvent.click(within(row).getByRole('button', { name: '철회' }));
+
+    expect(await within(row).findByText('판정이 끝난 날의 수동 인증은 철회할 수 없어요.')).toBeTruthy();
+    expect(within(row).queryByText(/이의/)).toBeNull();
+  });
+});
+
 describe('판정된 날의 이의 안내 (api.md 4.4 STUDY_DAY_JUDGED)', () => {
   const JUDGED_NOTICE = '이미 판정이 끝난 날이라 풀이를 더할 수 없어요. 판정을 바로잡으려면 이의를 신청해야 해요.';
 

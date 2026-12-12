@@ -84,6 +84,8 @@ public interface SolveRecordRepository extends JpaRepository<SolveRecord, Long> 
 	/**
 	 * 내 풀이 (api.md 4.4 {@code GET /api/me/solves}, S10 만들 것 3). 확인 대기를 포함한다. 수신 시각이 늦은 것부터이고, 정렬은 쿼리에 고정한다
 	 * (요청의 정렬 값을 쿼리에 넣지 않음). 인덱스 {@code solve_records_user_received_idx}를 쓴다.
+	 * 수동 인증에서 나온 줄은 그 수동 인증을 함께 읽는다 (api.md 4.4 {@code selfReport}). 풀이 기록 하나에 수동 인증은 많아야 하나라
+	 * ({@code self_reports_solve_record_uk}) 줄 수가 늘지 않아 세는 쿼리는 그대로다.
 	 *
 	 * @param from 이 시각부터 (포함). {@code null}이면 처음부터
 	 * @param to 이 시각 전까지 (뺌). {@code null}이면 끝까지
@@ -91,8 +93,8 @@ public interface SolveRecordRepository extends JpaRepository<SolveRecord, Long> 
 	 */
 	@Query(value = """
 			select new com.duskafka.studybot.verification.persistence.MySolveRow(s.id, s.source, s.status, s.platform,
-				s.problemNo, s.title, s.receivedAt, s.rawPath)
-			from SolveRecord s
+				s.problemNo, s.title, s.receivedAt, s.rawPath, r.id, r.studyId, r.studyDay, r.status)
+			from SolveRecord s left join SelfReport r on r.solveRecordId = s.id
 			where s.userId = :userId
 				and (cast(:from as Instant) is null or s.receivedAt >= :from)
 				and (cast(:to as Instant) is null or s.receivedAt < :to)
@@ -114,16 +116,16 @@ public interface SolveRecordRepository extends JpaRepository<SolveRecord, Long> 
 	 */
 	@Query("""
 			select new com.duskafka.studybot.verification.persistence.MySolveRow(s.id, s.source, s.status, s.platform,
-				s.problemNo, s.title, s.receivedAt, s.rawPath)
-			from SolveRecord s where s.id = :id and s.userId = :userId
+				s.problemNo, s.title, s.receivedAt, s.rawPath, r.id, r.studyId, r.studyDay, r.status)
+			from SolveRecord s left join SelfReport r on r.solveRecordId = s.id where s.id = :id and s.userId = :userId
 			""")
 	Optional<MySolveRow> findRow(@Param("id") long id, @Param("userId") long userId);
 
 	/** 풀이 기록들을 내 풀이 줄로 읽는다 (S10 현황의 최근 풀이, 조회 포트). 쿼리 한 번이다. */
 	@Query("""
 			select new com.duskafka.studybot.verification.persistence.MySolveRow(s.id, s.source, s.status, s.platform,
-				s.problemNo, s.title, s.receivedAt, s.rawPath)
-			from SolveRecord s where s.id in :ids
+				s.problemNo, s.title, s.receivedAt, s.rawPath, r.id, r.studyId, r.studyDay, r.status)
+			from SolveRecord s left join SelfReport r on r.solveRecordId = s.id where s.id in :ids
 			""")
 	List<MySolveRow> findRows(@Param("ids") Collection<Long> ids);
 

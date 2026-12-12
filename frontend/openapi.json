@@ -1509,6 +1509,13 @@
             "type" : "string",
             "format" : "date-time"
           },
+          "selfReport" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/MySolveSelfReport"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "source" : {
             "type" : "string",
             "enum" : [ "GITHUB", "SELF_REPORT", "RECOVERY" ]
@@ -1522,6 +1529,28 @@
           }
         },
         "required" : [ "id", "receivedAt", "source", "status" ]
+      },
+      "MySolveSelfReport" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "ACCEPTED", "PENDING_APPROVAL", "WITHDRAWN", "REJECTED" ]
+          },
+          "studyDay" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "studyId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "id", "status", "studyDay", "studyId" ]
       },
       "MyStudyResponse" : {
         "type" : "object",
@@ -1541,11 +1570,14 @@
           "name" : {
             "type" : "string"
           },
+          "timezone" : {
+            "type" : "string"
+          },
           "today" : {
             "$ref" : "#/components/schemas/MyTodayResponse"
           }
         },
-        "required" : [ "id", "mode", "myRole", "name", "today" ]
+        "required" : [ "id", "mode", "myRole", "name", "timezone", "today" ]
       },
       "MyTodayResponse" : {
         "type" : "object",
@@ -2282,6 +2314,10 @@
             "type" : "integer",
             "format" : "int32"
           },
+          "firstStudyDay" : {
+            "type" : "string",
+            "format" : "date"
+          },
           "id" : {
             "type" : "integer",
             "format" : "int64"
@@ -2325,7 +2361,7 @@
             }
           }
         },
-        "required" : [ "capacity", "id", "memberCount", "mode", "myRole", "name", "ownerUserId", "rule", "season", "status", "timezone", "upcomingRules" ]
+        "required" : [ "capacity", "firstStudyDay", "id", "memberCount", "mode", "myRole", "name", "ownerUserId", "rule", "season", "status", "timezone", "upcomingRules" ]
       },
       "StudyPreview" : {
         "type" : "object",

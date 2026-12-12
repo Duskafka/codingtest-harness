@@ -41,10 +41,12 @@ final class StudyResponses {
 	 * @param upcomingRules 아직 적용되지 않은 예정 버전. 적용 시작일 순서이고 없으면 빈 배열이다. 각 버전은 그날부터의 규칙 전체다
 	 * (R2: 다음 스터디 일부터 / 다음 기수부터, 사람이 정함 2026-11-24 "현재 규칙 + 예정된 변경")
 	 * @param season 지금 기수 (시작 전이면 1기)
+	 * @param firstStudyDay 스터디를 만든 시각이 속한 스터디 일. 그날 상세는 이날 전을 400으로 막아서 화면은 이날에 전날 링크를 두지
+	 * 않는다. 기수 시작일과 다를 수 있다 (api.md 4.4 스터디 상세, 사람이 정함 2026-12-12 S16 PR #80 스펙 변경 제안 3)
 	 */
 	record StudyDetailResponse(long id, String name, StudyMode mode, String timezone, StudyStatus status,
 			MembershipRole myRole, long ownerUserId, long memberCount, int capacity, RuleResponse rule,
-			List<RuleResponse> upcomingRules, SeasonResponse season) {
+			List<RuleResponse> upcomingRules, SeasonResponse season, LocalDate firstStudyDay) {
 
 		static StudyDetailResponse from(StudyDetail detail) {
 			var study = detail.study();
@@ -52,7 +54,7 @@ final class StudyResponses {
 					study.getStatus(), detail.myRole(), study.getOwnerId(), detail.memberCount(), StudyLimits.CAPACITY,
 					RuleResponse.from(detail.currentRule()),
 					detail.upcomingRules().stream().map(RuleResponse::from).toList(),
-					SeasonResponse.from(detail.currentSeason()));
+					SeasonResponse.from(detail.currentSeason()), detail.firstStudyDay());
 		}
 
 	}

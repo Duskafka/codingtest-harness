@@ -95,8 +95,8 @@ public class MyStudyDays {
 		boolean judged = StudyDays.rosterOf(during, day, inSeason).stream().anyMatch(RosterMember::judged);
 		StudyRule rule = StudyTimeline.ruleOn(rules, day);
 		boolean restDay = StudyCalendar.of(calendar.ruleFor(day)).isRestDay(day);
-		return new MyStudyDay(row.id(), row.name(), row.mode(), row.role(), day, startsAt, endsAt, rule.getDailyGoal(),
-				restDay, judged);
+		return new MyStudyDay(row.id(), row.name(), row.mode(), row.role(), study.zoneId().getId(), day, startsAt, endsAt,
+				rule.getDailyGoal(), restDay, judged);
 	}
 
 	/**
@@ -106,6 +106,7 @@ public class MyStudyDays {
 	 * @param name 이름
 	 * @param mode 모드
 	 * @param role 내 역할
+	 * @param timezone 스터디 시간대 ID (스터디 상세의 {@code timezone}과 같은 값)
 	 * @param studyDay 지금 시각이 속한 스터디 일
 	 * @param startsAt 그날이 시작하는 시각
 	 * @param endsAt 그날이 끝나는 시각 (마감)
@@ -113,8 +114,8 @@ public class MyStudyDays {
 	 * @param restDay 그날 규칙의 쉬는 요일인지
 	 * @param judged 나를 그날 판정하는지 (R9 '판정 대상')
 	 */
-	public record MyStudyDay(long studyId, String name, StudyMode mode, MembershipRole role, LocalDate studyDay,
-			Instant startsAt, Instant endsAt, int dailyGoal, boolean restDay, boolean judged) {
+	public record MyStudyDay(long studyId, String name, StudyMode mode, MembershipRole role, String timezone,
+			LocalDate studyDay, Instant startsAt, Instant endsAt, int dailyGoal, boolean restDay, boolean judged) {
 	}
 
 }

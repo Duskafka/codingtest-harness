@@ -97,6 +97,47 @@ class StudyQueryIntegrationTest extends StudyTestSupport {
 	}
 
 	@Test
+	@DisplayName("S16: 상세의 firstStudyDay는 만든 시각이 속한 스터디 일이고 기수 시작일과 다를 수 있다 (api.md 4.4 스터디 상세, 사람이 정함 2026-12-12 S16 PR #80 스펙 변경 제안 3)")
+	void detailHasFirstStudyDay() {
+		TestUser owner = newUser("first-day-owner");
+		long studyId = createStudy(owner, "GROUP"); // 11/20 15:00 KST, 시작일 기본값은 다음 스터디 일(11/21)
+
+		JsonNode body = json(get(owner, "/api/studies/" + studyId));
+
+		assertThat(body.get("firstStudyDay").asString()).isEqualTo("2026-11-20");
+		assertThat(body.get("season").get("startDay").asString()).isEqualTo("2026-11-21");
+	}
+
+	@Test
+	@DisplayName("S16: 기준 시각 06:00 스터디를 새벽 3시에 만들면 firstStudyDay는 달력의 전날이다 (그날 상세가 막는 하한과 같은 계산)")
+	void firstStudyDayFollowsTheDayBoundary() {
+		setClock("2026-11-20T18:00:00Z"); // 11/21 03:00 KST
+		TestUser owner = newUser("first-day-dawn");
+		long studyId = createStudyWithBody(owner,
+				"{\"name\": \"새벽 스터디\", \"mode\": \"GROUP\", \"rule\": {\"dayBoundary\": \"06:00\"}}");
+
+		JsonNode body = json(get(owner, "/api/studies/" + studyId));
+
+		assertThat(body.get("firstStudyDay").asString()).isEqualTo("2026-11-20");
+		assertThat(get(owner, "/api/studies/" + studyId + "/days/2026-11-20")).hasStatus(HttpStatus.OK);
+		assertThat(get(owner, "/api/studies/" + studyId + "/days/2026-11-19")).hasStatus(HttpStatus.BAD_REQUEST);
+	}
+
+	@Test
+	@DisplayName("S16: 목록 한 줄에 스터디 시간대 timezone이 있다. 화면 2가 마감을 24:00 표기로 보여 준다 (사람이 정함 2026-12-12 \"목록에 timezone을 더하고 제안\", product.md 2.6 마감 표기)")
+	void listHasTimezone() {
+		TestUser me = newUser("list-timezone");
+		createStudyWithBody(me, "{\"name\": \"뉴욕반\", \"mode\": \"GROUP\", \"timezone\": \"America/New_York\"}");
+		clock.advance(java.time.Duration.ofMinutes(1));
+		createStudy(me, "GROUP");
+
+		JsonNode content = json(get(me, "/api/studies")).get("content");
+
+		assertThat(content.get(0).get("timezone").asString()).isEqualTo("Asia/Seoul");
+		assertThat(content.get(1).get("timezone").asString()).isEqualTo("America/New_York");
+	}
+
+	@Test
 	@DisplayName("T19: 멤버가 아니면 스터디 상세를 볼 수 없다 (404)")
 	void nonMemberCannotSeeDetail() {
 		TestUser owner = newUser("detail-private-owner");

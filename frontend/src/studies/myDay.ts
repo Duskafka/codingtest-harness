@@ -1,4 +1,5 @@
 import type { Schemas } from '../api/client';
+import { formatDayClock, timeZoneNote } from './ruleText';
 
 export type Tone = 'good' | 'warn' | 'bad' | 'neutral';
 
@@ -8,8 +9,10 @@ export interface MyDay {
   tone: Tone;
   /** 센 수/하루 목표. 판정하지 않는 날·면제면 없음 */
   progress: string | undefined;
-  /** 아직 남았으면 마감 시각(그날이 끝나는 시각) */
+  /** 아직 남았으면 마감 시각(그날이 끝나는 시각). 스터디 날짜의 0시부터 센 "24:00" 꼴이다 */
   deadline: string | undefined;
+  /** 마감을 보일 때 스터디 시간대가 한국 시간이 아니면 그 시간대 안내 */
+  timeZoneNote: string | undefined;
 }
 
 /** 멤버 일 하나의 상태. 목록의 `today`(MyTodayResponse)와 현황의 `members[]`(MemberResponse)가 같은 이름을 쓴다 (api.md 4.4). */
@@ -31,13 +34,6 @@ const RESULT_LABELS: Record<NonNullable<DayState['result']>, DayLabel> = {
   EXEMPT_REST: { label: '쉬는 날', tone: 'neutral', counted: false },
   EXEMPT_TICKET: { label: '면제권 사용', tone: 'neutral', counted: false },
 };
-
-const deadlineFormat = new Intl.DateTimeFormat('ko-KR', {
-  month: 'long',
-  day: 'numeric',
-  hour: 'numeric',
-  minute: '2-digit',
-});
 
 /**
  * 멤버 일의 상태 이름. 판정 결과가 있으면 상태보다 먼저 보여 준다 (S10 응답 설명: result가 있으면 status보다 먼저).
@@ -68,15 +64,21 @@ export function progressText(solvedCount: number, dailyGoal: number): string {
 
 /**
  * 목록 한 줄의 오늘 내 상태(`today`, api.md 4.4)를 화면 2의 '오늘 내 상태'로 바꾼다.
- * 마감은 아직 남았을 때만, 브라우저의 지역 시간으로 보여 준다.
+ * 마감은 아직 남았을 때만, 화면 6·공유 카드와 같은 표기로 보여 준다: 스터디 시간대에서 그 스터디 일 날짜의 0시부터 센 시각
+ * (product.md 2.6 마감 표기, 사람이 정함 2026-12-12 "24:00으로 통일"). 시간대는 목록 한 줄의 `timezone`이다.
+ * 한국 시간이 아닌 스터디만 시간대를 덧붙인다. 카드마다 같은 문장이 되풀이되지 않게 한다 (판단 기록).
  */
-export function describeMyDay(today: Schemas['MyTodayResponse']): MyDay {
+export function describeMyDay(today: Schemas['MyTodayResponse'], timeZone: string): MyDay {
   const { label, tone, counted } = dayStatusLabel(today);
   const remaining = today.result == null && today.status === 'REMAINING';
   return {
     label,
     tone,
     progress: counted ? progressText(today.solvedCount, today.dailyGoal) : undefined,
-    deadline: remaining ? deadlineFormat.format(new Date(today.endsAt)) : undefined,
+    deadline: remaining ? formatDayClock(today.endsAt, today.studyDay, timeZone) : undefined,
+    timeZoneNote: remaining && timeZone !== SEOUL ? timeZoneNote(timeZone) : undefined,
   };
 }
+
+/** 화면이 시간대를 따로 알리지 않는 스터디 시간대 (스터디 만들기 기본값, product.md 2.6). */
+const SEOUL = 'Asia/Seoul';

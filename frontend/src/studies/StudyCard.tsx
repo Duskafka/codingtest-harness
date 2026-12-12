@@ -9,7 +9,7 @@ const MODE_LABELS: Record<Schemas['MyStudyResponse']['mode'], string> = { GROUP:
  * 제안 1). 스터디마다 오늘 현황을 따로 부르지 않는다.
  */
 export function StudyCard({ study }: { study: Schemas['MyStudyResponse'] }) {
-  const day = describeMyDay(study.today);
+  const day = describeMyDay(study.today, study.timezone);
   return (
     <Link to={`/studies/${String(study.id)}/today`} className="study-card">
       <div className="study-card-head">
@@ -23,7 +23,8 @@ export function StudyCard({ study }: { study: Schemas['MyStudyResponse'] }) {
         <span className="muted">오늘</span>
         <span className={`status status-${day.tone}`}>{day.label}</span>
         {day.progress !== undefined ? <span>{day.progress}</span> : null}
-        {day.deadline !== undefined ? <span className="muted">마감 {day.deadline}</span> : null}
+        {day.deadline !== undefined ? <span className="muted">{`마감 ${day.deadline}`}</span> : null}
+        {day.timeZoneNote !== undefined ? <span className="muted">{day.timeZoneNote}</span> : null}
       </p>
     </Link>
   );
