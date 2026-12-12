@@ -1,4 +1,5 @@
-import type { Schemas } from '../api/client';
+import { ApiError, type Schemas } from '../api/client';
+import { ErrorNotice } from '../components/Notice';
 
 type Solve = Schemas['MySolveResponse'];
 export type Platform = Schemas['SelfReportRequest']['platform'];
@@ -57,3 +58,21 @@ export function isProblemNo(value: string): boolean {
 }
 
 export const PROBLEM_NO_ERROR = '문제 번호는 0으로 시작하지 않는 숫자로 적어 주세요.';
+
+/** 판정된 날에 풀이를 더하려다 거절된 경우의 안내. 화면은 이때만 이의 안내를 보여 준다 (api.md 4.4 STUDY_DAY_JUDGED). */
+export const JUDGED_DAY_NOTICE = '이미 판정이 끝난 날이라 풀이를 더할 수 없어요. 판정을 바로잡으려면 이의를 신청해야 해요.';
+
+/**
+ * 풀이를 더하는 요청(확인 대기 지정, 수동 인증 제출)의 실패 안내. STUDY_DAY_JUDGED는 서버 문장이 바뀌어도 이의 안내가 남게
+ * code로 갈라 화면 문장을 보여 주고, 나머지는 서버 detail을 보여 준다 (api.md 4.4: detail은 바뀔 수 있고 구분은 code로).
+ */
+export function SolveErrorNotice({ error, fallback }: { error: unknown; fallback: string }) {
+  if (error instanceof ApiError && error.code === 'STUDY_DAY_JUDGED') {
+    return (
+      <p className="notice notice-error" role="alert">
+        {JUDGED_DAY_NOTICE}
+      </p>
+    );
+  }
+  return <ErrorNotice error={error} fallback={fallback} />;
+}

@@ -1,8 +1,9 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type SyntheticEvent } from 'react';
 import { useSearchParams } from 'react-router';
-import { api, unwrap, type Schemas } from '../api/client';
+import { ApiError, api, unwrap, type Schemas } from '../api/client';
 import { useMe } from '../auth/useMe';
+import { browser } from '../browser';
 import { ErrorNotice, Loading } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
 import {
@@ -11,6 +12,7 @@ import {
   PROBLEM_NO_ERROR,
   PROBLEM_NO_MAX,
   problemTitle,
+  SolveErrorNotice,
   SolveStatus,
   solveTitle,
   SOURCE_LABELS,
@@ -149,6 +151,13 @@ function SelfReportForm({ studies, preselected }: { studies: MyStudy[]; preselec
       setMemo('');
       setWantsYesterday(false);
       await refresh();
+    },
+    onError: async (error) => {
+      // 전날은 이제 R4가 보내지 않는다(그새 목표를 채움 등). 서버 안내대로 오늘로 돌리고, 어제 선택지를 다시 확인한다 (R7)
+      if (error instanceof ApiError && error.code === 'PREVIOUS_DAY_NOT_OPEN') {
+        setWantsYesterday(false);
+        await refresh();
+      }
     },
   });
 
@@ -323,7 +332,7 @@ function SelfReportForm({ studies, preselected }: { studies: MyStudy[]; preselec
           </p>
         ) : null}
         {submit.isError ? (
-          <ErrorNotice error={submit.error} fallback="수동 인증을 내지 못했어요. 다시 눌러 주세요." />
+          <SolveErrorNotice error={submit.error} fallback="수동 인증을 내지 못했어요. 다시 눌러 주세요." />
         ) : null}
         <div className="actions">
           <button type="submit" className="button button-primary" disabled={submit.isPending}>
@@ -338,7 +347,7 @@ function SelfReportForm({ studies, preselected }: { studies: MyStudy[]; preselec
 /**
  * 고른 스터디의 어제(유예 중인 전날)로 낼 수 있는지. 지금이 그날 유예 안이고, 내 그날이 남음·판정 전일 때만 R4가 전날로 보낸다
  * (R7: 판정 대상, 쉬는 날 아님, 판정 전, 면제권 안 씀, 목표 미달). 최종 판단은 서버가 한다(아니면 409 PREVIOUS_DAY_NOT_OPEN).
- * 지금 시각은 조회할 때 읽는다.
+ * 지금 시각은 조회할 때 기기 시계(browser.now)로 읽는다. 기기 시계가 틀리면 선택지가 잘못 보이거나 숨을 수 있지만 서버가 막는다.
  */
 function useYesterdayOpen(study: MyStudy | undefined): { open: false } | { open: true; studyDay: string } {
   const meId = useMe().data?.id;
@@ -351,7 +360,7 @@ function useYesterdayOpen(study: MyStudy | undefined): { open: false } | { open:
         await api.GET('/api/studies/{studyId}/days/{date}', { params: { path: { studyId, date: studyDay } } }),
       );
       const mine = day.members.find((member) => member.userId === meId);
-      return mine?.status === 'REMAINING' && mine.result == null && Date.now() < Date.parse(day.graceEndsAt);
+      return mine?.status === 'REMAINING' && mine.result == null && browser.now() < Date.parse(day.graceEndsAt);
     },
     enabled: study !== undefined && meId !== undefined,
   });
@@ -539,7 +548,7 @@ function IdentifyForm({ solve }: { solve: Solve }) {
         </p>
       ) : null}
       {identify.isError ? (
-        <ErrorNotice error={identify.error} fallback="문제를 지정하지 못했어요. 다시 눌러 주세요." />
+        <SolveErrorNotice error={identify.error} fallback="문제를 지정하지 못했어요. 다시 눌러 주세요." />
       ) : null}
     </form>
   );

@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Schemas } from '../api/client';
+import { browser } from '../browser';
 import {
   dayMember,
   me,
@@ -206,7 +207,6 @@ describe('확인 대기 지정 (화면 7, R6)', () => {
   });
 
   it.each([
-    ['STUDY_DAY_JUDGED', '이미 판정이 끝난 날의 풀이라 문제를 지정할 수 없어요. 판정을 바로잡으려면 이의를 신청해야 해요.'],
     ['PROBLEM_ALREADY_IN_COMMIT', '같은 커밋에 이 문제의 풀이가 이미 있어요.'],
     ['SOLVE_NOT_PENDING', '확인 대기 풀이에만 문제를 지정할 수 있어요.'],
   ])('S16: 지정이 거절되면(409 %s) 그 줄에 서버 안내를 보여 준다 (api.md 4.4)', async (code, detail) => {
@@ -329,7 +329,6 @@ describe('수동 인증 (화면 7, R7)', () => {
     ['SELF_REPORT_DAILY_LIMIT', '수동 인증은 하루에 5건까지만 할 수 있어요.'],
     ['SELF_REPORT_APPROVAL_UNSUPPORTED', "이 스터디는 수동 인증에 방장 승인이 필요한데, 승인 기능은 아직 없어요. 방장에게 '바로 인정'으로 바꿔 달라고 해 주세요."],
     ['PROBLEM_ALREADY_COUNTED', '그날 이미 센 문제예요.'],
-    ['STUDY_DAY_JUDGED', '이미 판정이 끝난 날이에요. 판정을 바로잡으려면 이의를 신청해야 해요.'],
   ])('S16: 수동 인증이 거절되면(409 %s) 서버 안내를 보여 준다 (api.md 4.4)', async (code, detail) => {
     installFakeApi({ ...solvesApi([]), 'POST /api/studies/1/self-reports': () => problem(409, detail, code) });
 
@@ -387,8 +386,7 @@ describe('수동 인증 (화면 7, R7)', () => {
     }
 
     it('S16: 유예 중이고 전날이 남음·판정 전이면 어제로도 낼 수 있다', async () => {
-      vi.useFakeTimers({ toFake: ['Date'] });
-      vi.setSystemTime(new Date('2026-12-11T15:10:00Z'));
+      vi.spyOn(browser, 'now').mockReturnValue(Date.parse('2026-12-11T15:10:00Z'));
       const fake = installFakeApi({
         ...solvesApi([]),
         'GET /api/studies/1/days/2026-12-11': yesterday(dayMember(me.id, me.githubLogin)),
@@ -413,8 +411,7 @@ describe('수동 인증 (화면 7, R7)', () => {
       ['전날이 이미 판정됐으면', '2026-12-11T15:10:00Z', dayMember(me.id, me.githubLogin, { result: 'FAIL' })],
       ['전날 판정 대상이 아니면', '2026-12-11T15:10:00Z', dayMember(me.id, me.githubLogin, { status: 'NOT_JUDGED' })],
     ])('S16: %s 어제 선택지를 보여 주지 않는다', async (_name, now, mine) => {
-      vi.useFakeTimers({ toFake: ['Date'] });
-      vi.setSystemTime(new Date(now));
+      vi.spyOn(browser, 'now').mockReturnValue(Date.parse(now));
       const fake = installFakeApi({ ...solvesApi([]), 'GET /api/studies/1/days/2026-12-11': yesterday(mine) });
 
       renderRoute('/solves');
@@ -427,5 +424,117 @@ describe('수동 인증 (화면 7, R7)', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(within(form).queryByLabelText(/어제/)).toBeNull();
     });
+
+    it('S16: 어제로 냈는데 서버가 오늘로 내라고 하면(409 PREVIOUS_DAY_NOT_OPEN) 서버 안내를 보여 주고 오늘로 돌리고 어제를 다시 확인한다 (R7)', async () => {
+      vi.spyOn(browser, 'now').mockReturnValue(Date.parse('2026-12-11T15:10:00Z'));
+      let yesterdayChecks = 0;
+      installFakeApi({
+        ...solvesApi([]),
+        'GET /api/studies/1/days/2026-12-11': () => {
+          yesterdayChecks += 1;
+          // 처음엔 남음, 그새 다른 기기에서 목표를 채웠다
+          const mine =
+            yesterdayChecks === 1
+              ? dayMember(me.id, me.githubLogin)
+              : dayMember(me.id, me.githubLogin, { status: 'DONE', solvedCount: 1 });
+          return json(yesterday(mine));
+        },
+        'POST /api/studies/1/self-reports': () =>
+          problem(409, '전날로는 낼 수 없어요. 오늘로 내 주세요.', 'PREVIOUS_DAY_NOT_OPEN'),
+      });
+
+      renderRoute('/solves');
+
+      const form = await screen.findByRole('region', { name: '수동 인증' });
+      fireEvent.click(await within(form).findByLabelText('어제 (12월 11일, 유예 중)'));
+      fireEvent.change(within(form).getByLabelText('문제 번호'), { target: { value: '1000' } });
+      fireEvent.click(within(form).getByRole('button', { name: '수동 인증 내기' }));
+
+      expect(await within(form).findByText('전날로는 낼 수 없어요. 오늘로 내 주세요.')).toBeTruthy();
+      expect(within(form).getByLabelText<HTMLInputElement>('오늘 (12월 12일)').checked).toBe(true);
+      await waitFor(() => {
+        expect(within(form).queryByLabelText(/어제/)).toBeNull();
+      });
+      expect(yesterdayChecks).toBe(2);
+    });
+  });
+});
+
+describe('판정된 날의 이의 안내 (api.md 4.4 STUDY_DAY_JUDGED)', () => {
+  const JUDGED_NOTICE = '이미 판정이 끝난 날이라 풀이를 더할 수 없어요. 판정을 바로잡으려면 이의를 신청해야 해요.';
+
+  it('S16: 확인 대기 지정이 STUDY_DAY_JUDGED로 거절되면 서버 문장과 관계없이 화면이 이의 안내를 보여 준다 (code로 가름)', async () => {
+    installFakeApi({
+      ...solvesApi([pending]),
+      'PATCH /api/me/solves/5': () => problem(409, '판정된 날이에요.', 'STUDY_DAY_JUDGED'),
+    });
+
+    renderRoute('/solves');
+
+    await screen.findByText('solutions/unknown.py');
+    const row = solveRow('solutions/unknown.py');
+    fireEvent.change(within(row).getByLabelText('문제 번호'), { target: { value: '1000' } });
+    fireEvent.click(within(row).getByRole('button', { name: '지정' }));
+
+    expect(await within(row).findByText(JUDGED_NOTICE)).toBeTruthy();
+  });
+
+  it('S16: 수동 인증이 STUDY_DAY_JUDGED로 거절되면 화면이 이의 안내를 보여 준다', async () => {
+    installFakeApi({
+      ...solvesApi([]),
+      'POST /api/studies/1/self-reports': () => problem(409, '판정된 날이에요.', 'STUDY_DAY_JUDGED'),
+    });
+
+    renderRoute('/solves');
+
+    const form = await screen.findByRole('region', { name: '수동 인증' });
+    await within(form).findByLabelText('오늘 (12월 12일)');
+    fireEvent.change(within(form).getByLabelText('문제 번호'), { target: { value: '1000' } });
+    fireEvent.click(within(form).getByRole('button', { name: '수동 인증 내기' }));
+
+    expect(await within(form).findByText(JUDGED_NOTICE)).toBeTruthy();
+  });
+
+  it('S16: 판정된 날의 수동 인증 철회(SELF_REPORT_DAY_JUDGED)에는 이의 안내를 보여 주지 않는다', async () => {
+    installFakeApi({
+      ...solvesApi([]),
+      'POST /api/studies/1/self-reports': () => json(selfReport(31), 201),
+      'DELETE /api/studies/1/self-reports/31': () =>
+        problem(409, '판정이 끝난 날의 수동 인증은 철회할 수 없어요.', 'SELF_REPORT_DAY_JUDGED'),
+    });
+
+    renderRoute('/solves');
+
+    const form = await screen.findByRole('region', { name: '수동 인증' });
+    await within(form).findByLabelText('오늘 (12월 12일)');
+    fireEvent.change(within(form).getByLabelText('문제 번호'), { target: { value: '1000' } });
+    fireEvent.click(within(form).getByRole('button', { name: '수동 인증 내기' }));
+    fireEvent.click(await within(form).findByRole('button', { name: '철회' }));
+
+    expect(await within(form).findByText('판정이 끝난 날의 수동 인증은 철회할 수 없어요.')).toBeTruthy();
+    expect(within(form).queryByText(/이의/)).toBeNull();
+  });
+});
+
+describe('로그아웃과 캐시', () => {
+  it('S16: 로그아웃하면 내 풀이 조회 결과도 캐시에서 지운다 (다른 사람의 데이터가 남지 않게)', async () => {
+    let loggedIn = true;
+    installFakeApi({
+      ...solvesApi([mySolve(4, { platform: 'BOJ', problemNo: '1000', title: 'A+B' })]),
+      'GET /api/me': () => (loggedIn ? json(me) : loggedOut()),
+      'POST /logout': () => {
+        loggedIn = false;
+        return new Response(null, { status: 204 });
+      },
+    });
+
+    const { queryClient } = renderRoute('/solves');
+
+    await screen.findByText('백준 1000 A+B');
+    fireEvent.click(screen.getByRole('button', { name: '로그아웃' }));
+
+    expect(await screen.findByRole('link', { name: 'GitHub로 로그인' })).toBeTruthy();
+    expect(queryClient.getQueryCache().findAll({ queryKey: ['me', 'solves'] })).toHaveLength(0);
+    expect(queryClient.getQueryCache().findAll({ queryKey: ['studies'] })).toHaveLength(0);
   });
 });

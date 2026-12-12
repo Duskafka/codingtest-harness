@@ -114,7 +114,7 @@ function StudyDayView({ kind, study, day }: { kind: Kind; study: Study; day: Day
       {!day.inSeason ? (
         <p className="notice">기수 밖의 날이라 아무도 판정하지 않아요.</p>
       ) : day.restDay ? (
-        <p className="notice">쉬는 날이에요. 이날은 모두 면제예요.</p>
+        <p className="notice">쉬는 날이에요. 이날은 아무도 실패로 판정하지 않아요.</p>
       ) : null}
       <p className="day-summary">{`완료 ${String(done)}명 · 남음 ${String(remaining)}명 · 면제 ${String(exempt)}명`}</p>
       {day.today && mine !== undefined ? <MyToday study={study} day={day} mine={mine} /> : null}
@@ -242,6 +242,14 @@ function Exemption({
   const remaining = mine.exemptionsRemaining ?? 0;
   const canUse = !mine.exemptionUsed && mine.status === 'REMAINING' && remaining > 0;
   const busy = use.isPending || cancel.isPending;
+  if (perSeason === 0 && !mine.exemptionUsed) {
+    // 규칙의 기수당 면제권이 0개(R1 범위 0~10)면 쓴 적이 없으니 '다 썼다'고 하지 않는다
+    return (
+      <div className="exemption">
+        <p className="muted">이 스터디는 면제권을 쓰지 않아요.</p>
+      </div>
+    );
+  }
   return (
     <div className="exemption">
       <p className="exemption-count">{`남은 면제권 ${String(remaining)}/${String(perSeason)}개`}</p>

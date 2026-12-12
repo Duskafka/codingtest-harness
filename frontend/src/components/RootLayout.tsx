@@ -28,7 +28,10 @@ function UserMenu({ me }: { me: Me }) {
     mutationFn: logout,
     onSuccess: async () => {
       // 다른 사람의 데이터가 캐시에 남지 않게 지우고, 로그인하지 않은 상태로 홈(랜딩)에 간다
-      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== meQueryKey[0] });
+      // 내 정보(['me'])만 남긴다. ['me', 'solves', …]처럼 'me'로 시작하는 다른 조회도 지운다
+      queryClient.removeQueries({
+        predicate: (query) => !(query.queryKey.length === meQueryKey.length && query.queryKey[0] === meQueryKey[0]),
+      });
       // 로그아웃 전에 시작한 내 정보 조회가 늦게 도착해 로그인 상태를 되살리지 않게 먼저 취소한다
       await queryClient.cancelQueries({ queryKey: meQueryKey, exact: true });
       queryClient.setQueryData(meQueryKey, null);
