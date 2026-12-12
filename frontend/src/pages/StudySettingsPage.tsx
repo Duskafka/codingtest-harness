@@ -17,13 +17,15 @@ import {
 import { RuleEditor, ruleValuesOf, type RuleValues } from '../studies/RuleEditor';
 import {
   APPLY_FROM_LABEL,
-  beforeFirstSeason,
   firstSeasonFromLabel,
   latestRule,
+  needsStudyDayForPhase,
   RuleApplyNote,
+  rulePhase,
   UpcomingRules,
+  type RulePhase,
 } from '../studies/RuleVersions';
-import { firstDayLengthText, ruleChanges, timeZoneNote, type ApplyFrom } from '../studies/ruleText';
+import { firstDayLengthText, ruleChanges, timeZoneNote, type ApplyFrom, type RuleChange } from '../studies/ruleText';
 import { StudyNotFound } from '../studies/StudyNotFound';
 import { myStudiesQueryKey } from './MyStudiesPage';
 
@@ -198,9 +200,12 @@ function NameSection({ study }: { study: Study }) {
  * 폼은 마지막 예정 버전(없으면 지금 규칙)으로 채우고 그 id를 basedOnRuleId로 보낸다. 409면 상세를 다시 불러온다.
  * 마지막 버전이 바뀌었으면(다른 탭·새 방장) 새 값으로 다시 채우고 확인을 부탁한다. 그대로면(1기 첫날이 이미 시작되는 기준 시각, R2)
  * 입력을 두고 서버 안내만 보인다. 저장 전에 바뀐 항목이 언제부터 적용되는지(R2) 보여 준다. 1기 전이면 모두 1기 시작일부터다.
+ * 1기 전인지는 오늘 현황의 studyDay로 본다 (rulePhase).
  */
 function RulesSection({ study }: { study: Study }) {
   const queryClient = useQueryClient();
+  const today = useStudyToday(study.id, needsStudyDayForPhase(study));
+  const phase = rulePhase(study, today.data?.studyDay);
   const [basedOn, setBasedOn] = useState(() => latestRule(study));
   const [form, setForm] = useState<RuleValues>(() => ruleValuesOf(latestRule(study)));
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -219,12 +224,7 @@ function RulesSection({ study }: { study: Study }) {
     onSuccess: (updated) => {
       queryClient.setQueryData(studyDetailQueryKey(study.id), updated);
       refill(latestRule(updated));
-      setNotice({
-        tone: 'good',
-        text: beforeFirstSeason(updated)
-          ? `규칙을 저장했어요. ${firstSeasonFromLabel(updated)} 바뀌어요.`
-          : '규칙을 저장했어요. 예정된 규칙 변경에 적힌 날부터 바뀌어요.',
-      });
+      setNotice({ tone: 'good', text: savedText(updated, rulePhase(updated, today.data?.studyDay)) });
     },
     onError: async (error) => {
       refreshIfNotOwner(queryClient, study.id, error);
@@ -260,16 +260,11 @@ function RulesSection({ study }: { study: Study }) {
     save.reset();
   };
   const changes = ruleChanges(basedOn, form);
-  const preSeason = beforeFirstSeason(study);
   // 1기 전이면 1기 시작일이 첫 버전이라 첫날도 새 기준 시각에 시작한다(24시간). 기수 중에는 지난 기수 마지막 날이 지금 규칙의
-  // 기준 시각으로 끝나니(R2), 예정된 변경이 이미 기준 시각을 바꿨어도 지금 규칙과 비교한다.
-  const firstDay = preSeason || form.dayBoundary === basedOn.dayBoundary ? null : firstDayLengthText(study.rule, form);
-  const groups = preSeason
-    ? [{ label: firstSeasonFromLabel(study), lines: changes }]
-    : (['NEXT_DAY', 'NEXT_SEASON'] as const satisfies readonly ApplyFrom[]).map((from) => ({
-        label: APPLY_FROM_LABEL[from],
-        lines: changes.filter((change) => change.from === from),
-      }));
+  // 기준 시각으로 끝나니(R2), 예정된 변경이 이미 기준 시각을 바꿨어도 지금 규칙과 비교한다. 때를 모르면 말하지 않는다.
+  const firstDay =
+    phase !== 'IN_SEASON' || form.dayBoundary === basedOn.dayBoundary ? null : firstDayLengthText(study.rule, form);
+  const groups = changeGroups(study, phase, changes);
   return (
     <section className="settings-section" aria-labelledby="rules-heading">
       <h2 id="rules-heading">규칙</h2>
@@ -549,9 +544,36 @@ function ChannelState({ channel }: { channel: Channel }) {
   );
 }
 
+/** 바꾼 항목을 적용 시점별로 묶는다 (R2). 1기 전이면 한 묶음, 때를 모르면 나누지 않는다. */
+function changeGroups(study: Study, phase: RulePhase, changes: RuleChange[]): { label: string; lines: RuleChange[] }[] {
+  if (phase === 'BEFORE_FIRST_SEASON') {
+    return [{ label: firstSeasonFromLabel(study), lines: changes }];
+  }
+  if (phase === 'UNKNOWN') {
+    return [{ label: '바꾸는 항목', lines: changes }];
+  }
+  return (['NEXT_DAY', 'NEXT_SEASON'] as const satisfies readonly ApplyFrom[]).map((from) => ({
+    label: APPLY_FROM_LABEL[from],
+    lines: changes.filter((change) => change.from === from),
+  }));
+}
+
+/** 규칙 저장 뒤 안내. 기수 중에는 서버가 준 예정된 변경(실제 적용 시작일)을 가리킨다. */
+function savedText(updated: Study, phase: RulePhase): string {
+  if (phase === 'BEFORE_FIRST_SEASON') {
+    return `규칙을 저장했어요. ${firstSeasonFromLabel(updated)} 바뀌어요.`;
+  }
+  if (phase === 'UNKNOWN') {
+    return '규칙을 저장했어요.';
+  }
+  return updated.upcomingRules.length === 0
+    ? '규칙을 저장했어요. 예정된 규칙 변경이 없어져 지금 규칙이 그대로 이어져요.'
+    : '규칙을 저장했어요. 예정된 규칙 변경에 적힌 날부터 바뀌어요.';
+}
+
 /**
  * 멤버와 방장 넘기기 (PATCH /api/studies/{id}의 ownerUserId). 멤버 목록 API가 없어 오늘 현황의 멤버(그날 멤버였던 사람)를 쓴다.
- * 오늘 나간 사람도 들어 있어 그 사람에게 넘기면 서버가 400을 준다: 안내하고 목록을 다시 불러온다.
+ * 오늘 나간 사람도 들어 있어 그 사람에게 넘기면 서버가 400을 준다: 안내하고 그 사람을 이 화면의 목록과 넘길 사람에서 뺀다.
  * 넘기면 되돌리려면 새 방장이 다시 넘겨야 해서 한 번 더 묻는다. 멤버 내보내기는 P2라 없다.
  */
 function MembersSection({ study, onDelegated }: { study: Study; onDelegated: (login: string) => void }) {

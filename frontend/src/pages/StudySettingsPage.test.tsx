@@ -27,6 +27,9 @@ const today = studyDayStatus({
   ],
 });
 
+/** 1기(12월 7일 시작) 전의 오늘 현황. */
+const preSeasonToday = studyDayStatus({ studyDay: '2026-12-05', inSeason: false, members: today.members });
+
 function ruleVersion(id: number, effectiveFrom: string, overrides: Partial<Schemas['RuleResponse']> = {}) {
   return { ...defaultRule, id, effectiveFrom, reminderOffsetMinutes: 120, ...overrides } satisfies Schemas['RuleResponse'];
 }
@@ -182,14 +185,14 @@ describe('스터디 설정 (화면 9)', () => {
     });
 
     it('S16: 1기가 시작하기 전에는 바꾼 항목을 모두 1기 시작일부터로 보여 주고 첫날 길이는 말하지 않는다 (R2)', async () => {
-      installFakeApi(settingsApi(ownerStudy));
+      installFakeApi(settingsApi(ownerStudy, { 'GET /api/studies/1/today': preSeasonToday }));
       renderRoute(SETTINGS);
 
       fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '2' } });
       fireEvent.change(screen.getByLabelText('하루 기준 시각'), { target: { value: '02:00' } });
 
       const groups = screen.getByRole('region', { name: '바꾸려는 규칙' });
-      expect(within(groups).getByText('1기 시작일(12월 7일)부터')).toBeTruthy();
+      expect(await within(groups).findByText('1기 시작일(12월 7일)부터')).toBeTruthy();
       expect(within(groups).getByText('하루 목표 1문제 → 2문제')).toBeTruthy();
       expect(within(groups).getByText('하루 기준 시각 00:00 → 02:00')).toBeTruthy();
       expect(within(groups).queryByText('다음 스터디 일부터')).toBeNull();
@@ -200,7 +203,7 @@ describe('스터디 설정 (화면 9)', () => {
 
     it('S16: 1기가 시작하기 전에 저장하면 1기 시작일부터 바뀐다고 알린다', async () => {
       const saved = { ...ownerStudy, rule: { ...ownerStudy.rule, id: 505, dailyGoal: 2 } };
-      installFakeApi(settingsApi(ownerStudy, { 'PUT /api/studies/1/rules': saved }));
+      installFakeApi(settingsApi(ownerStudy, { 'GET /api/studies/1/today': preSeasonToday, 'PUT /api/studies/1/rules': saved }));
       renderRoute(SETTINGS);
 
       fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '2' } });
@@ -208,6 +211,48 @@ describe('스터디 설정 (화면 9)', () => {
 
       expect(await screen.findByText('규칙을 저장했어요. 1기 시작일(12월 7일)부터 바뀌어요.')).toBeTruthy();
       expect(within(section('규칙')).getByText('바꾼 항목이 없어요.')).toBeTruthy();
+    });
+
+    it('S16: 1기 시작일이 지났는데 기수 상태가 아직 SCHEDULED면(판정 배치 전) 날짜를 따라 기수 중으로 본다 (5.13 주의, R2)', async () => {
+      // 기본 상세는 1기 12월 7일 시작·SCHEDULED, 오늘 현황은 12월 12일
+      installFakeApi(settingsApi(ownerStudy));
+      renderRoute(SETTINGS);
+
+      fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '2' } });
+      fireEvent.change(screen.getByLabelText('하루 기준 시각'), { target: { value: '02:00' } });
+
+      const groups = screen.getByRole('region', { name: '바꾸려는 규칙' });
+      expect(await within(groups).findByText('다음 기수부터')).toBeTruthy();
+      expect(within(groups).getByText('다음 스터디 일부터')).toBeTruthy();
+      expect(within(groups).queryByText(/1기 시작일/)).toBeNull();
+      expect(within(groups).getByText('새 기준 시각이 적용되는 첫날은 26시간이에요.')).toBeTruthy();
+    });
+
+    it('S16: 1기 시작 전인지 알려고 받는 오늘 현황을 불러오지 못하면 적용 시점을 짐작하지 않는다', async () => {
+      installFakeApi(settingsApi(ownerStudy, { 'GET /api/studies/1/today': () => problem(500, '잠시 뒤 다시 시도해 주세요.') }));
+      renderRoute(SETTINGS);
+
+      fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '2' } });
+      fireEvent.change(screen.getByLabelText('하루 기준 시각'), { target: { value: '02:00' } });
+
+      const groups = screen.getByRole('region', { name: '바꾸려는 규칙' });
+      expect(await within(groups).findByText('바꾸는 항목')).toBeTruthy();
+      expect(within(groups).getByText('하루 목표 1문제 → 2문제')).toBeTruthy();
+      expect(within(groups).queryByText(/1기 시작일/)).toBeNull();
+      expect(within(groups).queryByText('다음 기수부터')).toBeNull();
+      expect(within(groups).queryByText(/첫날은/)).toBeNull();
+    });
+
+    it('S16: 지금 규칙으로 되돌려 저장해 예정된 변경이 없어지면 지금 규칙이 이어진다고 알린다', async () => {
+      const scheduled = { ...activeStudy, upcomingRules: [ruleVersion(602, '2026-12-13', { dailyGoal: 2 })] };
+      installFakeApi(settingsApi(scheduled, { 'PUT /api/studies/1/rules': activeStudy }));
+      renderRoute(SETTINGS);
+
+      fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '1' } });
+      fireEvent.click(screen.getByRole('button', { name: '규칙 저장' }));
+
+      expect(await screen.findByText('규칙을 저장했어요. 예정된 규칙 변경이 없어져 지금 규칙이 그대로 이어져요.')).toBeTruthy();
+      expect(within(section('규칙')).getByText('예정된 규칙 변경이 없어요.')).toBeTruthy();
     });
 
     it('S16: 예정된 변경이 이미 기준 시각을 바꿨으면 첫날 길이는 지금 기준 시각과 비교한다 (R2)', async () => {
@@ -329,7 +374,9 @@ describe('스터디 설정 (화면 9)', () => {
   });
 
   it('S16: 혼자 쓰기 스터디는 초대·디스코드·방장 넘기기 칸을 숨기고 디스코드 상태를 조회하지 않는다 (사람이 정함 2026-11-28)', async () => {
-    const fake = installFakeApi(settingsApi(studyDetail(1, '혼자 풀기', { mode: 'SOLO' })));
+    // 1기가 시작한 스터디: 규칙 칸이 1기 시작 전인지 알려고 오늘 현황을 받지 않아도 된다
+    const solo = studyDetail(1, '혼자 풀기', { mode: 'SOLO', season: { ...activeStudy.season } });
+    const fake = installFakeApi(settingsApi(solo));
 
     renderRoute(SETTINGS);
 
