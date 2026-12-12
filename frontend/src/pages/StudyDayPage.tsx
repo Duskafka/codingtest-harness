@@ -112,6 +112,10 @@ function StudyDayView({
         </div>
         {day.today && study.myRole === 'OWNER' && study.mode === 'GROUP' ? <ShareCopy studyId={study.id} /> : null}
       </div>
+      <p className="study-links">
+        <Link to={`/studies/${String(study.id)}`}>스터디 정보</Link>
+        {study.myRole === 'OWNER' ? <Link to={`/studies/${String(study.id)}/settings`}>스터디 설정</Link> : null}
+      </p>
       {stale ? (
         <div className="notice notice-error stack" role="alert">
           <p>현황을 새로 불러오지 못했어요. 아래는 마지막으로 받은 내용이라 지금과 다를 수 있어요.</p>

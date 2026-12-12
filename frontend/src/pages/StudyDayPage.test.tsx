@@ -619,3 +619,21 @@ describe('면제권 (화면 8, 오늘 현황의 내 오늘 칸, 사람이 정함
     release();
   });
 });
+
+describe('오늘 현황에서 상세·설정으로', () => {
+  it('S16: 오늘 현황에 스터디 정보 링크가 있고, 스터디 설정 링크는 방장에게만 보인다 (/studies/{id}, /studies/{id}/settings)', async () => {
+    installFakeApi(dayApi());
+    const { unmount } = renderRoute(TODAY);
+
+    const info = await screen.findByRole('link', { name: '스터디 정보' });
+    expect(info.getAttribute('href')).toBe('/studies/1');
+    expect(screen.queryByRole('link', { name: '스터디 설정' })).toBeNull();
+    unmount();
+
+    installFakeApi(dayApi(studyDayStatus(), ownerStudy));
+    renderRoute(TODAY);
+
+    const settings = await screen.findByRole('link', { name: '스터디 설정' });
+    expect(settings.getAttribute('href')).toBe('/studies/1/settings');
+  });
+});

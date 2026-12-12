@@ -1,6 +1,5 @@
 import type { RouteObject } from 'react-router';
 import { RootLayout } from './components/RootLayout';
-import { ComingSoonPage } from './pages/ComingSoonPage';
 import { CreateStudyPage } from './pages/CreateStudyPage';
 import { GithubConnectPage } from './pages/GithubConnectPage';
 import { HomePage } from './pages/HomePage';
@@ -10,10 +9,11 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { PrivacyPage } from './pages/PrivacyPage';
 import { StudyDayPage } from './pages/StudyDayPage';
 import { StudyDetailPage } from './pages/StudyDetailPage';
+import { StudySettingsPage } from './pages/StudySettingsPage';
 
 /**
- * 화면 경로. 알림(웹 푸시)과 카드·디스코드 게시의 링크가 가리키는 경로(product.md 2.6 '화면 경로', S16 만들 것 6)는
- * 먼저 열어 두고, 화면 묶음 PR마다 '준비 중'을 실제 화면으로 바꾼다.
+ * 화면 경로. 알림(웹 푸시)과 카드·디스코드 게시의 링크가 가리키는 경로(product.md 2.6 '화면 경로', S16 만들 것 6)와
+ * 그 밖의 화면 경로(2.6 '그 밖의 화면 경로')다.
  */
 export const routes: RouteObject[] = [
   {
@@ -33,7 +33,8 @@ export const routes: RouteObject[] = [
       // 오늘 현황 (화면 6)과 그날 상세. 면제권(화면 8)은 오늘 현황 안에 둔다 (사람이 정함 2026-12-12)
       { path: 'studies/:studyId/today', element: <StudyDayPage kind="today" /> },
       { path: 'studies/:studyId/days/:date', element: <StudyDayPage kind="day" /> },
-      { path: 'studies/:studyId/settings', element: <ComingSoonPage title="스터디 설정" /> },
+      // 스터디 설정 (화면 9, 디스코드 꺼짐 알림의 경로)
+      { path: 'studies/:studyId/settings', element: <StudySettingsPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

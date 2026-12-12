@@ -54,7 +54,7 @@ describe('스터디 상세 (/studies/{id}, 규칙 변경 알림의 화면 경로
     renderRoute(DETAIL);
 
     const upcoming = await screen.findByRole('region', { name: '예정된 규칙 변경' });
-    const text = upcoming.textContent ?? '';
+    const text = upcoming.textContent;
     expect(text.indexOf('12월 13일부터')).toBeLessThan(text.indexOf('1월 4일부터'));
     expect(within(upcoming).getByText('하루 목표 1문제 → 2문제')).toBeTruthy();
     expect(within(upcoming).getByText('하루 기준 시각 00:00 → 02:00')).toBeTruthy();
