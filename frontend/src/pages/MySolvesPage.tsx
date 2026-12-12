@@ -1,0 +1,609 @@
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState, type SyntheticEvent } from 'react';
+import { useSearchParams } from 'react-router';
+import { ApiError, api, unwrap, type Schemas } from '../api/client';
+import { useMe } from '../auth/useMe';
+import { browser } from '../browser';
+import { ErrorNotice, Loading } from '../components/Notice';
+import { RequireLogin } from '../components/RequireLogin';
+import {
+  isProblemNo,
+  PLATFORMS,
+  PROBLEM_NO_ERROR,
+  PROBLEM_NO_MAX,
+  problemTitle,
+  SolveErrorNotice,
+  SolveStatus,
+  solveTitle,
+  SOURCE_LABELS,
+  type Platform,
+} from '../solves/solveText';
+import { addDays, formatInstant, formatStudyDay } from '../studies/ruleText';
+import { myStudiesQueryKey } from './MyStudiesPage';
+import { studyQueryKey } from './StudyDayPage';
+
+type Solve = Schemas['MySolveResponse'];
+type MyStudy = Schemas['MyStudyResponse'];
+type SelfReport = Schemas['SelfReportResponse'];
+type Filter = 'ALL' | 'PENDING_IDENTIFICATION';
+
+/** 내 풀이 한 페이지의 크기 (서버 기본 20, 최대 50). */
+export const SOLVE_PAGE_SIZE = 20;
+/** 수동 인증 스터디 목록을 받는 한 쪽의 크기. 목록 API 한 쪽의 최대(50)다. */
+const STUDY_CHOICES_PAGE = 50;
+/** 수동 인증에서 고를 스터디 목록의 조회 키. 내 스터디 목록(화면 2)과 함께 다시 불러온다. */
+const studyChoicesQueryKey = [...myStudiesQueryKey, 'choices'] as const;
+
+/**
+ * 수동 인증에서 고를 스터디를 모두 받는다. 가입 수에 상한이 없어 첫 쪽(50개)의 totalPages만큼 나머지 쪽도 받는다
+ * (CodeRabbit 리뷰: 51번째 스터디와 그 ?study=). 가입이 50개 이하면 요청은 한 번이다.
+ */
+async function loadStudyChoices(): Promise<MyStudy[]> {
+  const fetchPage = async (page: number) =>
+    unwrap(await api.GET('/api/studies', { params: { query: { page, size: STUDY_CHOICES_PAGE } } }));
+  const first = await fetchPage(0);
+  const totalPages = first.page.totalPages;
+  const rest = await Promise.all(Array.from({ length: Math.max(0, totalPages - 1) }, (_, index) => fetchPage(index + 1)));
+  return [first, ...rest].flatMap((page) => page.content);
+}
+
+const DAY_CHANGED_NOTICE = '날짜가 바뀌었어요. 날짜를 확인하고 다시 내 주세요.';
+
+/** 화면에 보인 오늘이 끝나 스터디 목록의 오늘이 바뀌었다. 옛 날짜로 내지 않으려고 보내기 전에 멈춘다. */
+class StudyDayChanged extends Error {
+  constructor() {
+    super(DAY_CHANGED_NOTICE);
+    this.name = 'StudyDayChanged';
+  }
+}
+/** 증거 링크·메모 길이 (api.md 4.4 '수동 인증'). */
+const EVIDENCE_URL_MAX = 2000;
+const MEMO_MAX = 500;
+/** 증거 링크는 http·https만 (9.7 입력과 출력). 서버 검증과 같다. */
+const HTTP_LINK = /^https?:\/\/\S+$/i;
+
+/** 내 풀이 조회의 앞부분. 화면 5의 최근 커밋(['me', 'solves', 'recent'])도 함께 다시 불러온다. */
+const solvesQueryKey = ['me', 'solves'] as const;
+
+/**
+ * 내 풀이 (화면 7, `/solves`, 사람이 정함 2026-12-12): 목록, 확인 대기 지정, 수동 인증.
+ * 오늘 현황의 수동 인증 링크는 `?study={id}`로 그 스터디를 미리 고른다.
+ */
+export function MySolvesPage() {
+  return (
+    <RequireLogin title="내 풀이" reason="내 풀이는 로그인해야 볼 수 있어요.">
+      <MySolves />
+    </RequireLogin>
+  );
+}
+
+function MySolves() {
+  const [searchParams] = useSearchParams();
+  const study = Number(searchParams.get('study'));
+  return (
+    <section className="page solves">
+      <h1>내 풀이</h1>
+      <SelfReportSection preselected={Number.isSafeInteger(study) && study > 0 ? study : null} />
+      <SolveHistory />
+    </section>
+  );
+}
+
+/** 풀이·수동 인증이 바뀌면 내 풀이와 스터디 현황(내 스터디 목록 포함)을 다시 불러온다. */
+function useRefreshAfterSolve() {
+  const queryClient = useQueryClient();
+  return async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: solvesQueryKey }),
+      queryClient.invalidateQueries({ queryKey: ['studies'] }),
+    ]);
+  };
+}
+
+function SelfReportSection({ preselected }: { preselected: number | null }) {
+  const studies = useQuery({ queryKey: studyChoicesQueryKey, queryFn: loadStudyChoices });
+  return (
+    <section className="stack self-report" aria-labelledby="self-report-heading">
+      <h2 id="self-report-heading">수동 인증</h2>
+      <p className="muted">
+        GitHub로 올리지 않은 풀이를 직접 알려요. 판정 전까지 철회할 수 있고, 철회는 낸 직후 이 화면에서 해요.
+      </p>
+      {studies.isPending ? (
+        <Loading />
+      ) : studies.isError ? (
+        <ErrorNotice error={studies.error} fallback="스터디 목록을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요." />
+      ) : studies.data.length === 0 ? (
+        <p>가입한 스터디가 없어요. 스터디에 가입하면 수동 인증을 낼 수 있어요.</p>
+      ) : (
+        <SelfReportForm studies={studies.data} preselected={preselected} />
+      )}
+    </section>
+  );
+}
+
+interface Submitted {
+  report: SelfReport;
+  studyName: string;
+}
+
+function SelfReportForm({ studies, preselected }: { studies: MyStudy[]; preselected: number | null }) {
+  const [studyId, setStudyId] = useState(() => {
+    if (preselected !== null && studies.some((study) => study.id === preselected)) {
+      return String(preselected);
+    }
+    return studies.length === 1 && studies[0] ? String(studies[0].id) : '';
+  });
+  // 고른 어제(유예 중인 전날)의 날짜. 목록을 다시 받아 오늘이 바뀌면 새 어제와 달라져 저절로 오늘로 돌아간다
+  const [yesterdayPick, setYesterdayPick] = useState<string | null>(null);
+  const [platform, setPlatform] = useState<Platform>('BOJ');
+  const [problemNo, setProblemNo] = useState('');
+  const [evidenceUrl, setEvidenceUrl] = useState('');
+  const [memo, setMemo] = useState('');
+  const [invalid, setInvalid] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState<Submitted | null>(null);
+  const refresh = useRefreshAfterSolve();
+  const queryClient = useQueryClient();
+
+  const selected = studies.find((study) => String(study.id) === studyId);
+  const today = selected?.today.studyDay;
+  const yesterday = useYesterdayOpen(selected);
+  const studyDay = yesterday.open && yesterdayPick === yesterday.studyDay ? yesterday.studyDay : today;
+
+  const withdraw = useMutation({
+    // 204라 본문이 없다. 성공인지만 본다
+    mutationFn: async (report: SelfReport) => {
+      unwrap(
+        await api.DELETE('/api/studies/{studyId}/self-reports/{reportId}', {
+          params: { path: { studyId: report.studyId, reportId: report.id } },
+        }),
+      );
+    },
+    onSuccess: refresh,
+  });
+  const submit = useMutation({
+    mutationFn: async ({ id, body, shown }: { id: number; body: Schemas['SelfReportRequest']; shown: MyStudy['today'] }) => {
+      // 화면에 보인 오늘이 끝났으면(기기 시계 기준) 목록을 다시 받는다. 오늘이 바뀌었으면 옛 날짜로 보내지 않고 새 오늘을 보여 준다.
+      // 끝난 날은 '오늘'이라는 이름표와 달리 유예 중인 전날(R7)이라, 낸 사람이 어느 날을 뜻했는지 다시 고르게 한다.
+      // 기기 시계가 앞서 오늘이 그대로이거나, 목록에 고른 스터디가 없으면(다른 곳에서 나감 등) 그대로 내서 서버가 가린다 (CodeRabbit 리뷰)
+      if (browser.now() >= Date.parse(shown.endsAt)) {
+        const fresh = await queryClient.query({
+          queryKey: studyChoicesQueryKey,
+          queryFn: loadStudyChoices,
+          staleTime: 0,
+        });
+        const current = fresh.find((study) => study.id === id);
+        if (current !== undefined && current.today.studyDay !== shown.studyDay) {
+          throw new StudyDayChanged();
+        }
+      }
+      return unwrap(await api.POST('/api/studies/{studyId}/self-reports', { params: { path: { studyId: id } }, body }));
+    },
+    onMutate: () => {
+      setSubmitted(null);
+      withdraw.reset();
+    },
+    onSuccess: async (report) => {
+      setSubmitted({ report, studyName: selected?.name ?? '' });
+      setProblemNo('');
+      setEvidenceUrl('');
+      setMemo('');
+      setYesterdayPick(null);
+      await refresh();
+    },
+    onError: (error, { id }) => {
+      // 전날은 이제 R4가 보내지 않는다(그새 목표를 채움 등). 서버 안내대로 오늘로 돌리고, 어제 선택지를 다시 확인한다 (R7).
+      // 안내가 늦지 않게 기다리지 않고, 풀이 목록은 바뀌지 않았으니 어제 확인만 다시 한다
+      if (error instanceof ApiError && error.code === 'PREVIOUS_DAY_NOT_OPEN') {
+        setYesterdayPick(null);
+        void queryClient.invalidateQueries({ queryKey: [...studyQueryKey(id), YESTERDAY_CHECK] });
+      }
+      // 고른 날로 낼 수 없다는 400(기기 시계가 늦어 하루가 바뀐 줄 모름 등): 목록을 다시 받아 오늘이 바뀌었으면 새 오늘을 보여 준다.
+      // 하루는 그대로이고 전날의 유예만 끝난 경우는 어제 선택지가 남는다(기기 시계로 가림, 판단 기록)
+      if (error instanceof ApiError && error.status === 400) {
+        void queryClient.invalidateQueries({ queryKey: studyChoicesQueryKey });
+      }
+    },
+  });
+
+  const onSubmit = (event: SyntheticEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const link = evidenceUrl.trim();
+    const note = memo.trim();
+    if (selected === undefined || studyDay === undefined) {
+      setInvalid('스터디를 골라 주세요.');
+      return;
+    }
+    if (!isProblemNo(problemNo.trim())) {
+      setInvalid(PROBLEM_NO_ERROR);
+      return;
+    }
+    if (link !== '' && !HTTP_LINK.test(link)) {
+      setInvalid('증거 링크는 http:// 또는 https://로 시작해야 해요.');
+      return;
+    }
+    setInvalid(null);
+    submit.mutate({
+      id: selected.id,
+      shown: selected.today,
+      body: {
+        studyDay,
+        platform,
+        problemNo: problemNo.trim(),
+        ...(link === '' ? {} : { evidenceUrl: link }),
+        ...(note === '' ? {} : { memo: note }),
+      },
+    });
+  };
+
+  return (
+    <>
+      {submitted !== null ? (
+        <div className="notice notice-good stack" role="status">
+          {withdraw.isSuccess ? (
+            <p>수동 인증을 철회했어요.</p>
+          ) : (
+            <>
+              <p>
+                {`수동 인증을 냈어요: ${formatStudyDay(submitted.report.studyDay)} · ${submitted.studyName} · ${problemTitle(submitted.report.platform, submitted.report.problemNo, null)}`}
+              </p>
+              <div className="actions">
+                <button
+                  type="button"
+                  className="button button-quiet"
+                  onClick={() => {
+                    withdraw.mutate(submitted.report);
+                  }}
+                  disabled={withdraw.isPending}
+                >
+                  철회
+                </button>
+              </div>
+            </>
+          )}
+          {withdraw.isError ? (
+            <ErrorNotice error={withdraw.error} fallback="철회하지 못했어요. 다시 눌러 주세요." />
+          ) : null}
+        </div>
+      ) : null}
+      <form className="form" onSubmit={onSubmit} noValidate>
+        <div className="field">
+          <label htmlFor="self-report-study">스터디</label>
+          <select
+            id="self-report-study"
+            value={studyId}
+            onChange={(event) => {
+              setStudyId(event.target.value);
+              setYesterdayPick(null);
+            }}
+          >
+            {studies.length > 1 && selected === undefined ? <option value="">스터디를 고르세요</option> : null}
+            {studies.map((study) => (
+              <option key={study.id} value={String(study.id)}>
+                {study.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        {today !== undefined ? (
+          <fieldset className="field">
+            <legend>날짜</legend>
+            <div className="choice-row">
+              <label>
+                <input
+                  type="radio"
+                  name="self-report-day"
+                  checked={studyDay === today}
+                  onChange={() => {
+                    setYesterdayPick(null);
+                  }}
+                />{' '}
+                {`오늘 (${formatStudyDay(today)})`}
+              </label>
+              {yesterday.open ? (
+                <label>
+                  <input
+                    type="radio"
+                    name="self-report-day"
+                    checked={studyDay === yesterday.studyDay}
+                    onChange={() => {
+                      setYesterdayPick(yesterday.studyDay);
+                    }}
+                  />{' '}
+                  {`어제 (${formatStudyDay(yesterday.studyDay)}, 유예 중)`}
+                </label>
+              ) : null}
+            </div>
+          </fieldset>
+        ) : null}
+        <div className="field-row">
+          <div className="field">
+            <label htmlFor="self-report-platform">플랫폼</label>
+            <select
+              id="self-report-platform"
+              value={platform}
+              onChange={(event) => {
+                setPlatform(event.target.value as Platform);
+              }}
+            >
+              {PLATFORMS.map(({ value, label }) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor="self-report-problem">문제 번호</label>
+            <input
+              id="self-report-problem"
+              inputMode="numeric"
+              maxLength={PROBLEM_NO_MAX}
+              value={problemNo}
+              onChange={(event) => {
+                setProblemNo(event.target.value);
+              }}
+            />
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor="self-report-evidence">증거 링크 (선택)</label>
+          <input
+            id="self-report-evidence"
+            type="url"
+            maxLength={EVIDENCE_URL_MAX}
+            placeholder="https://"
+            value={evidenceUrl}
+            onChange={(event) => {
+              setEvidenceUrl(event.target.value);
+            }}
+          />
+          <p className="hint">제출 기록 같은 링크예요. 서버는 링크를 열어 보지 않고 보여 주기만 해요.</p>
+        </div>
+        <div className="field">
+          <label htmlFor="self-report-memo">메모 (선택)</label>
+          <textarea
+            id="self-report-memo"
+            rows={2}
+            maxLength={MEMO_MAX}
+            value={memo}
+            onChange={(event) => {
+              setMemo(event.target.value);
+            }}
+          />
+        </div>
+        {invalid !== null ? (
+          <p className="notice-inline" role="alert">
+            {invalid}
+          </p>
+        ) : null}
+        {submit.isError ? (
+          submit.error instanceof StudyDayChanged ? (
+            <p className="notice notice-error" role="alert">
+              {DAY_CHANGED_NOTICE}
+            </p>
+          ) : (
+            <SolveErrorNotice error={submit.error} fallback="수동 인증을 내지 못했어요. 다시 눌러 주세요." />
+          )
+        ) : null}
+        <div className="actions">
+          <button type="submit" className="button button-primary" disabled={submit.isPending}>
+            수동 인증 내기
+          </button>
+        </div>
+      </form>
+    </>
+  );
+}
+
+/** 어제 확인 조회 키의 이름. 스터디 키 아래에 둔다. */
+const YESTERDAY_CHECK = 'self-report-yesterday';
+
+/**
+ * 고른 스터디의 어제(유예 중인 전날)로 낼 수 있는지. 지금이 그날 유예 안이고, 내 그날이 남음·판정 전일 때만 R4가 전날로 보낸다
+ * (R7: 판정 대상, 쉬는 날 아님, 판정 전, 면제권 안 씀, 목표 미달). 최종 판단은 서버가 한다(아니면 409 PREVIOUS_DAY_NOT_OPEN).
+ * 지금 시각은 조회할 때 기기 시계(browser.now)로 읽는다. 기기 시계가 틀리면 선택지가 잘못 보이거나 숨을 수 있지만 서버가 막는다.
+ */
+function useYesterdayOpen(study: MyStudy | undefined): { open: false } | { open: true; studyDay: string } {
+  const meId = useMe().data?.id;
+  const studyId = study?.id ?? 0;
+  const studyDay = study ? addDays(study.today.studyDay, -1) : '';
+  const check = useQuery({
+    queryKey: [...studyQueryKey(studyId), YESTERDAY_CHECK, studyDay],
+    queryFn: async () => {
+      const day = unwrap(
+        await api.GET('/api/studies/{studyId}/days/{date}', { params: { path: { studyId, date: studyDay } } }),
+      );
+      const mine = day.members.find((member) => member.userId === meId);
+      return mine?.status === 'REMAINING' && mine.result == null && browser.now() < Date.parse(day.graceEndsAt);
+    },
+    enabled: study !== undefined && meId !== undefined,
+  });
+  return check.data === true ? { open: true, studyDay } : { open: false };
+}
+
+function SolveHistory() {
+  const [filter, setFilter] = useState<Filter>('ALL');
+  const solves = useInfiniteQuery({
+    queryKey: [...solvesQueryKey, 'list', filter],
+    queryFn: async ({ pageParam }) =>
+      unwrap(
+        await api.GET('/api/me/solves', {
+          params: {
+            query: { page: pageParam, size: SOLVE_PAGE_SIZE, ...(filter === 'ALL' ? {} : { status: filter }) },
+          },
+        }),
+      ),
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last.page.number + 1 < last.page.totalPages ? last.page.number + 1 : undefined),
+  });
+  return (
+    <section className="stack" aria-labelledby="history-heading">
+      <div className="section-head">
+        <h2 id="history-heading">풀이 기록</h2>
+        <div className="segmented" role="group" aria-label="보기">
+          <button
+            type="button"
+            aria-pressed={filter === 'ALL'}
+            onClick={() => {
+              setFilter('ALL');
+            }}
+          >
+            전체
+          </button>
+          <button
+            type="button"
+            aria-pressed={filter === 'PENDING_IDENTIFICATION'}
+            onClick={() => {
+              setFilter('PENDING_IDENTIFICATION');
+            }}
+          >
+            확인 대기만
+          </button>
+        </div>
+      </div>
+      <p className="muted">
+        GitHub로 받았지만 어떤 문제인지 알아보지 못한 풀이는 확인 대기예요. 문제를 지정하면 받은 시각 기준으로 인증돼요.
+      </p>
+      {solves.isPending ? (
+        <Loading />
+      ) : solves.isLoadingError ? (
+        <ErrorNotice error={solves.error} fallback="내 풀이를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요." />
+      ) : (
+        <SolveList
+          solves={solves.data.pages.flatMap((page) => page.content)}
+          filter={filter}
+          hasMore={solves.hasNextPage}
+          loadingMore={solves.isFetchingNextPage}
+          loadMoreFailed={solves.isFetchNextPageError}
+          onLoadMore={() => {
+            void solves.fetchNextPage();
+          }}
+        />
+      )}
+    </section>
+  );
+}
+
+function SolveList({
+  solves,
+  filter,
+  hasMore,
+  loadingMore,
+  loadMoreFailed,
+  onLoadMore,
+}: {
+  solves: Solve[];
+  filter: Filter;
+  hasMore: boolean;
+  loadingMore: boolean;
+  loadMoreFailed: boolean;
+  onLoadMore: () => void;
+}) {
+  if (solves.length === 0) {
+    return (
+      <div className="empty">
+        <p>{filter === 'ALL' ? '아직 받은 풀이가 없어요.' : '확인 대기 중인 풀이가 없어요.'}</p>
+      </div>
+    );
+  }
+  return (
+    <>
+      <ul className="commit-list" aria-label="내 풀이 목록">
+        {solves.map((solve) => (
+          <li key={solve.id} className="commit">
+            <div className="commit-head">
+              <span className="commit-title">{solveTitle(solve)}</span>
+              <SolveStatus status={solve.status} />
+            </div>
+            <p className="solve-meta">
+              <span className="badge badge-quiet">{SOURCE_LABELS[solve.source]}</span>
+              <span className="hint">{formatInstant(solve.receivedAt)}</span>
+            </p>
+            {solve.status === 'PENDING_IDENTIFICATION' ? <IdentifyForm solve={solve} /> : null}
+          </li>
+        ))}
+      </ul>
+      {hasMore ? (
+        <div className="more">
+          <button type="button" className="button button-quiet" onClick={onLoadMore} disabled={loadingMore}>
+            더 보기
+          </button>
+          {loadMoreFailed && !loadingMore ? (
+            <span className="notice-inline" role="alert">
+              더 불러오지 못했어요. 더 보기를 다시 눌러 주세요.
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+/** 확인 대기 풀이에 문제 지정 (R6, `PATCH /api/me/solves/{id}`). 받은 시각으로 배정하고, 그날이 판정됐으면 409다. */
+function IdentifyForm({ solve }: { solve: Solve }) {
+  const [platform, setPlatform] = useState<Platform>('BOJ');
+  const [problemNo, setProblemNo] = useState('');
+  const [invalid, setInvalid] = useState(false);
+  const refresh = useRefreshAfterSolve();
+  const identify = useMutation({
+    mutationFn: async (body: Schemas['IdentifyProblemRequest']) =>
+      unwrap(await api.PATCH('/api/me/solves/{solveId}', { params: { path: { solveId: solve.id } }, body })),
+    onSuccess: refresh,
+  });
+  const id = `identify-${String(solve.id)}`;
+  const onSubmit = (event: SyntheticEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const value = problemNo.trim();
+    if (!isProblemNo(value)) {
+      setInvalid(true);
+      return;
+    }
+    setInvalid(false);
+    identify.mutate({ platform, problemNo: value });
+  };
+  return (
+    <form className="identify" onSubmit={onSubmit} noValidate aria-label="문제 지정">
+      <div className="identify-row">
+        <span className="identify-pair">
+          <label htmlFor={`${id}-platform`}>플랫폼</label>
+          <select
+            id={`${id}-platform`}
+            value={platform}
+            onChange={(event) => {
+              setPlatform(event.target.value as Platform);
+            }}
+          >
+            {PLATFORMS.map(({ value, label }) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </span>
+        <span className="identify-pair">
+          <label htmlFor={`${id}-problem`}>문제 번호</label>
+          <input
+            id={`${id}-problem`}
+            inputMode="numeric"
+            maxLength={PROBLEM_NO_MAX}
+            value={problemNo}
+            onChange={(event) => {
+              setProblemNo(event.target.value);
+            }}
+          />
+        </span>
+        <button type="submit" className="button button-quiet" disabled={identify.isPending}>
+          지정
+        </button>
+      </div>
+      {invalid ? (
+        <p className="notice-inline" role="alert">
+          {PROBLEM_NO_ERROR}
+        </p>
+      ) : null}
+      {identify.isError ? (
+        <SolveErrorNotice error={identify.error} fallback="문제를 지정하지 못했어요. 다시 눌러 주세요." />
+      ) : null}
+    </form>
+  );
+}

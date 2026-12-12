@@ -80,6 +80,7 @@ h1 {
 
 .app-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -97,12 +98,14 @@ h1 {
   white-space: nowrap;
 }
 
+/* 좁은 화면에서 이름 옆에 다 들어가지 않으면 메뉴 전체가 다음 줄 오른쪽으로 내려간다 */
 .user-menu {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
   justify-content: flex-end;
+  margin-left: auto;
 }
 
 .avatar {
@@ -112,6 +115,18 @@ h1 {
 
 .user-login {
   font-weight: 600;
+}
+
+/* 좁은 화면에서는 프로필 사진이 있으면 이름을 화면에서만 숨겨 메뉴를 한 줄에 둔다. 읽기 도구에는 남긴다 */
+@media (max-width: 30rem) {
+  .avatar + .user-login {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 .app-main {
@@ -421,6 +436,7 @@ h1 {
 .field input[type='date'],
 .field input[type='time'],
 .field input[type='number'],
+.field input[type='url'],
 .field select,
 .invite-box input {
   min-height: 42px;
@@ -696,4 +712,277 @@ h1 {
 .commit .status {
   flex-shrink: 0;
   font-size: 0.9rem;
+}
+
+.field textarea {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  width: 100%;
+  resize: vertical;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 12px;
+}
+
+/* 오늘 현황 (화면 6) · 면제권 (화면 8). 가장 자주 보는 화면이라 숫자와 상태가 먼저 눈에 들어오게 한다 */
+
+.study-day h2,
+.solves h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.title-block {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.kicker {
+  color: var(--accent);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.day-times {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.day-times .muted {
+  font-weight: 400;
+  font-size: 0.88rem;
+}
+
+.day-summary {
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.my-today {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.my-today-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.exemption {
+  display: grid;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.exemption-count {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.exemption .actions {
+  align-items: center;
+}
+
+.share {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  max-width: 100%;
+}
+
+.share-manual {
+  width: min(28rem, 100%);
+}
+
+.member-list,
+.solve-feed {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.member-list li + li,
+.solve-feed li + li {
+  border-top: 1px solid var(--line);
+}
+
+.member {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.member .avatar {
+  flex-shrink: 0;
+}
+
+.avatar-empty {
+  display: inline-block;
+  width: 32px;
+  height: 32px;
+}
+
+.member-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.member-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+}
+
+.member-login {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.member-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+  font-size: 0.93rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.solve-feed-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 10px 16px;
+}
+
+.solve-feed-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.solve-feed-who {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.day-nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+  font-weight: 600;
+}
+
+.day-nav a {
+  text-decoration: none;
+}
+
+/* 내 풀이 (화면 7) */
+
+.segmented {
+  display: inline-flex;
+  flex-shrink: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.segmented button {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.segmented button + button {
+  border-left: 1px solid var(--line);
+}
+
+.segmented button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.solve-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 0;
+}
+
+.identify {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.identify-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+/* 이름표와 칸이 다른 줄로 갈라지지 않게 짝으로 묶는다 (좁은 화면) */
+.identify-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.identify-row label {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.identify-row select,
+.identify-row input {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.identify-row input {
+  width: 8rem;
+}
+
+.identify-row .button {
+  min-height: 36px;
 }

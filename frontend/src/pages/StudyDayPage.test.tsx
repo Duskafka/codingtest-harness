@@ -1,0 +1,593 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Schemas } from '../api/client';
+import {
+  dayMember,
+  exemptionResponse,
+  me,
+  recentSolve,
+  shareCard,
+  studyDayStatus,
+  studyDetail,
+} from '../test/fixtures';
+import { installFakeApi, json, loggedOut, problem } from '../test/fakeApi';
+import { renderRoute } from '../test/render';
+
+type Member = Schemas['MemberResponse'];
+
+const TODAY = '/studies/1/today';
+const memberStudy = studyDetail(1, '알고리즘 아침반', { myRole: 'MEMBER', ownerUserId: 8 });
+const ownerStudy = studyDetail(1, '알고리즘 아침반');
+
+/** 스터디 1의 상세와 오늘 현황을 주는 가짜 API. 기본은 방장이 아닌 멤버로 본다. */
+function dayApi(
+  today: Schemas['StudyDayStatusResponse'] = studyDayStatus(),
+  detail: Schemas['StudyDetailResponse'] = memberStudy,
+) {
+  return { 'GET /api/me': me, 'GET /api/studies/1': detail, 'GET /api/studies/1/today': today };
+}
+
+function memberRow(login: string): HTMLElement {
+  const list = screen.getByRole('list', { name: '멤버별 현황' });
+  const row = within(list)
+    .getAllByRole('listitem')
+    .find((item) => within(item).queryByText(login) !== null);
+  if (row === undefined) {
+    throw new Error(`멤버 줄이 없어요: ${login}`);
+  }
+  return row;
+}
+
+function stubClipboard(writeText: (text: string) => Promise<void>) {
+  const fake = vi.fn(writeText);
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: fake }, configurable: true });
+  return fake;
+}
+
+afterEach(() => {
+  Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+});
+
+describe('오늘 현황 (화면 6)', () => {
+  it('S16: 오늘 현황에 스터디 이름, 날짜, 마감(스터디 날짜의 0시부터 센 시각)과 유예, 상태별 요약을 보여 준다 (2.6 화면 6, 5.9 마감 표기)', async () => {
+    installFakeApi(dayApi(studyDayStatus({ summary: { done: 3, remaining: 2, exempt: 1 } })));
+
+    renderRoute(TODAY);
+
+    expect(await screen.findByRole('heading', { name: '알고리즘 아침반', level: 1 })).toBeTruthy();
+    expect(screen.getByText('오늘 현황 · 12월 12일')).toBeTruthy();
+    expect(screen.getByText(/마감 24:00 · 유예 24:30까지/)).toBeTruthy();
+    expect(screen.getByText(/시각은 한국 시간 기준이에요/)).toBeTruthy();
+    expect(screen.getByText('완료 3명 · 남음 2명 · 면제 1명')).toBeTruthy();
+  });
+
+  it('S16: 하루 기준 시각이 새벽이면 마감을 24시를 넘겨 센다 (5.9, 사람이 정함 2026-11-28)', async () => {
+    installFakeApi(
+      dayApi(
+        studyDayStatus({
+          startsAt: '2026-12-11T19:00:00Z',
+          endsAt: '2026-12-12T19:00:00Z',
+          graceEndsAt: '2026-12-12T20:00:00Z',
+        }),
+      ),
+    );
+
+    renderRoute(TODAY);
+
+    expect(await screen.findByText(/마감 28:00 · 유예 29:00까지/)).toBeTruthy();
+  });
+
+  it('S16: 멤버마다 완료·남음·쉬는 날·면제권 사용·판정하지 않는 날과 센 수를 보여 준다 (2.6 화면 6)', async () => {
+    installFakeApi(
+      dayApi(
+        studyDayStatus({
+          dailyGoal: 2,
+          members: [
+            dayMember(me.id, me.githubLogin, { solvedCount: 1 }),
+            dayMember(8, 'octo-owner', { role: 'OWNER', status: 'DONE', solvedCount: 2 }),
+            dayMember(9, 'octo-rest', { status: 'EXEMPT', exemptReason: 'REST_DAY' }),
+            dayMember(10, 'octo-ticket', { status: 'EXEMPT', exemptReason: 'TICKET', exemptionUsed: true }),
+            dayMember(11, 'octo-new', { status: 'NOT_JUDGED', exemptionsRemaining: 4 }),
+          ],
+        }),
+      ),
+    );
+
+    renderRoute(TODAY);
+
+    await screen.findByRole('list', { name: '멤버별 현황' });
+    const mine = memberRow(me.githubLogin);
+    expect(within(mine).getByText('남음')).toBeTruthy();
+    expect(within(mine).getByText('1/2문제')).toBeTruthy();
+    expect(within(mine).getByText('나')).toBeTruthy();
+    const owner = memberRow('octo-owner');
+    expect(within(owner).getByText('완료')).toBeTruthy();
+    expect(within(owner).getByText('2/2문제')).toBeTruthy();
+    expect(within(owner).getByText('방장')).toBeTruthy();
+    expect(within(memberRow('octo-rest')).getByText('쉬는 날')).toBeTruthy();
+    expect(within(memberRow('octo-ticket')).getByText('면제권 사용')).toBeTruthy();
+    expect(within(memberRow('octo-new')).getByText('판정하지 않는 날')).toBeTruthy();
+    expect(within(memberRow('octo-rest')).queryByText(/문제$/)).toBeNull();
+  });
+
+  it('S16: 판정 결과가 있으면 지금 상태보다 결과를 먼저 보여 준다 (S10 응답 설명)', async () => {
+    installFakeApi({
+      ...dayApi(),
+      'GET /api/studies/1/days/2026-12-11': studyDayStatus({
+        today: false,
+        studyDay: '2026-12-11',
+        members: [
+          dayMember(me.id, me.githubLogin, { status: 'REMAINING', result: 'FAIL' }),
+          dayMember(8, 'octo-owner', { status: 'DONE', solvedCount: 1, result: 'SUCCESS' }),
+        ],
+      }),
+    });
+
+    renderRoute('/studies/1/days/2026-12-11');
+
+    await screen.findByRole('list', { name: '멤버별 현황' });
+    expect(within(memberRow(me.githubLogin)).getByText('실패')).toBeTruthy();
+    expect(within(memberRow(me.githubLogin)).queryByText('남음')).toBeNull();
+    expect(within(memberRow('octo-owner')).getByText('성공')).toBeTruthy();
+  });
+
+  it('S16: 쉬는 날과 기수 밖의 날은 그렇다고 안내한다 (R9)', async () => {
+    installFakeApi(dayApi(studyDayStatus({ restDay: true })));
+    const first = renderRoute(TODAY);
+    expect(await screen.findByText('쉬는 날이에요. 이날은 아무도 실패로 판정하지 않아요.')).toBeTruthy();
+    first.unmount();
+
+    installFakeApi(dayApi(studyDayStatus({ inSeason: false })));
+    renderRoute(TODAY);
+    expect(await screen.findByText('기수 밖의 날이라 아무도 판정하지 않아요.')).toBeTruthy();
+  });
+
+  it('S16: 벌금 방식이 있으면 멤버마다 실패 횟수와 금액을 보여 준다 (api.md 4.4 정산 표시)', async () => {
+    installFakeApi(
+      dayApi(
+        studyDayStatus({
+          penaltyType: 'FINE',
+          fineAmount: 1000,
+          members: [dayMember(me.id, me.githubLogin, { failCount: 2, fineTotal: 2000 })],
+        }),
+      ),
+    );
+    const first = renderRoute(TODAY);
+    await screen.findByRole('list', { name: '멤버별 현황' });
+    expect(within(memberRow(me.githubLogin)).getByText('실패 2번 · 2,000원')).toBeTruthy();
+    first.unmount();
+
+    installFakeApi(
+      dayApi(
+        studyDayStatus({
+          penaltyType: 'DEPOSIT_REFUND',
+          fineAmount: 1000,
+          members: [dayMember(me.id, me.githubLogin, { failCount: 2, fineTotal: 2000 })],
+        }),
+      ),
+    );
+    renderRoute(TODAY);
+    await screen.findByRole('list', { name: '멤버별 현황' });
+    expect(within(memberRow(me.githubLogin)).getByText('실패 2번 · 보증금에서 2,000원')).toBeTruthy();
+  });
+
+  it('S16: 벌금 방식이 없으면 실패 횟수와 금액을 보여 주지 않는다', async () => {
+    installFakeApi(dayApi());
+
+    renderRoute(TODAY);
+
+    await screen.findByRole('list', { name: '멤버별 현황' });
+    expect(within(memberRow(me.githubLogin)).queryByText(/실패 \d+번/)).toBeNull();
+  });
+
+  it('S16: 수동 인증 비율은 서버가 값을 준 때(방장이 볼 때)만 보여 준다 (api.md 4.4)', async () => {
+    installFakeApi(
+      dayApi(
+        studyDayStatus({
+          members: [
+            dayMember(me.id, me.githubLogin, { role: 'OWNER', selfReportRatio: 0.4 }),
+            dayMember(8, 'octo-friend', { selfReportRatio: null }),
+          ],
+        }),
+        ownerStudy,
+      ),
+    );
+
+    renderRoute(TODAY);
+
+    await screen.findByRole('list', { name: '멤버별 현황' });
+    expect(within(memberRow(me.githubLogin)).getByText('수동 인증 40%')).toBeTruthy();
+    expect(within(memberRow('octo-friend')).queryByText(/수동 인증/)).toBeNull();
+  });
+
+  it('S16: 그날 센 최근 풀이를 보여 주고, 수동 인증은 따로 표시한다 (2.6 화면 6)', async () => {
+    installFakeApi(
+      dayApi(
+        studyDayStatus({
+          recentSolves: [
+            recentSolve(),
+            recentSolve({ userId: me.id, login: me.githubLogin, platform: 'PROGRAMMERS', problemNo: '42576', title: null, source: 'SELF_REPORT' }),
+          ],
+        }),
+      ),
+    );
+
+    renderRoute(TODAY);
+
+    const list = await screen.findByRole('list', { name: '최근 풀이' });
+    const [first, second, ...rest] = within(list).getAllByRole('listitem');
+    if (first === undefined || second === undefined) {
+      throw new Error('최근 풀이가 두 개가 아니에요');
+    }
+    expect(rest).toHaveLength(0);
+    expect(within(first).getByText('백준 1000 A+B')).toBeTruthy();
+    expect(within(first).getByText('octo-friend')).toBeTruthy();
+    expect(within(second).getByText('프로그래머스 42576')).toBeTruthy();
+    expect(within(second).getByText('수동 인증')).toBeTruthy();
+    expect(within(first).queryByText('수동 인증')).toBeNull();
+  });
+
+  it('S16: 센 풀이가 없으면 없다고 안내한다', async () => {
+    installFakeApi(dayApi());
+
+    renderRoute(TODAY);
+
+    expect(await screen.findByText('아직 센 풀이가 없어요.')).toBeTruthy();
+  });
+
+  it('S16: 그날 상세(/studies/{id}/days/{날짜})는 같은 모양으로 그날을 보여 주고, 오늘 현황과 앞뒤 날로 가는 링크가 있다 (2.6 화면 경로)', async () => {
+    const fake = installFakeApi({
+      ...dayApi(),
+      'GET /api/studies/1/days/2026-12-11': studyDayStatus({ today: false, studyDay: '2026-12-11' }),
+    });
+
+    renderRoute('/studies/1/days/2026-12-11');
+
+    expect(await screen.findByText('그날 상세 · 12월 11일')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '오늘 현황으로' }).getAttribute('href')).toBe('/studies/1/today');
+    expect(screen.getByRole('link', { name: /12월 10일/ }).getAttribute('href')).toBe('/studies/1/days/2026-12-10');
+    expect(screen.getByRole('link', { name: /12월 12일/ }).getAttribute('href')).toBe('/studies/1/days/2026-12-12');
+    expect(fake.requests.some((request) => new URL(request.url).pathname === '/api/studies/1/today')).toBe(false);
+  });
+
+  it('S16: 오늘 현황에는 전날로 가는 링크만 있고 다음 날 링크는 없다 (아직 오지 않은 날은 400)', async () => {
+    installFakeApi(dayApi());
+
+    renderRoute(TODAY);
+
+    await screen.findByRole('list', { name: '멤버별 현황' });
+    expect(screen.getByRole('link', { name: /12월 11일/ }).getAttribute('href')).toBe('/studies/1/days/2026-12-11');
+    expect(screen.queryByRole('link', { name: /12월 13일/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: '오늘 현황으로' })).toBeNull();
+  });
+
+  it('S16: 지난 날 상세에는 내 오늘 칸(면제권)과 공유 버튼이 없다', async () => {
+    installFakeApi({
+      ...dayApi(studyDayStatus(), ownerStudy),
+      'GET /api/studies/1/days/2026-12-11': studyDayStatus({ today: false, studyDay: '2026-12-11' }),
+    });
+
+    renderRoute('/studies/1/days/2026-12-11');
+
+    await screen.findByRole('list', { name: '멤버별 현황' });
+    expect(screen.queryByRole('heading', { name: '내 오늘' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '면제권 쓰기' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '공유 문구 복사' })).toBeNull();
+  });
+
+  it('S16: 멤버가 아니거나 없는 스터디(404)면 찾지 못했다고 알리고 홈 링크를 준다', async () => {
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/studies/1': () => problem(404, '스터디를 찾을 수 없어요.'),
+      'GET /api/studies/1/today': () => problem(404, '스터디를 찾을 수 없어요.'),
+    });
+
+    renderRoute(TODAY);
+
+    expect(await screen.findByText('스터디를 찾지 못했어요. 탈퇴했거나 없는 스터디예요.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '홈으로' }).getAttribute('href')).toBe('/');
+  });
+
+  it('S16: 아직 오지 않은 날(400)은 서버 안내를 보여 준다', async () => {
+    installFakeApi({
+      ...dayApi(),
+      'GET /api/studies/1/days/2026-12-20': () => problem(400, '아직 오지 않은 날이에요.'),
+    });
+
+    renderRoute('/studies/1/days/2026-12-20');
+
+    expect(await screen.findByText('아직 오지 않은 날이에요.')).toBeTruthy();
+  });
+
+  it('S16: 그날 상세를 열 수 없으면(400: 스터디가 생기기 전 날 등) 서버 안내와 함께 오늘 현황으로 가는 링크를 준다 (CodeRabbit 리뷰)', async () => {
+    installFakeApi({
+      ...dayApi(),
+      'GET /api/studies/1/days/2026-12-01': () => problem(400, '스터디가 생기기 전 날이에요.'),
+    });
+
+    renderRoute('/studies/1/days/2026-12-01');
+
+    expect(await screen.findByText('스터디가 생기기 전 날이에요.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '오늘 현황으로' }).getAttribute('href')).toBe('/studies/1/today');
+  });
+
+  it('S16: 로그인하지 않았으면 로그인 안내를 보여 주고 현황을 부르지 않는다', async () => {
+    const fake = installFakeApi({ 'GET /api/me': loggedOut });
+
+    renderRoute(TODAY);
+
+    expect(await screen.findByRole('heading', { name: '오늘 현황' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'GitHub로 로그인' })).toBeTruthy();
+    expect(fake.requests.some((request) => new URL(request.url).pathname.startsWith('/api/studies/'))).toBe(false);
+  });
+});
+
+describe('공유 문구 복사 (화면 6 공유 버튼, 5.9 텍스트 복사)', () => {
+  it('S16: 그룹 스터디의 방장은 공유 문구를 복사할 수 있다. 공유 카드의 text를 클립보드에 넣는다', async () => {
+    const writeText = stubClipboard(() => Promise.resolve());
+    const fake = installFakeApi({ ...dayApi(studyDayStatus(), ownerStudy), 'GET /api/studies/1/share-card': shareCard() });
+
+    renderRoute(TODAY);
+
+    fireEvent.click(await screen.findByRole('button', { name: '공유 문구 복사' }));
+
+    expect(await screen.findByText('복사했어요. 카톡방에 붙여 넣어 주세요.')).toBeTruthy();
+    expect(writeText).toHaveBeenCalledWith(shareCard().text);
+    const request = fake.requests.find((candidate) => new URL(candidate.url).pathname === '/api/studies/1/share-card');
+    expect(new URL(request?.url ?? 'http://x').searchParams.get('type')).toBe('today');
+  });
+
+  it('S16: 클립보드를 쓸 수 없으면 공유 문구 칸을 보여 줘서 직접 복사하게 한다', async () => {
+    stubClipboard(() => Promise.reject(new Error('denied')));
+    installFakeApi({ ...dayApi(studyDayStatus(), ownerStudy), 'GET /api/studies/1/share-card': shareCard() });
+
+    renderRoute(TODAY);
+
+    fireEvent.click(await screen.findByRole('button', { name: '공유 문구 복사' }));
+
+    const box = await screen.findByLabelText<HTMLTextAreaElement>('공유 문구');
+    expect(box.value).toBe(shareCard().text);
+    expect(screen.getByText('칸을 눌러 선택한 뒤 복사해 주세요.')).toBeTruthy();
+  });
+
+  it('S16: 공유 카드를 받지 못하면 서버 안내를 보여 준다', async () => {
+    stubClipboard(() => Promise.resolve());
+    installFakeApi({
+      ...dayApi(studyDayStatus(), ownerStudy),
+      'GET /api/studies/1/share-card': () => problem(503, '잠시 뒤 다시 시도해 주세요.'),
+    });
+
+    renderRoute(TODAY);
+
+    fireEvent.click(await screen.findByRole('button', { name: '공유 문구 복사' }));
+
+    expect(await screen.findByText('잠시 뒤 다시 시도해 주세요.')).toBeTruthy();
+  });
+
+  it('S16: 방장이 아니면 공유 버튼이 없다', async () => {
+    installFakeApi(dayApi());
+
+    renderRoute(TODAY);
+
+    await screen.findByRole('list', { name: '멤버별 현황' });
+    expect(screen.queryByRole('button', { name: '공유 문구 복사' })).toBeNull();
+  });
+
+  it('S16: 혼자 쓰기 스터디는 방장이어도 공유 버튼이 없다 (R15)', async () => {
+    installFakeApi(dayApi(studyDayStatus(), studyDetail(1, '혼자 풀기', { mode: 'SOLO' })));
+
+    renderRoute(TODAY);
+
+    await screen.findByRole('list', { name: '멤버별 현황' });
+    expect(screen.queryByRole('button', { name: '공유 문구 복사' })).toBeNull();
+  });
+});
+
+describe('면제권 (화면 8, 오늘 현황의 내 오늘 칸, 사람이 정함 2026-12-12)', () => {
+  /** 내 멤버 일을 서버처럼 기억한다. 면제권을 쓰면 면제(면제권), 취소하면 남음으로 돌아간다. */
+  function exemptionApi(initial: Member) {
+    let mine = initial;
+    return {
+      ...dayApi(),
+      'GET /api/studies/1/today': () => json(studyDayStatus({ members: [mine] })),
+      'POST /api/studies/1/exemptions': () => {
+        const remaining = (mine.exemptionsRemaining ?? 0) - 1;
+        mine = { ...mine, status: 'EXEMPT', exemptReason: 'TICKET', exemptionUsed: true, exemptionsRemaining: remaining };
+        return json(exemptionResponse({ exemptionsRemaining: remaining }));
+      },
+      'DELETE /api/studies/1/exemptions/2026-12-12': () => {
+        const remaining = (mine.exemptionsRemaining ?? 0) + 1;
+        mine = { ...mine, status: 'REMAINING', exemptReason: null, exemptionUsed: false, exemptionsRemaining: remaining };
+        return json(exemptionResponse({ exemptionUsed: false, exemptionsRemaining: remaining }));
+      },
+    };
+  }
+
+  function myPanel(): HTMLElement {
+    return screen.getByRole('region', { name: '내 오늘' });
+  }
+
+  it('S16: 내 오늘 칸에 내 상태, 남은 면제권, 마감 시각, 수동 인증 링크를 보여 준다 (2.6 화면 8 마감 시각 표시)', async () => {
+    installFakeApi(dayApi(studyDayStatus({ members: [dayMember(me.id, me.githubLogin, { exemptionsRemaining: 3 })] })));
+
+    renderRoute(TODAY);
+
+    await screen.findByRole('heading', { name: '내 오늘' });
+    const panel = myPanel();
+    expect(within(panel).getByText('남음')).toBeTruthy();
+    expect(within(panel).getByText('남은 면제권 3/4개')).toBeTruthy();
+    expect(within(panel).getByRole('button', { name: '면제권 쓰기' })).toBeTruthy();
+    expect(within(panel).getByText('마감(24:00) 전까지 쓰고 취소할 수 있어요.')).toBeTruthy();
+    expect(within(panel).getByRole('link', { name: '수동 인증하기' }).getAttribute('href')).toBe('/solves?study=1');
+  });
+
+  it('S16: 면제권 쓰기를 누르면 오늘 날짜로 쓰고, 다시 불러온 현황에 면제권 사용과 취소 버튼을 보여 준다 (R8)', async () => {
+    const fake = installFakeApi(exemptionApi(dayMember(me.id, me.githubLogin, { exemptionsRemaining: 3 })));
+
+    renderRoute(TODAY);
+
+    fireEvent.click(await screen.findByRole('button', { name: '면제권 쓰기' }));
+
+    expect(await screen.findByRole('button', { name: '면제권 취소' })).toBeTruthy();
+    const panel = myPanel();
+    expect(within(panel).getByText('오늘 면제권을 썼어요.')).toBeTruthy();
+    expect(within(panel).getByText('남은 면제권 2/4개')).toBeTruthy();
+    expect(within(panel).getByText('목표를 채우면 판정 때 성공이 되고 면제권은 돌려받아요.')).toBeTruthy();
+    const post = fake.requests.find((request) => request.method === 'POST');
+    expect(await post?.json()).toEqual({ studyDay: '2026-12-12' });
+  });
+
+  it('S16: 면제권 취소를 누르면 오늘 날짜의 면제권을 취소하고 쓰기 버튼으로 돌아간다 (R8)', async () => {
+    const fake = installFakeApi(
+      exemptionApi(
+        dayMember(me.id, me.githubLogin, { status: 'EXEMPT', exemptReason: 'TICKET', exemptionUsed: true, exemptionsRemaining: 2 }),
+      ),
+    );
+
+    renderRoute(TODAY);
+
+    fireEvent.click(await screen.findByRole('button', { name: '면제권 취소' }));
+
+    expect(await screen.findByRole('button', { name: '면제권 쓰기' })).toBeTruthy();
+    expect(within(myPanel()).getByText('남은 면제권 3/4개')).toBeTruthy();
+    expect(fake.requests.some((request) => request.method === 'DELETE')).toBe(true);
+  });
+
+  it('S16: 면제권을 쓴 날도 판정 전에는 센 수를 보여 준다. 목표를 채우면 성공이 되기 때문이다 (R8)', async () => {
+    installFakeApi(
+      dayApi(
+        studyDayStatus({
+          dailyGoal: 2,
+          members: [
+            dayMember(me.id, me.githubLogin, { status: 'EXEMPT', exemptReason: 'TICKET', exemptionUsed: true, solvedCount: 1 }),
+          ],
+        }),
+      ),
+    );
+
+    renderRoute(TODAY);
+
+    await screen.findByRole('heading', { name: '내 오늘' });
+    expect(within(myPanel()).getByText('1/2문제')).toBeTruthy();
+    expect(within(memberRow(me.githubLogin)).getByText('1/2문제')).toBeTruthy();
+  });
+
+  it.each([
+    ['목표를 채운 날', dayMember(me.id, me.githubLogin, { status: 'DONE', solvedCount: 1 })],
+    ['면제권이 남지 않은 날', dayMember(me.id, me.githubLogin, { exemptionsRemaining: 0 })],
+  ])('S16: %s에는 면제권 쓰기 버튼이 없다', async (_name, mine) => {
+    installFakeApi(dayApi(studyDayStatus({ members: [mine] })));
+
+    renderRoute(TODAY);
+
+    await screen.findByRole('heading', { name: '내 오늘' });
+    expect(within(myPanel()).queryByRole('button', { name: '면제권 쓰기' })).toBeNull();
+  });
+
+  it('S16: 이번 기수 면제권을 다 썼으면 그렇다고 안내한다', async () => {
+    installFakeApi(dayApi(studyDayStatus({ members: [dayMember(me.id, me.githubLogin, { exemptionsRemaining: 0 })] })));
+
+    renderRoute(TODAY);
+
+    await screen.findByRole('heading', { name: '내 오늘' });
+    expect(within(myPanel()).getByText('이번 기수 면제권을 다 썼어요.')).toBeTruthy();
+  });
+
+  it('S16: 이번 기수 규칙의 기수당 면제권이 0개면 다 썼다고 하지 않고 이번 기수에는 면제권이 없다고 안내한다 (R1 범위 0~10, R2 다음 기수부터 바뀜)', async () => {
+    const noTickets = studyDetail(1, '알고리즘 아침반', {
+      myRole: 'MEMBER',
+      ownerUserId: 8,
+      rule: { ...memberStudy.rule, exemptionsPerSeason: 0 },
+    });
+    installFakeApi(dayApi(studyDayStatus({ members: [dayMember(me.id, me.githubLogin, { exemptionsRemaining: 0 })] }), noTickets));
+
+    renderRoute(TODAY);
+
+    await screen.findByRole('heading', { name: '내 오늘' });
+    expect(within(myPanel()).getByText('이번 기수에는 면제권이 없어요.')).toBeTruthy();
+    expect(within(myPanel()).queryByText(/남은 면제권/)).toBeNull();
+    expect(within(myPanel()).queryByText('이번 기수 면제권을 다 썼어요.')).toBeNull();
+    expect(within(myPanel()).queryByRole('button', { name: '면제권 쓰기' })).toBeNull();
+  });
+
+  it.each([
+    ['쉬는 날', studyDayStatus({ restDay: true, members: [dayMember(me.id, me.githubLogin, { status: 'EXEMPT', exemptReason: 'REST_DAY' })] })],
+    ['가입한 날(판정하지 않는 날)', studyDayStatus({ members: [dayMember(me.id, me.githubLogin, { status: 'NOT_JUDGED' })] })],
+    ['기수 밖의 날', studyDayStatus({ inSeason: false, members: [dayMember(me.id, me.githubLogin, { status: 'NOT_JUDGED', exemptionsRemaining: null })] })],
+  ])('S16: %s에는 면제권 칸이 없다 (서버도 400)', async (_name, today) => {
+    installFakeApi(dayApi(today));
+
+    renderRoute(TODAY);
+
+    await screen.findByRole('heading', { name: '내 오늘' });
+    expect(within(myPanel()).queryByText(/남은 면제권/)).toBeNull();
+    expect(within(myPanel()).queryByRole('button', { name: /면제권/ })).toBeNull();
+  });
+
+  it('S16: 면제권을 쓰지 못하면(409) 서버 안내를 보여 준다', async () => {
+    installFakeApi({
+      ...dayApi(),
+      'POST /api/studies/1/exemptions': () => problem(409, '오늘 목표를 이미 채워서 면제권을 쓸 수 없어요.', 'GOAL_ALREADY_MET'),
+    });
+
+    renderRoute(TODAY);
+
+    fireEvent.click(await screen.findByRole('button', { name: '면제권 쓰기' }));
+
+    expect(await screen.findByText('오늘 목표를 이미 채워서 면제권을 쓸 수 없어요.')).toBeTruthy();
+  });
+
+  it('S16: 면제권을 쓴 뒤 현황을 다시 받지 못하면 그렇다고 알리고 쓰기·취소 버튼을 숨기며, 다시 불러오면 새 상태를 보여 준다 (CodeRabbit 리뷰)', async () => {
+    let failToday = false;
+    let mine = dayMember(me.id, me.githubLogin, { exemptionsRemaining: 3 });
+    installFakeApi({
+      ...dayApi(),
+      'GET /api/studies/1/today': () => (failToday ? new Response(null, { status: 500 }) : json(studyDayStatus({ members: [mine] }))),
+      'POST /api/studies/1/exemptions': () => {
+        mine = { ...mine, status: 'EXEMPT', exemptReason: 'TICKET', exemptionUsed: true, exemptionsRemaining: 2 };
+        failToday = true;
+        return json(exemptionResponse({ exemptionsRemaining: 2 }));
+      },
+    });
+
+    renderRoute(TODAY);
+
+    fireEvent.click(await screen.findByRole('button', { name: '면제권 쓰기' }));
+
+    expect(
+      await screen.findByText('현황을 새로 불러오지 못했어요. 아래는 마지막으로 받은 내용이라 지금과 다를 수 있어요.'),
+    ).toBeTruthy();
+    expect(within(myPanel()).queryByRole('button', { name: '면제권 쓰기' })).toBeNull();
+    expect(within(myPanel()).queryByRole('button', { name: '면제권 취소' })).toBeNull();
+
+    failToday = false;
+    fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
+
+    expect(await within(myPanel()).findByRole('button', { name: '면제권 취소' })).toBeTruthy();
+    expect(within(myPanel()).getByText('남은 면제권 2/4개')).toBeTruthy();
+    expect(screen.queryByText(/새로 불러오지 못했어요/)).toBeNull();
+  });
+
+  it('S16: 면제권을 쓰는 동안 버튼을 끈다 (두 번 누르지 않게)', async () => {
+    let release: () => void = () => undefined;
+    installFakeApi({
+      ...dayApi(),
+      'POST /api/studies/1/exemptions': () =>
+        new Promise<Response>((resolve) => {
+          release = () => {
+            resolve(json(exemptionResponse()));
+          };
+        }),
+    });
+
+    renderRoute(TODAY);
+
+    const button = await screen.findByRole('button', { name: '면제권 쓰기' });
+    fireEvent.click(button);
+
+    await waitFor(() => {
+      expect((button as HTMLButtonElement).disabled).toBe(true);
+    });
+    release();
+  });
+});

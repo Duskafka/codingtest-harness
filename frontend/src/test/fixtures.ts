@@ -131,6 +131,104 @@ export function mySolve(id: number, overrides: Partial<Schemas['MySolveResponse'
   } satisfies Schemas['MySolveResponse'];
 }
 
-export function solvePage(content: Schemas['MySolveResponse'][]): Schemas['PagedModelMySolveResponse'] {
-  return { content, page: { size: 20, number: 0, totalElements: content.length, totalPages: 1 } };
+export function solvePage(
+  content: Schemas['MySolveResponse'][],
+  page = 0,
+  totalPages = 1,
+): Schemas['PagedModelMySolveResponse'] {
+  return { content, page: { size: 20, number: page, totalElements: content.length, totalPages } };
+}
+
+/** 하루 현황의 멤버 한 명 (GET …/today, …/days/{date}). 기본은 남음(0문제), 기수 안, 면제권 4개 남음, 벌금 없음. */
+export function dayMember(userId: number, login: string, overrides: Partial<Schemas['MemberResponse']> = {}) {
+  return {
+    userId,
+    login,
+    avatarUrl: null,
+    role: 'MEMBER',
+    status: 'REMAINING',
+    exemptReason: null,
+    exemptionUsed: false,
+    solvedCount: 0,
+    result: null,
+    exemptionsRemaining: 4,
+    selfReportRatio: null,
+    failCount: null,
+    fineTotal: null,
+    ...overrides,
+  } satisfies Schemas['MemberResponse'];
+}
+
+/**
+ * 하루 현황 (GET …/today, …/days/{date}). 기본은 스터디 1의 오늘 2026-12-12: 하루 기준 시각 0시(한국 시간), 유예 30분,
+ * 하루 1문제, 기수 안, 벌금 없음. 멤버는 나 하나(남음).
+ */
+export function studyDayStatus(overrides: Partial<Schemas['StudyDayStatusResponse']> = {}) {
+  return {
+    studyId: 1,
+    studyDay: '2026-12-12',
+    today: true,
+    startsAt: '2026-12-11T15:00:00Z',
+    endsAt: '2026-12-12T15:00:00Z',
+    graceEndsAt: '2026-12-12T15:30:00Z',
+    dailyGoal: 1,
+    restDay: false,
+    inSeason: true,
+    penaltyType: 'NONE',
+    fineAmount: null,
+    summary: { done: 0, remaining: 1, exempt: 0 },
+    members: [dayMember(me.id, me.githubLogin)],
+    recentSolves: [],
+    ...overrides,
+  } satisfies Schemas['StudyDayStatusResponse'];
+}
+
+/** 오늘 현황의 최근 풀이 한 건. 기본은 다른 멤버가 GitHub로 받은 백준 1000번이다. */
+export function recentSolve(overrides: Partial<Schemas['RecentSolveResponse']> = {}) {
+  return {
+    userId: 8,
+    login: 'octo-friend',
+    platform: 'BOJ',
+    problemNo: '1000',
+    title: 'A+B',
+    receivedAt: '2026-12-12T03:10:00Z',
+    source: 'GITHUB',
+    ...overrides,
+  } satisfies Schemas['RecentSolveResponse'];
+}
+
+/** 공유 카드 (GET …/share-card?type=today, 5.9 '카드 예시'). */
+export function shareCard(overrides: Partial<Schemas['ShareCardResponse']> = {}) {
+  return {
+    type: 'today',
+    studyId: 1,
+    studyDay: '2026-12-12',
+    title: '[알고리즘 아침반] 12/12 인증 현황',
+    summary: '완료 1명 · 남음 1명 (octo-member) · 마감 24:00',
+    url: 'https://example.com/studies/1/today',
+    text: '[알고리즘 아침반] 12/12 인증 현황\n완료 1명 · 남음 1명 (octo-member) · 마감 24:00\n현황 보기: https://example.com/studies/1/today',
+    counts: { done: 1, remaining: 1, exempt: 0 },
+    ...overrides,
+  } satisfies Schemas['ShareCardResponse'];
+}
+
+/** 면제권 사용·취소 응답 (api.md 4.4 '면제권'). */
+export function exemptionResponse(overrides: Partial<Schemas['ExemptionResponse']> = {}) {
+  return { studyDay: '2026-12-12', exemptionUsed: true, exemptionsPerSeason: 4, exemptionsRemaining: 3, ...overrides } satisfies Schemas['ExemptionResponse'];
+}
+
+/** 수동 인증 제출 응답 (api.md 4.4 '수동 인증'). */
+export function selfReport(id: number, overrides: Partial<Schemas['SelfReportResponse']> = {}) {
+  return {
+    id,
+    studyId: 1,
+    studyDay: '2026-12-12',
+    platform: 'BOJ',
+    problemNo: '1000',
+    evidenceUrl: null,
+    memo: null,
+    status: 'ACCEPTED',
+    createdAt: '2026-12-12T05:00:00Z',
+    ...overrides,
+  } satisfies Schemas['SelfReportResponse'];
 }

@@ -36,6 +36,40 @@ export function formatInstant(instant: string, timeZone?: string): string {
   }).format(new Date(instant));
 }
 
+/** 스터디 일(yyyy-MM-dd)에서 며칠 앞뒤의 스터디 일. 날짜만 있는 값이라 UTC 자정으로 센다. */
+export function addDays(day: string, days: number): string {
+  const [year = 0, month = 1, date = 1] = day.split('-').map(Number);
+  return new Date(Date.UTC(year, month - 1, date + days)).toISOString().slice(0, 10);
+}
+
+/**
+ * 시각을 그 스터디 일 날짜의 0시부터 센 "24:00"·"26:30"으로. 하루 기준 시각이 자정이면 마감은 24:00, 새벽 2시면 26:00이에요.
+ * 공유 카드의 마감 표기(5.9 '카드 예시', 사람이 정함 2026-11-28)와 같게 보이려는 것이다.
+ */
+export function formatDayClock(instant: string, studyDay: string, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(instant));
+  const part = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((candidate) => candidate.type === type)?.value);
+  const [year = 0, month = 1, date = 1] = studyDay.split('-').map(Number);
+  const daysAfter = Math.round(
+    (Date.UTC(part('year'), part('month') - 1, part('day')) - Date.UTC(year, month - 1, date)) / 86_400_000,
+  );
+  const hours = part('hour') + 24 * daysAfter;
+  return `${String(hours).padStart(2, '0')}:${String(part('minute')).padStart(2, '0')}`;
+}
+
+/** 시각이 어느 시간대 기준인지 알리는 문장. 초대 화면과 같은 말이다. */
+export function timeZoneNote(timeZone: string): string {
+  return timeZone === 'Asia/Seoul' ? '시각은 한국 시간 기준이에요.' : `시각은 ${timeZone} 기준이에요.`;
+}
+
 function penaltyText(rule: Pick<Rule, 'penaltyType' | 'fineAmount'>): string {
   switch (rule.penaltyType) {
     case 'NONE':

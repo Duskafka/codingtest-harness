@@ -5,8 +5,10 @@ import { CreateStudyPage } from './pages/CreateStudyPage';
 import { GithubConnectPage } from './pages/GithubConnectPage';
 import { HomePage } from './pages/HomePage';
 import { InvitePage } from './pages/InvitePage';
+import { MySolvesPage } from './pages/MySolvesPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { PrivacyPage } from './pages/PrivacyPage';
+import { StudyDayPage } from './pages/StudyDayPage';
 
 /**
  * 화면 경로. 알림(웹 푸시)과 카드·디스코드 게시의 링크가 가리키는 경로(product.md 2.6 '화면 경로', S16 만들 것 6)는
@@ -23,9 +25,12 @@ export const routes: RouteObject[] = [
       { path: 'invite', element: <InvitePage /> },
       // GitHub 연결 (화면 5). 경로는 사람이 정함 2026-12-06
       { path: 'github', element: <GithubConnectPage /> },
+      // 내 풀이 (화면 7). 경로는 사람이 정함 2026-12-12
+      { path: 'solves', element: <MySolvesPage /> },
       { path: 'studies/:studyId', element: <ComingSoonPage title="스터디 상세" /> },
-      { path: 'studies/:studyId/today', element: <ComingSoonPage title="오늘 현황" /> },
-      { path: 'studies/:studyId/days/:date', element: <ComingSoonPage title="그날 상세" /> },
+      // 오늘 현황 (화면 6)과 그날 상세. 면제권(화면 8)은 오늘 현황 안에 둔다 (사람이 정함 2026-12-12)
+      { path: 'studies/:studyId/today', element: <StudyDayPage kind="today" /> },
+      { path: 'studies/:studyId/days/:date', element: <StudyDayPage kind="day" /> },
       { path: 'studies/:studyId/settings', element: <ComingSoonPage title="스터디 설정" /> },
       { path: '*', element: <NotFoundPage /> },
     ],
