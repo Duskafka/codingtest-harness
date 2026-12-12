@@ -82,6 +82,7 @@
 - 목록 API는 전부 페이지네이션해요 (Supabase egress 보호, 9.4).
 - **내 스터디 목록 (`GET /api/studies`):** 한 줄마다 요청한 사람의 오늘 멤버 일 `today: {studyDay, status, exemptReason, result, solvedCount, dailyGoal, endsAt}`가 있어요. 값의 뜻은 현황(`/today`)의 같은 이름과 같아요 (`status`·`exemptReason`·`result`·`solvedCount`는 `members[]`, `studyDay`·`dailyGoal`·`endsAt`은 최상위). 화면 2(내 스터디)의 '오늘 내 상태'가 카드마다 `/today`를 부르지 않게 해요 (egress, 9.4). 사람이 정함, 2026-12-01 S16 PR #44 스펙 변경 제안 1. `exemptReason`은 면제일 때 까닭(`REST_DAY`·`TICKET`)이고 아니면 `null`이에요. 화면 2가 면제를 '쉬는 날'과 '면제권 사용'으로 나눠 보여 줘요 (사람이 정함, 2026-12-01 S16 후속 PR #46 스펙 변경 제안 1).
 - **내 풀이 (`GET /api/me/solves`):** `status`는 선택이고, 풀이 기록 상태(`CONFIRMED`·`PENDING_IDENTIFICATION`·`IGNORED`) 하나로 걸러요. 모르는 값은 400이에요. `from`·`to`·페이지와 함께 쓸 수 있어요. 화면 7번은 확인 대기만 모아 볼 때 `status=PENDING_IDENTIFICATION`을 써요 (사람이 정함, 2026-11-26 S10 PR #26).
+    - 출처가 `SELF_REPORT`인 줄에는 수동 인증 `selfReport: {id, studyId, studyDay, status}`가 있고, 아니면 `null`이에요. 화면 7이 목록에서 수동 인증을 철회할 때(`DELETE /api/studies/{studyId}/self-reports/{id}`) 써요. `status`는 수동 인증 상태(`ACCEPTED`·`WITHDRAWN` 등, 3.4)예요 (사람이 정함, 2026-12-12 S16 PR #80 스펙 변경 제안 2).
 - **설치된 레포 목록 (`GET /api/me/github/repositories`):** 앞의 1,000개까지 보여 줘요. `page`는 0부터예요. `(page + 1) × size`가 1,000을 넘는 페이지는 400이에요. 사람이 정함, 2026-12-08 S16 PR #65 스펙 변경 제안 2.
 - **수동 인증 (`/api/studies/{id}/self-reports`, R7, S11):**
     - 제출 본문은 `studyDay`(오늘 또는 유예 중 전날), `platform`, `problemNo`, `evidenceUrl`(선택, `http`·`https`, 2000자까지), `memo`(선택, 500자까지)예요. 201과 `{id, studyId, studyDay, platform, problemNo, evidenceUrl, memo, status, createdAt}`을 줘요.
@@ -99,6 +100,7 @@
     - 최상위 `penaltyType`: 그날 규칙의 벌금 방식(`NONE`·`FINE`·`DEPOSIT_REFUND`)이에요. 한 기수 안에서는 같아요 (R2).
     - 최상위 `fineAmount`: 실패 한 번의 금액(원)이에요. `NONE`이면 `null`이에요.
     - `members[]`의 `failCount`: 그날이 속한 기수에 실패로 판정된 날 수(지금까지)예요. `fineTotal`은 `failCount × fineAmount`예요. 보증금 환급 방식도 같은 계산이고 보증금에서 깎일 금액이에요. 벌금 방식이 `NONE`이거나 그날이 기수 밖이면 둘 다 `null`이에요.
+- **스터디 상세 (`GET /api/studies/{id}`):** `firstStudyDay`는 스터디를 만든 시각이 속한 스터디 일이에요. 그날 상세(`/days/{date}`)는 이날 전을 400으로 막아서, 화면은 이날에 전날 링크를 두지 않아요. 기수 시작일과 다를 수 있으니 하한은 기수 시작일이 아니라 이 값이에요 (사람이 정함, 2026-12-12 S16 PR #80 스펙 변경 제안 3).
 - **규칙 변경과 규칙 버전 (`PUT /api/studies/{id}/rules`, 스터디 상세, 초대 미리보기):** S05(PR #21)에서 정한 응답 모양 가운데 프론트가 꼭 알아야 하는 규칙 버전 부분이에요. 나머지 응답 모양은 머리말대로 단계 PR의 판단 기록에 있어요.
     - 본문은 그 값을 채울 때 출발한 규칙 버전의 ID(`basedOnRuleId`, 필수)와 규칙 열 항목 전체(R1 표)예요. 바꿀 항목만 보내지 않아요. 빠지거나 범위 밖이면 400이에요.
     - `basedOnRuleId`가 마지막 버전(예정된 변경이 있으면 마지막 예정 버전)이 아니면 409예요. 화면이 현재 규칙으로 채워 보내 예정된 변경을 모르고 지우거나, 다른 탭·새 방장이 바꾼 규칙을 덮어쓰는 일을 막아요. 예정 버전은 바꿀 때마다 새 ID가 돼서, 409를 받으면 다시 불러와야 해요.
