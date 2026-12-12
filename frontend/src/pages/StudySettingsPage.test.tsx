@@ -229,7 +229,7 @@ describe('스터디 설정 (화면 9)', () => {
     });
 
     it('S16: 1기 시작 전인지 알려고 받는 오늘 현황을 불러오지 못하면 적용 시점을 짐작하지 않는다', async () => {
-      installFakeApi(settingsApi(ownerStudy, { 'GET /api/studies/1/today': () => problem(500, '잠시 뒤 다시 시도해 주세요.') }));
+      const fake = installFakeApi(settingsApi(ownerStudy, { 'GET /api/studies/1/today': () => problem(500, '잠시 뒤 다시 시도해 주세요.') }));
       renderRoute(SETTINGS);
 
       fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '2' } });
@@ -241,6 +241,37 @@ describe('스터디 설정 (화면 9)', () => {
       expect(within(groups).queryByText(/1기 시작일/)).toBeNull();
       expect(within(groups).queryByText('다음 기수부터')).toBeNull();
       expect(within(groups).queryByText(/첫날은/)).toBeNull();
+
+      // 규칙 칸에서 알리고 다시 불러올 수 있다 (혼자 쓰기는 멤버 칸이 없다)
+      const rules = section('규칙');
+      expect(within(rules).getByText(/적용 시점을 확인하지 못했어요/)).toBeTruthy();
+      const before = requestsOf(fake.requests, 'GET', '/api/studies/1/today').length;
+      fireEvent.click(within(rules).getByRole('button', { name: '다시 불러오기' }));
+      await waitFor(() => {
+        expect(requestsOf(fake.requests, 'GET', '/api/studies/1/today').length).toBeGreaterThan(before);
+      });
+    });
+
+    it('S16: 1기 전날 연 화면에서 저장하는 사이 1기 첫날이 됐으면, 저장 뒤 안내는 새로 받은 오늘 현황을 따른다 (R2)', async () => {
+      let todayCalls = 0;
+      const saved = { ...ownerStudy, upcomingRules: [ruleVersion(506, '2026-12-13', { dailyGoal: 2 })] };
+      installFakeApi(
+        settingsApi(ownerStudy, {
+          'GET /api/studies/1/today': () => {
+            todayCalls += 1;
+            return json(todayCalls === 1 ? preSeasonToday : today);
+          },
+          'PUT /api/studies/1/rules': saved,
+        }),
+      );
+      renderRoute(SETTINGS);
+
+      fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '2' } });
+      expect(await screen.findByText('1기 시작일(12월 7일)부터')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: '규칙 저장' }));
+
+      expect(await screen.findByText('규칙을 저장했어요. 예정된 규칙 변경에 적힌 날부터 바뀌어요.')).toBeTruthy();
+      expect(within(section('규칙')).getByText('12월 13일부터')).toBeTruthy();
     });
 
     it('S16: 지금 규칙으로 되돌려 저장해 예정된 변경이 없어지면 지금 규칙이 이어진다고 알린다', async () => {
@@ -386,6 +417,22 @@ describe('스터디 설정 (화면 9)', () => {
     expect(screen.queryByRole('region', { name: '멤버와 방장 넘기기' })).toBeNull();
     expect(requestsOf(fake.requests, 'GET', '/api/studies/1/channels/discord')).toHaveLength(0);
     expect(requestsOf(fake.requests, 'GET', '/api/studies/1/today')).toHaveLength(0);
+  });
+
+  it('S16: 1기 전 혼자 쓰기 스터디도 초대·디스코드·방장 넘기기 칸을 숨기고, 오늘 현황은 규칙 칸의 적용 시점에만 받는다', async () => {
+    const fake = installFakeApi(
+      settingsApi(studyDetail(1, '혼자 풀기', { mode: 'SOLO' }), { 'GET /api/studies/1/today': preSeasonToday }),
+    );
+
+    renderRoute(SETTINGS);
+
+    fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '2' } });
+    expect(await screen.findByText('1기 시작일(12월 7일)부터')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: '초대 링크' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '디스코드 채널' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '멤버와 방장 넘기기' })).toBeNull();
+    expect(requestsOf(fake.requests, 'GET', '/api/studies/1/channels/discord')).toHaveLength(0);
+    expect(requestsOf(fake.requests, 'GET', '/api/studies/1/today')).toHaveLength(1);
   });
 
   describe('디스코드 채널 (api.md 4.4 디스코드 채널)', () => {

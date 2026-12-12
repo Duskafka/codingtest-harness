@@ -12,6 +12,7 @@ import {
   studyDetailQueryKey,
   studyQueryKey,
   useStudyDetail,
+  studyTodayQuery,
   useStudyToday,
 } from '../studies/queries';
 import { RuleEditor, ruleValuesOf, type RuleValues } from '../studies/RuleEditor';
@@ -221,10 +222,20 @@ function RulesSection({ study }: { study: Study }) {
           body: { basedOnRuleId: basedOn.id, ...values },
         }),
       ),
-    onSuccess: (updated) => {
+    onSuccess: async (updated) => {
       queryClient.setQueryData(studyDetailQueryKey(study.id), updated);
       refill(latestRule(updated));
-      setNotice({ tone: 'good', text: savedText(updated, rulePhase(updated, today.data?.studyDay)) });
+      // 화면을 연 채 1기 첫날이 됐을 수 있다(오늘 현황은 포커스가 바뀔 때만 다시 받는다). 1기 SCHEDULED면 오늘 현황을 새로 받아
+      // 서버가 고른 경로대로 안내한다. 받지 못하면 짐작하지 않는다
+      let studyDay: string | undefined;
+      if (needsStudyDayForPhase(updated)) {
+        try {
+          studyDay = (await queryClient.query({ ...studyTodayQuery(study.id), staleTime: 0 })).studyDay;
+        } catch {
+          studyDay = undefined;
+        }
+      }
+      setNotice({ tone: 'good', text: savedText(updated, rulePhase(updated, studyDay)) });
     },
     onError: async (error) => {
       refreshIfNotOwner(queryClient, study.id, error);
@@ -281,6 +292,25 @@ function RulesSection({ study }: { study: Study }) {
       >
         <RuleEditor rule={form} update={update} />
         <p className="muted">{timeZoneNote(study.timezone)}</p>
+        {phase === 'UNKNOWN' && today.isError ? (
+          <div className="stack">
+            <p className="notice notice-warn">
+              적용 시점을 확인하지 못했어요. 다시 불러오면 바꾸는 항목이 언제부터 적용되는지 보여 드려요.
+            </p>
+            <div className="actions">
+              <button
+                type="button"
+                className="button button-quiet"
+                onClick={() => {
+                  void today.refetch();
+                }}
+                disabled={today.isFetching}
+              >
+                다시 불러오기
+              </button>
+            </div>
+          </div>
+        ) : null}
         <section className="change-groups" aria-labelledby="pending-heading" aria-live="polite">
           <h3 id="pending-heading">바꾸려는 규칙</h3>
           {changes.length === 0 ? (

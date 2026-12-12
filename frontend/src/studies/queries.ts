@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { api, unwrap } from '../api/client';
 
 /** 스터디 하나에 딸린 조회의 앞부분. 풀이·면제권·규칙이 바뀌면 이것으로 그 스터디의 조회를 다시 불러온다. */
@@ -27,11 +27,15 @@ export function useStudyDetail(studyId: number, enabled = true) {
   });
 }
 
-/** 오늘 현황 (GET /api/studies/{id}/today). */
-export function useStudyToday(studyId: number, enabled = true) {
-  return useQuery({
+/** 오늘 현황 조회 (GET /api/studies/{id}/today). 훅과 새로 받기(queryClient.query)가 같이 쓴다. */
+export function studyTodayQuery(studyId: number) {
+  return queryOptions({
     queryKey: studyDayQueryKey(studyId, 'today'),
     queryFn: async () => unwrap(await api.GET('/api/studies/{studyId}/today', { params: { path: { studyId } } })),
-    enabled,
   });
+}
+
+/** 오늘 현황 (GET /api/studies/{id}/today). */
+export function useStudyToday(studyId: number, enabled = true) {
+  return useQuery({ ...studyTodayQuery(studyId), enabled });
 }
