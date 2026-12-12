@@ -553,6 +553,46 @@ describe('GitHub 연결 (화면 5)', () => {
   });
 });
 
+describe('화면 5에서 내 풀이(화면 7)로', () => {
+  it('S16: 설치 전 안내의 수동 인증 문장 뒤에 내 풀이(/solves)로 가는 링크가 있다 (progress 2026-12-06 남은 일)', async () => {
+    installFakeApi({ 'GET /api/me': me, 'GET /api/me/github/repositories': repositoriesResponse() });
+
+    renderRoute('/github');
+
+    await screen.findByRole('heading', { name: '백준허브 설치' });
+    expect(screen.getByRole('link', { name: '내 풀이로 가기' }).getAttribute('href')).toBe('/solves');
+  });
+
+  it('S16: 정지 안내에 내 풀이(/solves)로 가는 링크가 있다', async () => {
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/me/github/repositories': repositoriesResponse({
+        installation: { ...activeInstallation, status: 'SUSPENDED' },
+        linkedRepository: { ...linkedBoj, status: 'SUSPENDED' },
+      }),
+    });
+
+    renderRoute('/github');
+
+    await screen.findByText(/설치가 정지돼 있어요/);
+    expect(screen.getByRole('link', { name: '내 풀이로 가기' }).getAttribute('href')).toBe('/solves');
+  });
+
+  it('S16: 확인 대기 커밋의 안내에 내 풀이(/solves)로 가는 링크가 있다', async () => {
+    installFakeApi({
+      ...linkingApi([boj], linkedBoj),
+      'GET /api/me/solves': solvePage([
+        mySolve(3, { platform: null, problemNo: null, title: null, rawPath: 'notes/README.md', status: 'PENDING_IDENTIFICATION' }),
+      ]),
+    });
+
+    renderRoute('/github');
+
+    const list = await screen.findByRole('list', { name: '최근 받은 커밋' });
+    expect(within(list).getByRole('link', { name: '내 풀이로 가기' }).getAttribute('href')).toBe('/solves');
+  });
+});
+
 describe('머리글', () => {
   it('S16: 로그인했으면 머리글에 GitHub 연결 링크가 있다', async () => {
     installFakeApi({ 'GET /api/me': me, 'GET /api/studies': studyPage([]) });
@@ -560,5 +600,13 @@ describe('머리글', () => {
     renderRoute('/');
 
     expect((await screen.findByRole('link', { name: 'GitHub 연결' })).getAttribute('href')).toBe('/github');
+  });
+
+  it('S16: 로그인했으면 머리글에 내 풀이(/solves) 링크가 있다 (화면 7)', async () => {
+    installFakeApi({ 'GET /api/me': me, 'GET /api/studies': studyPage([]) });
+
+    renderRoute('/');
+
+    expect((await screen.findByRole('link', { name: '내 풀이' })).getAttribute('href')).toBe('/solves');
   });
 });

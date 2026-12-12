@@ -1,16 +1,16 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { api, unwrap, type Schemas } from '../api/client';
 import { browser } from '../browser';
 import { ErrorNotice, Loading } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
 import { isBackFromGithubSetup } from '../github/setupReturn';
+import { SolveStatus, solveTitle } from '../solves/solveText';
 import { formatInstant } from '../studies/ruleText';
 
 type Repositories = Schemas['RepositoriesResponse'];
 type LinkedRepository = Schemas['LinkedRepositoryResponse'];
-type Solve = Schemas['MySolveResponse'];
 
 /**
  * 레포 목록 한 페이지의 크기. 서버 최대값(GitHub per_page 최대)이다. 서버는 목록 전체가 첫 페이지에 다 보일 때만 빠진 연결 레포를
@@ -39,7 +39,6 @@ const RECENT_COMMITS_SHOWN = 5;
 /** 백준허브 (references.md [S41]). */
 const BAEKJOONHUB_URL = 'https://github.com/BaekjoonHub/BaekjoonHub';
 
-const PLATFORM_NAMES: Record<string, string> = { BOJ: '백준', PROGRAMMERS: '프로그래머스', LEETCODE: 'LeetCode' };
 
 /**
  * GitHub 연결 (화면 5, product.md 2.6): 단계 안내(백준허브 → 레포 → App 설치), 연결 상태, 테스트 커밋 확인 (5.2).
@@ -300,7 +299,9 @@ function NotInstalled({
           <InstallButton label="GitHub App 설치하기" />
         </li>
       </ol>
-      <p className="muted">자동 업로드 확장을 쓰지 않으면 수동 인증으로도 시작할 수 있어요.</p>
+      <p className="muted">
+        자동 업로드 확장을 쓰지 않으면 수동 인증으로도 시작할 수 있어요. <Link to="/solves">내 풀이로 가기</Link>
+      </p>
     </>
   );
 }
@@ -315,7 +316,9 @@ function Suspended({ linked }: { linked: LinkedRepository | null }) {
           연결한 레포: <strong>{linked.fullName}</strong>
         </p>
       ) : null}
-      <p>그동안은 내 풀이에서 수동 인증으로 인증해 주세요.</p>
+      <p>
+        그동안은 내 풀이에서 수동 인증으로 인증해 주세요. <Link to="/solves">내 풀이로 가기</Link>
+      </p>
     </div>
   );
 }
@@ -495,7 +498,9 @@ function TestCommits() {
               </div>
               <span className="hint">{formatInstant(solve.receivedAt)}</span>
               {solve.status === 'PENDING_IDENTIFICATION' ? (
-                <p className="hint">문제를 알아보지 못했어요. 내 풀이에서 문제를 지정하면 인증돼요.</p>
+                <p className="hint">
+                  문제를 알아보지 못했어요. 내 풀이에서 문제를 지정하면 인증돼요. <Link to="/solves">내 풀이로 가기</Link>
+                </p>
               ) : null}
             </li>
           ))}
@@ -505,22 +510,3 @@ function TestCommits() {
   );
 }
 
-function solveTitle(solve: Solve): string {
-  if (solve.platform && solve.problemNo) {
-    const platform = PLATFORM_NAMES[solve.platform] ?? solve.platform;
-    return [platform, solve.problemNo, solve.title].filter(Boolean).join(' ');
-  }
-  return solve.rawPath ?? '문제를 알아보지 못한 커밋';
-}
-
-function SolveStatus({ status }: { status: Solve['status'] }) {
-  switch (status) {
-    case 'CONFIRMED':
-      // 문제를 알아봤다는 뜻이다. 그날 스터디에 셌는지(배정)는 오늘 현황에서 본다
-      return <span className="status status-good">확인됨</span>;
-    case 'PENDING_IDENTIFICATION':
-      return <span className="status status-warn">확인 대기</span>;
-    case 'IGNORED':
-      return <span className="status status-neutral">인증에 쓰지 않음</span>;
-  }
-}

@@ -1,0 +1,59 @@
+import type { Schemas } from '../api/client';
+
+type Solve = Schemas['MySolveResponse'];
+export type Platform = Schemas['SelfReportRequest']['platform'];
+
+/** 문제 플랫폼 (R6 문제 식별). 고르는 칸도 이 순서다. */
+export const PLATFORMS: readonly { value: Platform; label: string }[] = [
+  { value: 'BOJ', label: '백준' },
+  { value: 'PROGRAMMERS', label: '프로그래머스' },
+  { value: 'LEETCODE', label: 'LeetCode' },
+];
+
+const PLATFORM_NAMES: Record<string, string> = Object.fromEntries(PLATFORMS.map(({ value, label }) => [value, label]));
+
+export function platformName(platform: string): string {
+  return PLATFORM_NAMES[platform] ?? platform;
+}
+
+/** "백준 1000 A+B". 제목이 없으면 번호까지만. */
+export function problemTitle(platform: string, problemNo: string, title: string | null | undefined): string {
+  return [platformName(platform), problemNo, title].filter(Boolean).join(' ');
+}
+
+/** 내 풀이 한 줄의 이름. 문제를 알아보지 못했으면 받은 파일 경로로 보인다. */
+export function solveTitle(solve: Solve): string {
+  if (solve.platform && solve.problemNo) {
+    return problemTitle(solve.platform, solve.problemNo, solve.title);
+  }
+  return solve.rawPath ?? '문제를 알아보지 못한 커밋';
+}
+
+/** 풀이 기록의 출처 (glossary: GitHub, 수동 인증, 누락 복구). */
+export const SOURCE_LABELS: Record<Solve['source'], string> = {
+  GITHUB: 'GitHub',
+  SELF_REPORT: '수동 인증',
+  RECOVERY: '누락 복구',
+};
+
+export function SolveStatus({ status }: { status: Solve['status'] }) {
+  switch (status) {
+    case 'CONFIRMED':
+      // 문제를 알아봤다는 뜻이다. 그날 스터디에 셌는지(배정)는 오늘 현황에서 본다
+      return <span className="status status-good">확인됨</span>;
+    case 'PENDING_IDENTIFICATION':
+      return <span className="status status-warn">확인 대기</span>;
+    case 'IGNORED':
+      return <span className="status status-neutral">인증에 쓰지 않음</span>;
+  }
+}
+
+/** 문제 번호 형식. 서버 검증(`[1-9][0-9]*`, 10자까지)과 같다 (확인 대기 지정·수동 인증 요청). */
+export const PROBLEM_NO_MAX = 10;
+const PROBLEM_NO = /^[1-9][0-9]*$/;
+
+export function isProblemNo(value: string): boolean {
+  return value.length <= PROBLEM_NO_MAX && PROBLEM_NO.test(value);
+}
+
+export const PROBLEM_NO_ERROR = '문제 번호는 0으로 시작하지 않는 숫자로 적어 주세요.';

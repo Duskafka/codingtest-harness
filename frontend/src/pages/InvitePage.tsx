@@ -7,7 +7,7 @@ import { LoginCheckFailed } from '../components/RequireLogin';
 import { savePendingInvite } from '../invite/pendingInvite';
 import { myStudiesQueryKey } from './MyStudiesPage';
 import { RECEIVED_INFO } from './LandingPage';
-import { formatInstant, formatStudyDay, ruleLines } from '../studies/ruleText';
+import { formatInstant, formatStudyDay, ruleLines, timeZoneNote } from '../studies/ruleText';
 
 /**
  * 초대 수락 (화면 4, product.md 2.6): 스터디 이름, 규칙 요약(예정된 변경 포함), 가입. 규칙을 가입 전에 보여 줘 분쟁을 줄인다 (5.1).
@@ -104,7 +104,7 @@ function Invitation({ token }: { token: string }) {
         </div>
       ) : null}
       <p className="muted">
-        {invitation.study.timezone === 'Asia/Seoul' ? '시각은 한국 시간 기준이에요.' : `시각은 ${invitation.study.timezone} 기준이에요.`}{' '}
+        {timeZoneNote(invitation.study.timezone)}{' '}
         이 초대는 {formatInstant(invitation.expiresAt, invitation.study.timezone)}까지 쓸 수 있어요.
       </p>
       {me.data ? (

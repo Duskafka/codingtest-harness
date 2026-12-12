@@ -1,0 +1,401 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Link, useParams } from 'react-router';
+import { api, ApiError, unwrap, type Schemas } from '../api/client';
+import { useMe } from '../auth/useMe';
+import { ErrorNotice, Loading } from '../components/Notice';
+import { RequireLogin } from '../components/RequireLogin';
+import { problemTitle } from '../solves/solveText';
+import { dayStatusLabel, progressText } from '../studies/myDay';
+import { addDays, formatDayClock, formatInstant, formatStudyDay, timeZoneNote } from '../studies/ruleText';
+import { myStudiesQueryKey } from './MyStudiesPage';
+
+type Study = Schemas['StudyDetailResponse'];
+type Day = Schemas['StudyDayStatusResponse'];
+type Member = Schemas['MemberResponse'];
+type Kind = 'today' | 'day';
+
+/** 스터디 하나에 딸린 조회의 앞부분. 풀이·면제권이 바뀌면 이것으로 그 스터디의 현황을 다시 불러온다. */
+export const studyQueryKey = (studyId: number) => ['studies', studyId] as const;
+const studyDetailQueryKey = (studyId: number) => [...studyQueryKey(studyId), 'detail'] as const;
+/** 하루 현황. 오늘은 날짜 대신 'today'로 둔다(오늘이 언제인지는 서버가 정한다). */
+const studyDayQueryKey = (studyId: number, day: string) => [...studyQueryKey(studyId), 'day', day] as const;
+
+const TITLES: Record<Kind, string> = { today: '오늘 현황', day: '그날 상세' };
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const won = new Intl.NumberFormat('ko-KR');
+
+/**
+ * 오늘 현황 (화면 6, `/studies/{id}/today`)과 그날 상세 (`/studies/{id}/days/{날짜}`, product.md 2.6 화면 경로).
+ * 두 API의 응답 모양이 같아 한 화면이 그린다. 멤버별 완료·남음·면제, 최근 풀이, 공유 버튼(방장)을 보여 주고,
+ * 오늘이면 내 오늘 칸에 면제권(화면 8)과 수동 인증 링크를 둔다 (사람이 정함 2026-12-12 "면제권은 오늘 현황 안").
+ */
+export function StudyDayPage({ kind }: { kind: Kind }) {
+  return (
+    <RequireLogin title={TITLES[kind]} reason="스터디 현황은 멤버만 볼 수 있어요. 먼저 로그인해요.">
+      <StudyDay kind={kind} />
+    </RequireLogin>
+  );
+}
+
+function StudyDay({ kind }: { kind: Kind }) {
+  const params = useParams();
+  const studyId = Number(params.studyId);
+  const date = kind === 'today' ? 'today' : (params.date ?? '');
+  const valid = Number.isSafeInteger(studyId) && studyId > 0 && (kind === 'today' || DATE.test(date));
+  const study = useQuery({
+    queryKey: studyDetailQueryKey(studyId),
+    queryFn: async () => unwrap(await api.GET('/api/studies/{studyId}', { params: { path: { studyId } } })),
+    enabled: valid,
+  });
+  const day = useQuery({
+    queryKey: studyDayQueryKey(studyId, date),
+    queryFn: async () =>
+      kind === 'today'
+        ? unwrap(await api.GET('/api/studies/{studyId}/today', { params: { path: { studyId } } }))
+        : unwrap(await api.GET('/api/studies/{studyId}/days/{date}', { params: { path: { studyId, date } } })),
+    enabled: valid,
+  });
+
+  if (!valid) {
+    return <StudyNotFound title={TITLES[kind]} />;
+  }
+  const failed = study.isLoadingError ? study.error : day.isLoadingError ? day.error : null;
+  if (failed !== null) {
+    if (failed instanceof ApiError && failed.status === 404) {
+      return <StudyNotFound title={TITLES[kind]} />;
+    }
+    return (
+      <section className="page">
+        <h1>{TITLES[kind]}</h1>
+        <ErrorNotice error={failed} fallback="현황을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요." />
+      </section>
+    );
+  }
+  if (study.data === undefined || day.data === undefined) {
+    return <Loading />;
+  }
+  return <StudyDayView kind={kind} study={study.data} day={day.data} />;
+}
+
+/** 멤버가 아니거나(탈퇴 포함) 없는 스터디. 서버는 둘을 가르지 않고 404를 준다 (api.md 4.4 권한). */
+function StudyNotFound({ title }: { title: string }) {
+  return (
+    <section className="page">
+      <h1>{title}</h1>
+      <p className="notice notice-error" role="alert">
+        스터디를 찾지 못했어요. 탈퇴했거나 없는 스터디예요.
+      </p>
+      <p>
+        <Link to="/">홈으로</Link>
+      </p>
+    </section>
+  );
+}
+
+function StudyDayView({ kind, study, day }: { kind: Kind; study: Study; day: Day }) {
+  const meId = useMe().data?.id;
+  const mine = day.members.find((member) => member.userId === meId);
+  const clock = (instant: string) => formatDayClock(instant, day.studyDay, study.timezone);
+  const { done, remaining, exempt } = day.summary;
+  return (
+    <section className="page study-day">
+      <div className="page-head">
+        <div className="title-block">
+          <p className="kicker">{`${TITLES[kind]} · ${formatStudyDay(day.studyDay)}`}</p>
+          <h1>{study.name}</h1>
+        </div>
+        {day.today && study.myRole === 'OWNER' && study.mode === 'GROUP' ? <ShareCopy studyId={study.id} /> : null}
+      </div>
+      <p className="day-times">
+        {day.today ? `마감 ${clock(day.endsAt)} · 유예 ${clock(day.graceEndsAt)}까지 ` : `마감 ${clock(day.endsAt)} `}
+        <span className="muted">{timeZoneNote(study.timezone)}</span>
+      </p>
+      {!day.inSeason ? (
+        <p className="notice">기수 밖의 날이라 아무도 판정하지 않아요.</p>
+      ) : day.restDay ? (
+        <p className="notice">쉬는 날이에요. 이날은 모두 면제예요.</p>
+      ) : null}
+      <p className="day-summary">{`완료 ${String(done)}명 · 남음 ${String(remaining)}명 · 면제 ${String(exempt)}명`}</p>
+      {day.today && mine !== undefined ? <MyToday study={study} day={day} mine={mine} /> : null}
+      <section className="stack" aria-labelledby="members-heading">
+        <h2 id="members-heading">멤버</h2>
+        <ul className="member-list" aria-label="멤버별 현황">
+          {day.members.map((member) => (
+            <MemberRow key={member.userId} member={member} day={day} isMe={member.userId === meId} />
+          ))}
+        </ul>
+      </section>
+      <RecentSolves day={day} timeZone={study.timezone} />
+      <DayNav studyId={study.id} day={day} />
+    </section>
+  );
+}
+
+function MemberRow({ member, day, isMe }: { member: Member; day: Day; isMe: boolean }) {
+  const { label, tone, counted } = dayStatusLabel(member);
+  const fine = fineText(day.penaltyType, member);
+  return (
+    <li className="member">
+      {member.avatarUrl ? (
+        <img className="avatar" src={member.avatarUrl} alt="" width={32} height={32} />
+      ) : (
+        <span className="avatar avatar-empty" aria-hidden="true" />
+      )}
+      <div className="member-main">
+        <div className="member-head">
+          <span className="member-login">{member.login}</span>
+          {isMe ? <span className="badge">나</span> : null}
+          {member.role === 'OWNER' ? <span className="badge badge-quiet">방장</span> : null}
+        </div>
+        <div className="member-facts">
+          <span className={`status status-${tone}`}>{label}</span>
+          {counted ? <span>{progressText(member.solvedCount, day.dailyGoal)}</span> : null}
+          {/* 면제권을 쓰고도 목표를 채우면 상태는 완료다. 면제권을 쓴 사실은 따로 보인다 (S10 exemptionUsed 설명, 5.7) */}
+          {member.exemptionUsed && label !== '면제권 사용' ? <span className="badge badge-quiet">면제권 사용</span> : null}
+          {fine !== null ? <span className="muted">{fine}</span> : null}
+          {member.selfReportRatio != null ? (
+            <span className="muted">{`수동 인증 ${String(Math.round(member.selfReportRatio * 100))}%`}</span>
+          ) : null}
+        </div>
+      </div>
+    </li>
+  );
+}
+
+/** 그 기수의 실패 횟수와 금액 (api.md 4.4 '현황의 정산 표시'). 벌금 방식이 없거나 기수 밖이면 서버가 null을 준다. */
+function fineText(penaltyType: Day['penaltyType'], member: Member): string | null {
+  if (member.failCount == null || member.fineTotal == null) {
+    return null;
+  }
+  const amount = `${won.format(member.fineTotal)}원`;
+  const count = `실패 ${String(member.failCount)}번`;
+  return penaltyType === 'DEPOSIT_REFUND' ? `${count} · 보증금에서 ${amount}` : `${count} · ${amount}`;
+}
+
+/** 내 오늘 칸: 내 상태, 면제권(화면 8), 수동 인증 링크. 오늘일 때만 보인다. */
+function MyToday({ study, day, mine }: { study: Study; day: Day; mine: Member }) {
+  const { label, tone, counted } = dayStatusLabel(mine);
+  // 쉬는 날·판정하지 않는 날(가입한 날, 기수 밖)·판정한 날은 면제권을 쓸 일이 없다 (서버도 400·409)
+  const exemptionOpen =
+    day.inSeason && !day.restDay && mine.status !== 'NOT_JUDGED' && mine.result == null && mine.exemptionsRemaining != null;
+  return (
+    <section className="my-today" aria-labelledby="my-today-heading">
+      <h2 id="my-today-heading">내 오늘</h2>
+      <p className="my-today-status">
+        <span className={`status status-${tone}`}>{label}</span>
+        {counted ? <span>{progressText(mine.solvedCount, day.dailyGoal)}</span> : null}
+      </p>
+      {exemptionOpen ? (
+        <Exemption
+          studyId={study.id}
+          studyDay={day.studyDay}
+          mine={mine}
+          perSeason={study.rule.exemptionsPerSeason}
+          deadline={formatDayClock(day.endsAt, day.studyDay, study.timezone)}
+        />
+      ) : null}
+      <div className="actions">
+        <Link className="button button-quiet" to={`/solves?study=${String(study.id)}`}>
+          수동 인증하기
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * 면제권 (화면 8, R8·OD-09): 남은 개수, 사용·취소, 마감 시각. 오늘만, 마감 전까지 쓰고 취소할 수 있다.
+ * 마감 전에는 취소로 되돌릴 수 있어 쓰기 전에 다시 묻지 않는다. 결과는 현황을 다시 불러와 보여 준다.
+ */
+function Exemption({
+  studyId,
+  studyDay,
+  mine,
+  perSeason,
+  deadline,
+}: {
+  studyId: number;
+  studyDay: string;
+  mine: Member;
+  perSeason: number;
+  deadline: string;
+}) {
+  const queryClient = useQueryClient();
+  // 거절(409: 그새 목표를 채움 등)돼도 지금 상태를 다시 받아 화면을 맞춘다
+  const refresh = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: [...studyQueryKey(studyId), 'day'] }),
+      queryClient.invalidateQueries({ queryKey: myStudiesQueryKey }),
+    ]);
+  };
+  const use = useMutation({
+    mutationFn: async () =>
+      unwrap(await api.POST('/api/studies/{studyId}/exemptions', { params: { path: { studyId } }, body: { studyDay } })),
+    onSettled: refresh,
+  });
+  const cancel = useMutation({
+    mutationFn: async () =>
+      unwrap(await api.DELETE('/api/studies/{studyId}/exemptions/{studyDay}', { params: { path: { studyId, studyDay } } })),
+    onSettled: refresh,
+  });
+  const remaining = mine.exemptionsRemaining ?? 0;
+  const canUse = !mine.exemptionUsed && mine.status === 'REMAINING' && remaining > 0;
+  const busy = use.isPending || cancel.isPending;
+  return (
+    <div className="exemption">
+      <p className="exemption-count">{`남은 면제권 ${String(remaining)}/${String(perSeason)}개`}</p>
+      {mine.exemptionUsed ? (
+        <>
+          <p>오늘 면제권을 썼어요.</p>
+          <p className="hint">목표를 채우면 판정 때 성공이 되고 면제권은 돌려받아요.</p>
+        </>
+      ) : remaining === 0 ? (
+        <p className="muted">이번 기수 면제권을 다 썼어요.</p>
+      ) : null}
+      {mine.exemptionUsed || canUse ? (
+        <div className="actions">
+          {mine.exemptionUsed ? (
+            <button
+              type="button"
+              className="button button-quiet"
+              onClick={() => {
+                use.reset();
+                cancel.mutate();
+              }}
+              disabled={busy}
+            >
+              면제권 취소
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => {
+                cancel.reset();
+                use.mutate();
+              }}
+              disabled={busy}
+            >
+              면제권 쓰기
+            </button>
+          )}
+          <p className="hint">{`마감(${deadline}) 전까지 쓰고 취소할 수 있어요.`}</p>
+        </div>
+      ) : null}
+      {use.isError ? <ErrorNotice error={use.error} fallback="면제권을 쓰지 못했어요. 다시 눌러 주세요." /> : null}
+      {cancel.isError ? <ErrorNotice error={cancel.error} fallback="면제권을 취소하지 못했어요. 다시 눌러 주세요." /> : null}
+    </div>
+  );
+}
+
+/**
+ * 공유 버튼(방장, 2.6 화면 6). 공유 카드의 `text`(5.9 '카드 예시' 세 줄)를 클립보드에 넣는다. 카카오톡 공유(S16 만들 것 5)는
+ * 카카오 키(H-06) 뒤에 더한다 (사람이 정함 2026-12-12 "텍스트 복사만"). 누를 때마다 지금 카드를 새로 받는다.
+ */
+function ShareCopy({ studyId }: { studyId: number }) {
+  const [manual, setManual] = useState<string | null>(null);
+  const share = useMutation({
+    mutationFn: async () => {
+      const card = unwrap(
+        await api.GET('/api/studies/{studyId}/share-card', { params: { path: { studyId }, query: { type: 'today' } } }),
+      );
+      return { text: card.text, copied: await copyText(card.text) };
+    },
+    onMutate: () => {
+      setManual(null);
+    },
+    onSuccess: ({ text, copied }) => {
+      // 보안 연결이 아니거나 권한이 없으면 클립보드를 쓸 수 없다. 그때는 칸을 보여 줘서 직접 복사하게 한다
+      setManual(copied ? null : text);
+    },
+  });
+  return (
+    <div className="share">
+      <button
+        type="button"
+        className="button button-quiet"
+        onClick={() => {
+          share.mutate();
+        }}
+        disabled={share.isPending}
+      >
+        공유 문구 복사
+      </button>
+      {share.isSuccess && share.data.copied ? (
+        <p className="hint" role="status">
+          복사했어요. 카톡방에 붙여 넣어 주세요.
+        </p>
+      ) : null}
+      {manual !== null ? (
+        <div className="field share-manual">
+          <label htmlFor="share-text">공유 문구</label>
+          <textarea
+            id="share-text"
+            readOnly
+            rows={3}
+            value={manual}
+            onFocus={(event) => {
+              event.target.select();
+            }}
+          />
+          <p className="hint">칸을 눌러 선택한 뒤 복사해 주세요.</p>
+        </div>
+      ) : null}
+      {share.isError ? <ErrorNotice error={share.error} fallback="공유 문구를 받지 못했어요. 다시 눌러 주세요." /> : null}
+    </div>
+  );
+}
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 그날 센 풀이 중 최근 것 (서버가 50개까지, 수신 시각이 늦은 것부터). */
+function RecentSolves({ day, timeZone }: { day: Day; timeZone: string }) {
+  return (
+    <section className="stack" aria-labelledby="recent-heading">
+      <h2 id="recent-heading">최근 풀이</h2>
+      {day.recentSolves.length === 0 ? (
+        <p className="muted">아직 센 풀이가 없어요.</p>
+      ) : (
+        <ul className="solve-feed" aria-label="최근 풀이">
+          {day.recentSolves.map((solve) => (
+            <li key={`${String(solve.userId)}-${solve.platform}-${solve.problemNo}`} className="solve-feed-item">
+              <span className="solve-feed-title">{problemTitle(solve.platform, solve.problemNo, solve.title)}</span>
+              {solve.source === 'SELF_REPORT' ? <span className="badge badge-quiet">수동 인증</span> : null}
+              <span className="solve-feed-who">{solve.login}</span>
+              <span className="hint">{formatInstant(solve.receivedAt, timeZone)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/**
+ * 앞뒤 날로 가는 링크. 서버는 아직 오지 않은 날에 400을 주니 오늘에서는 다음 날 링크를 두지 않는다.
+ * 오늘이 아닌 날은 지난 날이라 다음 날은 늘 오늘이거나 그 전이다.
+ */
+function DayNav({ studyId, day }: { studyId: number; day: Day }) {
+  const base = `/studies/${String(studyId)}`;
+  const previous = addDays(day.studyDay, -1);
+  const next = addDays(day.studyDay, 1);
+  return (
+    <nav className="day-nav" aria-label="다른 날">
+      <Link to={`${base}/days/${previous}`}>{`← ${formatStudyDay(previous)}`}</Link>
+      {day.today ? null : (
+        <>
+          <Link to={`${base}/today`}>오늘 현황으로</Link>
+          <Link to={`${base}/days/${next}`}>{`${formatStudyDay(next)} →`}</Link>
+        </>
+      )}
+    </nav>
+  );
+}
