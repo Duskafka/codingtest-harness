@@ -81,13 +81,42 @@ export function MySolvesPage() {
 function MySolves() {
   const [searchParams] = useSearchParams();
   const study = Number(searchParams.get('study'));
+  const withdrawals = useWithdrawals();
   return (
     <section className="page solves">
       <h1>내 풀이</h1>
-      <SelfReportSection preselected={Number.isSafeInteger(study) && study > 0 ? study : null} />
-      <SolveHistory />
+      <SelfReportSection preselected={Number.isSafeInteger(study) && study > 0 ? study : null} withdrawals={withdrawals} />
+      <SolveHistory withdrawals={withdrawals} />
     </section>
   );
+}
+
+/** 이 화면에서 철회에 성공한 수동 인증. */
+interface Withdrawals {
+  has: (reportId: number) => boolean;
+  add: (reportId: number) => void;
+}
+
+/**
+ * 이 화면에서 철회에 성공한 수동 인증 id를 낸 직후 안내와 아래 목록이 함께 본다 (PR #82 CodeRabbit 리뷰).
+ * 같은 인증을 두 곳에서 철회할 수 있어, 한쪽에서 철회하면 다른 쪽도 철회한 것으로 보여 DELETE를 다시 보내지 않게 한다.
+ * 204를 받았으면 내 풀이를 다시 받지 못해도 철회한 것으로 둔다. 다른 탭·기기에서 철회한 것은 다시 받은 목록으로만 안다.
+ */
+function useWithdrawals(): Withdrawals {
+  const [ids, setIds] = useState<ReadonlySet<number>>(() => new Set());
+  return {
+    has: (reportId) => ids.has(reportId),
+    add: (reportId) => {
+      setIds((current) => (current.has(reportId) ? current : new Set(current).add(reportId)));
+    },
+  };
+}
+
+/** 철회에 성공한 줄은 다시 받기 전에도 서버의 철회 결과처럼 보인다: 풀이는 인증에 쓰지 않음, 수동 인증은 철회함 (SelfReportService#withdraw). */
+function asWithdrawn(solve: Solve): Solve {
+  return solve.selfReport == null
+    ? solve
+    : { ...solve, status: 'IGNORED', selfReport: { ...solve.selfReport, status: 'WITHDRAWN' } };
 }
 
 /** 풀이·수동 인증이 바뀌면 내 풀이와 스터디 현황(내 스터디 목록 포함)을 다시 불러온다. */
@@ -101,7 +130,7 @@ function useRefreshAfterSolve() {
   };
 }
 
-function SelfReportSection({ preselected }: { preselected: number | null }) {
+function SelfReportSection({ preselected, withdrawals }: { preselected: number | null; withdrawals: Withdrawals }) {
   const studies = useQuery({ queryKey: studyChoicesQueryKey, queryFn: loadStudyChoices });
   return (
     <section className="stack self-report" aria-labelledby="self-report-heading">
@@ -116,7 +145,7 @@ function SelfReportSection({ preselected }: { preselected: number | null }) {
       ) : studies.data.length === 0 ? (
         <p>가입한 스터디가 없어요. 스터디에 가입하면 수동 인증을 낼 수 있어요.</p>
       ) : (
-        <SelfReportForm studies={studies.data} preselected={preselected} />
+        <SelfReportForm studies={studies.data} preselected={preselected} withdrawals={withdrawals} />
       )}
     </section>
   );
@@ -127,7 +156,15 @@ interface Submitted {
   studyName: string;
 }
 
-function SelfReportForm({ studies, preselected }: { studies: MyStudy[]; preselected: number | null }) {
+function SelfReportForm({
+  studies,
+  preselected,
+  withdrawals,
+}: {
+  studies: MyStudy[];
+  preselected: number | null;
+  withdrawals: Withdrawals;
+}) {
   const [studyId, setStudyId] = useState(() => {
     if (preselected !== null && studies.some((study) => study.id === preselected)) {
       return String(preselected);
@@ -151,7 +188,7 @@ function SelfReportForm({ studies, preselected }: { studies: MyStudy[]; preselec
   const studyDay = yesterday.open && yesterdayPick === yesterday.studyDay ? yesterday.studyDay : today;
 
   const withdraw = useMutation({
-    // 204라 본문이 없다. 성공인지만 본다
+    // 204라 본문이 없다. 성공인지만 본다. 아래 목록의 같은 줄도 다시 받기를 기다리지 않고 철회함이 된다
     mutationFn: async (report: SelfReport) => {
       unwrap(
         await api.DELETE('/api/studies/{studyId}/self-reports/{reportId}', {
@@ -159,7 +196,10 @@ function SelfReportForm({ studies, preselected }: { studies: MyStudy[]; preselec
         }),
       );
     },
-    onSuccess: refresh,
+    onSuccess: async (_data, report) => {
+      withdrawals.add(report.id);
+      await refresh();
+    },
   });
   const submit = useMutation({
     mutationFn: async ({ id, body, shown }: { id: number; body: Schemas['SelfReportRequest']; shown: MyStudy['today'] }) => {
@@ -240,7 +280,7 @@ function SelfReportForm({ studies, preselected }: { studies: MyStudy[]; preselec
     <>
       {submitted !== null ? (
         <div className="notice notice-good stack" role="status">
-          {withdraw.isSuccess ? (
+          {withdrawals.has(submitted.report.id) ? (
             <p>수동 인증을 철회했어요.</p>
           ) : (
             <>
@@ -422,7 +462,7 @@ function useYesterdayOpen(study: MyStudy | undefined): { open: false } | { open:
   return check.data === true ? { open: true, studyDay } : { open: false };
 }
 
-function SolveHistory() {
+function SolveHistory({ withdrawals }: { withdrawals: Withdrawals }) {
   const [filter, setFilter] = useState<Filter>('ALL');
   const solves = useInfiniteQuery({
     queryKey: [...solvesQueryKey, 'list', filter],
@@ -473,6 +513,7 @@ function SolveHistory() {
         <SolveList
           solves={solves.data.pages.flatMap((page) => page.content)}
           filter={filter}
+          withdrawals={withdrawals}
           hasMore={solves.hasNextPage}
           loadingMore={solves.isFetchingNextPage}
           loadMoreFailed={solves.isFetchNextPageError}
@@ -488,6 +529,7 @@ function SolveHistory() {
 function SolveList({
   solves,
   filter,
+  withdrawals,
   hasMore,
   loadingMore,
   loadMoreFailed,
@@ -495,6 +537,7 @@ function SolveList({
 }: {
   solves: Solve[];
   filter: Filter;
+  withdrawals: Withdrawals;
   hasMore: boolean;
   loadingMore: boolean;
   loadMoreFailed: boolean;
@@ -507,10 +550,13 @@ function SolveList({
       </div>
     );
   }
+  const shown = solves.map((solve) =>
+    solve.selfReport != null && withdrawals.has(solve.selfReport.id) ? asWithdrawn(solve) : solve,
+  );
   return (
     <>
       <ul className="commit-list" aria-label="내 풀이 목록">
-        {solves.map((solve) => (
+        {shown.map((solve) => (
           <li key={solve.id} className="commit">
             <div className="commit-head">
               <span className="commit-title">{solveTitle(solve)}</span>
@@ -522,7 +568,9 @@ function SolveList({
               {solve.selfReport?.status === 'WITHDRAWN' ? <span className="hint">철회함</span> : null}
             </p>
             {solve.status === 'PENDING_IDENTIFICATION' ? <IdentifyForm solve={solve} /> : null}
-            {solve.selfReport?.status === 'ACCEPTED' ? <WithdrawSelfReport report={solve.selfReport} /> : null}
+            {solve.selfReport?.status === 'ACCEPTED' ? (
+              <WithdrawSelfReport report={solve.selfReport} onWithdrawn={withdrawals.add} />
+            ) : null}
           </li>
         ))}
       </ul>
@@ -548,11 +596,11 @@ function SolveList({
  * 잘못 누르지 않게 그 줄에서 한 번 더 묻는다. 철회한 것도 하루 5건에 센다 (R7).
  * 거절 안내는 서버 detail이다. 판정된 날(SELF_REPORT_DAY_JUDGED)에도 이의 안내를 붙이지 않는다 (api.md 4.4).
  */
-function WithdrawSelfReport({ report }: { report: SolveSelfReport }) {
+function WithdrawSelfReport({ report, onWithdrawn }: { report: SolveSelfReport; onWithdrawn: (reportId: number) => void }) {
   const [confirming, setConfirming] = useState(false);
   const refresh = useRefreshAfterSolve();
   const withdraw = useMutation({
-    // 204라 본문이 없다. 성공인지만 본다. 다시 받은 목록에서 이 줄이 철회함이 될 때까지 버튼을 꺼 둔다
+    // 204라 본문이 없다. 성공인지만 본다. 성공하면 다시 받기를 기다리지 않고 이 줄과 낸 직후 안내를 철회함으로 바꾼다
     mutationFn: async () => {
       unwrap(
         await api.DELETE('/api/studies/{studyId}/self-reports/{reportId}', {
@@ -560,7 +608,10 @@ function WithdrawSelfReport({ report }: { report: SolveSelfReport }) {
         }),
       );
     },
-    onSuccess: refresh,
+    onSuccess: async () => {
+      onWithdrawn(report.id);
+      await refresh();
+    },
     onError: () => {
       setConfirming(false);
     },

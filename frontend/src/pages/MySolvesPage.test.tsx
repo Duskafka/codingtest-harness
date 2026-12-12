@@ -737,6 +737,123 @@ describe('목록에서 수동 인증 철회 (화면 7, api.md 4.4 내 풀이 sel
   });
 });
 
+describe('철회한 수동 인증은 낸 직후 안내와 목록이 함께 본다 (PR #82 CodeRabbit 리뷰)', () => {
+  /** 스터디 1에 낸 수동 인증(31)과 그 풀이 기록(7). 낸 직후 안내와 아래 목록이 같은 인증을 가리킨다. */
+  const submittedReport = selfReport(31, { problemNo: '1001' });
+  const submittedRow = mySolve(7, {
+    source: 'SELF_REPORT',
+    problemNo: '1001',
+    title: null,
+    receivedAt: '2026-12-12T05:00:00Z',
+    selfReport: { id: 31, studyId: 1, studyDay: '2026-12-12', status: 'ACCEPTED' },
+  });
+  /** 스터디 2에 낸 인정된 수동 인증(32)의 풀이 기록(9). 목록에서만 철회한다. */
+  const listReported = mySolve(9, {
+    source: 'SELF_REPORT',
+    problemNo: '1002',
+    title: null,
+    receivedAt: '2026-12-12T05:00:00Z',
+    selfReport: { id: 32, studyId: 2, studyDay: '2026-12-12', status: 'ACCEPTED' },
+  });
+
+  /**
+   * 내면 목록에 그 풀이 기록이 생기고, 철회하면 서버처럼 인증에 쓰지 않음·철회함이 된다.
+   * failAfterWithdraw면 철회 뒤 내 풀이 다시 받기가 실패한다(철회 자체는 성공).
+   */
+  function submitAndWithdrawApi({ failAfterWithdraw = false } = {}) {
+    let rows: Solve[] = [mySolve(1)];
+    let withdrawn = false;
+    return {
+      ...solvesApi([]),
+      'GET /api/me/solves': () =>
+        withdrawn && failAfterWithdraw ? problem(500, '잠시 뒤 다시 시도해 주세요.') : json(solvePage(rows)),
+      'POST /api/studies/1/self-reports': () => {
+        rows = [submittedRow, ...rows];
+        return json(submittedReport, 201);
+      },
+      'DELETE /api/studies/1/self-reports/31': () => {
+        withdrawn = true;
+        rows = rows.map((row) =>
+          row.selfReport?.id === 31
+            ? { ...row, status: 'IGNORED' as const, selfReport: { ...row.selfReport, status: 'WITHDRAWN' as const } }
+            : row,
+        );
+        return new Response(null, { status: 204 });
+      },
+    };
+  }
+
+  function deletes(fake: { requests: Request[] }): number {
+    return fake.requests.filter((request) => request.method === 'DELETE').length;
+  }
+
+  /** 스터디 1에 백준 1001을 내고, 낸 직후 안내와 목록의 그 줄이 보일 때까지 기다린다. */
+  async function submit1001(): Promise<HTMLElement> {
+    const form = await screen.findByRole('region', { name: '수동 인증' });
+    await within(form).findByLabelText('오늘 (12월 12일)');
+    fireEvent.change(within(form).getByLabelText('문제 번호'), { target: { value: '1001' } });
+    fireEvent.click(within(form).getByRole('button', { name: '수동 인증 내기' }));
+    await within(form).findByText('수동 인증을 냈어요: 12월 12일 · 알고리즘 아침반 · 백준 1001');
+    await screen.findByText('백준 1001');
+    return form;
+  }
+
+  it('S16: 낸 뒤 아래 목록에서 그 인증을 철회하면 낸 직후 안내도 철회했다고 바뀌고 안내의 철회 버튼이 사라진다', async () => {
+    const fake = installFakeApi(submitAndWithdrawApi());
+
+    renderRoute('/solves');
+
+    const form = await submit1001();
+    const row = solveRow('백준 1001');
+    fireEvent.click(within(row).getByRole('button', { name: '철회' }));
+    fireEvent.click(within(row).getByRole('button', { name: '철회' }));
+
+    expect(await within(form).findByText('수동 인증을 철회했어요.')).toBeTruthy();
+    expect(within(form).queryByRole('button', { name: '철회' })).toBeNull();
+    expect(deletes(fake)).toBe(1);
+  });
+
+  it('S16: 목록에서 철회한 뒤 내 풀이를 다시 받지 못해도 그 줄은 철회함이고 철회 버튼이 없다', async () => {
+    let gets = 0;
+    const fake = installFakeApi({
+      ...solvesApi([]),
+      // 처음 받기만 성공하고, 철회 뒤 다시 받기는 실패한다(철회 자체는 성공)
+      'GET /api/me/solves': () => {
+        gets += 1;
+        return gets === 1 ? json(solvePage([listReported])) : problem(500, '잠시 뒤 다시 시도해 주세요.');
+      },
+      'DELETE /api/studies/2/self-reports/32': () => new Response(null, { status: 204 }),
+    });
+
+    renderRoute('/solves');
+
+    await screen.findByText('백준 1002');
+    const row = solveRow('백준 1002');
+    fireEvent.click(within(row).getByRole('button', { name: '철회' }));
+    fireEvent.click(within(row).getByRole('button', { name: '철회' }));
+
+    expect(await within(solveRow('백준 1002')).findByText('철회함')).toBeTruthy();
+    expect(within(solveRow('백준 1002')).getByText('인증에 쓰지 않음')).toBeTruthy();
+    expect(within(solveRow('백준 1002')).queryByRole('button', { name: '철회' })).toBeNull();
+    expect(deletes(fake)).toBe(1);
+  });
+
+  it('S16: 낸 직후 안내에서 철회한 뒤 내 풀이를 다시 받지 못해도 목록의 그 줄은 철회함이고 철회 버튼이 없다', async () => {
+    const fake = installFakeApi(submitAndWithdrawApi({ failAfterWithdraw: true }));
+
+    renderRoute('/solves');
+
+    const form = await submit1001();
+    expect(within(solveRow('백준 1001')).getByRole('button', { name: '철회' })).toBeTruthy();
+    fireEvent.click(within(form).getByRole('button', { name: '철회' }));
+
+    expect(await within(form).findByText('수동 인증을 철회했어요.')).toBeTruthy();
+    expect(await within(solveRow('백준 1001')).findByText('철회함')).toBeTruthy();
+    expect(within(solveRow('백준 1001')).queryByRole('button', { name: '철회' })).toBeNull();
+    expect(deletes(fake)).toBe(1);
+  });
+});
+
 describe('판정된 날의 이의 안내 (api.md 4.4 STUDY_DAY_JUDGED)', () => {
   const JUDGED_NOTICE = '이미 판정이 끝난 날이라 풀이를 더할 수 없어요. 판정을 바로잡으려면 이의를 신청해야 해요.';
 
