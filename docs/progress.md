@@ -2,6 +2,14 @@
 
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
+## 2026-12-12 S16 묶음 4: 오늘 현황·내 풀이·면제권 (세션 4)
+- 한 일: 화면 6(`/studies/:id/today`·`/days/:date` 한 컴포넌트: 멤버별 상태·결과 먼저, 센 수, 벌금 방식 실패·금액, 방장만 수동 인증 비율, 최근 풀이, 앞뒤 날, 방장·그룹만 공유 문구 복사와 글 칸 대체), 화면 8(내 오늘 칸: 남은 면제권·쓰기·취소·마감, 확인 창 없음), 화면 7(`/solves`: 목록·확인 대기만·문제 지정, 수동 인증 `?study=`·유예 중 전날·제출 직후 철회), 머리글과 화면 5 안내 세 곳에 `/solves`, 풀이·하루 상태·시각 표시를 공통 모듈로
+- 상태: 빌드 통과(백엔드 코드는 그대로). 프론트 테스트 165개(새 67개)·lint·typecheck·build 통과, 구현 전 새 66개 실패(뒤에 더한 R8 센 수 1개도 실패 확인). Playwright로 면제권 쓰기·취소, 공유 복사, 수동 인증 내기·철회, 문제 지정, 유예 중 전날, 휴대폰·어두운 모드(가짜 API) 확인
+- 사람이 정한 것 (2026-12-12, 지시 "S16 묶음 4 시작해" 뒤 세션 선택지, 모두 Recommended): 위치 "/solves + 면제권은 오늘 현황 안", 철회 "제출 직후만 + 스펙 제안", 공유 "텍스트 복사만, 카카오는 H-06 뒤", 브랜치 "feat/S16-today-solves-exemption"
+- 다음: PR 검토·병합(사람) → docs PR(스펙 변경 제안: 2.6에 `/solves`, 내 풀이 응답에 수동 인증 정보) → 제안 2를 받아들이면 목록에서 철회 fix PR → 묶음 5 설정(9)·알림 설정(10)·디스코드 상태 GET + T19 → PWA·알림 권한, 카카오 공유(H-06)
+- 막힌 것: 없음. 카카오 공유는 H-06
+- PR: #
+
 ## 2026-12-10 PR #73 열린 질문 반영: 사람 할 일 H-12 (docs PR, 단계 진행 아님)
 - 한 일: 단계 목록 '사람 할 일'에 H-12(nginx 다음 stable 1.32가 나오면 web 베이스 올리기를 요청)를 더함. 같은 날 앞선 일: 앱 이미지 glibc CVE-2026-136270으로 모든 PR의 `image`가 막혀 PR #74(빌드 때 `apt-get upgrade`)로 풀고 병합됨, #72·#73에 master를 merge해 `image` 통과
 - 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎)
@@ -118,12 +126,7 @@
 - PR: #41
 
 ## 2026-11-29 S15 후속: 계정 삭제 경합과 CodeRabbit 리뷰 반영 (같은 세션, 단계 진행 아님)
-- 한 일: PR #39 CodeRabbit 지적 5건 + 열린 질문 6. 요청마다 탈퇴 확인 필터, `UserDirectory#requireActive`(사용자 행 `FOR KEY SHARE`, 탈퇴면 401)를 초대 수락·수동 인증·푸시 구독·스터디 만들기·레포 연결에, 설치 연결·위임은 사용자 행을 먼저 잡음, 삭제된 가입 전 설치 계정 값 비움, 관리자 조회 `REPEATABLE_READ`, 결정 제안서 011 본문 갱신
-- 상태: 빌드 통과 (990개, 새 14개). 구현 전 14개 중 12개 실패(위임 교착 500 재현). 조건 빼 보기 10개 모두 걸림. spec-reviewer 1·2차 '수정 필요' 모두 반영
-- 사람이 정한 것 (2026-11-29, 지시 "병합했어. 다음엔 뭘 해야할까" 뒤 세션 선택지, 모두 Recommended): "후속 PR → docs PR", "요청마다 탈퇴 확인", "다섯 경로 모두"(계획 승인으로 레포 연결·스터디 만들기 더함), 다음 단계 "S17 배포 산출물"
-- 다음: PR #40 검토·병합 → docs PR `docs/s15-spec-changes`(PR #39 열린 질문 1~5·7을 선택지로, PR #39 제안 1~10 + PR #40 제안 1~3) → 새 세션 S17(4.1 Nginx `/admin/*`가 입력)
-- 막힌 것: 없음. 참고: 워커가 재시작되면 옛 `/var/run/docker.pid` 때문에 dockerd가 안 뜬다. 그 PID가 없는지 보고 파일을 지운 뒤 `CLAUDE_CODE_REMOTE=true bash scripts/cloud-session-setup.sh`. 빌드 전 `docker info` 확인
-- PR: #40
+- 요약: PR #39 CodeRabbit 지적 5건 + 열린 질문 6. 요청마다 탈퇴 확인 필터, `UserDirectory#requireActive`(사용자 행 `FOR KEY SHARE`, 탈퇴면 401)를 다섯 경로에, 설치 연결·위임은 사용자 행 먼저, 관리자 조회 `REPEATABLE_READ`, 결정 제안서 011 갱신. 사람이 정함: 2026-11-29 세션 선택지(모두 Recommended). 빌드 통과(990개). 참고: 워커 재시작 뒤 dockerd가 안 뜨면 옛 `/var/run/docker.pid`를 지우고 `CLAUDE_CODE_REMOTE=true bash scripts/cloud-session-setup.sh`. PR: #40
 
 ## 2026-11-29 S15 계정 삭제와 운영 도구 (세션 1/1)
 - 요약: 결정 제안서 011(auth `AccountDeletionParticipant`, 단계 enum)·012(관리자 GitHub ID 허용 목록), `DELETE /api/me`(사용자 행 `FOR UPDATE` → 모듈 참여자 → 세션 삭제 → 익명화를 한 트랜잭션, 커밋 뒤 GitHub 설치 삭제), push 처리의 `FOR KEY SHARE` 확인, `github.retention`(payload 14일, 삭제된 설치 30일), 관리자 `/admin/**` 넷(수신함 다시 처리, 다시 판정, 확인 대기 다시 분석, 알림 조회), 마이그레이션 없음. 사람이 정함: 2026-11-29 계획 단계 세션 선택지 넷(모두 Recommended: auth 참여자 인터페이스, GitHub ID 허용 목록, 혼자 남은 방장 스펙대로 거절 + 제안, 브랜치 이름). 빌드 통과(976개). PR: #39
