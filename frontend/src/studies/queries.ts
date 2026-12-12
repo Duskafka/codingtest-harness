@@ -1,0 +1,37 @@
+import { useQuery } from '@tanstack/react-query';
+import { api, unwrap } from '../api/client';
+
+/** 스터디 하나에 딸린 조회의 앞부분. 풀이·면제권·규칙이 바뀌면 이것으로 그 스터디의 조회를 다시 불러온다. */
+export const studyQueryKey = (studyId: number) => ['studies', studyId] as const;
+
+/** 스터디 상세 (GET /api/studies/{id}). 오늘 현황·상세·설정 화면이 같은 캐시를 쓴다. */
+export const studyDetailQueryKey = (studyId: number) => [...studyQueryKey(studyId), 'detail'] as const;
+
+/** 하루 현황. 오늘은 날짜 대신 'today'로 둔다(오늘이 언제인지는 서버가 정한다). */
+export const studyDayQueryKey = (studyId: number, day: string) => [...studyQueryKey(studyId), 'day', day] as const;
+
+/** 디스코드 채널 상태 (GET /api/studies/{id}/channels/discord, 방장만). */
+export const discordChannelQueryKey = (studyId: number) => [...studyQueryKey(studyId), 'discord'] as const;
+
+/** 주소의 스터디 ID. 양의 정수가 아니면 null이다(조회하지 않고 '찾지 못함'을 보인다). */
+export function parseStudyId(raw: string | undefined): number | null {
+  const studyId = Number(raw);
+  return Number.isSafeInteger(studyId) && studyId > 0 ? studyId : null;
+}
+
+export function useStudyDetail(studyId: number, enabled = true) {
+  return useQuery({
+    queryKey: studyDetailQueryKey(studyId),
+    queryFn: async () => unwrap(await api.GET('/api/studies/{studyId}', { params: { path: { studyId } } })),
+    enabled,
+  });
+}
+
+/** 오늘 현황 (GET /api/studies/{id}/today). */
+export function useStudyToday(studyId: number, enabled = true) {
+  return useQuery({
+    queryKey: studyDayQueryKey(studyId, 'today'),
+    queryFn: async () => unwrap(await api.GET('/api/studies/{studyId}/today', { params: { path: { studyId } } })),
+    enabled,
+  });
+}

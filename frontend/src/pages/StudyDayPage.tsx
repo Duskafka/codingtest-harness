@@ -7,6 +7,7 @@ import { ErrorNotice, Loading } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
 import { problemTitle } from '../solves/solveText';
 import { dayStatusLabel, progressText } from '../studies/myDay';
+import { studyDayQueryKey, studyDetailQueryKey, studyQueryKey } from '../studies/queries';
 import { addDays, formatDayClock, formatInstant, formatStudyDay, timeZoneNote } from '../studies/ruleText';
 import { myStudiesQueryKey } from './MyStudiesPage';
 
@@ -14,12 +15,6 @@ type Study = Schemas['StudyDetailResponse'];
 type Day = Schemas['StudyDayStatusResponse'];
 type Member = Schemas['MemberResponse'];
 type Kind = 'today' | 'day';
-
-/** 스터디 하나에 딸린 조회의 앞부분. 풀이·면제권이 바뀌면 이것으로 그 스터디의 현황을 다시 불러온다. */
-export const studyQueryKey = (studyId: number) => ['studies', studyId] as const;
-const studyDetailQueryKey = (studyId: number) => [...studyQueryKey(studyId), 'detail'] as const;
-/** 하루 현황. 오늘은 날짜 대신 'today'로 둔다(오늘이 언제인지는 서버가 정한다). */
-const studyDayQueryKey = (studyId: number, day: string) => [...studyQueryKey(studyId), 'day', day] as const;
 
 const TITLES: Record<Kind, string> = { today: '오늘 현황', day: '그날 상세' };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
