@@ -1,6 +1,7 @@
 package com.duskafka.studybot.study.service;
 
 import com.duskafka.studybot.common.error.NotFoundException;
+import com.duskafka.studybot.common.time.RuleVersionCalendar;
 import com.duskafka.studybot.study.StudyAccess;
 import com.duskafka.studybot.study.StudyMember;
 import com.duskafka.studybot.study.persistence.MembershipRepository;
@@ -43,11 +44,15 @@ public class StudyQueryService {
 			.orElseThrow(() -> new NotFoundException("스터디를 찾을 수 없어요."));
 		Instant now = this.clock.instant();
 		List<StudyRule> rules = this.ruleRepository.findByStudyIdOrderByEffectiveFromAsc(studyId);
-		LocalDate today = StudyTimeline.calendar(rules, study.zoneId()).studyDayOf(now);
+		RuleVersionCalendar calendar = StudyTimeline.calendar(rules, study.zoneId());
+		LocalDate today = calendar.studyDayOf(now);
 		StudyRule rule = StudyTimeline.ruleOn(rules, today);
 		Season season = StudyTimeline.seasonOn(this.seasonRepository.findByStudyIdOrderBySeqAsc(studyId), today);
 		long memberCount = this.membershipRepository.countByStudyIdAndLeftAtIsNull(studyId);
-		return new StudyDetail(study, me.role(), memberCount, rule, StudyTimeline.upcoming(rules, rule), season);
+		// 그날 상세(StudyDays)가 이날 전을 400으로 막는 하한과 같은 계산이다 (api.md 4.4 스터디 상세 firstStudyDay)
+		LocalDate firstStudyDay = calendar.studyDayOf(study.getCreatedAt());
+		return new StudyDetail(study, me.role(), memberCount, rule, StudyTimeline.upcoming(rules, rule), season,
+				firstStudyDay);
 	}
 
 }

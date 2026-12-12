@@ -23,6 +23,7 @@ import { myStudiesQueryKey } from './MyStudiesPage';
 import { studyQueryKey } from './StudyDayPage';
 
 type Solve = Schemas['MySolveResponse'];
+type SolveSelfReport = NonNullable<Solve['selfReport']>;
 type MyStudy = Schemas['MyStudyResponse'];
 type SelfReport = Schemas['SelfReportResponse'];
 type Filter = 'ALL' | 'PENDING_IDENTIFICATION';
@@ -106,7 +107,7 @@ function SelfReportSection({ preselected }: { preselected: number | null }) {
     <section className="stack self-report" aria-labelledby="self-report-heading">
       <h2 id="self-report-heading">수동 인증</h2>
       <p className="muted">
-        GitHub로 올리지 않은 풀이를 직접 알려요. 판정 전까지 철회할 수 있고, 철회는 낸 직후 이 화면에서 해요.
+        GitHub로 올리지 않은 풀이를 직접 알려요. 판정 전까지 낸 직후 안내나 아래 풀이 기록에서 철회할 수 있어요.
       </p>
       {studies.isPending ? (
         <Loading />
@@ -518,8 +519,10 @@ function SolveList({
             <p className="solve-meta">
               <span className="badge badge-quiet">{SOURCE_LABELS[solve.source]}</span>
               <span className="hint">{formatInstant(solve.receivedAt)}</span>
+              {solve.selfReport?.status === 'WITHDRAWN' ? <span className="hint">철회함</span> : null}
             </p>
             {solve.status === 'PENDING_IDENTIFICATION' ? <IdentifyForm solve={solve} /> : null}
+            {solve.selfReport?.status === 'ACCEPTED' ? <WithdrawSelfReport report={solve.selfReport} /> : null}
           </li>
         ))}
       </ul>
@@ -536,6 +539,76 @@ function SolveList({
         </div>
       ) : null}
     </>
+  );
+}
+
+/**
+ * 목록 한 줄에서 수동 인증 철회 (api.md 4.4 내 풀이 `selfReport`, 사람이 정함 2026-12-12 "한 번 더 묻기").
+ * 인정된 수동 인증만 철회할 수 있다(아니면 409 SELF_REPORT_NOT_ACCEPTED). 낸 직후와 달리 언제 낸 것인지 한눈에 보이지 않아,
+ * 잘못 누르지 않게 그 줄에서 한 번 더 묻는다. 철회한 것도 하루 5건에 센다 (R7).
+ * 거절 안내는 서버 detail이다. 판정된 날(SELF_REPORT_DAY_JUDGED)에도 이의 안내를 붙이지 않는다 (api.md 4.4).
+ */
+function WithdrawSelfReport({ report }: { report: SolveSelfReport }) {
+  const [confirming, setConfirming] = useState(false);
+  const refresh = useRefreshAfterSolve();
+  const withdraw = useMutation({
+    // 204라 본문이 없다. 성공인지만 본다. 다시 받은 목록에서 이 줄이 철회함이 될 때까지 버튼을 꺼 둔다
+    mutationFn: async () => {
+      unwrap(
+        await api.DELETE('/api/studies/{studyId}/self-reports/{reportId}', {
+          params: { path: { studyId: report.studyId, reportId: report.id } },
+        }),
+      );
+    },
+    onSuccess: refresh,
+    onError: () => {
+      setConfirming(false);
+    },
+  });
+  return (
+    <div className="withdraw">
+      {confirming ? (
+        <div className="withdraw-confirm">
+          <p>정말 철회할까요? 철회한 수동 인증도 그날 5건에 세요.</p>
+          <div className="actions">
+            <button
+              type="button"
+              className="button button-quiet"
+              onClick={() => {
+                withdraw.mutate();
+              }}
+              disabled={withdraw.isPending}
+            >
+              철회
+            </button>
+            <button
+              type="button"
+              className="button button-quiet"
+              onClick={() => {
+                setConfirming(false);
+              }}
+              disabled={withdraw.isPending}
+            >
+              그대로 두기
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="actions">
+          <button
+            type="button"
+            className="button button-quiet"
+            onClick={() => {
+              withdraw.reset();
+              setConfirming(true);
+            }}
+          >
+            철회
+          </button>
+        </div>
+      )}
+      {withdraw.isError ? <ErrorNotice error={withdraw.error} fallback="철회하지 못했어요. 다시 눌러 주세요." /> : null}
+    </div>
   );
 }
 

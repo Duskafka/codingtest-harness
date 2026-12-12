@@ -148,6 +148,39 @@ class MySolveIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("S16: 수동 인증 줄에는 selfReport {id, studyId, studyDay, status}가 있고 그 밖의 줄은 null이다. 철회하면 WITHDRAWN이다 (api.md 4.4 내 풀이, 사람이 정함 2026-12-12 S16 PR #80 스펙 변경 제안 2)")
+	void selfReportRowsCarryTheirSelfReport() {
+		long alice = rows.newUser("s16-self-report-row");
+		TestStudy study = rows.standardStudy(alice);
+		long github = rows.githubSolve(alice, "BOJ", "1000", "A+B", seoul(NOV_22, 9, 0));
+		MvcTestResult submitted = api.postJson(alice, "/api/studies/{id}/self-reports",
+				"{\"studyDay\": \"2026-11-22\", \"platform\": \"BOJ\", \"problemNo\": \"1001\"}", study.studyId());
+		assertThat(submitted).hasStatus(HttpStatus.CREATED);
+		long reportId = TestApi.json(submitted).get("id").asLong();
+
+		JsonNode content = TestApi.json(mySolves(alice, "")).get("content");
+
+		assertThat(content).hasSize(2);
+		JsonNode selfReportItem = content.get(0);
+		assertThat(selfReportItem.get("source").asString()).isEqualTo("SELF_REPORT");
+		JsonNode selfReport = selfReportItem.get("selfReport");
+		assertThat(selfReport.get("id").asLong()).isEqualTo(reportId);
+		assertThat(selfReport.get("studyId").asLong()).isEqualTo(study.studyId());
+		assertThat(selfReport.get("studyDay").asString()).isEqualTo("2026-11-22");
+		assertThat(selfReport.get("status").asString()).isEqualTo("ACCEPTED");
+		JsonNode githubItem = content.get(1);
+		assertThat(githubItem.get("id").asLong()).isEqualTo(github);
+		assertThat(githubItem.get("selfReport").isNull()).isTrue();
+
+		assertThat(api.delete(alice, "/api/studies/{id}/self-reports/{rid}", study.studyId(), reportId))
+			.hasStatus(HttpStatus.NO_CONTENT);
+		JsonNode withdrawn = TestApi.json(mySolves(alice, "")).get("content").get(0);
+
+		assertThat(withdrawn.get("status").asString()).isEqualTo("IGNORED");
+		assertThat(withdrawn.get("selfReport").get("status").asString()).isEqualTo("WITHDRAWN");
+	}
+
+	@Test
 	@DisplayName("내 풀이: from 이상 to 미만으로 거른다 (오프셋 있는 ISO 8601)")
 	void filtersByHalfOpenRange() {
 		long alice = rows.newUser("s10-range");

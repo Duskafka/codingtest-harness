@@ -261,6 +261,34 @@ describe('오늘 현황 (화면 6)', () => {
     expect(screen.queryByRole('link', { name: '오늘 현황으로' })).toBeNull();
   });
 
+  it('S16: 스터디를 만든 날(firstStudyDay)에는 전날 링크를 두지 않는다 (api.md 4.4 스터디 상세 firstStudyDay)', async () => {
+    installFakeApi(dayApi(studyDayStatus(), studyDetail(1, '알고리즘 아침반', { myRole: 'MEMBER', ownerUserId: 8, firstStudyDay: '2026-12-12' })));
+
+    renderRoute(TODAY);
+
+    await screen.findByRole('list', { name: '멤버별 현황' });
+    expect(screen.queryByRole('link', { name: /12월 11일/ })).toBeNull();
+  });
+
+  it('S16: 만든 날의 그날 상세에는 전날 링크 없이 오늘 현황과 다음 날 링크만 있고, 그다음 날에는 전날 링크가 있다', async () => {
+    const created = studyDetail(1, '알고리즘 아침반', { myRole: 'MEMBER', ownerUserId: 8, firstStudyDay: '2026-12-10' });
+    installFakeApi({
+      ...dayApi(studyDayStatus(), created),
+      'GET /api/studies/1/days/2026-12-10': studyDayStatus({ today: false, studyDay: '2026-12-10' }),
+      'GET /api/studies/1/days/2026-12-11': studyDayStatus({ today: false, studyDay: '2026-12-11' }),
+    });
+
+    renderRoute('/studies/1/days/2026-12-10');
+
+    await screen.findByText('그날 상세 · 12월 10일');
+    expect(screen.queryByRole('link', { name: /12월 9일/ })).toBeNull();
+    expect(screen.getByRole('link', { name: '오늘 현황으로' }).getAttribute('href')).toBe('/studies/1/today');
+    fireEvent.click(screen.getByRole('link', { name: /12월 11일/ }));
+
+    expect(await screen.findByText('그날 상세 · 12월 11일')).toBeTruthy();
+    expect(screen.getByRole('link', { name: /12월 10일/ }).getAttribute('href')).toBe('/studies/1/days/2026-12-10');
+  });
+
   it('S16: 지난 날 상세에는 내 오늘 칸(면제권)과 공유 버튼이 없다', async () => {
     installFakeApi({
       ...dayApi(studyDayStatus(), ownerStudy),
