@@ -6,9 +6,17 @@
 - 한 일: PR #82 CodeRabbit 지적 2개를 고침. 화면 7에서 철회에 성공한 수동 인증 id를 페이지 상태로 올려 낸 직후 안내와 아래 목록이 함께 봄(한쪽에서 철회하면 다른 쪽도 철회한 것으로 보여 같은 인증에 DELETE를 다시 보내지 않음). 철회(204) 뒤 내 풀이 다시 받기가 실패해도 그 줄은 서버 철회 결과처럼 '인증에 쓰지 않음'·'철회함'이고 철회 버튼이 없음. 다른 탭에서 철회한 것은 다시 받은 목록으로만 앎
 - 상태: 빌드 통과(1022개, 백엔드 코드는 그대로). 프론트 테스트 190개(새 5개, 구현 전 4개 실패, 회귀 1개는 처음부터 통과)·lint·typecheck·build 통과. Playwright로 세 장면 12개 확인. 기존 테스트 기대값은 그대로. spec-reviewer '통과', 고려 1개(안내 철회 실패 뒤 목록 철회면 실패 안내 숨김)·참고 2개 반영
 - 사람이 정한 것 (2026-12-12, 지시 "기다리지 않아도 돼. 내가 #82 리뷰를 확인하고 병합했어. 다음 작업을 시작하자" 뒤 세션 선택지, 모두 Recommended): #82 CodeRabbit 지적 2개 "작은 fix PR로 고치기"(고친 뒤 #82 스레드 두 곳에 PR 링크로 답하고 해결), 제안 1 "docs PR로 반영"(PR #83), 묶음 5 "새 세션에서"
-- 다음: 이 PR과 PR #83 병합(사람, 나중 병합 쪽이 progress.md 맨 위 충돌을 풂) → 새 세션에서 S16 묶음 5 설정(9)·알림 설정(10)·디스코드 상태 GET + T19. 화면 10 '테스트 알림'은 스펙에 API가 없어 계획 때 먼저 여쭤봄 → PWA·알림 권한, 카카오 공유(H-06)
+- 다음: 이 PR 병합(사람, #83은 병합됨. master를 merge해 progress.md 맨 위 충돌을 풂) → 새 세션에서 S16 묶음 5 설정(9)·알림 설정(10)·디스코드 상태 GET + T19. 화면 10 '테스트 알림'은 스펙에 API가 없어 계획 때 먼저 여쭤봄 → PWA·알림 권한, 카카오 공유(H-06)
 - 막힌 것: 없음. 참고: 워커가 바뀐 뒤 dockerd가 "delete /var/run/docker.pid: process with PID 428 is still running"으로 뜨지 않으면, 그 PID가 없는 것을 확인하고 pid 파일만 지운 뒤 `CLAUDE_CODE_REMOTE=true bash scripts/cloud-session-setup.sh`
 - PR: #84
+
+## 2026-12-12 S16 PR #82 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
+- 한 일: PR #82 제안 1을 api.md 4.4 '내 스터디 목록'에 반영(한 줄의 `timezone`은 스터디 시간대, 스터디 상세의 `timezone`과 같은 IANA 이름, 화면 2의 마감 `24:00` 표기에 씀). 인계 기록이 16개가 되어 가장 오래된 전체 기록(2026-11-30 OD-10 docs PR, #43)을 한 줄로 줄임
+- 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎)
+- 사람이 정한 것 (2026-12-12, 지시 "기다리지 않아도 돼. 내가 #82 리뷰를 확인하고 병합했어. 다음 작업을 시작하자" 뒤 세션 선택지, 모두 Recommended): 제안 1 "docs PR로 반영"(제안 1은 PR #82 때 지시 "병합했어. 다음으로 뭘 할까" 뒤 세션 선택지 "목록에 timezone을 더하고 제안"에서 나옴), #82 CodeRabbit 지적 2개 "작은 fix PR로 고치기"(`fix/S16-withdraw-state-sync`), 묶음 5 "새 세션에서"
+- 다음: 이 PR과 fix PR 병합(사람, 나중 병합 쪽이 progress.md 맨 위 충돌을 풂) → 새 세션에서 S16 묶음 5 설정(9)·알림 설정(10)·디스코드 상태 GET + T19. 화면 10 '테스트 알림'은 스펙에 API가 없어 계획 때 먼저 여쭤봄 → PWA·알림 권한, 카카오 공유(H-06)
+- 막힌 것: 없음
+- PR: #83
 
 ## 2026-12-12 S16 후속: 목록 철회, 만든 날 전날 링크, 화면 2 마감 24:00 (fix PR, 단계 진행 아님)
 - 한 일: docs PR #81이 스펙에 넣은 것을 구현. 백엔드는 내 풀이 `selfReport`(`SolveRecordRepository` 세 쿼리를 `left join SelfReport`로, count 그대로), 스터디 상세 `firstStudyDay`(`StudyDays`와 같은 `calendar.studyDayOf(createdAt)`), 내 스터디 목록 한 줄 `timezone`(스펙 변경 제안 1), `openapi.json` 갱신. 화면 7은 인정된 수동 인증 줄에서 한 번 더 묻고 철회(철회한 줄은 '철회함'), 화면 6은 만든 날과 그 전에 전날 링크 없음, 화면 2는 마감 `24:00` 표기(한국 시간 아닌 스터디만 시간대 안내)
@@ -118,13 +126,7 @@
 - PR: #45
 
 ## 2026-11-30 S16 프론트엔드 묶음 1: 골격·랜딩·내 스터디 (세션 1)
-- 한 일: 만들 것 1·7·8, 화면 1·2, 만들 것 6은 경로만('준비 중'). `frontend/`(React·Vite·openapi-fetch·react-router·TanStack Query), `frontend/openapi.json`을 `OpenApiIntegrationTest`가 비교(갱신 `-PupdateOpenApi=true`), `common.openapi` 명세 null 변환기, 테스트 지원 엔드포인트 `@TestComponent`, CI `changes`→`frontend` 잡
-- 상태: 빌드 통과(백엔드 새 테스트 3개, 프론트 테스트 27개·lint·typecheck·build). 구현 전 프론트 27개 중 25개 실패. Playwright 흐름(가짜 API)과 실제 백엔드 로그인 전 흐름 확인. spec-reviewer '수정 필요' 필수 2(명세에 섞인 테스트 엔드포인트, 인계 기록 길이) 반영. CodeRabbit 6건 중 5건 반영(프론트 테스트 30개), ①(`SelfReportRequest` 정규식 `(?i)`)은 백엔드라 PR '그 밖에 발견한 것'
-- 사람이 정한 것 (2026-11-30, 지시 "S16 시작해" 뒤 계획 단계 세션 선택지, 모두 Recommended): 브랜치 `feat/S16-frontend-skeleton`, "스터디마다 /today 호출 + 제안", "백엔드 테스트가 비교", "/privacy 자리 화면". PR 열린 질문(같은 날, 지시 "열린 질문 두 개를 결정하자. 선택지와 장단점을 가져와", 모두 Recommended): 처리방침 "프론트 /privacy 화면", 필수 검사 "changes·frontend 둘 다 필수", 반영 "#44에 기록, 병합 뒤 docs PR", CodeRabbit "②~⑥ 이 PR에서 고침, ①은 제안만"
-- 다음: PR 검토·병합 → 사람이 master 보호 규칙 필수 검사에 `changes`·`frontend` 추가(H-00) → docs PR(스펙 변경 제안 1~5: 9.8 처리방침 위치, H-00·H-08 메모 포함) → 묶음 2(스터디 만들기·초대 수락. 로그인 뒤 서버가 늘 `/`로 보내니 초대 토큰을 로그인 전에 저장)
-- 막힌 것: 없음. 실제 GitHub 로그인 확인은 H-02, 처리방침 본문은 H-08. 세션 재개 뒤 dockerd가 옛 pid로 안 뜨면 그 PID가 없는지 보고 `/var/run/docker.pid`를 지운 뒤 설정 스크립트
-- 참고: npm 10.9 `npm install`은 arborist 오류라 lockfile은 `npx npm@11 install`(`npm ci`는 npm 10도 됨). 백엔드 API를 바꾸면 명세 갱신 명령을 돌려야 build 통과. 프론트 테스트는 `src/test/fakeApi.ts`·`renderRoute`
-- PR: #44
+- 요약: 만들 것 1·7·8, 화면 1·2(만들 것 6은 경로만). `frontend/`(React·Vite·openapi-fetch·react-router·TanStack Query), `frontend/openapi.json`을 `OpenApiIntegrationTest`가 비교(갱신 `-PupdateOpenApi=true`), CI `changes`→`frontend` 잡. 사람이 정함: 2026-11-30 지시 "S16 시작해" 뒤 세션 선택지(모두 Recommended, 브랜치 `feat/S16-frontend-skeleton`, "스터디마다 /today 호출 + 제안", "백엔드 테스트가 비교", "/privacy 자리 화면"), 열린 질문(처리방침 "프론트 /privacy 화면", 필수 검사 "changes·frontend 둘 다 필수", CodeRabbit "②~⑥ 이 PR에서 고침, ①은 제안만"). 빌드 통과(프론트 30개). 참고: dockerd가 옛 pid로 안 뜨면 PID가 없는지 보고 `/var/run/docker.pid`를 지운 뒤 설정 스크립트, lockfile은 `npx npm@11 install`. PR: #44
 
 ## 2026-11-30 OD-10 프론트 코드 위치 결정 반영 (docs PR, 단계 진행 아님)
 - 요약: 결정 대장 OD-10 확정(같은 레포의 `frontend/`), frontend.md 머리말, S16 결정 게이트·만들 것 1(위치)·새 만들 것 8(CI 프론트 잡: `frontend/`가 바뀔 때 설치·타입 검사·빌드, 첫 PR에서). 사람이 정함: 2026-11-30 질문 "S16이 아니라 17이야?" 뒤 세션 선택지(모두 Recommended, "OD-10 정하고 S16", "같은 레포 frontend/", "S16에서 CI에 추가"). 빌드 확인 안 함(문서만). PR: #43
