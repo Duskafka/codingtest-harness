@@ -29,8 +29,33 @@ type Filter = 'ALL' | 'PENDING_IDENTIFICATION';
 
 /** 내 풀이 한 페이지의 크기 (서버 기본 20, 최대 50). */
 export const SOLVE_PAGE_SIZE = 20;
-/** 수동 인증에서 고를 스터디 수. 목록 API 한 페이지의 최대(50)만큼 한 번에 받는다. */
-const STUDY_CHOICES = 50;
+/** 수동 인증 스터디 목록을 받는 한 쪽의 크기. 목록 API 한 쪽의 최대(50)다. */
+const STUDY_CHOICES_PAGE = 50;
+/** 수동 인증에서 고를 스터디 목록의 조회 키. 내 스터디 목록(화면 2)과 함께 다시 불러온다. */
+const studyChoicesQueryKey = [...myStudiesQueryKey, 'choices'] as const;
+
+/**
+ * 수동 인증에서 고를 스터디를 모두 받는다. 가입 수에 상한이 없어 첫 쪽(50개)의 totalPages만큼 나머지 쪽도 받는다
+ * (CodeRabbit 리뷰: 51번째 스터디와 그 ?study=). 가입이 50개 이하면 요청은 한 번이다.
+ */
+async function loadStudyChoices(): Promise<MyStudy[]> {
+  const fetchPage = async (page: number) =>
+    unwrap(await api.GET('/api/studies', { params: { query: { page, size: STUDY_CHOICES_PAGE } } }));
+  const first = await fetchPage(0);
+  const totalPages = first.page.totalPages;
+  const rest = await Promise.all(Array.from({ length: Math.max(0, totalPages - 1) }, (_, index) => fetchPage(index + 1)));
+  return [first, ...rest].flatMap((page) => page.content);
+}
+
+const DAY_CHANGED_NOTICE = '날짜가 바뀌었어요. 날짜를 확인하고 다시 내 주세요.';
+
+/** 화면에 보인 오늘이 끝나 스터디 목록의 오늘이 바뀌었다. 옛 날짜로 내지 않으려고 보내기 전에 멈춘다. */
+class StudyDayChanged extends Error {
+  constructor() {
+    super(DAY_CHANGED_NOTICE);
+    this.name = 'StudyDayChanged';
+  }
+}
 /** 증거 링크·메모 길이 (api.md 4.4 '수동 인증'). */
 const EVIDENCE_URL_MAX = 2000;
 const MEMO_MAX = 500;
@@ -76,11 +101,7 @@ function useRefreshAfterSolve() {
 }
 
 function SelfReportSection({ preselected }: { preselected: number | null }) {
-  const studies = useQuery({
-    queryKey: [...myStudiesQueryKey, 'choices'],
-    queryFn: async () =>
-      unwrap(await api.GET('/api/studies', { params: { query: { page: 0, size: STUDY_CHOICES } } })).content,
-  });
+  const studies = useQuery({ queryKey: studyChoicesQueryKey, queryFn: loadStudyChoices });
   return (
     <section className="stack self-report" aria-labelledby="self-report-heading">
       <h2 id="self-report-heading">수동 인증</h2>
@@ -112,7 +133,8 @@ function SelfReportForm({ studies, preselected }: { studies: MyStudy[]; preselec
     }
     return studies.length === 1 && studies[0] ? String(studies[0].id) : '';
   });
-  const [wantsYesterday, setWantsYesterday] = useState(false);
+  // 고른 어제(유예 중인 전날)의 날짜. 목록을 다시 받아 오늘이 바뀌면 새 어제와 달라져 저절로 오늘로 돌아간다
+  const [yesterdayPick, setYesterdayPick] = useState<string | null>(null);
   const [platform, setPlatform] = useState<Platform>('BOJ');
   const [problemNo, setProblemNo] = useState('');
   const [evidenceUrl, setEvidenceUrl] = useState('');
@@ -125,7 +147,7 @@ function SelfReportForm({ studies, preselected }: { studies: MyStudy[]; preselec
   const selected = studies.find((study) => String(study.id) === studyId);
   const today = selected?.today.studyDay;
   const yesterday = useYesterdayOpen(selected);
-  const studyDay = wantsYesterday && yesterday.open ? yesterday.studyDay : today;
+  const studyDay = yesterday.open && yesterdayPick === yesterday.studyDay ? yesterday.studyDay : today;
 
   const withdraw = useMutation({
     // 204라 본문이 없다. 성공인지만 본다
@@ -139,8 +161,21 @@ function SelfReportForm({ studies, preselected }: { studies: MyStudy[]; preselec
     onSuccess: refresh,
   });
   const submit = useMutation({
-    mutationFn: async ({ id, body }: { id: number; body: Schemas['SelfReportRequest'] }) =>
-      unwrap(await api.POST('/api/studies/{studyId}/self-reports', { params: { path: { studyId: id } }, body })),
+    mutationFn: async ({ id, body, shown }: { id: number; body: Schemas['SelfReportRequest']; shown: MyStudy['today'] }) => {
+      // 화면에 보인 오늘이 끝났으면(기기 시계 기준) 목록을 다시 받는다. 오늘이 바뀌었으면 옛 날짜로 보내지 않고 새 오늘을 보여 준다.
+      // 기기 시계가 앞서 오늘이 그대로면 그대로 낸다 (CodeRabbit 리뷰)
+      if (browser.now() >= Date.parse(shown.endsAt)) {
+        const fresh = await queryClient.query({
+          queryKey: studyChoicesQueryKey,
+          queryFn: loadStudyChoices,
+          staleTime: 0,
+        });
+        if (fresh.find((study) => study.id === id)?.today.studyDay !== shown.studyDay) {
+          throw new StudyDayChanged();
+        }
+      }
+      return unwrap(await api.POST('/api/studies/{studyId}/self-reports', { params: { path: { studyId: id } }, body }));
+    },
     onMutate: () => {
       setSubmitted(null);
       withdraw.reset();
@@ -150,15 +185,19 @@ function SelfReportForm({ studies, preselected }: { studies: MyStudy[]; preselec
       setProblemNo('');
       setEvidenceUrl('');
       setMemo('');
-      setWantsYesterday(false);
+      setYesterdayPick(null);
       await refresh();
     },
     onError: (error, { id }) => {
       // 전날은 이제 R4가 보내지 않는다(그새 목표를 채움 등). 서버 안내대로 오늘로 돌리고, 어제 선택지를 다시 확인한다 (R7).
       // 안내가 늦지 않게 기다리지 않고, 풀이 목록은 바뀌지 않았으니 어제 확인만 다시 한다
       if (error instanceof ApiError && error.code === 'PREVIOUS_DAY_NOT_OPEN') {
-        setWantsYesterday(false);
+        setYesterdayPick(null);
         void queryClient.invalidateQueries({ queryKey: [...studyQueryKey(id), YESTERDAY_CHECK] });
+      }
+      // 고른 날로 낼 수 없다는 400(기기 시계가 늦어 하루가 바뀐 줄 모름 등): 목록을 다시 받아 새 오늘을 보여 준다
+      if (error instanceof ApiError && error.status === 400) {
+        void queryClient.invalidateQueries({ queryKey: studyChoicesQueryKey });
       }
     },
   });
@@ -182,6 +221,7 @@ function SelfReportForm({ studies, preselected }: { studies: MyStudy[]; preselec
     setInvalid(null);
     submit.mutate({
       id: selected.id,
+      shown: selected.today,
       body: {
         studyDay,
         platform,
@@ -230,7 +270,7 @@ function SelfReportForm({ studies, preselected }: { studies: MyStudy[]; preselec
             value={studyId}
             onChange={(event) => {
               setStudyId(event.target.value);
-              setWantsYesterday(false);
+              setYesterdayPick(null);
             }}
           >
             {studies.length > 1 && selected === undefined ? <option value="">스터디를 고르세요</option> : null}
@@ -251,7 +291,7 @@ function SelfReportForm({ studies, preselected }: { studies: MyStudy[]; preselec
                   name="self-report-day"
                   checked={studyDay === today}
                   onChange={() => {
-                    setWantsYesterday(false);
+                    setYesterdayPick(null);
                   }}
                 />{' '}
                 {`오늘 (${formatStudyDay(today)})`}
@@ -263,7 +303,7 @@ function SelfReportForm({ studies, preselected }: { studies: MyStudy[]; preselec
                     name="self-report-day"
                     checked={studyDay === yesterday.studyDay}
                     onChange={() => {
-                      setWantsYesterday(true);
+                      setYesterdayPick(yesterday.studyDay);
                     }}
                   />{' '}
                   {`어제 (${formatStudyDay(yesterday.studyDay)}, 유예 중)`}
@@ -334,7 +374,13 @@ function SelfReportForm({ studies, preselected }: { studies: MyStudy[]; preselec
           </p>
         ) : null}
         {submit.isError ? (
-          <SolveErrorNotice error={submit.error} fallback="수동 인증을 내지 못했어요. 다시 눌러 주세요." />
+          submit.error instanceof StudyDayChanged ? (
+            <p className="notice notice-error" role="alert">
+              {DAY_CHANGED_NOTICE}
+            </p>
+          ) : (
+            <SolveErrorNotice error={submit.error} fallback="수동 인증을 내지 못했어요. 다시 눌러 주세요." />
+          )
         ) : null}
         <div className="actions">
           <button type="submit" className="button button-primary" disabled={submit.isPending}>

@@ -69,13 +69,25 @@ function StudyDay({ kind }: { kind: Kind }) {
       <section className="page">
         <h1>{TITLES[kind]}</h1>
         <ErrorNotice error={failed} fallback="현황을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요." />
+        {kind === 'day' ? (
+          // 스터디를 만든 날 전·아직 오지 않은 날은 400이다. 만든 날을 화면이 몰라 전날 링크를 숨기지 못하니 돌아갈 길을 준다 (CodeRabbit 리뷰)
+          <p>
+            <Link to={`/studies/${String(studyId)}/today`}>오늘 현황으로</Link>
+          </p>
+        ) : null}
       </section>
     );
   }
   if (study.data === undefined || day.data === undefined) {
     return <Loading />;
   }
-  return <StudyDayView kind={kind} study={study.data} day={day.data} />;
+  // 받아 둔 현황이 있는데 다시 받기가 실패했다(면제권을 쓴 뒤 등). 옛 내용이 지금처럼 보이지 않게 알린다 (CodeRabbit 리뷰)
+  const stale = study.isRefetchError || day.isRefetchError;
+  const retry = () => {
+    void study.refetch();
+    void day.refetch();
+  };
+  return <StudyDayView kind={kind} study={study.data} day={day.data} stale={stale} onRetry={retry} />;
 }
 
 /** 멤버가 아니거나(탈퇴 포함) 없는 스터디. 서버는 둘을 가르지 않고 404를 준다 (api.md 4.4 권한). */
@@ -93,7 +105,19 @@ function StudyNotFound({ title }: { title: string }) {
   );
 }
 
-function StudyDayView({ kind, study, day }: { kind: Kind; study: Study; day: Day }) {
+function StudyDayView({
+  kind,
+  study,
+  day,
+  stale,
+  onRetry,
+}: {
+  kind: Kind;
+  study: Study;
+  day: Day;
+  stale: boolean;
+  onRetry: () => void;
+}) {
   const meId = useMe().data?.id;
   const mine = day.members.find((member) => member.userId === meId);
   const clock = (instant: string) => formatDayClock(instant, day.studyDay, study.timezone);
@@ -107,6 +131,16 @@ function StudyDayView({ kind, study, day }: { kind: Kind; study: Study; day: Day
         </div>
         {day.today && study.myRole === 'OWNER' && study.mode === 'GROUP' ? <ShareCopy studyId={study.id} /> : null}
       </div>
+      {stale ? (
+        <div className="notice notice-error stack" role="alert">
+          <p>현황을 새로 불러오지 못했어요. 아래는 마지막으로 받은 내용이라 지금과 다를 수 있어요.</p>
+          <div className="actions">
+            <button type="button" className="button button-quiet" onClick={onRetry}>
+              다시 불러오기
+            </button>
+          </div>
+        </div>
+      ) : null}
       <p className="day-times">
         {day.today ? `마감 ${clock(day.endsAt)} · 유예 ${clock(day.graceEndsAt)}까지 ` : `마감 ${clock(day.endsAt)} `}
         <span className="muted">{timeZoneNote(study.timezone)}</span>
@@ -117,7 +151,7 @@ function StudyDayView({ kind, study, day }: { kind: Kind; study: Study; day: Day
         <p className="notice">쉬는 날이에요. 이날은 아무도 실패로 판정하지 않아요.</p>
       ) : null}
       <p className="day-summary">{`완료 ${String(done)}명 · 남음 ${String(remaining)}명 · 면제 ${String(exempt)}명`}</p>
-      {day.today && mine !== undefined ? <MyToday study={study} day={day} mine={mine} /> : null}
+      {day.today && mine !== undefined ? <MyToday study={study} day={day} mine={mine} stale={stale} /> : null}
       <section className="stack" aria-labelledby="members-heading">
         <h2 id="members-heading">멤버</h2>
         <ul className="member-list" aria-label="멤버별 현황">
@@ -174,7 +208,7 @@ function fineText(penaltyType: Day['penaltyType'], member: Member): string | nul
 }
 
 /** 내 오늘 칸: 내 상태, 면제권(화면 8), 수동 인증 링크. 오늘일 때만 보인다. */
-function MyToday({ study, day, mine }: { study: Study; day: Day; mine: Member }) {
+function MyToday({ study, day, mine, stale }: { study: Study; day: Day; mine: Member; stale: boolean }) {
   const { label, tone, counted } = dayStatusLabel(mine);
   // 쉬는 날·판정하지 않는 날(가입한 날, 기수 밖)·판정한 날은 면제권을 쓸 일이 없다 (서버도 400·409)
   const exemptionOpen =
@@ -193,6 +227,7 @@ function MyToday({ study, day, mine }: { study: Study; day: Day; mine: Member })
           mine={mine}
           perSeason={study.rule.exemptionsPerSeason}
           deadline={formatDayClock(day.endsAt, day.studyDay, study.timezone)}
+          stale={stale}
         />
       ) : null}
       <div className="actions">
@@ -214,12 +249,15 @@ function Exemption({
   mine,
   perSeason,
   deadline,
+  stale,
 }: {
   studyId: number;
   studyDay: string;
   mine: Member;
   perSeason: number;
   deadline: string;
+  /** 현황을 다시 받지 못해 mine이 옛 상태일 수 있다. 그동안 쓰기·취소를 두지 않는다 */
+  stale: boolean;
 }) {
   const queryClient = useQueryClient();
   // 거절(409: 그새 목표를 채움 등)돼도 지금 상태를 다시 받아 화면을 맞춘다
@@ -262,7 +300,7 @@ function Exemption({
       ) : remaining === 0 ? (
         <p className="muted">이번 기수 면제권을 다 썼어요.</p>
       ) : null}
-      {mine.exemptionUsed || canUse ? (
+      {!stale && (mine.exemptionUsed || canUse) ? (
         <div className="actions">
           {mine.exemptionUsed ? (
             <button

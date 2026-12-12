@@ -299,6 +299,18 @@ describe('오늘 현황 (화면 6)', () => {
     expect(await screen.findByText('아직 오지 않은 날이에요.')).toBeTruthy();
   });
 
+  it('S16: 그날 상세를 열 수 없으면(400: 스터디가 생기기 전 날 등) 서버 안내와 함께 오늘 현황으로 가는 링크를 준다 (CodeRabbit 리뷰)', async () => {
+    installFakeApi({
+      ...dayApi(),
+      'GET /api/studies/1/days/2026-12-01': () => problem(400, '스터디가 생기기 전 날이에요.'),
+    });
+
+    renderRoute('/studies/1/days/2026-12-01');
+
+    expect(await screen.findByText('스터디가 생기기 전 날이에요.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '오늘 현황으로' }).getAttribute('href')).toBe('/studies/1/today');
+  });
+
   it('S16: 로그인하지 않았으면 로그인 안내를 보여 주고 현황을 부르지 않는다', async () => {
     const fake = installFakeApi({ 'GET /api/me': loggedOut });
 
@@ -523,6 +535,37 @@ describe('면제권 (화면 8, 오늘 현황의 내 오늘 칸, 사람이 정함
     fireEvent.click(await screen.findByRole('button', { name: '면제권 쓰기' }));
 
     expect(await screen.findByText('오늘 목표를 이미 채워서 면제권을 쓸 수 없어요.')).toBeTruthy();
+  });
+
+  it('S16: 면제권을 쓴 뒤 현황을 다시 받지 못하면 그렇다고 알리고 쓰기·취소 버튼을 숨기며, 다시 불러오면 새 상태를 보여 준다 (CodeRabbit 리뷰)', async () => {
+    let failToday = false;
+    let mine = dayMember(me.id, me.githubLogin, { exemptionsRemaining: 3 });
+    installFakeApi({
+      ...dayApi(),
+      'GET /api/studies/1/today': () => (failToday ? new Response(null, { status: 500 }) : json(studyDayStatus({ members: [mine] }))),
+      'POST /api/studies/1/exemptions': () => {
+        mine = { ...mine, status: 'EXEMPT', exemptReason: 'TICKET', exemptionUsed: true, exemptionsRemaining: 2 };
+        failToday = true;
+        return json(exemptionResponse({ exemptionsRemaining: 2 }));
+      },
+    });
+
+    renderRoute(TODAY);
+
+    fireEvent.click(await screen.findByRole('button', { name: '면제권 쓰기' }));
+
+    expect(
+      await screen.findByText('현황을 새로 불러오지 못했어요. 아래는 마지막으로 받은 내용이라 지금과 다를 수 있어요.'),
+    ).toBeTruthy();
+    expect(within(myPanel()).queryByRole('button', { name: '면제권 쓰기' })).toBeNull();
+    expect(within(myPanel()).queryByRole('button', { name: '면제권 취소' })).toBeNull();
+
+    failToday = false;
+    fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
+
+    expect(await within(myPanel()).findByRole('button', { name: '면제권 취소' })).toBeTruthy();
+    expect(within(myPanel()).getByText('남은 면제권 2/4개')).toBeTruthy();
+    expect(screen.queryByText(/새로 불러오지 못했어요/)).toBeNull();
   });
 
   it('S16: 면제권을 쓰는 동안 버튼을 끈다 (두 번 누르지 않게)', async () => {

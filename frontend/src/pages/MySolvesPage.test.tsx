@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { Schemas } from '../api/client';
 import { browser } from '../browser';
 import {
@@ -60,6 +60,15 @@ function solveRow(text: string | RegExp): HTMLElement {
   }
   return row;
 }
+
+/**
+ * 화면이 읽는 지금 시각(browser.now). 실제 날짜에 따라 '오늘이 끝났는지' 확인이 달라지지 않게 2026-12-12 낮(한국 시간)으로 둔다.
+ * 시각이 필요한 테스트가 덮어쓴다.
+ */
+let clock: MockInstance<() => number>;
+beforeEach(() => {
+  clock = vi.spyOn(browser, 'now').mockReturnValue(Date.parse('2026-12-12T03:00:00Z'));
+});
 
 function selfReportForm(): HTMLElement {
   return screen.getByRole('region', { name: '수동 인증' });
@@ -288,6 +297,31 @@ describe('수동 인증 (화면 7, R7)', () => {
     expect(fake.requests.some((request) => new URL(request.url).pathname === '/api/studies/2/self-reports')).toBe(true);
   });
 
+  it('S16: 가입한 스터디가 50개를 넘으면 다음 쪽까지 받아 고를 수 있고 ?study=로 미리 고른다 (목록 size 최대 50, CodeRabbit 리뷰)', async () => {
+    const today = myToday({ studyDay: '2026-12-12', endsAt: '2026-12-12T15:00:00Z' });
+    const recent = Array.from({ length: 50 }, (_, index) => study(100 + index, `스터디 ${String(index + 1)}`, { today }));
+    const oldest = study(200, '가장 오래된 스터디', { today });
+    const fake = installFakeApi({
+      ...solvesApi([]),
+      'GET /api/studies': (request: Request) =>
+        json(new URL(request.url).searchParams.get('page') === '0' ? studyPage(recent, 0, 2) : studyPage([oldest], 1, 2)),
+    });
+
+    renderRoute('/solves?study=200');
+
+    const form = await screen.findByRole('region', { name: '수동 인증' });
+    const select = await within(form).findByLabelText<HTMLSelectElement>('스터디');
+    expect(select.value).toBe('200');
+    expect(within(select).getAllByRole('option')).toHaveLength(51);
+    const pages = fake.requests
+      .filter((request) => new URL(request.url).pathname === '/api/studies')
+      .map((request) => {
+        const query = new URL(request.url).searchParams;
+        return `${query.get('page') ?? ''}:${query.get('size') ?? ''}`;
+      });
+    expect(pages).toEqual(['0:50', '1:50']);
+  });
+
   it('S16: 스터디가 여럿인데 고르지 않았으면 보내지 않고 고르라고 안내한다', async () => {
     const fake = installFakeApi(solvesApi([], [morning, evening]));
 
@@ -455,6 +489,107 @@ describe('수동 인증 (화면 7, R7)', () => {
       });
       expect(yesterdayChecks).toBe(2);
     });
+  });
+});
+
+describe('하루가 바뀐 뒤 (CodeRabbit 리뷰)', () => {
+  /** 12/12의 하루가 끝난 뒤 서버가 주는 목록: 오늘은 12/13이다. */
+  const nextDay = study(1, '알고리즘 아침반', { today: myToday({ studyDay: '2026-12-13', endsAt: '2026-12-13T15:00:00Z' }) });
+
+  /** GET /api/studies가 처음에는 첫째를, 그 뒤로는 둘째를 준다. 몇 번 불렀는지 센다. */
+  function listThen(first: typeof morning, then: typeof morning) {
+    const calls = { count: 0 };
+    const route = () => {
+      calls.count += 1;
+      return json(studyPage([calls.count === 1 ? first : then]));
+    };
+    return { calls, route };
+  }
+
+  function listRequestsBeforePost(fake: { requests: Request[] }): number {
+    const post = fake.requests.findIndex((request) => request.method === 'POST');
+    return fake.requests
+      .slice(0, post === -1 ? undefined : post)
+      .filter((request) => new URL(request.url).pathname === '/api/studies').length;
+  }
+
+  it('S16: 화면을 연 뒤 보이는 오늘이 끝났으면 내기 전에 목록을 다시 받고, 오늘이 바뀌었으면 보내지 않고 새 오늘을 보여 준다', async () => {
+    const list = listThen(morning, nextDay);
+    const fake = installFakeApi({
+      ...solvesApi([]),
+      'GET /api/studies': list.route,
+      'POST /api/studies/1/self-reports': () => json(selfReport(31), 201),
+    });
+
+    renderRoute('/solves');
+
+    const form = await screen.findByRole('region', { name: '수동 인증' });
+    await within(form).findByLabelText('오늘 (12월 12일)');
+    clock.mockReturnValue(Date.parse('2026-12-12T15:01:00Z')); // 12/12(한국 시간 0시 기준)의 마감이 지났다
+    fireEvent.change(within(form).getByLabelText('문제 번호'), { target: { value: '1000' } });
+    fireEvent.click(within(form).getByRole('button', { name: '수동 인증 내기' }));
+
+    expect(await within(form).findByText('날짜가 바뀌었어요. 날짜를 확인하고 다시 내 주세요.')).toBeTruthy();
+    expect(await within(form).findByLabelText('오늘 (12월 13일)')).toBeTruthy();
+    expect(fake.requests.some((request) => request.method === 'POST')).toBe(false);
+  });
+
+  it('S16: 기기 시계가 앞서 오늘이 끝난 줄 알아도 다시 받은 목록의 오늘이 그대로면 그대로 낸다', async () => {
+    const list = listThen(morning, morning);
+    const fake = installFakeApi({
+      ...solvesApi([]),
+      'GET /api/studies': list.route,
+      'POST /api/studies/1/self-reports': () => json(selfReport(31), 201),
+    });
+
+    renderRoute('/solves');
+
+    const form = await screen.findByRole('region', { name: '수동 인증' });
+    await within(form).findByLabelText('오늘 (12월 12일)');
+    clock.mockReturnValue(Date.parse('2026-12-12T15:01:00Z'));
+    fireEvent.change(within(form).getByLabelText('문제 번호'), { target: { value: '1000' } });
+    fireEvent.click(within(form).getByRole('button', { name: '수동 인증 내기' }));
+
+    expect(await within(form).findByText('수동 인증을 냈어요: 12월 12일 · 알고리즘 아침반 · 백준 1000')).toBeTruthy();
+    expect(listRequestsBeforePost(fake)).toBe(2);
+  });
+
+  it('S16: 보이는 오늘이 끝나지 않았으면 내기 전에 목록을 다시 받지 않는다', async () => {
+    const list = listThen(morning, morning);
+    const fake = installFakeApi({
+      ...solvesApi([]),
+      'GET /api/studies': list.route,
+      'POST /api/studies/1/self-reports': () => json(selfReport(31), 201),
+    });
+
+    renderRoute('/solves');
+
+    const form = await screen.findByRole('region', { name: '수동 인증' });
+    await within(form).findByLabelText('오늘 (12월 12일)');
+    fireEvent.change(within(form).getByLabelText('문제 번호'), { target: { value: '1000' } });
+    fireEvent.click(within(form).getByRole('button', { name: '수동 인증 내기' }));
+
+    expect(await within(form).findByText('수동 인증을 냈어요: 12월 12일 · 알고리즘 아침반 · 백준 1000')).toBeTruthy();
+    expect(listRequestsBeforePost(fake)).toBe(1);
+  });
+
+  it('S16: 서버가 고른 날로 낼 수 없다고 거절하면(400) 서버 안내를 보여 주고 목록을 다시 받아 새 오늘을 보여 준다 (기기 시계가 늦은 경우)', async () => {
+    const list = listThen(morning, nextDay);
+    installFakeApi({
+      ...solvesApi([]),
+      'GET /api/studies': list.route,
+      'POST /api/studies/1/self-reports': () => problem(400, '수동 인증은 오늘, 또는 유예 중인 전날만 할 수 있어요.'),
+    });
+
+    renderRoute('/solves');
+
+    const form = await screen.findByRole('region', { name: '수동 인증' });
+    await within(form).findByLabelText('오늘 (12월 12일)');
+    fireEvent.change(within(form).getByLabelText('문제 번호'), { target: { value: '1000' } });
+    fireEvent.click(within(form).getByRole('button', { name: '수동 인증 내기' }));
+
+    expect(await within(form).findByText('수동 인증은 오늘, 또는 유예 중인 전날만 할 수 있어요.')).toBeTruthy();
+    expect(await within(form).findByLabelText('오늘 (12월 13일)')).toBeTruthy();
   });
 });
 
