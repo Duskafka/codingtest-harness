@@ -8,7 +8,7 @@
 - 사람이 정한 것 (2026-12-12, 지시 "기다리지 않아도 돼. 내가 #82 리뷰를 확인하고 병합했어. 다음 작업을 시작하자" 뒤 세션 선택지, 모두 Recommended): #82 CodeRabbit 지적 2개 "작은 fix PR로 고치기"(고친 뒤 #82 스레드 두 곳에 PR 링크로 답하고 해결), 제안 1 "docs PR로 반영"(PR #83), 묶음 5 "새 세션에서"
 - 다음: 이 PR과 PR #83 병합(사람, 나중 병합 쪽이 progress.md 맨 위 충돌을 풂) → 새 세션에서 S16 묶음 5 설정(9)·알림 설정(10)·디스코드 상태 GET + T19. 화면 10 '테스트 알림'은 스펙에 API가 없어 계획 때 먼저 여쭤봄 → PWA·알림 권한, 카카오 공유(H-06)
 - 막힌 것: 없음. 참고: 워커가 바뀐 뒤 dockerd가 "delete /var/run/docker.pid: process with PID 428 is still running"으로 뜨지 않으면, 그 PID가 없는 것을 확인하고 pid 파일만 지운 뒤 `CLAUDE_CODE_REMOTE=true bash scripts/cloud-session-setup.sh`
-- PR: #
+- PR: #84
 
 ## 2026-12-12 S16 후속: 목록 철회, 만든 날 전날 링크, 화면 2 마감 24:00 (fix PR, 단계 진행 아님)
 - 한 일: docs PR #81이 스펙에 넣은 것을 구현. 백엔드는 내 풀이 `selfReport`(`SolveRecordRepository` 세 쿼리를 `left join SelfReport`로, count 그대로), 스터디 상세 `firstStudyDay`(`StudyDays`와 같은 `calendar.studyDayOf(createdAt)`), 내 스터디 목록 한 줄 `timezone`(스펙 변경 제안 1), `openapi.json` 갱신. 화면 7은 인정된 수동 인증 줄에서 한 번 더 묻고 철회(철회한 줄은 '철회함'), 화면 6은 만든 날과 그 전에 전날 링크 없음, 화면 2는 마감 `24:00` 표기(한국 시간 아닌 스터디만 시간대 안내)
