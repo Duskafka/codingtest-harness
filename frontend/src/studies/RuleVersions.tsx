@@ -14,6 +14,19 @@ export function latestRule(study: Study): RuleVersion {
   return study.upcomingRules.at(-1) ?? study.rule;
 }
 
+/**
+ * 1기가 시작하기 전인지. 서버는 오늘 스터디 일이 1기 시작일보다 앞이면 모든 항목을 1기 시작일부터 바꾸고, 그 버전이 첫 버전이 되어
+ * 예정된 변경 없이 지금 규칙이 된다 (R2, api.md 4.4 '규칙 변경'). 화면은 오늘 스터디 일을 모르니 기수 상태로 본다.
+ */
+export function beforeFirstSeason(study: Study): boolean {
+  return study.season.seq === 1 && study.season.status === 'SCHEDULED';
+}
+
+/** '1기 시작일(12월 7일)부터' */
+export function firstSeasonFromLabel(study: Study): string {
+  return `1기 시작일(${formatStudyDay(study.season.startDay)})부터`;
+}
+
 /** 규칙 요약 (R1 항목과 알림 시각). */
 export function RuleSummary({ rule }: { rule: RuleVersion }) {
   return (
@@ -58,7 +71,7 @@ export function UpcomingRules({ study }: { study: Study }) {
           <div key={version.id}>
             <p className="upcoming-from">{formatStudyDay(version.effectiveFrom)}부터</p>
             {changes.length === 0 ? (
-              <p className="muted">지금 규칙과 같아요.</p>
+              <p className="muted">{index === 0 ? '지금 규칙과 같아요.' : '앞 버전과 같아요.'}</p>
             ) : (
               <ul className="rule-lines">
                 {changes.map((change) => (

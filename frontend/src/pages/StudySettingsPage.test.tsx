@@ -12,6 +12,11 @@ type Detail = Schemas['StudyDetailResponse'];
 type Channel = Schemas['ChannelResponse'];
 
 const ownerStudy = studyDetail(1, '알고리즘 아침반', { memberCount: 3 });
+/** 1기가 시작한 스터디. 기본 fixture는 1기 시작 전(SCHEDULED)이다. */
+const activeStudy = studyDetail(1, '알고리즘 아침반', {
+  memberCount: 3,
+  season: { seq: 1, startDay: '2026-12-07', endDay: '2027-01-03', status: 'ACTIVE' },
+});
 const notRegistered: Channel = { registered: false, enabled: false, lastError: null };
 const registered: Channel = { registered: true, enabled: true, lastError: null };
 const today = studyDayStatus({
@@ -156,8 +161,8 @@ describe('스터디 설정 (화면 9)', () => {
       expect(await bodyOf(fake.requests, 'PUT', '/api/studies/1/rules')).toMatchObject({ basedOnRuleId: 501, dailyGoal: 3 });
     });
 
-    it('S16: 바꾼 항목이 다음 스터디 일부터인지 다음 기수부터인지 저장 전에 보여 주고, 바꾼 것이 없으면 저장하지 않는다 (R2)', async () => {
-      installFakeApi(settingsApi());
+    it('S16: 기수 중에는 바꾼 항목이 다음 스터디 일부터인지 다음 기수부터인지 저장 전에 보여 주고, 바꾼 것이 없으면 저장하지 않는다 (R2)', async () => {
+      installFakeApi(settingsApi(activeStudy));
       renderRoute(SETTINGS);
 
       const save = await screen.findByRole<HTMLButtonElement>('button', { name: '규칙 저장' });
@@ -176,9 +181,58 @@ describe('스터디 설정 (화면 9)', () => {
       expect(save.disabled).toBe(false);
     });
 
-    it('S16: 저장하면 예정된 변경과 적용 시작일을 보여 준다', async () => {
-      const saved = { ...ownerStudy, upcomingRules: [ruleVersion(503, '2026-12-13', { dailyGoal: 2 })] };
+    it('S16: 1기가 시작하기 전에는 바꾼 항목을 모두 1기 시작일부터로 보여 주고 첫날 길이는 말하지 않는다 (R2)', async () => {
+      installFakeApi(settingsApi(ownerStudy));
+      renderRoute(SETTINGS);
+
+      fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '2' } });
+      fireEvent.change(screen.getByLabelText('하루 기준 시각'), { target: { value: '02:00' } });
+
+      const groups = screen.getByRole('region', { name: '바꾸려는 규칙' });
+      expect(within(groups).getByText('1기 시작일(12월 7일)부터')).toBeTruthy();
+      expect(within(groups).getByText('하루 목표 1문제 → 2문제')).toBeTruthy();
+      expect(within(groups).getByText('하루 기준 시각 00:00 → 02:00')).toBeTruthy();
+      expect(within(groups).queryByText('다음 스터디 일부터')).toBeNull();
+      expect(within(groups).queryByText('다음 기수부터')).toBeNull();
+      // 1기 시작일부터 첫 버전이 되어 첫날도 새 기준 시각에 시작한다 (24시간)
+      expect(within(groups).queryByText(/첫날은/)).toBeNull();
+    });
+
+    it('S16: 1기가 시작하기 전에 저장하면 1기 시작일부터 바뀐다고 알린다', async () => {
+      const saved = { ...ownerStudy, rule: { ...ownerStudy.rule, id: 505, dailyGoal: 2 } };
       installFakeApi(settingsApi(ownerStudy, { 'PUT /api/studies/1/rules': saved }));
+      renderRoute(SETTINGS);
+
+      fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '2' } });
+      fireEvent.click(screen.getByRole('button', { name: '규칙 저장' }));
+
+      expect(await screen.findByText('규칙을 저장했어요. 1기 시작일(12월 7일)부터 바뀌어요.')).toBeTruthy();
+      expect(within(section('규칙')).getByText('바꾼 항목이 없어요.')).toBeTruthy();
+    });
+
+    it('S16: 예정된 변경이 이미 기준 시각을 바꿨으면 첫날 길이는 지금 기준 시각과 비교한다 (R2)', async () => {
+      const scheduled = { ...activeStudy, upcomingRules: [ruleVersion(601, '2027-01-04', { dayBoundary: '02:00' })] };
+      installFakeApi(settingsApi(scheduled));
+      renderRoute(SETTINGS);
+
+      const boundary = await screen.findByLabelText<HTMLInputElement>('하루 기준 시각');
+      expect(boundary.value).toBe('02:00');
+      fireEvent.change(boundary, { target: { value: '03:00' } });
+
+      const groups = screen.getByRole('region', { name: '바꾸려는 규칙' });
+      expect(within(groups).getByText('하루 기준 시각 02:00 → 03:00')).toBeTruthy();
+      // 지난 기수 마지막 날은 지금 기준 시각(00:00)으로 끝난다: 24 + 3 - 0
+      expect(within(groups).getByText('새 기준 시각이 적용되는 첫날은 27시간이에요.')).toBeTruthy();
+
+      // 지금 기준 시각으로 되돌리면 예정된 변경을 취소하는 것이라 첫날 길이가 바뀌지 않는다
+      fireEvent.change(boundary, { target: { value: '00:00' } });
+      expect(within(groups).getByText('하루 기준 시각 02:00 → 00:00')).toBeTruthy();
+      expect(within(groups).queryByText(/첫날은/)).toBeNull();
+    });
+
+    it('S16: 저장하면 예정된 변경과 적용 시작일을 보여 준다', async () => {
+      const saved = { ...activeStudy, upcomingRules: [ruleVersion(503, '2026-12-13', { dailyGoal: 2 })] };
+      installFakeApi(settingsApi(activeStudy, { 'PUT /api/studies/1/rules': saved }));
       renderRoute(SETTINGS);
 
       fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '2' } });
@@ -476,7 +530,7 @@ describe('스터디 설정 (화면 9)', () => {
       expect(requestsOf(fake.requests, 'PATCH', '/api/studies/1')).toHaveLength(0);
     });
 
-    it('S16: 넘길 사람이 이미 나갔으면(400) 서버 안내를 보여 주고 멤버 목록을 다시 불러온다', async () => {
+    it('S16: 넘길 사람이 이미 나갔으면(400) 서버 안내를 보여 주고, 그 사람을 목록과 넘길 사람에서 뺀다', async () => {
       const fake = installFakeApi(
         settingsApi(ownerStudy, {
           'PATCH /api/studies/1': () => problem(400, '위임할 사람이 이 스터디의 멤버가 아니에요.'),
@@ -490,9 +544,11 @@ describe('스터디 설정 (화면 9)', () => {
       fireEvent.click(within(members).getByRole('button', { name: '넘기기' }));
 
       expect(await within(members).findByText('위임할 사람이 이 스터디의 멤버가 아니에요.')).toBeTruthy();
-      await waitFor(() => {
-        expect(requestsOf(fake.requests, 'GET', '/api/studies/1/today')).toHaveLength(2);
-      });
+      // 오늘 현황 명단에는 오늘 나간 사람도 남아 있어(R14) 다시 받아도 같다. 400을 받은 사람은 화면에서 뺀다
+      const select = within(members).getByLabelText<HTMLSelectElement>('새 방장');
+      expect(Array.from(select.options).map((option) => option.text)).toEqual(['octo-two']);
+      expect(within(within(members).getByRole('list', { name: '멤버' })).queryByText('octo-friend')).toBeNull();
+      expect(await bodyOf(fake.requests, 'PATCH', '/api/studies/1')).toEqual({ ownerUserId: 8 });
     });
 
     it('S16: 넘길 멤버가 없으면 초대 링크로 멤버를 먼저 모으라고 안내한다', async () => {

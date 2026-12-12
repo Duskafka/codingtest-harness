@@ -131,7 +131,7 @@ function LeaveStudy({ study }: { study: Study }) {
         </p>
       ) : confirming ? (
         <div className="withdraw-confirm">
-          <p>정말 나갈까요? 오늘은 지금까지 센 풀이로 판정하고, 나간 뒤에 푼 문제는 세지 않아요. 다시 들어오려면 새 초대 링크가 필요해요.</p>
+          <p>정말 나갈까요? 나간 뒤에 푼 문제는 세지 않아요. 오늘이 판정하는 날이면 나가기 전까지 센 풀이로 판정해요. 다시 들어오려면 초대 링크가 필요해요.</p>
           <div className="actions">
             <button
               type="button"

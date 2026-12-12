@@ -15,7 +15,14 @@ import {
   useStudyToday,
 } from '../studies/queries';
 import { RuleEditor, ruleValuesOf, type RuleValues } from '../studies/RuleEditor';
-import { APPLY_FROM_LABEL, latestRule, RuleApplyNote, UpcomingRules } from '../studies/RuleVersions';
+import {
+  APPLY_FROM_LABEL,
+  beforeFirstSeason,
+  firstSeasonFromLabel,
+  latestRule,
+  RuleApplyNote,
+  UpcomingRules,
+} from '../studies/RuleVersions';
 import { firstDayLengthText, ruleChanges, timeZoneNote, type ApplyFrom } from '../studies/ruleText';
 import { StudyNotFound } from '../studies/StudyNotFound';
 import { myStudiesQueryKey } from './MyStudiesPage';
@@ -190,7 +197,7 @@ function NameSection({ study }: { study: Study }) {
  * 규칙 바꾸기 (PUT /api/studies/{id}/rules, api.md 4.4 '규칙 변경', S16 만들 것 2-5).
  * 폼은 마지막 예정 버전(없으면 지금 규칙)으로 채우고 그 id를 basedOnRuleId로 보낸다. 409면 상세를 다시 불러온다.
  * 마지막 버전이 바뀌었으면(다른 탭·새 방장) 새 값으로 다시 채우고 확인을 부탁한다. 그대로면(1기 첫날이 이미 시작되는 기준 시각, R2)
- * 입력을 두고 서버 안내만 보인다. 저장 전에 바뀐 항목이 언제부터 적용되는지(R2) 보여 준다.
+ * 입력을 두고 서버 안내만 보인다. 저장 전에 바뀐 항목이 언제부터 적용되는지(R2) 보여 준다. 1기 전이면 모두 1기 시작일부터다.
  */
 function RulesSection({ study }: { study: Study }) {
   const queryClient = useQueryClient();
@@ -212,7 +219,12 @@ function RulesSection({ study }: { study: Study }) {
     onSuccess: (updated) => {
       queryClient.setQueryData(studyDetailQueryKey(study.id), updated);
       refill(latestRule(updated));
-      setNotice({ tone: 'good', text: '규칙을 저장했어요. 예정된 규칙 변경에 적힌 날부터 바뀌어요.' });
+      setNotice({
+        tone: 'good',
+        text: beforeFirstSeason(updated)
+          ? `규칙을 저장했어요. ${firstSeasonFromLabel(updated)} 바뀌어요.`
+          : '규칙을 저장했어요. 예정된 규칙 변경에 적힌 날부터 바뀌어요.',
+      });
     },
     onError: async (error) => {
       refreshIfNotOwner(queryClient, study.id, error);
@@ -248,7 +260,16 @@ function RulesSection({ study }: { study: Study }) {
     save.reset();
   };
   const changes = ruleChanges(basedOn, form);
-  const firstDay = firstDayLengthText(basedOn, form);
+  const preSeason = beforeFirstSeason(study);
+  // 1기 전이면 1기 시작일이 첫 버전이라 첫날도 새 기준 시각에 시작한다(24시간). 기수 중에는 지난 기수 마지막 날이 지금 규칙의
+  // 기준 시각으로 끝나니(R2), 예정된 변경이 이미 기준 시각을 바꿨어도 지금 규칙과 비교한다.
+  const firstDay = preSeason || form.dayBoundary === basedOn.dayBoundary ? null : firstDayLengthText(study.rule, form);
+  const groups = preSeason
+    ? [{ label: firstSeasonFromLabel(study), lines: changes }]
+    : (['NEXT_DAY', 'NEXT_SEASON'] as const satisfies readonly ApplyFrom[]).map((from) => ({
+        label: APPLY_FROM_LABEL[from],
+        lines: changes.filter((change) => change.from === from),
+      }));
   return (
     <section className="settings-section" aria-labelledby="rules-heading">
       <h2 id="rules-heading">규칙</h2>
@@ -270,19 +291,18 @@ function RulesSection({ study }: { study: Study }) {
           {changes.length === 0 ? (
             <p className="muted">바꾼 항목이 없어요.</p>
           ) : (
-            (['NEXT_DAY', 'NEXT_SEASON'] as const satisfies readonly ApplyFrom[]).map((from) => {
-              const lines = changes.filter((change) => change.from === from);
-              return lines.length === 0 ? null : (
-                <div key={from}>
-                  <p>{APPLY_FROM_LABEL[from]}</p>
+            groups.map(({ label, lines }) =>
+              lines.length === 0 ? null : (
+                <div key={label}>
+                  <p>{label}</p>
                   <ul className="rule-lines">
                     {lines.map((change) => (
                       <li key={change.text}>{change.text}</li>
                     ))}
                   </ul>
                 </div>
-              );
-            })
+              ),
+            )
           )}
           {firstDay !== null ? <p className="hint">{`새 기준 시각이 적용되는 첫날은 ${firstDay}이에요.`}</p> : null}
         </section>
@@ -538,7 +558,11 @@ function MembersSection({ study, onDelegated }: { study: Study; onDelegated: (lo
   const queryClient = useQueryClient();
   const meId = useMe().data?.id;
   const today = useStudyToday(study.id);
-  const candidates = (today.data?.members ?? []).filter((member) => member.userId !== meId && member.role !== 'OWNER');
+  // 오늘 현황 명단에는 오늘 나간 사람도 남아 있고(R14) 다시 받아도 다음 스터디 일까지 같다. 넘기기가 400이면 그 사람은 지금
+  // 멤버가 아니라서(본문이 ownerUserId뿐이면 서버의 400은 이것뿐) 목록과 넘길 사람에서 뺀다
+  const [notMembers, setNotMembers] = useState<ReadonlySet<number>>(() => new Set());
+  const members = (today.data?.members ?? []).filter((member) => !notMembers.has(member.userId));
+  const candidates = members.filter((member) => member.userId !== meId && member.role !== 'OWNER');
   const [chosen, setChosen] = useState<number | null>(null);
   const [confirming, setConfirming] = useState(false);
   const target = candidates.find((member) => member.userId === chosen) ?? candidates[0];
@@ -561,9 +585,12 @@ function MembersSection({ study, onDelegated }: { study: Study; onDelegated: (lo
         queryClient.invalidateQueries({ queryKey: myStudiesQueryKey }),
       ]);
     },
-    onError: (error) => {
+    onError: (error, member) => {
       setConfirming(false);
       refreshIfNotOwner(queryClient, study.id, error);
+      if (error instanceof ApiError && error.status === 400) {
+        setNotMembers((current) => new Set(current).add(member.userId));
+      }
       void today.refetch();
     },
   });
@@ -591,7 +618,7 @@ function MembersSection({ study, onDelegated }: { study: Study; onDelegated: (lo
       {today.data !== undefined ? (
         <>
           <ul className="member-list" aria-label="멤버">
-            {today.data.members.map((member) => (
+            {members.map((member) => (
               <li key={member.userId} className="member">
                 {member.avatarUrl ? (
                   <img className="avatar" src={member.avatarUrl} alt="" width={32} height={32} />

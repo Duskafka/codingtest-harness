@@ -64,6 +64,21 @@ describe('스터디 상세 (/studies/{id}, 규칙 변경 알림의 화면 경로
     expect(within(upcoming).getByText('하루 기준 시각이 바뀌어 1월 4일 하루는 26시간이에요.')).toBeTruthy();
   });
 
+  it('S16: 예정 버전이 앞 예정 버전과 같으면 앞 버전과 같다고 쓴다', async () => {
+    installFakeApi(
+      detailApi({
+        ...memberStudy,
+        upcomingRules: [ruleVersion(502, '2026-12-13', { dailyGoal: 2 }), ruleVersion(503, '2027-01-04', { dailyGoal: 2 })],
+      }),
+    );
+
+    renderRoute(DETAIL);
+
+    const upcoming = await screen.findByRole('region', { name: '예정된 규칙 변경' });
+    expect(await within(upcoming).findByText('앞 버전과 같아요.')).toBeTruthy();
+    expect(within(upcoming).queryByText('지금 규칙과 같아요.')).toBeNull();
+  });
+
   it('S16: 하루 기준 시각을 앞당기면 그날 하루가 24시간보다 짧다고 알린다 (R2 18~30시간)', async () => {
     installFakeApi(
       detailApi({
@@ -114,6 +129,9 @@ describe('스터디 상세 (/studies/{id}, 규칙 변경 알림의 화면 경로
 
     fireEvent.click(await screen.findByRole('button', { name: '스터디 나가기' }));
     expect(screen.getByText(/정말 나갈까요\?/)).toBeTruthy();
+    // 오늘이 판정하는 날일 때만 그날을 판정한다 (R9, R14). 초대 링크는 만료·사용 횟수 안에서 다시 쓸 수 있다
+    expect(screen.getByText(/오늘이 판정하는 날이면 나가기 전까지 센 풀이로 판정해요/)).toBeTruthy();
+    expect(screen.getByText(/다시 들어오려면 초대 링크가 필요해요/)).toBeTruthy();
     expect(find(fake.requests, 'DELETE', '/api/studies/1/members/me')).toBeUndefined();
     fireEvent.click(screen.getByRole('button', { name: '나가기' }));
 
