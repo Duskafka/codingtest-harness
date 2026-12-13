@@ -8,7 +8,7 @@
 - 사람이 정한 것 (2026-12-13, 지시 "다음 단계 진행해" 뒤 계획 승인): 인계 기록의 '다음'대로 이 fix PR. 제외 목록 처리는 승인한 계획(다시 받은 명단이 나갔다고 알려 준 뒤 `active`를 따름)에서 spec-reviewer 지적으로 바꿈(에이전트 판단, PR 판단 기록). 따르는 스펙은 #85 제안 1 "(가) active 필드", #86 열린 질문 1 "(나) 늘 지금 멤버인지"
 - 다음: PR 검토·병합(사람) → 새 세션 S16 묶음 6: 화면 10 알림 설정(푸시 허용, iOS 홈 화면 안내, 기기 안 테스트 알림) + 서비스 워커·매니페스트·아이콘·알림 권한(만들 것 3·4, `check-dist.mjs` 허용 목록, `sw.js`·`index.html` 캐시 안 함 수용 기준) → 카카오 공유(H-06)
 - 막힌 것: 없음. 참고: 워커가 바뀐 뒤 dockerd가 "failed to save containerd pid to disk: process with PID 460 is still running"으로 뜨지 않으면, 그 PID가 없는 것을 확인하고 `/var/run/docker/containerd/containerd.pid`만 지운 뒤 `CLAUDE_CODE_REMOTE=true bash scripts/cloud-session-setup.sh`
-- PR: (열면 적음)
+- PR: #88
 
 ## 2026-12-13 S16 PR #86 열린 질문 결정 반영 (docs PR, 단계 진행 아님)
 - 한 일: PR #86이 열린 질문 두 개를 정하지 않은 채 병합돼, 사람이 정한 것을 반영함. 열린 질문 1: api.md 4.4 '현황 멤버가 지금 멤버인지'를 그날 상세(`/days/{date}`)까지 넓히고 `active`는 날과 상관없이 지금 멤버인지로 적음. 열린 질문 2: 스펙을 바꾸지 않음(기수 중 규칙 변경의 `rule` ID 유지는 적지 않음. 화면 9는 지금처럼 1기 `SCHEDULED`와 `rule` ID를 함께 봄). 전체 기록이 16개가 되어 가장 오래된 전체 기록(#47)을 한 줄로 줄임
