@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { useState, type SyntheticEvent } from 'react';
+import { useCallback, useState, useSyncExternalStore, type SyntheticEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { api, ApiError, unwrap, type Schemas } from '../api/client';
 import { useMe } from '../auth/useMe';
@@ -32,7 +32,6 @@ import { myStudiesQueryKey } from './MyStudiesPage';
 
 type Study = Schemas['StudyDetailResponse'];
 type Channel = Schemas['ChannelResponse'];
-type StudyDayStatus = Schemas['StudyDayStatusResponse'];
 
 const TITLE = '스터디 설정';
 const STUDY_NAME_MAX = 50;
@@ -669,19 +668,24 @@ function savedText(updated: Study, currentRuleId: number): string {
 /**
  * 멤버와 방장 넘기기 (PATCH /api/studies/{id}의 ownerUserId). 멤버 목록 API가 없어 오늘 현황의 멤버 중 지금 멤버(`active`)를 쓴다.
  * 오늘 현황에는 오늘 나간 사람도 남아 있지만(R14) 거짓이라 목록과 넘길 사람에서 빠진다 (api.md 4.4 '현황 멤버가 지금 멤버인지').
- * 받은 뒤에 나간 사람에게 넘기면 서버가 400을 준다: 안내하고 그 사람을 뺀다. 넘기면 되돌리려면 새 방장이 다시 넘겨야 해서 한 번 더
+ * 받은 뒤에 나간 사람에게 넘기면 서버가 400을 준다: 안내하고 400 뒤에 명단을 새로 받을 때까지 그 사람을 뺀다. 넘기면 되돌리려면 새 방장이 다시 넘겨야 해서 한 번 더
  * 묻는다. 멤버 내보내기는 P2라 없다.
  */
 function MembersSection({ study, onDelegated }: { study: Study; onDelegated: (login: string) => void }) {
   const queryClient = useQueryClient();
   const meId = useMe().data?.id;
   const today = useStudyToday(study.id);
-  // 넘기기가 400이면 그 사람은 받은 뒤에 나가 지금 멤버가 아니라서(본문이 ownerUserId뿐이면 서버의 400은 이것뿐) 그때 보이던 명단이
-  // 그대로인 동안 목록과 넘길 사람에서 뺀다. 명단을 새로 받으면 active가 정한다: 나갔으면 빠지고, 그사이 다시 가입했으면 보인다.
-  // 다시 받은 내용이 같으면 TanStack Query가 같은 참조를 돌려줘(structural sharing) 계속 뺀다
-  const [notMembers, setNotMembers] = useState<ReadonlyMap<number, StudyDayStatus>>(() => new Map());
+  const todayKey = studyTodayQuery(study.id).queryKey;
+  // 오늘 현황을 받아 성공한 횟수. 내용이 같아 data 참조가 그대로여도(structural sharing) 오르고, 받기가 실패하면 오르지 않는다.
+  // useQuery 결과에는 없어 쿼리 캐시에서 읽는다
+  const subscribeToday = useCallback((onChange: () => void) => queryClient.getQueryCache().subscribe(onChange), [queryClient]);
+  const todayUpdates = useSyncExternalStore(subscribeToday, () => queryClient.getQueryState(todayKey)?.dataUpdateCount ?? 0);
+  // 넘기기가 400이면 그 사람은 받은 뒤에 나가 지금 멤버가 아니라서(본문이 ownerUserId뿐이면 서버의 400은 이것뿐) 400 뒤에 명단을
+  // 새로 받을 때까지 목록과 넘길 사람에서 뺀다(받기가 실패하면 계속 뺀다). 400 뒤의 받기는 400 뒤에 시작해(진행 중이던 받기는
+  // refetch가 취소한다) 그 명단의 active는 400 뒤의 멤버십이다: 나갔으면 빠지고, 그사이 다시 가입했으면 내용이 같아도 보인다
+  const [notMembers, setNotMembers] = useState<ReadonlyMap<number, number>>(() => new Map());
   const members = (today.data?.members ?? []).filter(
-    (member) => member.active && notMembers.get(member.userId) !== today.data,
+    (member) => member.active && notMembers.get(member.userId) !== todayUpdates,
   );
   const candidates = members.filter((member) => member.userId !== meId && member.role !== 'OWNER');
   const [chosen, setChosen] = useState<number | null>(null);
@@ -712,10 +716,11 @@ function MembersSection({ study, onDelegated }: { study: Study; onDelegated: (lo
     onError: (error, member) => {
       setConfirmingId(null);
       refreshIfNotOwner(queryClient, study.id, error);
-      // 캐시에 이미 들어온 명단(아직 그리지 않았어도)에 묶어, 그 뒤에 받은 명단부터 active가 정하게 한다
-      const shown = queryClient.getQueryData(studyTodayQuery(study.id).queryKey);
-      if (error instanceof ApiError && error.status === 400 && shown !== undefined) {
-        setNotMembers((current) => new Map(current).set(member.userId, shown));
+      // 캐시에 이미 들어온 명단(아직 그리지 않았어도)까지의 받은 횟수에 묶어, 그 뒤에 성공한 받기부터 active가 정하게 한다
+      const shown = queryClient.getQueryState(todayKey);
+      if (error instanceof ApiError && error.status === 400 && shown?.data !== undefined) {
+        const shownUpdates = shown.dataUpdateCount;
+        setNotMembers((current) => new Map(current).set(member.userId, shownUpdates));
       }
       void today.refetch();
     },
