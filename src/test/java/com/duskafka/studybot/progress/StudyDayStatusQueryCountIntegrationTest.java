@@ -24,6 +24,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 
 /**
  * 오늘 현황의 쿼리 수가 멤버 수와 상관없이 일정한지 (S10 수용 기준 2, architecture.md 6장 ⑤). Hibernate 통계의 준비한 문장 수
@@ -124,6 +125,34 @@ class StudyDayStatusQueryCountIntegrationTest {
 
 		long forThree = statementsForToday(small[0], small[1], 3);
 		long forThirty = statementsForToday(large[0], large[1], 30);
+
+		assertThat(forThree).as("멤버 3명일 때 준비한 문장 수").isPositive();
+		assertThat(forThirty).as("멤버 30명일 때 준비한 문장 수 (3명일 때 %d)", forThree).isEqualTo(forThree);
+	}
+
+	/** 지난 날 상세를 한 번 부르고 Hibernate가 준비한 문장 수를 돌려준다. 멤버마다 {@code active}가 있는지도 본다. */
+	private long statementsForDay(long userId, long studyId, LocalDate studyDay, int expectedMembers) {
+		statistics.clear();
+		statistics.setStatisticsEnabled(true);
+		MvcTestResult result = api.get(userId, "/api/studies/{studyId}/days/{date}", studyId, studyDay.toString());
+		statistics.setStatisticsEnabled(false);
+		assertThat(result).hasStatus(HttpStatus.OK);
+		JsonNode members = TestApi.json(result).get("members");
+		assertThat(members.size()).isEqualTo(expectedMembers);
+		members.forEach(member -> assertThat(member.path("active").isBoolean()).as("active: %s", member).isTrue());
+		return statistics.getPrepareStatementCount();
+	}
+
+	@Test
+	@DisplayName("S16: 지난 날 상세의 쿼리 수도 멤버 3명과 30명에서 같다. 지금 멤버인지(active)는 한 번에 읽는다 (api.md 4.4)")
+	void dayQueryCountDoesNotGrowWithMembers() {
+		long[] small = studyWithMembers(3, "s16-dq3");
+		long[] large = studyWithMembers(30, "s16-dq30");
+		clock.setInstant(seoul(NOV_20.plusDays(1), 12, 0));
+		statementsForDay(small[0], small[1], NOV_20, 3);
+
+		long forThree = statementsForDay(small[0], small[1], NOV_20, 3);
+		long forThirty = statementsForDay(large[0], large[1], NOV_20, 30);
 
 		assertThat(forThree).as("멤버 3명일 때 준비한 문장 수").isPositive();
 		assertThat(forThirty).as("멤버 30명일 때 준비한 문장 수 (3명일 때 %d)", forThree).isEqualTo(forThree);

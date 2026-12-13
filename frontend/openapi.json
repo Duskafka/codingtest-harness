@@ -1462,6 +1462,9 @@
       "MemberResponse" : {
         "type" : "object",
         "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
           "avatarUrl" : {
             "type" : [ "string", "null" ]
           },
@@ -1512,7 +1515,7 @@
             "format" : "int64"
           }
         },
-        "required" : [ "exemptionUsed", "login", "role", "solvedCount", "status", "userId" ]
+        "required" : [ "active", "exemptionUsed", "login", "role", "solvedCount", "status", "userId" ]
       },
       "MySolveResponse" : {
         "type" : "object",

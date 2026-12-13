@@ -78,17 +78,20 @@ final class StudyDayResponses {
 	 * @param failCount 그날이 속한 기수에 실패로 판정된 날 수(지금까지). 모든 멤버에게 보인다. 기수 밖이거나 벌금 방식이 {@code NONE}이면
 	 * {@code null} (S12 만들 것 7, 2.3 '미인증 횟수 × 금액 표시')
 	 * @param fineTotal 실패 횟수 × 실패 한 번의 금액(원). 보증금 환급 방식이면 보증금에서 깎일 금액이다. {@code failCount}가 없으면 {@code null}
+	 * @param active 날과 상관없이 지금 이 스터디의 멤버인지. {@code members}에는 그날이나 그 뒤에 나간 사람도 남는데 그 사람은 거짓이고,
+	 * 나갔다가 다시 가입했으면 참이다. 방장 넘기기(화면 9)의 후보는 오늘 현황에서 참인 멤버 중 방장 자신을 뺀 사람이다 (api.md 4.4 '현황
+	 * 멤버가 지금 멤버인지')
 	 */
 	record MemberResponse(long userId, String login, @Nullable String avatarUrl, MembershipRole role,
 			MemberDayStatus status, @Nullable ExemptReason exemptReason, boolean exemptionUsed, int solvedCount,
 			@Nullable JudgmentResult result, @Nullable Integer exemptionsRemaining, @Nullable Double selfReportRatio,
-			@Nullable Integer failCount, @Nullable Integer fineTotal) {
+			@Nullable Integer failCount, @Nullable Integer fineTotal, boolean active) {
 
 		static MemberResponse from(MemberStatus member) {
 			return new MemberResponse(member.userId(), member.login(), member.avatarUrl(), member.role(),
 					member.progress().status(), member.progress().exemptReason(), member.exemptionUsed(),
 					member.solvedCount(), member.result(), member.exemptionsRemaining(), member.selfReportRatio(),
-					member.failCount(), member.fineTotal());
+					member.failCount(), member.fineTotal(), member.active());
 		}
 
 	}

@@ -3,6 +3,7 @@ package com.duskafka.studybot.study;
 import com.duskafka.studybot.common.error.ForbiddenException;
 import com.duskafka.studybot.common.error.NotFoundException;
 import com.duskafka.studybot.study.persistence.MembershipRepository;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -56,6 +57,15 @@ public class StudyAccess {
 	@Transactional(readOnly = true)
 	public boolean isActiveMember(long studyId, long userId) {
 		return this.membershipRepository.findByStudyIdAndUserIdAndLeftAtIsNull(studyId, userId).isPresent();
+	}
+
+	/**
+	 * 지금 탈퇴하지 않은 멤버(방장 포함)의 사용자 ID. 지난 날 현황에서 멤버마다 지금 멤버인지를 한 번에 정한다 (api.md 4.4 '현황 멤버가 지금
+	 * 멤버인지', 사람이 정함 2026-12-13 PR #86 열린 질문 1 "(나) 늘 지금 멤버인지").
+	 */
+	@Transactional(readOnly = true)
+	public Set<Long> activeMemberIds(long studyId) {
+		return Set.copyOf(this.membershipRepository.findActiveUserIds(studyId));
 	}
 
 	/** 방장인지 확인한다. 멤버가 아니면 404, 멤버지만 방장이 아니면 403. */
