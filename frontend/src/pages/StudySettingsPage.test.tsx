@@ -950,12 +950,9 @@ describe('스터디 설정 (화면 9)', () => {
       expect(todayCalls).toBe(3);
     });
 
-    it('S16: 400 뒤 다시 받는 동안에는 그 사람을 빼고, 내용이 바뀐 명단이 그사이 다시 가입했다고(참) 하면 다시 보인다', async () => {
+    it('S16: 400 뒤 다시 받는 동안에는 그 사람을 빼고, 다시 받은 명단이 그사이 다시 가입했다고(참) 하면 내용이 400 때와 같아도 다시 보인다', async () => {
       let todayCalls = 0;
       const refetched = deferred();
-      const owner = dayMember(me.id, me.githubLogin, { role: 'OWNER' });
-      // 내용이 400 때와 다른 명단이다. 같으면 같은 참조라 계속 뺀다(기존 400 테스트)
-      const friendBack = studyDayStatus({ members: [owner, dayMember(8, 'octo-friend', { solvedCount: 1 }), dayMember(9, 'octo-two')] });
       installFakeApi(
         settingsApi(ownerStudy, {
           'GET /api/studies/1/today': () => {
@@ -979,8 +976,8 @@ describe('스터디 설정 (화면 9)', () => {
       });
       expect(options()).toEqual(['octo-two']);
 
-      // 고른 뒤 나갔다가 다시 받기가 오기 전에 다시 가입했다
-      refetched.resolve(json(friendBack));
+      // 고른 뒤 나갔다가 다시 받기가 오기 전에 같은 날 다시 가입했고 다른 변화는 없다: 다시 받은 명단이 400 때와 내용이 같다
+      refetched.resolve(json(today));
 
       await waitFor(() => {
         expect(options()).toEqual(['octo-friend', 'octo-two']);
@@ -1019,9 +1016,50 @@ describe('스터디 설정 (화면 9)', () => {
       expect(requestsOf(fake.requests, 'PATCH', '/api/studies/1')).toHaveLength(0);
     });
 
+    it('S16: 400 뒤 다시 받기가 실패하면 그 사람을 계속 뺀다', async () => {
+      let todayCalls = 0;
+      installFakeApi(
+        settingsApi(ownerStudy, {
+          'GET /api/studies/1/today': () => {
+            todayCalls += 1;
+            return todayCalls === 1 ? json(today) : problem(500, '잠시 뒤 다시 시도해 주세요.');
+          },
+          'PATCH /api/studies/1': () => problem(400, '위임할 사람이 이 스터디의 멤버가 아니에요.'),
+        }),
+      );
+      const { queryClient } = renderRoute(SETTINGS);
+
+      const members = await screen.findByRole('region', { name: '멤버와 방장 넘기기' });
+      const options = () =>
+        Array.from(within(members).getByLabelText<HTMLSelectElement>('새 방장').options).map((option) => option.text);
+      await within(members).findByLabelText('새 방장');
+      fireEvent.click(within(members).getByRole('button', { name: '방장 넘기기' }));
+      fireEvent.click(within(members).getByRole('button', { name: '넘기기' }));
+      expect(await within(members).findByText('위임할 사람이 이 스터디의 멤버가 아니에요.')).toBeTruthy();
+      // 400 뒤에 다시 받기가 실패할 때까지 기다린다. 받은 명단은 400 때 그대로다
+      await waitFor(() => {
+        expect(queryClient.getQueryState(studyDayQueryKey(1, 'today'))?.errorUpdateCount).toBe(1);
+      });
+
+      expect(options()).toEqual(['octo-two']);
+      expect(within(within(members).getByRole('list', { name: '멤버' })).queryByText('octo-friend')).toBeNull();
+    });
+
     it('S16: 넘길 사람이 이미 나갔으면(400) 서버 안내를 보여 주고, 그 사람을 목록과 넘길 사람에서 뺀다', async () => {
+      let todayCalls = 0;
+      const friendLeft = studyDayStatus({
+        members: [
+          dayMember(me.id, me.githubLogin, { role: 'OWNER' }),
+          dayMember(8, 'octo-friend', { active: false }),
+          dayMember(9, 'octo-two'),
+        ],
+      });
       const fake = installFakeApi(
         settingsApi(ownerStudy, {
+          'GET /api/studies/1/today': () => {
+            todayCalls += 1;
+            return json(todayCalls === 1 ? today : friendLeft);
+          },
           'PATCH /api/studies/1': () => problem(400, '위임할 사람이 이 스터디의 멤버가 아니에요.'),
         }),
       );
@@ -1033,7 +1071,7 @@ describe('스터디 설정 (화면 9)', () => {
       fireEvent.click(within(members).getByRole('button', { name: '넘기기' }));
 
       expect(await within(members).findByText('위임할 사람이 이 스터디의 멤버가 아니에요.')).toBeTruthy();
-      // 오늘 현황 명단에는 오늘 나간 사람도 남아 있어(R14) 다시 받아도 같다. 400을 받은 사람은 화면에서 뺀다
+      // 오늘 현황 명단에는 오늘 나간 사람도 남아 있고(R14) 다시 받으면 거짓이다. 400을 받은 사람은 화면에서 뺀다
       const select = within(members).getByLabelText<HTMLSelectElement>('새 방장');
       expect(Array.from(select.options).map((option) => option.text)).toEqual(['octo-two']);
       expect(within(within(members).getByRole('list', { name: '멤버' })).queryByText('octo-friend')).toBeNull();
