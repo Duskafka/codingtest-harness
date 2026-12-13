@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { api, ApiError, unwrap, type Schemas } from '../api/client';
 import { useMe } from '../auth/useMe';
-import { ErrorNotice, Loading } from '../components/Notice';
+import { browser } from '../browser';
+import { ErrorNotice, Loading, StaleNotice } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
 import { problemTitle } from '../solves/solveText';
 import { dayStatusLabel, progressText } from '../studies/myDay';
@@ -117,14 +118,7 @@ function StudyDayView({
         {study.myRole === 'OWNER' ? <Link to={`/studies/${String(study.id)}/settings`}>스터디 설정</Link> : null}
       </p>
       {stale ? (
-        <div className="notice notice-error stack" role="alert">
-          <p>현황을 새로 불러오지 못했어요. 아래는 마지막으로 받은 내용이라 지금과 다를 수 있어요.</p>
-          <div className="actions">
-            <button type="button" className="button button-quiet" onClick={onRetry}>
-              다시 불러오기
-            </button>
-          </div>
-        </div>
+        <StaleNotice text="현황을 새로 불러오지 못했어요. 아래는 마지막으로 받은 내용이라 지금과 다를 수 있어요." onRetry={onRetry} />
       ) : null}
       <p className="day-times">
         {day.today ? `마감 ${clock(day.endsAt)} · 유예 ${clock(day.graceEndsAt)}까지 ` : `마감 ${clock(day.endsAt)} `}
@@ -332,7 +326,7 @@ function ShareCopy({ studyId }: { studyId: number }) {
       const card = unwrap(
         await api.GET('/api/studies/{studyId}/share-card', { params: { path: { studyId }, query: { type: 'today' } } }),
       );
-      return { text: card.text, copied: await copyText(card.text) };
+      return { text: card.text, copied: await browser.copyText(card.text) };
     },
     onMutate: () => {
       setManual(null);
@@ -377,15 +371,6 @@ function ShareCopy({ studyId }: { studyId: number }) {
       {share.isError ? <ErrorNotice error={share.error} fallback="공유 문구를 받지 못했어요. 다시 눌러 주세요." /> : null}
     </div>
   );
-}
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /** 그날 센 풀이 중 최근 것 (서버가 50개까지, 수신 시각이 늦은 것부터). */

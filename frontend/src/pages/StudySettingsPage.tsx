@@ -3,7 +3,7 @@ import { useState, type SyntheticEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { api, ApiError, unwrap, type Schemas } from '../api/client';
 import { useMe } from '../auth/useMe';
-import { ErrorNotice, Loading } from '../components/Notice';
+import { ErrorNotice, Loading, STALE_DETAIL, StaleNotice } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
 import { InviteLink } from '../studies/InviteLink';
 import {
@@ -60,13 +60,11 @@ function StudySettings() {
   const detail = useStudyDetail(studyId ?? 0, studyId !== null);
   // 방장을 넘기면 이 화면이 방장이 아닌 화면으로 바뀐다. 넘긴 결과는 여기 두어 바뀐 화면에서도 보인다
   const [delegatedTo, setDelegatedTo] = useState<string | null>(null);
-  if (studyId === null) {
+  // 받아 둔 상세가 있어도 다시 받을 때 404면(탈퇴 등) 더 볼 수 없는 스터디다 (CodeRabbit 리뷰)
+  if (studyId === null || (detail.error instanceof ApiError && detail.error.status === 404)) {
     return <StudyNotFound title={TITLE} />;
   }
   if (detail.isLoadingError) {
-    if (detail.error instanceof ApiError && detail.error.status === 404) {
-      return <StudyNotFound title={TITLE} />;
-    }
     return (
       <section className="page">
         <h1>{TITLE}</h1>
@@ -86,6 +84,15 @@ function StudySettings() {
           <h1>{study.name}</h1>
         </div>
       </div>
+      {detail.isRefetchError ? (
+        <StaleNotice
+          text={STALE_DETAIL}
+          onRetry={() => {
+            void detail.refetch();
+          }}
+          retrying={detail.isFetching}
+        />
+      ) : null}
       <div className="actions">
         <Link className="button button-quiet" to={`/studies/${String(study.id)}`}>
           스터디 상세
@@ -476,6 +483,16 @@ function DiscordSection({ studyId }: { studyId: number }) {
         등록하면 마감 전 현황과 판정 결과를 이 채널에 자동으로 올려요. 디스코드 채널 설정의 연동 → 웹후크에서 만든 주소를 붙여 넣어요.
       </p>
       {status.isPending ? <Loading /> : null}
+      {status.isError && channel !== undefined ? (
+        // 받아 둔 상태가 있는데 다시 받기(테스트 게시 실패 뒤 등)가 실패했다. 옛 상태가 지금처럼 보이지 않게 알린다 (CodeRabbit 리뷰)
+        <StaleNotice
+          text="디스코드 채널 상태를 새로 불러오지 못했어요. 아래는 마지막으로 받은 상태예요."
+          onRetry={() => {
+            void status.refetch();
+          }}
+          retrying={status.isFetching}
+        />
+      ) : null}
       {status.isError && channel === undefined ? (
         <div className="stack">
           <p className="notice notice-error" role="alert">

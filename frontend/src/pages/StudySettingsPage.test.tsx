@@ -1,8 +1,8 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Schemas } from '../api/client';
 import { dayMember, defaultRule, me, studyDayStatus, studyDetail } from '../test/fixtures';
-import { studyDayQueryKey } from '../studies/queries';
+import { studyDayQueryKey, studyDetailQueryKey } from '../studies/queries';
 import { installFakeApi, json, problem } from '../test/fakeApi';
 import { renderRoute } from '../test/render';
 
@@ -75,7 +75,39 @@ function section(name: string): HTMLElement {
   return screen.getByRole('region', { name });
 }
 
+afterEach(() => {
+  Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+});
+
 describe('스터디 설정 (화면 9)', () => {
+  it('S16: 받아 둔 상세를 다시 받다가 실패하면 마지막으로 받은 내용이라고 알린다', async () => {
+    let fail = false;
+    installFakeApi(settingsApi(() => (fail ? json({}, 500) : json(ownerStudy))));
+    const { queryClient } = renderRoute(SETTINGS);
+    expect(await screen.findByRole('heading', { name: '알고리즘 아침반', level: 1 })).toBeTruthy();
+
+    fail = true;
+    void queryClient.invalidateQueries({ queryKey: studyDetailQueryKey(1) });
+
+    expect(
+      await screen.findByText('스터디 정보를 새로 불러오지 못했어요. 아래는 마지막으로 받은 내용이라 지금과 다를 수 있어요.'),
+    ).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: '다시 불러오기' }).length).toBeGreaterThan(0);
+  });
+
+  it('S16: 받아 둔 상세가 있어도 다시 받을 때 404면(탈퇴 등) 찾지 못했다고 알린다', async () => {
+    let gone = false;
+    installFakeApi(settingsApi(() => (gone ? problem(404, '스터디를 찾을 수 없어요.') : json(ownerStudy))));
+    const { queryClient } = renderRoute(SETTINGS);
+    expect(await screen.findByRole('heading', { name: '알고리즘 아침반', level: 1 })).toBeTruthy();
+
+    gone = true;
+    void queryClient.invalidateQueries({ queryKey: studyDetailQueryKey(1) });
+
+    expect(await screen.findByText('스터디를 찾지 못했어요. 탈퇴했거나 없는 스터디예요.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '규칙 저장' })).toBeNull();
+  });
+
   it('S16: 방장이 아니면 방장만 바꿀 수 있다고 알리고 상세 링크를 준다. 디스코드 상태는 조회하지 않는다', async () => {
     const fake = installFakeApi(settingsApi(studyDetail(1, '알고리즘 아침반', { myRole: 'MEMBER', ownerUserId: 8 })));
 
@@ -554,6 +586,32 @@ describe('스터디 설정 (화면 9)', () => {
     expect(requestsOf(fake.requests, 'POST', '/api/studies/1/invitations')).toHaveLength(1);
   });
 
+  it('S16: 초대 링크를 복사하지 못하면 링크 칸을 선택하고 직접 복사하라고 알린다. 복사했어요는 성공했을 때만', async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>().mockRejectedValueOnce(new Error('denied')).mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    installFakeApi(
+      settingsApi(ownerStudy, {
+        'POST /api/studies/1/invitations': () =>
+          json({ id: 31, token: 'tok-settings', expiresAt: '2026-12-13T03:00:00Z', maxUses: 30 }, 201),
+      }),
+    );
+    renderRoute(SETTINGS);
+
+    fireEvent.click(await screen.findByRole('button', { name: '초대 링크 만들기' }));
+    fireEvent.click(await screen.findByRole('button', { name: '링크 복사' }));
+
+    expect(await screen.findByText('복사하지 못했어요. 링크 칸을 눌러 선택한 뒤 직접 복사해 주세요.')).toBeTruthy();
+    const url = screen.getByRole<HTMLInputElement>('textbox', { name: '초대 링크' });
+    expect(document.activeElement).toBe(url);
+    expect([url.selectionStart, url.selectionEnd]).toEqual([0, url.value.length]);
+    expect(screen.queryByRole('button', { name: '복사했어요' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '링크 복사' }));
+    expect(await screen.findByRole('button', { name: '복사했어요' })).toBeTruthy();
+    expect(screen.queryByText(/복사하지 못했어요/)).toBeNull();
+    expect(writeText).toHaveBeenLastCalledWith(url.value);
+  });
+
   it('S16: 혼자 쓰기 스터디는 초대·디스코드·방장 넘기기 칸을 숨기고 디스코드 상태를 조회하지 않는다 (사람이 정함 2026-11-28)', async () => {
     // 1기가 시작한 스터디: 규칙 칸이 1기 시작 전인지 알려고 오늘 현황을 받지 않아도 된다
     const solo = studyDetail(1, '혼자 풀기', { mode: 'SOLO', season: { ...activeStudy.season } });
@@ -714,6 +772,33 @@ describe('스터디 설정 (화면 9)', () => {
       } else {
         expect(requestsOf(fake.requests, 'GET', '/api/studies/1/channels/discord')).toHaveLength(1);
       }
+    });
+
+    it('S16: 받아 둔 상태를 다시 받다가 실패하면 마지막으로 받은 상태라고 알리고 다시 불러오기를 준다', async () => {
+      let fail = false;
+      installFakeApi(
+        settingsApi(ownerStudy, {
+          'GET /api/studies/1/channels/discord': () => (fail ? json({}, 500) : json(registered)),
+          'POST /api/studies/1/channels/discord/test': () => problem(409, '서버 문장', 'DISCORD_WEBHOOK_GONE'),
+        }),
+      );
+      renderRoute(SETTINGS);
+
+      const discord = await screen.findByRole('region', { name: '디스코드 채널' });
+      const testButton = await within(discord).findByRole('button', { name: '테스트 게시' });
+      fail = true;
+      fireEvent.click(testButton);
+
+      expect(
+        await within(discord).findByText('디스코드 채널 상태를 새로 불러오지 못했어요. 아래는 마지막으로 받은 상태예요.'),
+      ).toBeTruthy();
+      expect(within(discord).getByText('테스트 게시를 보내지 못했어요. 디스코드에서 이 웹훅을 더 쓸 수 없어요.')).toBeTruthy();
+
+      fail = false;
+      fireEvent.click(within(discord).getByRole('button', { name: '다시 불러오기' }));
+      await waitFor(() => {
+        expect(within(discord).queryByText(/새로 불러오지 못했어요/)).toBeNull();
+      });
     });
 
     it('S16: 상태를 불러오지 못하면 안내와 다시 불러오기를 보여 준다', async () => {

@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, ApiError, unwrap, type Schemas } from '../api/client';
-import { ErrorNotice, Loading } from '../components/Notice';
+import { ErrorNotice, Loading, STALE_DETAIL, StaleNotice } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
 import { parseStudyId, studyQueryKey, useStudyDetail } from '../studies/queries';
 import { RuleApplyNote, RuleSummary, UpcomingRules } from '../studies/RuleVersions';
@@ -37,13 +37,11 @@ export function StudyDetailPage() {
 function StudyDetail() {
   const studyId = parseStudyId(useParams().studyId);
   const detail = useStudyDetail(studyId ?? 0, studyId !== null);
-  if (studyId === null) {
+  // 받아 둔 상세가 있어도 다시 받을 때 404면(탈퇴 등) 더 볼 수 없는 스터디다 (CodeRabbit 리뷰)
+  if (studyId === null || (detail.error instanceof ApiError && detail.error.status === 404)) {
     return <StudyNotFound title={TITLE} />;
   }
   if (detail.isLoadingError) {
-    if (detail.error instanceof ApiError && detail.error.status === 404) {
-      return <StudyNotFound title={TITLE} />;
-    }
     return (
       <section className="page">
         <h1>{TITLE}</h1>
@@ -54,10 +52,29 @@ function StudyDetail() {
   if (detail.data === undefined) {
     return <Loading />;
   }
-  return <StudyDetailView study={detail.data} />;
+  return (
+    <StudyDetailView
+      study={detail.data}
+      stale={detail.isRefetchError}
+      onRetry={() => {
+        void detail.refetch();
+      }}
+      retrying={detail.isFetching}
+    />
+  );
 }
 
-function StudyDetailView({ study }: { study: Study }) {
+function StudyDetailView({
+  study,
+  stale,
+  onRetry,
+  retrying,
+}: {
+  study: Study;
+  stale: boolean;
+  onRetry: () => void;
+  retrying: boolean;
+}) {
   const owner = study.myRole === 'OWNER';
   const { season } = study;
   return (
@@ -68,6 +85,7 @@ function StudyDetailView({ study }: { study: Study }) {
           <h1>{study.name}</h1>
         </div>
       </div>
+      {stale ? <StaleNotice text={STALE_DETAIL} onRetry={onRetry} retrying={retrying} /> : null}
       <ul className="study-facts">
         <li>{MODE_LABEL[study.mode]}</li>
         <li>{`${String(season.seq)}기 ${formatStudyDay(season.startDay)} ~ ${formatStudyDay(season.endDay)} · ${SEASON_STATUS_LABEL[season.status]}`}</li>

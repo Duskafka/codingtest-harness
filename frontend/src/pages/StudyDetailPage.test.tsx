@@ -195,6 +195,46 @@ describe('스터디 상세 (/studies/{id}, 규칙 변경 알림의 화면 경로
     expect(screen.getByRole('heading', { name: '스터디 상세' })).toBeTruthy();
   });
 
+  it('S16: 받아 둔 상세를 다시 받다가 실패하면 마지막으로 받은 내용이라고 알리고 다시 불러오기를 준다', async () => {
+    let fail = false;
+    const fake = installFakeApi(detailApi(memberStudy, { 'GET /api/studies/1': () => (fail ? json({}, 500) : json(memberStudy)) }));
+    const { queryClient } = renderRoute(DETAIL);
+    expect(await screen.findByRole('heading', { name: '알고리즘 아침반', level: 1 })).toBeTruthy();
+
+    fail = true;
+    void queryClient.invalidateQueries({ queryKey: studyDetailQueryKey(1) });
+
+    expect(
+      await screen.findByText('스터디 정보를 새로 불러오지 못했어요. 아래는 마지막으로 받은 내용이라 지금과 다를 수 있어요.'),
+    ).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '알고리즘 아침반', level: 1 })).toBeTruthy();
+
+    fail = false;
+    const calls = fake.requests.filter((request) => new URL(request.url).pathname === '/api/studies/1').length;
+    fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
+    await waitFor(() => {
+      expect(screen.queryByText(/새로 불러오지 못했어요/)).toBeNull();
+    });
+    expect(fake.requests.filter((request) => new URL(request.url).pathname === '/api/studies/1').length).toBe(calls + 1);
+  });
+
+  it('S16: 받아 둔 상세가 있어도 다시 받을 때 404면(탈퇴 등) 찾지 못했다고 알린다', async () => {
+    let gone = false;
+    installFakeApi(
+      detailApi(memberStudy, {
+        'GET /api/studies/1': () => (gone ? problem(404, '스터디를 찾을 수 없어요.') : json(memberStudy)),
+      }),
+    );
+    const { queryClient } = renderRoute(DETAIL);
+    expect(await screen.findByRole('heading', { name: '알고리즘 아침반', level: 1 })).toBeTruthy();
+
+    gone = true;
+    void queryClient.invalidateQueries({ queryKey: studyDetailQueryKey(1) });
+
+    expect(await screen.findByText('스터디를 찾지 못했어요. 탈퇴했거나 없는 스터디예요.')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: '알고리즘 아침반', level: 1 })).toBeNull();
+  });
+
   it('S16: 상세를 불러오지 못하면(서버 오류) 안내를 보여 준다', async () => {
     installFakeApi({ 'GET /api/me': me, 'GET /api/studies/1': () => json({ detail: '서버 오류' }, 500) });
 

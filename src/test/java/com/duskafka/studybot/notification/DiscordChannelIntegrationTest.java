@@ -94,9 +94,17 @@ class DiscordChannelIntegrationTest {
 	private static void assertEmptyStatus(MvcTestResult result) {
 		assertThat(result).hasStatus(HttpStatus.OK);
 		JsonNode json = TestApi.json(result);
-		assertThat(json.path("registered").asBoolean()).isFalse();
-		assertThat(json.path("enabled").asBoolean()).isFalse();
+		assertBooleanField(json, "registered", false);
+		assertBooleanField(json, "enabled", false);
 		assertThat(json.path("lastError").isNull()).isTrue();
+	}
+
+	/** 필드가 있고 JSON 불리언이며 값이 같은지 본다. {@code path(..).asBoolean()}은 없는 필드도 false로 읽어 빈 상태를 놓친다. */
+	private static void assertBooleanField(JsonNode json, String field, boolean expected) {
+		JsonNode value = json.get(field);
+		assertThat(value).as("%s 필드", field).isNotNull();
+		assertThat(value.isBoolean()).as("%s는 불리언", field).isTrue();
+		assertThat(value.booleanValue()).as(field).isEqualTo(expected);
 	}
 
 	private static String body(MvcTestResult result) {
@@ -272,8 +280,8 @@ class DiscordChannelIntegrationTest {
 
 		assertThat(registered).hasStatus(HttpStatus.OK);
 		JsonNode json = TestApi.json(registered);
-		assertThat(json.path("registered").asBoolean()).isTrue();
-		assertThat(json.path("enabled").asBoolean()).isTrue();
+		assertBooleanField(json, "registered", true);
+		assertBooleanField(json, "enabled", true);
 		assertThat(json.path("lastError").isNull()).isTrue();
 		assertThat(body(registered)).doesNotContain(webhook.token()).doesNotContain(webhook.id()).doesNotContain("discord");
 
@@ -294,8 +302,8 @@ class DiscordChannelIntegrationTest {
 
 		assertThat(result).hasStatus(HttpStatus.OK);
 		JsonNode json = TestApi.json(result);
-		assertThat(json.path("registered").asBoolean()).isTrue();
-		assertThat(json.path("enabled").asBoolean()).isFalse();
+		assertBooleanField(json, "registered", true);
+		assertBooleanField(json, "enabled", false);
 		assertThat(json.path("lastError").asString()).isEqualTo("HTTP_404");
 	}
 

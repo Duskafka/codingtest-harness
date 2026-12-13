@@ -17,3 +17,23 @@ export function ErrorNotice({ error, fallback }: { error: unknown; fallback: str
     </p>
   );
 }
+
+/** 스터디 상세·설정에서 상세를 다시 받지 못했을 때. */
+export const STALE_DETAIL = '스터디 정보를 새로 불러오지 못했어요. 아래는 마지막으로 받은 내용이라 지금과 다를 수 있어요.';
+
+/**
+ * 받아 둔 내용이 있는데 다시 받기가 실패했다. 옛 내용이 지금처럼 보이지 않게 알리고 다시 받을 길을 준다.
+ * 오늘 현황·스터디 상세·설정이 함께 쓴다 (CodeRabbit 리뷰).
+ */
+export function StaleNotice({ text, onRetry, retrying = false }: { text: string; onRetry: () => void; retrying?: boolean }) {
+  return (
+    <div className="notice notice-error stack" role="alert">
+      <p>{text}</p>
+      <div className="actions">
+        <button type="button" className="button button-quiet" onClick={onRetry} disabled={retrying}>
+          다시 불러오기
+        </button>
+      </div>
+    </div>
+  );
+}
