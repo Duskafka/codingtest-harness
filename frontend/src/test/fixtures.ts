@@ -142,7 +142,7 @@ export function solvePage(
   return { content, page: { size: 20, number: page, totalElements: content.length, totalPages } };
 }
 
-/** 하루 현황의 멤버 한 명 (GET …/today, …/days/{date}). 기본은 남음(0문제), 기수 안, 면제권 4개 남음, 벌금 없음. */
+/** 하루 현황의 멤버 한 명 (GET …/today, …/days/{date}). 기본은 지금 멤버, 남음(0문제), 기수 안, 면제권 4개 남음, 벌금 없음. */
 export function dayMember(userId: number, login: string, overrides: Partial<Schemas['MemberResponse']> = {}) {
   return {
     userId,
@@ -158,6 +158,7 @@ export function dayMember(userId: number, login: string, overrides: Partial<Sche
     selfReportRatio: null,
     failCount: null,
     fineTotal: null,
+    active: true,
     ...overrides,
   } satisfies Schemas['MemberResponse'];
 }

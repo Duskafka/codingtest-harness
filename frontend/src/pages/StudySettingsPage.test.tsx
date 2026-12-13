@@ -851,6 +851,104 @@ describe('스터디 설정 (화면 9)', () => {
       expect(options).not.toContain(me.githubLogin);
     });
 
+    it('S16: 지금 멤버가 아닌 사람(active 거짓, 오늘 나감)은 멤버 목록과 넘길 사람 모두에 없다 (api.md 4.4)', async () => {
+      installFakeApi(
+        settingsApi(ownerStudy, {
+          'GET /api/studies/1/today': studyDayStatus({
+            members: [
+              dayMember(me.id, me.githubLogin, { role: 'OWNER' }),
+              dayMember(8, 'octo-left', { active: false }),
+              dayMember(9, 'octo-two'),
+            ],
+          }),
+        }),
+      );
+      renderRoute(SETTINGS);
+
+      const members = await screen.findByRole('region', { name: '멤버와 방장 넘기기' });
+      const list = await within(members).findByRole('list', { name: '멤버' });
+      expect(within(list).queryByText('octo-left')).toBeNull();
+      expect(within(list).getByText('octo-two')).toBeTruthy();
+      const select = within(members).getByLabelText<HTMLSelectElement>('새 방장');
+      expect(Array.from(select.options).map((option) => option.text)).toEqual(['octo-two']);
+    });
+
+    it('S16: 400으로 뺀 사람도 다시 받은 명단이 나갔다고 알려 준 뒤에는 active를 따른다 (다시 가입하면 넘길 사람에 다시 보인다)', async () => {
+      let todayCalls = 0;
+      const owner = dayMember(me.id, me.githubLogin, { role: 'OWNER' });
+      const friendLeft = studyDayStatus({ members: [owner, dayMember(8, 'octo-friend', { active: false }), dayMember(9, 'octo-two')] });
+      const friendBack = studyDayStatus({ members: [owner, dayMember(8, 'octo-friend', { solvedCount: 1 }), dayMember(9, 'octo-two')] });
+      installFakeApi(
+        settingsApi(ownerStudy, {
+          'GET /api/studies/1/today': () => {
+            todayCalls += 1;
+            return json(todayCalls === 1 ? today : todayCalls === 2 ? friendLeft : friendBack);
+          },
+          'PATCH /api/studies/1': () => problem(400, '위임할 사람이 이 스터디의 멤버가 아니에요.'),
+        }),
+      );
+      const { queryClient } = renderRoute(SETTINGS);
+
+      const members = await screen.findByRole('region', { name: '멤버와 방장 넘기기' });
+      const options = () =>
+        Array.from(within(members).getByLabelText<HTMLSelectElement>('새 방장').options).map((option) => option.text);
+      await within(members).findByLabelText('새 방장');
+      fireEvent.click(within(members).getByRole('button', { name: '방장 넘기기' }));
+      fireEvent.click(within(members).getByRole('button', { name: '넘기기' }));
+      expect(await within(members).findByText('위임할 사람이 이 스터디의 멤버가 아니에요.')).toBeTruthy();
+      await waitFor(() => {
+        expect(todayCalls).toBe(2);
+      });
+      expect(options()).toEqual(['octo-two']);
+
+      // 그 사람이 다시 가입해 다음에 받은 명단에서 참이면 다시 넘길 수 있다
+      await queryClient.invalidateQueries({ queryKey: studyDayQueryKey(1, 'today') });
+
+      await waitFor(() => {
+        expect(options()).toEqual(['octo-friend', 'octo-two']);
+      });
+      expect(within(within(members).getByRole('list', { name: '멤버' })).getByText('octo-friend')).toBeTruthy();
+    });
+
+    it('S16: 넘기는 동안 받은 명단이 이미 나갔다고 했으면 400에도 그 사람을 따로 빼 두지 않는다 (다시 가입하면 다시 보인다)', async () => {
+      let todayCalls = 0;
+      const pending = deferred();
+      const owner = dayMember(me.id, me.githubLogin, { role: 'OWNER' });
+      const friendLeft = studyDayStatus({ members: [owner, dayMember(8, 'octo-friend', { active: false }), dayMember(9, 'octo-two')] });
+      const friendBack = studyDayStatus({ members: [owner, dayMember(8, 'octo-friend', { solvedCount: 1 }), dayMember(9, 'octo-two')] });
+      installFakeApi(
+        settingsApi(ownerStudy, {
+          'GET /api/studies/1/today': () => {
+            todayCalls += 1;
+            return json(todayCalls === 1 ? today : todayCalls === 2 ? friendLeft : friendBack);
+          },
+          'PATCH /api/studies/1': () => pending.promise,
+        }),
+      );
+      const { queryClient } = renderRoute(SETTINGS);
+
+      const members = await screen.findByRole('region', { name: '멤버와 방장 넘기기' });
+      const options = () =>
+        Array.from(within(members).getByLabelText<HTMLSelectElement>('새 방장').options).map((option) => option.text);
+      await within(members).findByLabelText('새 방장');
+      fireEvent.click(within(members).getByRole('button', { name: '방장 넘기기' }));
+      fireEvent.click(within(members).getByRole('button', { name: '넘기기' }));
+      // 보내는 동안 다시 받은 명단이 그 사람이 나갔다고 알려 준다
+      await queryClient.invalidateQueries({ queryKey: studyDayQueryKey(1, 'today') });
+      await waitFor(() => {
+        expect(options()).toEqual(['octo-two']);
+      });
+
+      pending.resolve(problem(400, '위임할 사람이 이 스터디의 멤버가 아니에요.'));
+      expect(await within(members).findByText('위임할 사람이 이 스터디의 멤버가 아니에요.')).toBeTruthy();
+
+      // 400 뒤에 다시 받은 명단에서 참이면(다시 가입) 넘길 사람에 보인다
+      await waitFor(() => {
+        expect(options()).toEqual(['octo-friend', 'octo-two']);
+      });
+      expect(todayCalls).toBe(3);
+    });
+
     it('S16: 한 번 더 물은 뒤 ownerUserId를 보내고, 넘긴 뒤에는 방장이 아닌 화면이 된다 (PATCH /api/studies/{id})', async () => {
       const fake = installFakeApi(
         settingsApi(ownerStudy, { 'PATCH /api/studies/1': { ...ownerStudy, myRole: 'MEMBER', ownerUserId: 8 } }),

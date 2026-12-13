@@ -666,18 +666,30 @@ function savedText(updated: Study, currentRuleId: number): string {
 }
 
 /**
- * 멤버와 방장 넘기기 (PATCH /api/studies/{id}의 ownerUserId). 멤버 목록 API가 없어 오늘 현황의 멤버(그날 멤버였던 사람)를 쓴다.
- * 오늘 나간 사람도 들어 있어 그 사람에게 넘기면 서버가 400을 준다: 안내하고 그 사람을 이 화면의 목록과 넘길 사람에서 뺀다.
- * 넘기면 되돌리려면 새 방장이 다시 넘겨야 해서 한 번 더 묻는다. 멤버 내보내기는 P2라 없다.
+ * 멤버와 방장 넘기기 (PATCH /api/studies/{id}의 ownerUserId). 멤버 목록 API가 없어 오늘 현황의 멤버 중 지금 멤버(`active`)를 쓴다.
+ * 오늘 현황에는 오늘 나간 사람도 남아 있지만(R14) 거짓이라 목록과 넘길 사람에서 빠진다 (api.md 4.4 '현황 멤버가 지금 멤버인지').
+ * 받은 뒤에 나간 사람에게 넘기면 서버가 400을 준다: 안내하고 그 사람을 뺀다. 넘기면 되돌리려면 새 방장이 다시 넘겨야 해서 한 번 더
+ * 묻는다. 멤버 내보내기는 P2라 없다.
  */
 function MembersSection({ study, onDelegated }: { study: Study; onDelegated: (login: string) => void }) {
   const queryClient = useQueryClient();
   const meId = useMe().data?.id;
   const today = useStudyToday(study.id);
-  // 오늘 현황 명단에는 오늘 나간 사람도 남아 있고(R14) 다시 받아도 다음 스터디 일까지 같다. 넘기기가 400이면 그 사람은 지금
-  // 멤버가 아니라서(본문이 ownerUserId뿐이면 서버의 400은 이것뿐) 목록과 넘길 사람에서 뺀다
+  // 넘기기가 400이면 그 사람은 받은 뒤에 나가 지금 멤버가 아니라서(본문이 ownerUserId뿐이면 서버의 400은 이것뿐) 목록과 넘길 사람에서
+  // 뺀다. 다시 받은 명단이 나갔다고(거짓이거나 없음) 알려 주면 그 뒤로는 active를 따른다: 다시 가입하면 다음에 받을 때 다시 보인다.
+  // 명단이 바뀌지 않았거나 여전히 참이라고 하면(서버의 400과 어긋남) 계속 뺀다
   const [notMembers, setNotMembers] = useState<ReadonlySet<number>>(() => new Set());
-  const members = (today.data?.members ?? []).filter((member) => !notMembers.has(member.userId));
+  const [checkedToday, setCheckedToday] = useState(today.data);
+  if (today.data !== checkedToday) {
+    setCheckedToday(today.data);
+    const confirmedGone = [...notMembers].filter(
+      (userId) => !(today.data?.members ?? []).some((member) => member.userId === userId && member.active),
+    );
+    if (today.data !== undefined && confirmedGone.length > 0) {
+      setNotMembers((current) => new Set([...current].filter((userId) => !confirmedGone.includes(userId))));
+    }
+  }
+  const members = (today.data?.members ?? []).filter((member) => member.active && !notMembers.has(member.userId));
   const candidates = members.filter((member) => member.userId !== meId && member.role !== 'OWNER');
   const [chosen, setChosen] = useState<number | null>(null);
   const target = candidates.find((member) => member.userId === chosen) ?? candidates[0];
@@ -707,7 +719,11 @@ function MembersSection({ study, onDelegated }: { study: Study; onDelegated: (lo
     onError: (error, member) => {
       setConfirmingId(null);
       refreshIfNotOwner(queryClient, study.id, error);
-      if (error instanceof ApiError && error.status === 400) {
+      // 지금 보이는 명단이 이미 나갔다고 하면 뺄 까닭이 없다. 빼 두면 다시 가입해도 '나갔다는 확인'이 다시 오지 않아 계속 숨는다
+      const shownAsMember = queryClient
+        .getQueryData(studyTodayQuery(study.id).queryKey)
+        ?.members.some((shown) => shown.userId === member.userId && shown.active);
+      if (error instanceof ApiError && error.status === 400 && shownAsMember === true) {
         setNotMembers((current) => new Set(current).add(member.userId));
       }
       void today.refetch();
