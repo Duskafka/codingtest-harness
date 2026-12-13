@@ -132,6 +132,23 @@ function refreshIfNotOwner(queryClient: QueryClient, studyId: number, error: unk
   }
 }
 
+/** 상세 캐시를 마지막으로 바꾼 때. 저장을 보낼 때 잡아 두고 응답이 왔을 때와 비교한다 (applySavedDetail). */
+function detailVersion(queryClient: QueryClient, studyId: number): number | undefined {
+  return queryClient.getQueryState(studyDetailQueryKey(studyId))?.dataUpdatedAt;
+}
+
+/**
+ * 저장 응답(상세)으로 캐시를 바꾼다. 보낸 뒤에 상세가 다른 데서 바뀌었으면(방장을 넘김, 다시 받기) 늦게 온 응답으로 덮지 않고
+ * 상세를 다시 받는다. 위임 전에 처리된 저장의 응답은 아직 방장(OWNER)이라 위임 결과를 덮을 수 있다 (CodeRabbit 리뷰).
+ */
+function applySavedDetail(queryClient: QueryClient, studyId: number, updated: Study, sentVersion: number | undefined): void {
+  if (detailVersion(queryClient, studyId) !== sentVersion) {
+    void queryClient.invalidateQueries({ queryKey: studyDetailQueryKey(studyId) });
+    return;
+  }
+  queryClient.setQueryData(studyDetailQueryKey(studyId), updated);
+}
+
 /** 이름 바꾸기 (PATCH /api/studies/{id}의 name, 1~50자). */
 function NameSection({ study }: { study: Study }) {
   const queryClient = useQueryClient();
@@ -140,8 +157,9 @@ function NameSection({ study }: { study: Study }) {
   const rename = useMutation({
     mutationFn: async (newName: string) =>
       unwrap(await api.PATCH('/api/studies/{studyId}', { params: { path: { studyId: study.id } }, body: { name: newName } })),
-    onSuccess: async (updated) => {
-      queryClient.setQueryData(studyDetailQueryKey(study.id), updated);
+    onMutate: () => detailVersion(queryClient, study.id),
+    onSuccess: async (updated, _newName, sentVersion) => {
+      applySavedDetail(queryClient, study.id, updated, sentVersion);
       setName(updated.name);
       await queryClient.invalidateQueries({ queryKey: myStudiesQueryKey });
     },
@@ -163,34 +181,37 @@ function NameSection({ study }: { study: Study }) {
     <section className="settings-section" aria-labelledby="name-heading">
       <h2 id="name-heading">이름</h2>
       <form className="form" onSubmit={submit} noValidate>
-        <div className="field">
-          <label htmlFor="study-name">스터디 이름</label>
-          <input
-            id="study-name"
-            value={name}
-            maxLength={STUDY_NAME_MAX}
-            onChange={(event) => {
-              setName(event.target.value);
-              rename.reset();
-            }}
-          />
-        </div>
-        {empty ? (
-          <p className="notice notice-error" role="alert">
-            스터디 이름을 적어 주세요.
-          </p>
-        ) : null}
-        {rename.isError ? <ErrorNotice error={rename.error} fallback="이름을 바꾸지 못했어요. 잠시 뒤 다시 눌러 주세요." /> : null}
-        {rename.isSuccess ? (
-          <p className="notice notice-good" role="status">
-            이름을 바꿨어요.
-          </p>
-        ) : null}
-        <div className="actions">
-          <button type="submit" className="button button-quiet" disabled={rename.isPending}>
-            이름 바꾸기
-          </button>
-        </div>
+        {/* 저장하는 동안 잠가 저장 응답이 그 뒤의 입력을 덮지 않게 한다 (CodeRabbit 리뷰) */}
+        <fieldset className="form-lock" disabled={rename.isPending}>
+          <div className="field">
+            <label htmlFor="study-name">스터디 이름</label>
+            <input
+              id="study-name"
+              value={name}
+              maxLength={STUDY_NAME_MAX}
+              onChange={(event) => {
+                setName(event.target.value);
+                rename.reset();
+              }}
+            />
+          </div>
+          {empty ? (
+            <p className="notice notice-error" role="alert">
+              스터디 이름을 적어 주세요.
+            </p>
+          ) : null}
+          {rename.isError ? <ErrorNotice error={rename.error} fallback="이름을 바꾸지 못했어요. 잠시 뒤 다시 눌러 주세요." /> : null}
+          {rename.isSuccess ? (
+            <p className="notice notice-good" role="status">
+              이름을 바꿨어요.
+            </p>
+          ) : null}
+          <div className="actions">
+            <button type="submit" className="button button-quiet" disabled={rename.isPending}>
+              이름 바꾸기
+            </button>
+          </div>
+        </fieldset>
       </form>
     </section>
   );
@@ -201,12 +222,14 @@ function NameSection({ study }: { study: Study }) {
  * 폼은 마지막 예정 버전(없으면 지금 규칙)으로 채우고 그 id를 basedOnRuleId로 보낸다. 409면 상세를 다시 불러온다.
  * 마지막 버전이 바뀌었으면(다른 탭·새 방장) 새 값으로 다시 채우고 확인을 부탁한다. 그대로면(1기 첫날이 이미 시작되는 기준 시각, R2)
  * 입력을 두고 서버 안내만 보인다. 저장 전에 바뀐 항목이 언제부터 적용되는지(R2) 보여 준다. 1기 전이면 모두 1기 시작일부터다.
- * 1기 전인지는 오늘 현황의 studyDay로 본다 (rulePhase).
+ * 1기 전인지는 오늘 현황의 studyDay로 본다 (rulePhase). 보내기 직전에 다시 받아 보여 준 때와 다르면 보내지 않는다.
+ * 저장하는 동안(409 처리까지)은 입력을 잠근다.
  */
 function RulesSection({ study }: { study: Study }) {
   const queryClient = useQueryClient();
   const today = useStudyToday(study.id, needsStudyDayForPhase(study));
-  const phase = rulePhase(study, today.data?.studyDay);
+  // 다시 받기가 실패했으면 받아 둔 날짜로 정하지 않는다 (CodeRabbit 리뷰)
+  const phase = rulePhase(study, today.isError ? undefined : today.data?.studyDay);
   const [basedOn, setBasedOn] = useState(() => latestRule(study));
   const [form, setForm] = useState<RuleValues>(() => ruleValuesOf(latestRule(study)));
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -215,29 +238,36 @@ function RulesSection({ study }: { study: Study }) {
     setForm(ruleValuesOf(version));
   };
   const save = useMutation({
-    mutationFn: async (values: RuleValues) =>
-      unwrap(
-        await api.PUT('/api/studies/{studyId}/rules', {
-          params: { path: { studyId: study.id } },
-          body: { basedOnRuleId: basedOn.id, ...values },
-        }),
-      ),
-    onSuccess: async (updated) => {
-      queryClient.setQueryData(studyDetailQueryKey(study.id), updated);
-      refill(latestRule(updated));
-      // 화면을 연 채 1기 첫날이 됐을 수 있다(오늘 현황은 포커스가 바뀔 때만 다시 받는다). 1기 SCHEDULED면 오늘 현황을 새로 받아
-      // 서버가 고른 경로대로 안내한다. 받지 못하면 짐작하지 않는다
-      let studyDay: string | undefined;
-      if (needsStudyDayForPhase(updated)) {
-        try {
-          studyDay = (await queryClient.query({ ...studyTodayQuery(study.id), staleTime: 0 })).studyDay;
-        } catch {
-          studyDay = undefined;
+    mutationFn: async ({ values, basedOnRuleId, shownPhase }: RuleSave) => {
+      // 화면을 연 채 1기 첫날이 됐을 수 있다(오늘 현황은 포커스가 바뀔 때만 다시 받는다). 1기 SCHEDULED면 보내기 전에 새로 받아,
+      // 보여 준 적용 시점과 다르면 보내지 않는다. 받지 못하면 단정하지 않고 보낸다(적용일은 서버가 정한다) (CodeRabbit 리뷰)
+      if (needsStudyDayForPhase(study)) {
+        const fresh = await queryClient.query({ ...studyTodayQuery(study.id), staleTime: 0 }).catch(() => undefined);
+        if (fresh !== undefined && rulePhase(study, fresh.studyDay) !== shownPhase) {
+          throw new RulePhaseChanged();
         }
       }
-      setNotice({ tone: 'good', text: savedText(updated, rulePhase(updated, studyDay)) });
+      return unwrap(
+        await api.PUT('/api/studies/{studyId}/rules', {
+          params: { path: { studyId: study.id } },
+          body: { basedOnRuleId, ...values },
+        }),
+      );
     },
-    onError: async (error) => {
+    onMutate: () => detailVersion(queryClient, study.id),
+    onSuccess: (updated, { currentRuleId }, sentVersion) => {
+      applySavedDetail(queryClient, study.id, updated, sentVersion);
+      refill(latestRule(updated));
+      setNotice({ tone: 'good', text: savedText(updated, currentRuleId) });
+    },
+    onError: async (error, { basedOnRuleId }) => {
+      if (error instanceof RulePhaseChanged) {
+        setNotice({
+          tone: 'error',
+          text: '적용 시점을 다시 확인했더니 달라졌어요. 바꾸려는 규칙의 적용 시점을 확인한 뒤 다시 저장해 주세요.',
+        });
+        return;
+      }
       refreshIfNotOwner(queryClient, study.id, error);
       if (!(error instanceof ApiError) || error.status !== 409) {
         setNotice(null);
@@ -251,7 +281,7 @@ function RulesSection({ study }: { study: Study }) {
           staleTime: 0,
         });
         const latest = latestRule(fresh);
-        if (latest.id !== basedOn.id) {
+        if (latest.id !== basedOnRuleId) {
           refill(latest);
           setNotice({
             tone: 'error',
@@ -270,7 +300,9 @@ function RulesSection({ study }: { study: Study }) {
     setNotice(null);
     save.reset();
   };
-  const changes = ruleChanges(basedOn, form);
+  // 금액 칸은 벌금 방식이 없음이면 숨는다. 숨은 금액은 바꾸지 않고 기준 버전의 값을 보낸다 (CodeRabbit 리뷰)
+  const values: RuleValues = form.penaltyType === 'NONE' ? { ...form, fineAmount: basedOn.fineAmount } : form;
+  const changes = ruleChanges(basedOn, values);
   // 1기 전이면 1기 시작일이 첫 버전이라 첫날도 새 기준 시각에 시작한다(24시간). 기수 중에는 지난 기수 마지막 날이 지금 규칙의
   // 기준 시각으로 끝나니(R2), 예정된 변경이 이미 기준 시각을 바꿨어도 지금 규칙과 비교한다. 때를 모르면 말하지 않는다.
   const firstDay =
@@ -286,64 +318,66 @@ function RulesSection({ study }: { study: Study }) {
         className="form"
         onSubmit={(event) => {
           event.preventDefault();
-          save.mutate(form);
+          save.mutate({ values, basedOnRuleId: basedOn.id, currentRuleId: study.rule.id, shownPhase: phase });
         }}
         noValidate
       >
-        <RuleEditor rule={form} update={update} />
-        <p className="muted">{timeZoneNote(study.timezone)}</p>
-        {phase === 'UNKNOWN' && today.isError ? (
-          <div className="stack">
-            <p className="notice notice-warn">
-              적용 시점을 확인하지 못했어요. 다시 불러오면 바꾸는 항목이 언제부터 적용되는지 보여 드려요.
-            </p>
-            <div className="actions">
-              <button
-                type="button"
-                className="button button-quiet"
-                onClick={() => {
-                  void today.refetch();
-                }}
-                disabled={today.isFetching}
-              >
-                다시 불러오기
-              </button>
+        <fieldset className="form-lock" disabled={save.isPending}>
+          <RuleEditor rule={form} update={update} />
+          <p className="muted">{timeZoneNote(study.timezone)}</p>
+          {phase === 'UNKNOWN' && today.isError ? (
+            <div className="stack">
+              <p className="notice notice-warn">
+                적용 시점을 확인하지 못했어요. 다시 불러오면 바꾸는 항목이 언제부터 적용되는지 보여 드려요.
+              </p>
+              <div className="actions">
+                <button
+                  type="button"
+                  className="button button-quiet"
+                  onClick={() => {
+                    void today.refetch();
+                  }}
+                  disabled={today.isFetching}
+                >
+                  다시 불러오기
+                </button>
+              </div>
             </div>
+          ) : null}
+          <section className="change-groups" aria-labelledby="pending-heading" aria-live="polite">
+            <h3 id="pending-heading">바꾸려는 규칙</h3>
+            {changes.length === 0 ? (
+              <p className="muted">바꾼 항목이 없어요.</p>
+            ) : (
+              groups.map(({ label, lines }) =>
+                lines.length === 0 ? null : (
+                  <div key={label}>
+                    <p>{label}</p>
+                    <ul className="rule-lines">
+                      {lines.map((change) => (
+                        <li key={change.text}>{change.text}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ),
+              )
+            )}
+            {firstDay !== null ? <p className="hint">{`새 기준 시각이 적용되는 첫날은 ${firstDay}이에요.`}</p> : null}
+          </section>
+          {save.isError && notice === null ? (
+            <ErrorNotice error={save.error} fallback="규칙을 저장하지 못했어요. 잠시 뒤 다시 눌러 주세요." />
+          ) : null}
+          {notice !== null ? (
+            <p className={notice.tone === 'good' ? 'notice notice-good' : 'notice notice-error'} role={notice.tone === 'good' ? 'status' : 'alert'}>
+              {notice.text}
+            </p>
+          ) : null}
+          <div className="actions">
+            <button type="submit" className="button button-primary" disabled={save.isPending || changes.length === 0}>
+              규칙 저장
+            </button>
           </div>
-        ) : null}
-        <section className="change-groups" aria-labelledby="pending-heading" aria-live="polite">
-          <h3 id="pending-heading">바꾸려는 규칙</h3>
-          {changes.length === 0 ? (
-            <p className="muted">바꾼 항목이 없어요.</p>
-          ) : (
-            groups.map(({ label, lines }) =>
-              lines.length === 0 ? null : (
-                <div key={label}>
-                  <p>{label}</p>
-                  <ul className="rule-lines">
-                    {lines.map((change) => (
-                      <li key={change.text}>{change.text}</li>
-                    ))}
-                  </ul>
-                </div>
-              ),
-            )
-          )}
-          {firstDay !== null ? <p className="hint">{`새 기준 시각이 적용되는 첫날은 ${firstDay}이에요.`}</p> : null}
-        </section>
-        {save.isError && notice === null ? (
-          <ErrorNotice error={save.error} fallback="규칙을 저장하지 못했어요. 잠시 뒤 다시 눌러 주세요." />
-        ) : null}
-        {notice !== null ? (
-          <p className={notice.tone === 'good' ? 'notice notice-good' : 'notice notice-error'} role={notice.tone === 'good' ? 'status' : 'alert'}>
-            {notice.text}
-          </p>
-        ) : null}
-        <div className="actions">
-          <button type="submit" className="button button-primary" disabled={save.isPending || changes.length === 0}>
-            규칙 저장
-          </button>
-        </div>
+        </fieldset>
       </form>
     </section>
   );
@@ -588,13 +622,25 @@ function changeGroups(study: Study, phase: RulePhase, changes: RuleChange[]): { 
   }));
 }
 
-/** 규칙 저장 뒤 안내. 기수 중에는 서버가 준 예정된 변경(실제 적용 시작일)을 가리킨다. */
-function savedText(updated: Study, phase: RulePhase): string {
-  if (phase === 'BEFORE_FIRST_SEASON') {
+/** 규칙 저장 요청. 지금 규칙 id는 저장 뒤 서버가 고른 경로를 알려고 같이 둔다 (savedText). */
+interface RuleSave {
+  values: RuleValues;
+  basedOnRuleId: number;
+  currentRuleId: number;
+  shownPhase: RulePhase;
+}
+
+/** 보내기 직전에 다시 받은 오늘 현황으로 본 적용 시점이 화면에 보여 준 것과 다르다. */
+class RulePhaseChanged extends Error {}
+
+/**
+ * 규칙 저장 뒤 안내 (R2). 서버 응답으로 서버가 고른 경로를 안다: 1기 전이면 1기 시작일 버전 하나를 새로 만들어 지금 규칙의 id가
+ * 바뀌고(첫 버전도 1기 시작일), 기수 중이면 다음 스터디 일부터의 버전만 바꿔 지금 규칙은 그대로다 (StudyRuleService). 기수 중에는
+ * 서버가 준 예정된 변경(실제 적용 시작일)을 가리킨다.
+ */
+function savedText(updated: Study, currentRuleId: number): string {
+  if (needsStudyDayForPhase(updated) && updated.rule.id !== currentRuleId) {
     return `규칙을 저장했어요. ${firstSeasonFromLabel(updated)} 바뀌어요.`;
-  }
-  if (phase === 'UNKNOWN') {
-    return '규칙을 저장했어요.';
   }
   return updated.upcomingRules.length === 0
     ? '규칙을 저장했어요. 예정된 규칙 변경이 없어져 지금 규칙이 그대로 이어져요.'
@@ -616,8 +662,11 @@ function MembersSection({ study, onDelegated }: { study: Study; onDelegated: (lo
   const members = (today.data?.members ?? []).filter((member) => !notMembers.has(member.userId));
   const candidates = members.filter((member) => member.userId !== meId && member.role !== 'OWNER');
   const [chosen, setChosen] = useState<number | null>(null);
-  const [confirming, setConfirming] = useState(false);
   const target = candidates.find((member) => member.userId === chosen) ?? candidates[0];
+  // 묻는 동안 명단을 다시 받으면 그 사람이 빠질 수 있다(날이 바뀜 등). 물어본 사람에게만 보내고, 빠졌으면 묻기를 닫는다 (CodeRabbit 리뷰)
+  const [confirmingId, setConfirmingId] = useState<number | null>(null);
+  const confirmTarget = confirmingId === null ? undefined : candidates.find((member) => member.userId === confirmingId);
+  const confirmTargetGone = confirmingId !== null && confirmTarget === undefined;
   const delegate = useMutation({
     mutationFn: async (member: { userId: number; login: string }) =>
       unwrap(
@@ -638,7 +687,7 @@ function MembersSection({ study, onDelegated }: { study: Study; onDelegated: (lo
       ]);
     },
     onError: (error, member) => {
-      setConfirming(false);
+      setConfirmingId(null);
       refreshIfNotOwner(queryClient, study.id, error);
       if (error instanceof ApiError && error.status === 400) {
         setNotMembers((current) => new Set(current).add(member.userId));
@@ -696,7 +745,7 @@ function MembersSection({ study, onDelegated }: { study: Study; onDelegated: (lo
                   value={target.userId}
                   onChange={(event) => {
                     setChosen(Number(event.target.value));
-                    setConfirming(false);
+                    setConfirmingId(null);
                     delegate.reset();
                   }}
                   disabled={delegate.isPending}
@@ -709,15 +758,15 @@ function MembersSection({ study, onDelegated }: { study: Study; onDelegated: (lo
                 </select>
                 <p className="hint">넘기면 규칙·초대·디스코드를 바꿀 수 없어요. 넘긴 뒤에는 스터디를 나갈 수 있어요.</p>
               </div>
-              {confirming ? (
+              {confirmTarget !== undefined ? (
                 <div className="withdraw-confirm">
-                  <p>{`정말 ${target.login}에게 방장을 넘길까요? 되돌리려면 ${target.login}이 다시 넘겨 줘야 해요.`}</p>
+                  <p>{`정말 ${confirmTarget.login}에게 방장을 넘길까요? 되돌리려면 ${confirmTarget.login}이 다시 넘겨 줘야 해요.`}</p>
                   <div className="actions">
                     <button
                       type="button"
                       className="button button-quiet"
                       onClick={() => {
-                        delegate.mutate(target);
+                        delegate.mutate(confirmTarget);
                       }}
                       disabled={delegate.isPending}
                     >
@@ -727,7 +776,7 @@ function MembersSection({ study, onDelegated }: { study: Study; onDelegated: (lo
                       type="button"
                       className="button button-quiet"
                       onClick={() => {
-                        setConfirming(false);
+                        setConfirmingId(null);
                       }}
                       disabled={delegate.isPending}
                     >
@@ -736,18 +785,25 @@ function MembersSection({ study, onDelegated }: { study: Study; onDelegated: (lo
                   </div>
                 </div>
               ) : (
-                <div className="actions">
-                  <button
-                    type="button"
-                    className="button button-quiet"
-                    onClick={() => {
-                      delegate.reset();
-                      setConfirming(true);
-                    }}
-                  >
-                    방장 넘기기
-                  </button>
-                </div>
+                <>
+                  {confirmTargetGone ? (
+                    <p className="notice notice-warn" role="alert">
+                      넘기려던 멤버가 목록에서 빠졌어요. 다시 골라 주세요.
+                    </p>
+                  ) : null}
+                  <div className="actions">
+                    <button
+                      type="button"
+                      className="button button-quiet"
+                      onClick={() => {
+                        delegate.reset();
+                        setConfirmingId(target.userId);
+                      }}
+                    >
+                      방장 넘기기
+                    </button>
+                  </div>
+                </>
               )}
             </div>
           )}

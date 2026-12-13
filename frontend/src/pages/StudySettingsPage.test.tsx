@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from '../api/client';
 import { dayMember, defaultRule, me, studyDayStatus, studyDetail } from '../test/fixtures';
+import { studyDayQueryKey } from '../studies/queries';
 import { installFakeApi, json, problem } from '../test/fakeApi';
 import { renderRoute } from '../test/render';
 
@@ -42,6 +43,20 @@ function settingsApi(detail: Detail | (() => Response) = ownerStudy, extra: Reco
     'GET /api/studies/1/channels/discord': notRegistered,
     ...extra,
   };
+}
+
+/** 테스트가 정한 때에 끝나는 응답 (저장 중 화면을 보려고). */
+function deferred() {
+  let resolve: (response: Response) => void = () => undefined;
+  const promise = new Promise<Response>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+/** 감싼 fieldset이 disabled여도 참이다 (`element.disabled`는 자기 속성만 본다). */
+function isDisabled(element: Element) {
+  return element.matches(':disabled');
 }
 
 function requestsOf(requests: Request[], method: string, path: string) {
@@ -108,6 +123,61 @@ describe('스터디 설정 (화면 9)', () => {
       expect(await screen.findByText('이름을 바꿨어요.')).toBeTruthy();
       expect(await bodyOf(fake.requests, 'PATCH', '/api/studies/1')).toEqual({ name: '알고리즘 저녁반' });
       expect(screen.getByRole('heading', { name: '알고리즘 저녁반', level: 1 })).toBeTruthy();
+    });
+
+    it('S16: 이름을 저장하는 동안에는 입력을 잠가 저장 응답이 새 입력을 덮지 않게 한다', async () => {
+      const pending = deferred();
+      installFakeApi(settingsApi(ownerStudy, { 'PATCH /api/studies/1': () => pending.promise }));
+      renderRoute(SETTINGS);
+
+      const input = await screen.findByLabelText<HTMLInputElement>('스터디 이름');
+      fireEvent.change(input, { target: { value: '알고리즘 저녁반' } });
+      fireEvent.click(screen.getByRole('button', { name: '이름 바꾸기' }));
+
+      await waitFor(() => {
+        expect(isDisabled(input)).toBe(true);
+      });
+      pending.resolve(json({ ...ownerStudy, name: '알고리즘 저녁반' }));
+      expect(await screen.findByText('이름을 바꿨어요.')).toBeTruthy();
+      expect(isDisabled(input)).toBe(false);
+    });
+
+    it('S16: 이름 저장 응답이 방장을 넘긴 뒤에 늦게 와도 방장이 아닌 화면으로 남는다 (상세를 다시 받는다)', async () => {
+      const pending = deferred();
+      let delegated = false;
+      const memberView = { ...ownerStudy, name: '알고리즘 저녁반', myRole: 'MEMBER' as const, ownerUserId: 8 };
+      const fake = installFakeApi(
+        settingsApi(() => json(delegated ? memberView : ownerStudy), {
+          'PATCH /api/studies/1': async (request: Request) => {
+            const body = (await request.json()) as { name?: string };
+            if (body.name !== undefined) {
+              return pending.promise;
+            }
+            delegated = true;
+            return json({ ...ownerStudy, myRole: 'MEMBER', ownerUserId: 8 });
+          },
+        }),
+      );
+      renderRoute(SETTINGS);
+
+      fireEvent.change(await screen.findByLabelText('스터디 이름'), { target: { value: '알고리즘 저녁반' } });
+      fireEvent.click(screen.getByRole('button', { name: '이름 바꾸기' }));
+      const members = await screen.findByRole('region', { name: '멤버와 방장 넘기기' });
+      await within(members).findByLabelText('새 방장');
+      fireEvent.click(within(members).getByRole('button', { name: '방장 넘기기' }));
+      fireEvent.click(within(members).getByRole('button', { name: '넘기기' }));
+      expect(await screen.findByText(/방장만 스터디 설정을 바꿀 수 있어요/)).toBeTruthy();
+
+      // 위임 전에 처리된 이름 변경의 응답은 아직 방장(OWNER)이다
+      const detailCalls = requestsOf(fake.requests, 'GET', '/api/studies/1').length;
+      pending.resolve(json({ ...ownerStudy, name: '알고리즘 저녁반' }));
+      await waitFor(() => {
+        expect(requestsOf(fake.requests, 'GET', '/api/studies/1').length).toBeGreaterThan(detailCalls);
+      });
+      await waitFor(() => {
+        expect(screen.getByText(/방장만 스터디 설정을 바꿀 수 있어요/)).toBeTruthy();
+      });
+      expect(screen.queryByRole('button', { name: '규칙 저장' })).toBeNull();
     });
 
     it('S16: 이름이 비어 있으면 보내지 않고 적어 달라고 한다', async () => {
@@ -244,7 +314,7 @@ describe('스터디 설정 (화면 9)', () => {
 
       // 규칙 칸에서 알리고 다시 불러올 수 있다 (혼자 쓰기는 멤버 칸이 없다)
       const rules = section('규칙');
-      expect(within(rules).getByText(/적용 시점을 확인하지 못했어요/)).toBeTruthy();
+      expect(await within(rules).findByText(/적용 시점을 확인하지 못했어요/)).toBeTruthy();
       const before = requestsOf(fake.requests, 'GET', '/api/studies/1/today').length;
       fireEvent.click(within(rules).getByRole('button', { name: '다시 불러오기' }));
       await waitFor(() => {
@@ -252,16 +322,14 @@ describe('스터디 설정 (화면 9)', () => {
       });
     });
 
-    it('S16: 1기 전날 연 화면에서 저장하는 사이 1기 첫날이 됐으면, 저장 뒤 안내는 새로 받은 오늘 현황을 따른다 (R2)', async () => {
+    it('S16: 저장 직전에 오늘 현황을 다시 받아 적용 시점이 바뀌었으면(1기 첫날이 됨) 보내지 않고 다시 확인하게 한다 (R2)', async () => {
       let todayCalls = 0;
-      const saved = { ...ownerStudy, upcomingRules: [ruleVersion(506, '2026-12-13', { dailyGoal: 2 })] };
-      installFakeApi(
+      const fake = installFakeApi(
         settingsApi(ownerStudy, {
           'GET /api/studies/1/today': () => {
             todayCalls += 1;
             return json(todayCalls === 1 ? preSeasonToday : today);
           },
-          'PUT /api/studies/1/rules': saved,
         }),
       );
       renderRoute(SETTINGS);
@@ -270,8 +338,90 @@ describe('스터디 설정 (화면 9)', () => {
       expect(await screen.findByText('1기 시작일(12월 7일)부터')).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: '규칙 저장' }));
 
+      expect(
+        await screen.findByText('적용 시점을 다시 확인했더니 달라졌어요. 바꾸려는 규칙의 적용 시점을 확인한 뒤 다시 저장해 주세요.'),
+      ).toBeTruthy();
+      expect(requestsOf(fake.requests, 'PUT', '/api/studies/1/rules')).toHaveLength(0);
+      const groups = screen.getByRole('region', { name: '바꾸려는 규칙' });
+      expect(await within(groups).findByText('다음 스터디 일부터')).toBeTruthy();
+      expect(within(groups).queryByText(/1기 시작일/)).toBeNull();
+      expect(within(groups).getByText('하루 목표 1문제 → 2문제')).toBeTruthy();
+    });
+
+    it('S16: 저장 뒤 안내는 서버 응답으로 가른다. 지금 규칙이 그대로면 1기 시작 전이 아니었다 (R2)', async () => {
+      // 화면과 저장 직전 확인은 1기 전이었지만, 서버가 받았을 때는 1기 첫날이라 다음 스터디 일부터로 저장했다
+      const saved = { ...ownerStudy, upcomingRules: [ruleVersion(506, '2026-12-08', { dailyGoal: 2 })] };
+      installFakeApi(settingsApi(ownerStudy, { 'GET /api/studies/1/today': preSeasonToday, 'PUT /api/studies/1/rules': saved }));
+      renderRoute(SETTINGS);
+
+      fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '2' } });
+      expect(await screen.findByText('1기 시작일(12월 7일)부터')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: '규칙 저장' }));
+
       expect(await screen.findByText('규칙을 저장했어요. 예정된 규칙 변경에 적힌 날부터 바뀌어요.')).toBeTruthy();
-      expect(within(section('규칙')).getByText('12월 13일부터')).toBeTruthy();
+      expect(within(section('규칙')).getByText('12월 8일부터')).toBeTruthy();
+    });
+
+    it('S16: 1기 전 오늘 현황을 받아 둔 뒤 다시 받기가 실패하면 받아 둔 날짜로 적용 시점을 정하지 않는다', async () => {
+      let todayCalls = 0;
+      installFakeApi(
+        settingsApi(ownerStudy, {
+          'GET /api/studies/1/today': () => {
+            todayCalls += 1;
+            return todayCalls === 1 ? json(preSeasonToday) : problem(500, '잠시 뒤 다시 시도해 주세요.');
+          },
+        }),
+      );
+      const { queryClient } = renderRoute(SETTINGS);
+
+      fireEvent.change(await screen.findByLabelText('하루 목표 문제 수'), { target: { value: '2' } });
+      expect(await screen.findByText('1기 시작일(12월 7일)부터')).toBeTruthy();
+      await queryClient.invalidateQueries({ queryKey: studyDayQueryKey(1, 'today') });
+
+      const groups = screen.getByRole('region', { name: '바꾸려는 규칙' });
+      expect(await within(groups).findByText('바꾸는 항목')).toBeTruthy();
+      expect(within(groups).queryByText(/1기 시작일/)).toBeNull();
+      expect(within(section('규칙')).getByText(/적용 시점을 확인하지 못했어요/)).toBeTruthy();
+    });
+
+    it('S16: 규칙을 저장하는 동안에는 입력을 잠가 저장 응답이 새 입력을 덮지 않게 한다', async () => {
+      const pending = deferred();
+      installFakeApi(settingsApi(activeStudy, { 'PUT /api/studies/1/rules': () => pending.promise }));
+      renderRoute(SETTINGS);
+
+      const goal = await screen.findByLabelText<HTMLInputElement>('하루 목표 문제 수');
+      fireEvent.change(goal, { target: { value: '2' } });
+      fireEvent.click(screen.getByRole('button', { name: '규칙 저장' }));
+
+      await waitFor(() => {
+        expect(isDisabled(goal)).toBe(true);
+      });
+      pending.resolve(json({ ...activeStudy, upcomingRules: [ruleVersion(507, '2026-12-13', { dailyGoal: 2 })] }));
+      expect(await screen.findByText('규칙을 저장했어요. 예정된 규칙 변경에 적힌 날부터 바뀌어요.')).toBeTruthy();
+      expect(isDisabled(goal)).toBe(false);
+    });
+
+    it('S16: 벌금 방식이 없음이면 숨겨진 금액은 바꾸지 않는다 (보내는 값도 기준 버전의 금액)', async () => {
+      const fake = installFakeApi(
+        settingsApi(activeStudy, { 'PUT /api/studies/1/rules': { ...activeStudy, upcomingRules: [ruleVersion(508, '2026-12-13', { dailyGoal: 2 })] } }),
+      );
+      renderRoute(SETTINGS);
+
+      fireEvent.change(await screen.findByLabelText('벌금 방식'), { target: { value: 'FINE' } });
+      fireEvent.change(screen.getByLabelText('실패 한 번의 금액(원)'), { target: { value: '3000' } });
+      fireEvent.change(screen.getByLabelText('벌금 방식'), { target: { value: 'NONE' } });
+
+      expect(within(screen.getByRole('region', { name: '바꾸려는 규칙' })).getByText('바꾼 항목이 없어요.')).toBeTruthy();
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: '규칙 저장' }).disabled).toBe(true);
+
+      fireEvent.change(screen.getByLabelText('하루 목표 문제 수'), { target: { value: '2' } });
+      fireEvent.click(screen.getByRole('button', { name: '규칙 저장' }));
+      expect(await screen.findByText(/규칙을 저장했어요/)).toBeTruthy();
+      expect(await bodyOf(fake.requests, 'PUT', '/api/studies/1/rules')).toMatchObject({
+        penaltyType: 'NONE',
+        fineAmount: activeStudy.rule.fineAmount,
+        dailyGoal: 2,
+      });
     });
 
     it('S16: 지금 규칙으로 되돌려 저장해 예정된 변경이 없어지면 지금 규칙이 이어진다고 알린다', async () => {
@@ -643,6 +793,39 @@ describe('스터디 설정 (화면 9)', () => {
       expect(Array.from(select.options).map((option) => option.text)).toEqual(['octo-two']);
       expect(within(within(members).getByRole('list', { name: '멤버' })).queryByText('octo-friend')).toBeNull();
       expect(await bodyOf(fake.requests, 'PATCH', '/api/studies/1')).toEqual({ ownerUserId: 8 });
+    });
+
+    it('S16: 넘기기를 묻는 동안 그 멤버가 명단에서 빠지면 묻기를 닫고 다시 고르게 한다 (다른 멤버에게 보내지 않는다)', async () => {
+      let todayCalls = 0;
+      const withoutFriend = studyDayStatus({
+        members: [dayMember(me.id, me.githubLogin, { role: 'OWNER' }), dayMember(9, 'octo-two')],
+      });
+      const fake = installFakeApi(
+        settingsApi(ownerStudy, {
+          'GET /api/studies/1/today': () => {
+            todayCalls += 1;
+            return json(todayCalls === 1 ? today : withoutFriend);
+          },
+        }),
+      );
+      const { queryClient } = renderRoute(SETTINGS);
+
+      const members = await screen.findByRole('region', { name: '멤버와 방장 넘기기' });
+      await within(members).findByLabelText('새 방장');
+      fireEvent.click(within(members).getByRole('button', { name: '방장 넘기기' }));
+      expect(within(members).getByText(/정말 octo-friend에게 방장을 넘길까요\?/)).toBeTruthy();
+
+      await queryClient.invalidateQueries({ queryKey: studyDayQueryKey(1, 'today') });
+
+      expect(await within(members).findByText('넘기려던 멤버가 목록에서 빠졌어요. 다시 골라 주세요.')).toBeTruthy();
+      expect(within(members).queryByText(/정말 octo-two에게/)).toBeNull();
+      expect(within(members).queryByRole('button', { name: '넘기기' })).toBeNull();
+      expect(requestsOf(fake.requests, 'PATCH', '/api/studies/1')).toHaveLength(0);
+
+      // 다시 묻기는 지금 고른 사람으로
+      fireEvent.click(within(members).getByRole('button', { name: '방장 넘기기' }));
+      expect(within(members).getByText(/정말 octo-two에게 방장을 넘길까요\?/)).toBeTruthy();
+      expect(within(members).queryByText('넘기려던 멤버가 목록에서 빠졌어요. 다시 골라 주세요.')).toBeNull();
     });
 
     it('S16: 넘길 멤버가 없으면 초대 링크로 멤버를 먼저 모으라고 안내한다', async () => {
