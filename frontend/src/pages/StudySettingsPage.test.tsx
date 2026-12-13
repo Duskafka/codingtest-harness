@@ -950,10 +950,11 @@ describe('스터디 설정 (화면 9)', () => {
       expect(todayCalls).toBe(3);
     });
 
-    it('S16: 400 뒤 다시 받는 동안에는 그 사람을 빼고, 받은 명단이 그사이 다시 가입했다고(참) 하면 다시 보인다', async () => {
+    it('S16: 400 뒤 다시 받는 동안에는 그 사람을 빼고, 내용이 바뀐 명단이 그사이 다시 가입했다고(참) 하면 다시 보인다', async () => {
       let todayCalls = 0;
       const refetched = deferred();
       const owner = dayMember(me.id, me.githubLogin, { role: 'OWNER' });
+      // 내용이 400 때와 다른 명단이다. 같으면 같은 참조라 계속 뺀다(기존 400 테스트)
       const friendBack = studyDayStatus({ members: [owner, dayMember(8, 'octo-friend', { solvedCount: 1 }), dayMember(9, 'octo-two')] });
       installFakeApi(
         settingsApi(ownerStudy, {
