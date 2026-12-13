@@ -2,6 +2,14 @@
 
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
+## 2026-12-13 S16 후속: 현황 멤버의 active와 방장 넘기기 후보 (fix PR, 단계 진행 아님)
+- 한 일: 오늘 현황·그날 상세 `members[]`에 `active`(날과 상관없이 지금 멤버인지, api.md 4.4)를 내보냄. 오늘은 `RosterMember.active` 그대로(쿼리 더하지 않음), 지난 날은 `StudyAccess.activeMemberIds`(`findActiveUserIds`) 한 번. 마감 전 알림·디스코드 카드가 쓰는 `RosterMember.active`의 뜻은 그대로. `openapi.json` 갱신. 화면 9 멤버 목록과 넘길 사람을 `active`로 거름. 400이면 빼는 처리는 두되, 다시 받은 명단이 나갔다고 알려 주면 그 뒤로는 `active`를 따름(다시 가입하면 다시 보임, #85 CodeRabbit 지적). 400 때 보이는 명단이 이미 나갔다고 했으면 따로 빼 두지 않음
+- 상태: 빌드 통과(1030개, 새 3개는 구현 전 실패 확인). 프론트 테스트 261개(새 3개, 구현 전 실패 확인. 가드 테스트는 가드를 빼고 실패 확인)·lint·typecheck·build 통과. 기존 테스트 기대값은 그대로(`dayMember` 기본값에 `active: true`만 더함). Playwright 6개 확인(나간 멤버 숨김, 400 → 나갔다는 확인 → 다시 가입, 휴대폰·어두운 모드)
+- 사람이 정한 것 (2026-12-13, 지시 "다음 단계 진행해" 뒤 계획 승인): 인계 기록의 '다음'대로 이 fix PR. 제외 목록은 다시 받은 명단이 나갔다고 알려 준 뒤 `active`를 따름. 반영하는 결정은 #85 제안 1 "(가) active 필드", #86 열린 질문 1 "(나) 늘 지금 멤버인지"
+- 다음: PR 검토·병합(사람) → 새 세션 S16 묶음 6: 화면 10 알림 설정(푸시 허용, iOS 홈 화면 안내, 기기 안 테스트 알림) + 서비스 워커·매니페스트·아이콘·알림 권한(만들 것 3·4, `check-dist.mjs` 허용 목록, `sw.js`·`index.html` 캐시 안 함 수용 기준) → 카카오 공유(H-06)
+- 막힌 것: 없음. 참고: 워커가 바뀐 뒤 dockerd가 "failed to save containerd pid to disk: process with PID 460 is still running"으로 뜨지 않으면, 그 PID가 없는 것을 확인하고 `/var/run/docker/containerd/containerd.pid`만 지운 뒤 `CLAUDE_CODE_REMOTE=true bash scripts/cloud-session-setup.sh`
+- PR: (열면 적음)
+
 ## 2026-12-13 S16 PR #86 열린 질문 결정 반영 (docs PR, 단계 진행 아님)
 - 한 일: PR #86이 열린 질문 두 개를 정하지 않은 채 병합돼, 사람이 정한 것을 반영함. 열린 질문 1: api.md 4.4 '현황 멤버가 지금 멤버인지'를 그날 상세(`/days/{date}`)까지 넓히고 `active`는 날과 상관없이 지금 멤버인지로 적음. 열린 질문 2: 스펙을 바꾸지 않음(기수 중 규칙 변경의 `rule` ID 유지는 적지 않음. 화면 9는 지금처럼 1기 `SCHEDULED`와 `rule` ID를 함께 봄). 전체 기록이 16개가 되어 가장 오래된 전체 기록(#47)을 한 줄로 줄임
 - 상태: 문서만 바꿈(빌드 확인 안 함). 새 문장은 `StudyDays.load`·`rosterOf`(오늘이면 `findMembersDuring`이 지금 활성 멤버십을 담음), `MembershipRepository.findActiveUserIds`와 대조함
@@ -118,13 +126,7 @@
 - PR: #57
 
 ## 2026-12-05 S17 배포 산출물 (세션 1/1)
-- 한 일: 앱·web 이미지(비root, 베이스 다이제스트 고정, web은 빌드 때 `apk upgrade`), Nginx 설정, `deploy/compose.yaml`(cloudflared·web·app, 호스트 포트·docker.sock 없음), env 예시 셋, 배포·백업·알림·Compose 검사 스크립트와 systemd 유닛, `deploy/db/roles.sql`·`schema.sql`과 `DeployDbRolesIntegrationTest`, CI `image`·`publish` 잡과 Gradle 캐시(actions/cache 대체 키), Dependabot, 결정 제안서 013(기록용), 런북 4개, `deploy/README.md`
-- 상태: 빌드 통과(1018개, 새 6개). shellcheck·Compose 검사 통과, Trivy 두 이미지 0건, gitleaks 1건(S07 `PemPrivateKeysTest` 오탐). 배포 8가지 경우·백업 올리기·복구 런북을 샌드박스에서 돌림. systemd 실제 실행, GHCR·Tunnel·R2·Supabase, CI 캐시 저장·복원은 확인 못 함
-- 사람이 정한 것: 2026-12-04 지시 "S17 시작해. 추측하지말고 질문해" 뒤 세션 선택지(모두 Recommended): web 이미지 따로, 서버 파일 수동 반영, 프록시 헤더는 Compose 환경 변수, Trivy는 고친 버전 있는 CRITICAL·HIGH, Dependabot 셋(npm은 제안), DB 계정 분리, GHCR 공개, Temurin 25 JRE, pg_dump 컨테이너·age·curl 호스트, PR에서도 이미지 검사, 운영 env 따로, "빌드 때 apk upgrade". 2026-12-05 CI 캐시 "actions/cache로 대체 키"(2026-11-27 'S17에서 다룸'을 이어서), spec-reviewer 지적에 웹훅 한도 "Nginx 6m + 스펙 변경 제안", DB 비밀번호 "만든 뒤 \password로". PR 열린 질문(지시 "내가 정해야할 것의 선택지와 장단점을 가져오면 선택할게"): R2 "잠금 29일 + 수명 주기 30일", `image` "필수로 넣기"
-- 다음: PR 검토·병합 → 사람이 master 보호 필수 검사에 `image` 추가(H-00) → 첫 master 실행에서 GHCR 패키지 두 개가 생기면 사람이 공개로 바꿈 → H-07 서버 적용(`deploy/README.md` 처음 적용, R2 잠금 시험 포함) → docs PR(스펙 변경 제안)
-- 막힌 것: 사람 할 일 H-07(서버·계정·비밀값), H-08(처리방침, 운영 시작 전)
-- 참고: 샌드박스의 Docker Hub 429는 `mirror.gcr.io`에서 같은 다이제스트를 받아 태그만 붙였다. 이미지 빌드에 프록시 CA가 필요하면 Dockerfile 복사본에서만 넣는다(커밋하는 파일은 그대로)
-- PR: #48
+- 요약: 앱·web 이미지(비root, 다이제스트 고정), Nginx, `deploy/compose.yaml`(cloudflared·web·app), env 예시, 배포·백업·알림·Compose 검사 스크립트와 systemd 유닛, DB 역할·스키마와 `DeployDbRolesIntegrationTest`, CI `image`·`publish` 잡과 Gradle 캐시, Dependabot, 결정 제안서 013, 런북 4개. 사람이 정함: 2026-12-04 지시 "S17 시작해. 추측하지말고 질문해" 뒤 세션 선택지(web 이미지 따로, DB 계정 분리, GHCR 공개 등), PR 열린 질문 R2 "잠금 29일 + 수명 주기 30일", `image` "필수로 넣기". 빌드 통과(1018개). 남은 사람 할 일 H-07·H-08. PR: #48
 
 ## 2026-12-01 S16 후속 PR #46 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
 - 요약: api.md 4.4 '내 스터디 목록'의 `today`에 `exemptReason`. 제안 2(목록 API 소속)는 스펙에 모듈별 API 표가 없어 바꿀 곳 없음. 사람이 정함: 2026-12-01 지시 "이어서해" 뒤 제안 1 "받아들여 docs PR로 반영", 묶음 2 "새 세션에서". 빌드 확인 안 함(문서만). PR: #47
