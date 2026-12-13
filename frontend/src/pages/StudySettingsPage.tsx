@@ -32,6 +32,7 @@ import { myStudiesQueryKey } from './MyStudiesPage';
 
 type Study = Schemas['StudyDetailResponse'];
 type Channel = Schemas['ChannelResponse'];
+type StudyDayStatus = Schemas['StudyDayStatusResponse'];
 
 const TITLE = '스터디 설정';
 const STUDY_NAME_MAX = 50;
@@ -675,21 +676,13 @@ function MembersSection({ study, onDelegated }: { study: Study; onDelegated: (lo
   const queryClient = useQueryClient();
   const meId = useMe().data?.id;
   const today = useStudyToday(study.id);
-  // 넘기기가 400이면 그 사람은 받은 뒤에 나가 지금 멤버가 아니라서(본문이 ownerUserId뿐이면 서버의 400은 이것뿐) 목록과 넘길 사람에서
-  // 뺀다. 다시 받은 명단이 나갔다고(거짓이거나 없음) 알려 주면 그 뒤로는 active를 따른다: 다시 가입하면 다음에 받을 때 다시 보인다.
-  // 명단이 바뀌지 않았거나 여전히 참이라고 하면(서버의 400과 어긋남) 계속 뺀다
-  const [notMembers, setNotMembers] = useState<ReadonlySet<number>>(() => new Set());
-  const [checkedToday, setCheckedToday] = useState(today.data);
-  if (today.data !== checkedToday) {
-    setCheckedToday(today.data);
-    const confirmedGone = [...notMembers].filter(
-      (userId) => !(today.data?.members ?? []).some((member) => member.userId === userId && member.active),
-    );
-    if (today.data !== undefined && confirmedGone.length > 0) {
-      setNotMembers((current) => new Set([...current].filter((userId) => !confirmedGone.includes(userId))));
-    }
-  }
-  const members = (today.data?.members ?? []).filter((member) => member.active && !notMembers.has(member.userId));
+  // 넘기기가 400이면 그 사람은 받은 뒤에 나가 지금 멤버가 아니라서(본문이 ownerUserId뿐이면 서버의 400은 이것뿐) 그때 보이던 명단이
+  // 그대로인 동안 목록과 넘길 사람에서 뺀다. 명단을 새로 받으면 active가 정한다: 나갔으면 빠지고, 그사이 다시 가입했으면 보인다.
+  // 다시 받은 내용이 같으면 TanStack Query가 같은 참조를 돌려줘(structural sharing) 계속 뺀다
+  const [notMembers, setNotMembers] = useState<ReadonlyMap<number, StudyDayStatus>>(() => new Map());
+  const members = (today.data?.members ?? []).filter(
+    (member) => member.active && notMembers.get(member.userId) !== today.data,
+  );
   const candidates = members.filter((member) => member.userId !== meId && member.role !== 'OWNER');
   const [chosen, setChosen] = useState<number | null>(null);
   const target = candidates.find((member) => member.userId === chosen) ?? candidates[0];
@@ -719,12 +712,10 @@ function MembersSection({ study, onDelegated }: { study: Study; onDelegated: (lo
     onError: (error, member) => {
       setConfirmingId(null);
       refreshIfNotOwner(queryClient, study.id, error);
-      // 지금 보이는 명단이 이미 나갔다고 하면 뺄 까닭이 없다. 빼 두면 다시 가입해도 '나갔다는 확인'이 다시 오지 않아 계속 숨는다
-      const shownAsMember = queryClient
-        .getQueryData(studyTodayQuery(study.id).queryKey)
-        ?.members.some((shown) => shown.userId === member.userId && shown.active);
-      if (error instanceof ApiError && error.status === 400 && shownAsMember === true) {
-        setNotMembers((current) => new Set(current).add(member.userId));
+      // 캐시에 이미 들어온 명단(아직 그리지 않았어도)에 묶어, 그 뒤에 받은 명단부터 active가 정하게 한다
+      const shown = queryClient.getQueryData(studyTodayQuery(study.id).queryKey);
+      if (error instanceof ApiError && error.status === 400 && shown !== undefined) {
+        setNotMembers((current) => new Map(current).set(member.userId, shown));
       }
       void today.refetch();
     },
