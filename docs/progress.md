@@ -2,6 +2,14 @@
 
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
+## 2026-12-13 S16 PR #85 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
+- 한 일: PR #85 제안 1~3 반영. api.md 4.4 '오늘 현황 멤버가 지금 멤버인지'(`/today` `members[]`의 `active`, 오늘 나간 사람은 거짓, 다시 가입했으면 참, 방장 넘기기 후보는 참인 멤버 중 방장 자신을 뺀 사람), api.md 4.4 '규칙 변경과 규칙 버전'에 1기 시작 전 변경은 1기 시작일 버전을 새 ID로 바꿔 `rule`로 돌려주고 `upcomingRules[]`가 빈다는 것(`StudyRuleService`), product.md 2.6 화면 경로 `/studies/{id}`에 읽기 전용 상세 내용. 전체 기록이 16개가 되어 가장 오래된 전체 기록(2026-12-01 S16 후속, #46)을 한 줄로 줄임
+- 상태: 문서만 바꿈(빌드 확인 안 함). 새 문장은 서버 코드(`StudyRuleService.change`·`changeBeforeFirstSeason`, `StudyDayContext`)와 대조함. spec-reviewer '수정 필요'(`members[]`를 판정 대상이라고 잘못 적음, 사람이 고른 범위를 넘는 `/days/{date}`의 `active` 뜻과 기수 중 `rule` ID 유지·화면이 경로를 아는 법, 후보에서 방장 자신 빼기) → 고르지 않은 둘은 빼고 PR '열린 질문' 1·2로 올림
+- 사람이 정한 것 (2026-12-13, 지시 "다음에는 뭘 해야할까" 뒤 세션 선택지, 모두 Recommended): 다음 작업 "docs PR 먼저", 제안 1 "(가) active 필드", 제안 2·3 둘 다 반영
+- 다음: 이 PR 병합(사람, 열린 질문 1 `/days/{date}`의 `active` 뜻, 2 기수 중 `rule` ID 유지를 스펙에 적을지) → 제안 1 fix PR(`members[]`에 `active`를 내보내고 `openapi.json` 갱신, 화면 9 넘기기 후보를 `active`인 멤버로 거름. 400이면 빼는 처리는 그대로, 테스트 먼저) → 새 세션 S16 묶음 6: 화면 10 알림 설정(푸시 허용, iOS 홈 화면 안내, 기기 안 테스트 알림) + 서비스 워커·매니페스트·아이콘·알림 권한(만들 것 3·4, `check-dist.mjs` 허용 목록, `sw.js`·`index.html` 캐시 안 함 수용 기준) → 카카오 공유(H-06)
+- 막힌 것: 없음
+- PR: #86
+
 ## 2026-12-12 S16 묶음 5: 스터디 설정·스터디 상세·디스코드 상태 조회 (세션 5)
 - 한 일: 백엔드 `GET /api/studies/{id}/channels/discord`(방장만, 혼자 쓰기는 200 빈 상태, T19)와 `openapi.json` 갱신. 화면 9 `/studies/:id/settings`(이름, 규칙 변경: 마지막 예정 버전으로 채워 `basedOnRuleId`·저장 전 적용 시점 묶음·409면 최신으로 다시 채움, 초대 링크, 디스코드 상태·등록·테스트 게시·지우기, 방장 넘기기: 후보는 `/today`의 `members[]`). `/studies/:id`를 읽기 전용 상세로(지금 규칙, 예정된 변경과 적용 시작일, R2 안내, 멤버의 스터디 나가기, 방장·혼자 쓰기는 안내). `ComingSoonPage` 지움. 규칙 폼·초대 링크·조회 키를 `src/studies/`로 옮김. 오늘 현황 머리에 상세·설정 링크. 단계 문서 T19 체크
 - 상태: 빌드 통과(1027개, 새 5개는 구현 전 405로 실패 확인). 프론트 테스트 244개(새 54개, 구현 전 실패 확인. 이미 맞던 동작을 덮는 1개만 처음부터 통과)·lint·typecheck·build 통과. 기존 테스트 기대값은 그대로. Playwright 16개 확인(규칙 저장·409·1기 전, 디스코드 등록·테스트·GONE·지우기, 방장 넘기기, 상세 나가기, 휴대폰·어두운 모드). 눌러 보다 문구 두 곳 고침. spec-reviewer 1차 '수정 필요'(1기 전 적용 시점·첫날 길이 비교 대상, 넘기기 400이면 그 사람 빼기, 나가기 문구) → 2차 '수정 필요'(1기 전인지를 기수 상태가 아니라 오늘 현황 `studyDay`로, 5.13 주의) → 3차 '통과', 판단 기록 지적 둘(저장 뒤 오늘 현황 새로 받기, 실패 시 다시 불러오기)도 고침. 남는 것: 저장 전 묶음은 받아 둔 오늘 현황을 써서 화면을 연 채 1기 첫날이 되면 어긋날 수 있음(PR 판단 기록)
@@ -119,12 +127,7 @@
 - PR: #47
 
 ## 2026-12-01 S16 후속: 목록의 오늘 내 상태와 수동 인증 링크 정규식 (fix PR, 단계 진행 아님)
-- 한 일: api.md 4.4 목록 `today` 구현. 목록 API를 progress 웹(`MyStudyController`)으로 옮김, study `MyStudyDays`(목록+그날 맥락 한 번에, 판정 여부는 `rosterOf`), progress `MyStudyTodayService`(내 멤버 일 한 번, `MemberDayProgress.evaluate`), `today.exemptReason` 더함. `SelfReportRequest` 정규식 `[Hh][Tt][Tt][Pp][Ss]?://\S+`. 화면 2는 카드별 `/today`를 지우고 목록 `today`로 그림. 명세 `pattern` JS 컴파일 테스트
-- 상태: 빌드 통과(백엔드 1012개, 새 9개. 프론트 31개·lint·typecheck·build). 구현 전 새 백엔드 8개 중 7개 실패(쿼리 수 테스트는 옛 목록도 참), 프론트 새·바뀐 테스트 5개 실패. 재가입 처리를 빼면 R14 테스트가 실패하는 것 확인
-- 사람이 정한 것 (2026-12-01, 지시 "이어서 해" 뒤 세션 선택지, 모두 Recommended): "목록 API를 progress 웹으로 옮김", "exemptReason을 더하고 제안", 기존 프론트 테스트 '오늘 현황을 불러오지 못한 카드는…' "그 테스트를 지움"
-- 다음: PR 검토·병합 → docs PR(api.md 4.4 `today.exemptReason`, 목록 API가 progress 소속) → 새 세션 S16 묶음 2(스터디 만들기·초대 수락. 초대 토큰을 로그인 전에 저장)
-- 막힌 것: 없음
-- PR: #46
+- 요약: api.md 4.4 목록 `today` 구현(목록 API를 progress 웹 `MyStudyController`로, study `MyStudyDays`, progress `MyStudyTodayService`, `today.exemptReason`), `SelfReportRequest` 정규식 `[Hh][Tt][Tt][Pp][Ss]?://\S+`, 화면 2는 목록 `today`로 그림. 사람이 정함: 2026-12-01 지시 "이어서 해" 뒤 "목록 API를 progress 웹으로 옮김", "exemptReason을 더하고 제안", 기존 프론트 테스트 하나 "그 테스트를 지움". 빌드 통과(백엔드 1012개, 프론트 31개). PR: #46
 
 ## 2026-12-01 S16 PR #44 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
 - 요약: PR #44 제안 1~5 반영(api.md 4.4 목록 `today`·명세 파일과 null 규칙, security 9.7 CSP `img-src`·9.8 처리방침 `/privacy`, architecture 4.1 화면 경로, 단계 목록 H-00 필수 검사·H-08 메모, S17 만들 것 3도 맞춤). 사람이 정함: 2026-11-30 지시 "열린 질문 두 개를 결정하자. 선택지와 장단점을 가져와" 뒤 "프론트 /privacy 화면", "changes·frontend 둘 다 필수", 2026-12-01 지시 "이어서 해" 뒤 제안 1~4 반영, "작은 백엔드 fix PR → 묶음 2". 빌드 확인 안 함(문서만). PR: #45
