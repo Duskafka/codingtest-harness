@@ -53,7 +53,7 @@
 
 - [ ] 화면 묶음마다 핵심 흐름을 실제로 눌러 보고 스크린샷이나 동작 기록을 PR에 남긴다
 - [x] 타입 검사와 린트가 통과하고, CI에 프론트 빌드가 들어간다
-- [ ] T19: 다른 스터디의 디스코드 상태 조회(`GET /api/studies/{id}/channels/discord`)는 404, 방장이 아닌 멤버는 403이다
+- [x] T19: 다른 스터디의 디스코드 상태 조회(`GET /api/studies/{id}/channels/discord`)는 404, 방장이 아닌 멤버는 403이다
 - [ ] 빌드 결과물에 비밀값이 없다. 들어가는 값은 VAPID 공개키와 카카오 JavaScript 키뿐이다
 - [ ] `sw.js`와 `index.html`은 캐시하지 않고, 정적 파일 이름에는 해시가 붙는다
 - [x] `dangerouslySetInnerHTML`을 쓰지 않는다

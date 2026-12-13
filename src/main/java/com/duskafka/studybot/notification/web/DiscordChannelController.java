@@ -7,6 +7,7 @@ import com.duskafka.studybot.notification.discord.DiscordChannels.ChannelStatus;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -15,9 +16,9 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 디스코드 채널 웹훅 API (api.md 4.4, S14 만들 것 1·2). 권한: 방장. 웹훅 주소는 응답에 다시 내보내지 않는다. 응답 모양은 프론트(S16)가 쓰는
- * 계약이라 S14 PR 판단 기록에 '꼭 봐 주세요'로 남긴다. 설정을 읽는 GET은 api.md에 없어 만들지 않았다 (사람이 정함 2026-11-28 'PUT 응답에만
- * 담고 제안').
+ * 디스코드 채널 웹훅 API (api.md 4.4, S14 만들 것 1·2, 상태 조회 {@code GET}은 S16 만들 것 2-5). 권한: 방장. 웹훅 주소는 응답에 다시
+ * 내보내지 않는다. 응답 모양은 프론트(S16)가 쓰는 계약이라 S14 PR 판단 기록에 '꼭 봐 주세요'로 남겼고 스펙에 반영됐다. 상태 조회는 사람이
+ * 정했다 (2026-11-28 "표에 P1으로, S16에서 만듦", "빈 상태, 혼자 쓰기도 200").
  */
 @RestController
 @RequiredArgsConstructor
@@ -26,6 +27,14 @@ class DiscordChannelController {
 	static final String FIELD = "webhookUrl";
 
 	private final DiscordChannels discordChannels;
+
+	/**
+	 * 상태 조회. 설정 화면이 처음 열릴 때 쓴다. 등록한 적이 없거나 혼자 쓰기 스터디면 200과 빈 상태다. 권한(404·403)을 본다 (T19).
+	 */
+	@GetMapping("/api/studies/{studyId}/channels/discord")
+	ChannelResponse read(@AuthenticationPrincipal LoginUser loginUser, @PathVariable long studyId) {
+		return ChannelResponse.from(this.discordChannels.read(studyId, loginUser.userId()));
+	}
 
 	/**
 	 * 등록·해제. 본문 {@code {"webhookUrl": "https://discord.com/api/webhooks/…"}}면 등록, {@code {"webhookUrl": null}}이면 해제다.

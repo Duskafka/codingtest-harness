@@ -3,10 +3,13 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { api, ApiError, unwrap, type Schemas } from '../api/client';
 import { useMe } from '../auth/useMe';
-import { ErrorNotice, Loading } from '../components/Notice';
+import { browser } from '../browser';
+import { ErrorNotice, Loading, StaleNotice } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
 import { problemTitle } from '../solves/solveText';
 import { dayStatusLabel, progressText } from '../studies/myDay';
+import { studyDayQueryKey, studyDetailQueryKey, studyQueryKey } from '../studies/queries';
+import { StudyNotFound } from '../studies/StudyNotFound';
 import { addDays, formatDayClock, formatInstant, formatStudyDay, timeZoneNote } from '../studies/ruleText';
 import { myStudiesQueryKey } from './MyStudiesPage';
 
@@ -14,12 +17,6 @@ type Study = Schemas['StudyDetailResponse'];
 type Day = Schemas['StudyDayStatusResponse'];
 type Member = Schemas['MemberResponse'];
 type Kind = 'today' | 'day';
-
-/** 스터디 하나에 딸린 조회의 앞부분. 풀이·면제권이 바뀌면 이것으로 그 스터디의 현황을 다시 불러온다. */
-export const studyQueryKey = (studyId: number) => ['studies', studyId] as const;
-const studyDetailQueryKey = (studyId: number) => [...studyQueryKey(studyId), 'detail'] as const;
-/** 하루 현황. 오늘은 날짜 대신 'today'로 둔다(오늘이 언제인지는 서버가 정한다). */
-const studyDayQueryKey = (studyId: number, day: string) => [...studyQueryKey(studyId), 'day', day] as const;
 
 const TITLES: Record<Kind, string> = { today: '오늘 현황', day: '그날 상세' };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -90,21 +87,6 @@ function StudyDay({ kind }: { kind: Kind }) {
   return <StudyDayView kind={kind} study={study.data} day={day.data} stale={stale} onRetry={retry} />;
 }
 
-/** 멤버가 아니거나(탈퇴 포함) 없는 스터디. 서버는 둘을 가르지 않고 404를 준다 (api.md 4.4 권한). */
-function StudyNotFound({ title }: { title: string }) {
-  return (
-    <section className="page">
-      <h1>{title}</h1>
-      <p className="notice notice-error" role="alert">
-        스터디를 찾지 못했어요. 탈퇴했거나 없는 스터디예요.
-      </p>
-      <p>
-        <Link to="/">홈으로</Link>
-      </p>
-    </section>
-  );
-}
-
 function StudyDayView({
   kind,
   study,
@@ -131,15 +113,12 @@ function StudyDayView({
         </div>
         {day.today && study.myRole === 'OWNER' && study.mode === 'GROUP' ? <ShareCopy studyId={study.id} /> : null}
       </div>
+      <p className="study-links">
+        <Link to={`/studies/${String(study.id)}`}>스터디 정보</Link>
+        {study.myRole === 'OWNER' ? <Link to={`/studies/${String(study.id)}/settings`}>스터디 설정</Link> : null}
+      </p>
       {stale ? (
-        <div className="notice notice-error stack" role="alert">
-          <p>현황을 새로 불러오지 못했어요. 아래는 마지막으로 받은 내용이라 지금과 다를 수 있어요.</p>
-          <div className="actions">
-            <button type="button" className="button button-quiet" onClick={onRetry}>
-              다시 불러오기
-            </button>
-          </div>
-        </div>
+        <StaleNotice text="현황을 새로 불러오지 못했어요. 아래는 마지막으로 받은 내용이라 지금과 다를 수 있어요." onRetry={onRetry} />
       ) : null}
       <p className="day-times">
         {day.today ? `마감 ${clock(day.endsAt)} · 유예 ${clock(day.graceEndsAt)}까지 ` : `마감 ${clock(day.endsAt)} `}
@@ -347,7 +326,7 @@ function ShareCopy({ studyId }: { studyId: number }) {
       const card = unwrap(
         await api.GET('/api/studies/{studyId}/share-card', { params: { path: { studyId }, query: { type: 'today' } } }),
       );
-      return { text: card.text, copied: await copyText(card.text) };
+      return { text: card.text, copied: await browser.copyText(card.text) };
     },
     onMutate: () => {
       setManual(null);
@@ -392,15 +371,6 @@ function ShareCopy({ studyId }: { studyId: number }) {
       {share.isError ? <ErrorNotice error={share.error} fallback="공유 문구를 받지 못했어요. 다시 눌러 주세요." /> : null}
     </div>
   );
-}
-
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /** 그날 센 풀이 중 최근 것 (서버가 50개까지, 수신 시각이 늦은 것부터). */

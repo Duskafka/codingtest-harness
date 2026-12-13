@@ -87,6 +87,26 @@ class DiscordChannelIntegrationTest {
 		return api.postJson(userId, "/api/studies/{id}/channels/discord/test", "", study);
 	}
 
+	private MvcTestResult status(long userId, long study) {
+		return api.get(userId, "/api/studies/{id}/channels/discord", study);
+	}
+
+	private static void assertEmptyStatus(MvcTestResult result) {
+		assertThat(result).hasStatus(HttpStatus.OK);
+		JsonNode json = TestApi.json(result);
+		assertBooleanField(json, "registered", false);
+		assertBooleanField(json, "enabled", false);
+		assertThat(json.path("lastError").isNull()).isTrue();
+	}
+
+	/** 필드가 있고 JSON 불리언이며 값이 같은지 본다. {@code path(..).asBoolean()}은 없는 필드도 false로 읽어 빈 상태를 놓친다. */
+	private static void assertBooleanField(JsonNode json, String field, boolean expected) {
+		JsonNode value = json.get(field);
+		assertThat(value).as("%s 필드", field).isNotNull();
+		assertThat(value.isBoolean()).as("%s는 불리언", field).isTrue();
+		assertThat(value.booleanValue()).as(field).isEqualTo(expected);
+	}
+
 	private static String body(MvcTestResult result) {
 		try {
 			return result.getResponse().getContentAsString(StandardCharsets.UTF_8);
@@ -241,6 +261,83 @@ class DiscordChannelIntegrationTest {
 		assertThat(api.postJsonAnonymous("/api/studies/{id}/channels/discord/test", "", studyId))
 			.hasStatus(HttpStatus.UNAUTHORIZED);
 		assertThat(DiscordStub.requestsTo(webhook)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("상태 조회: 등록한 적이 없으면 200과 빈 상태 {registered: false, enabled: false, lastError: null} (api.md 4.4, S16 만들 것 2-5)")
+	void statusWhenNeverRegistered() {
+		assertEmptyStatus(status(owner, studyId));
+		assertThat(notifications.channel(studyId)).as("조회는 행을 만들지 않는다").isEmpty();
+	}
+
+	@Test
+	@DisplayName("상태 조회: 등록하면 켜짐, 응답에 웹훅 주소·ID·토큰이 없다. 해제하면 등록 안 됨·꺼짐이다")
+	void statusAfterRegisterAndUnregister() {
+		Webhook webhook = DiscordStub.newWebhook();
+		register(owner, studyId, webhook.officialUrl());
+
+		MvcTestResult registered = status(owner, studyId);
+
+		assertThat(registered).hasStatus(HttpStatus.OK);
+		JsonNode json = TestApi.json(registered);
+		assertBooleanField(json, "registered", true);
+		assertBooleanField(json, "enabled", true);
+		assertThat(json.path("lastError").isNull()).isTrue();
+		assertThat(body(registered)).doesNotContain(webhook.token()).doesNotContain(webhook.id()).doesNotContain("discord");
+
+		unregister(owner, studyId);
+
+		assertEmptyStatus(status(owner, studyId));
+	}
+
+	@Test
+	@DisplayName("상태 조회: 디스코드가 404를 줘서 껐으면 등록됨·꺼짐과 마지막 오류(HTTP_404)를 준다")
+	void statusAfterGone() {
+		Webhook webhook = DiscordStub.newWebhook();
+		DiscordStub.reply(webhook, 404);
+		register(owner, studyId, webhook.officialUrl());
+		testPost(owner, studyId);
+
+		MvcTestResult result = status(owner, studyId);
+
+		assertThat(result).hasStatus(HttpStatus.OK);
+		JsonNode json = TestApi.json(result);
+		assertBooleanField(json, "registered", true);
+		assertBooleanField(json, "enabled", false);
+		assertThat(json.path("lastError").asString()).isEqualTo("HTTP_404");
+	}
+
+	@Test
+	@DisplayName("상태 조회: 혼자 쓰기 스터디는 409가 아니라 200과 빈 상태다. 저장된 행이 있어도 같다 (사람이 정함 2026-11-28 \"빈 상태, 혼자 쓰기도 200\")")
+	void statusOfSoloStudyIsEmpty() {
+		notifications.setStudyMode(studyId, "SOLO");
+		assertEmptyStatus(status(owner, studyId));
+
+		notifications.setStudyMode(studyId, "GROUP");
+		register(owner, studyId, DiscordStub.newWebhook().officialUrl());
+		notifications.setStudyMode(studyId, "SOLO");
+
+		assertEmptyStatus(status(owner, studyId));
+	}
+
+	@Test
+	@DisplayName("T19: 디스코드 상태 조회는 멤버가 아니거나 다른 스터디 ID면 404, 방장이 아닌 멤버는 403, 로그인하지 않으면 401이다")
+	void t19OthersCannotReadChannelStatus() {
+		long outsider = rows.newUser("s16-ch-outsider");
+		long otherMember = rows.newUser("s16-ch-other");
+		TestStudy other = rows.standardStudy(otherMember);
+		long otherOwner = notifications.ownerOf(other.studyId());
+		rows.joinAsOwner(other.studyId(), otherOwner, NOV_1);
+		register(owner, studyId, DiscordStub.newWebhook().officialUrl());
+
+		assertThat(status(outsider, studyId)).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(status(otherOwner, studyId)).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(status(member, studyId)).hasStatus(HttpStatus.FORBIDDEN);
+		assertThat(status(member, 999_999L)).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(api.getAnonymous("/api/studies/{id}/channels/discord", studyId)).hasStatus(HttpStatus.UNAUTHORIZED);
+		notifications.setStudyMode(studyId, "SOLO");
+		assertThat(status(member, studyId)).as("혼자 쓰기 스터디여도 권한을 먼저 본다").hasStatus(HttpStatus.FORBIDDEN);
+		assertThat(status(outsider, studyId)).hasStatus(HttpStatus.NOT_FOUND);
 	}
 
 	@Test

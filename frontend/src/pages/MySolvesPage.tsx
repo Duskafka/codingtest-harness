@@ -18,9 +18,9 @@ import {
   SOURCE_LABELS,
   type Platform,
 } from '../solves/solveText';
+import { studyQueryKey } from '../studies/queries';
 import { addDays, formatInstant, formatStudyDay } from '../studies/ruleText';
 import { myStudiesQueryKey } from './MyStudiesPage';
-import { studyQueryKey } from './StudyDayPage';
 
 type Solve = Schemas['MySolveResponse'];
 type SolveSelfReport = NonNullable<Solve['selfReport']>;
