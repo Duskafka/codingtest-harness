@@ -432,6 +432,12 @@ h1 {
   min-width: 0;
 }
 
+/* 저장하는 동안 잠긴 폼. 입력칸은 잠겨도 모양이 같아 흐리게 보여 준다 */
+.form-lock:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
 .field label,
 .field legend,
 .field-title {
