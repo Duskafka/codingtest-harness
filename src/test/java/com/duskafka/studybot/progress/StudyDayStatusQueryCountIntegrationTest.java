@@ -27,7 +27,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 오늘 현황의 쿼리 수가 멤버 수와 상관없이 일정한지 (S10 수용 기준 2, architecture.md 6장 ⑤). Hibernate 통계의 준비한 문장 수
+ * 오늘 현황과 지난 날 상세의 쿼리 수가 멤버 수와 상관없이 일정한지 (S10 수용 기준 2, architecture.md 6장 ⑤). 지난 날 상세는 지금
+ * 멤버인지({@code active})를 한 번 더 읽는다 (S16, api.md 4.4). Hibernate 통계의 준비한 문장 수
  * ({@link Statistics#getPrepareStatementCount()})로 센다.
  *
  * <p>통계는 테스트 안에서만 켜고 끝나면 끈다. 설정으로 켜면 공유하는 Spring 컨텍스트가 하나 더 생기고 모든 테스트가 통계를 모은다.
