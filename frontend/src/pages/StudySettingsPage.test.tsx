@@ -416,6 +416,30 @@ describe('스터디 설정 (화면 9)', () => {
       expect(within(section('규칙')).getByText(/적용 시점을 확인하지 못했어요/)).toBeTruthy();
     });
 
+    it('S16: 적용 시점을 모른 채 저장하면 보내기 직전 확인이 성공해도 막지 않고 보낸다 (저장 뒤 안내는 응답으로)', async () => {
+      let todayCalls = 0;
+      const saved = { ...ownerStudy, rule: ruleVersion(509, '2026-12-07', { dailyGoal: 2 }) };
+      const fake = installFakeApi(
+        settingsApi(ownerStudy, {
+          'GET /api/studies/1/today': () => {
+            todayCalls += 1;
+            return todayCalls === 1 ? problem(500, '잠시 뒤 다시 시도해 주세요.') : json(preSeasonToday);
+          },
+          'PUT /api/studies/1/rules': saved,
+        }),
+      );
+      renderRoute(SETTINGS);
+
+      const rules = await screen.findByRole('region', { name: '규칙' });
+      expect(await within(rules).findByText(/적용 시점을 확인하지 못했어요/)).toBeTruthy();
+      fireEvent.change(screen.getByLabelText('하루 목표 문제 수'), { target: { value: '2' } });
+      fireEvent.click(screen.getByRole('button', { name: '규칙 저장' }));
+
+      expect(await screen.findByText('규칙을 저장했어요. 1기 시작일(12월 7일)부터 바뀌어요.')).toBeTruthy();
+      expect(requestsOf(fake.requests, 'PUT', '/api/studies/1/rules')).toHaveLength(1);
+      expect(screen.queryByText(/다시 확인했더니 달라졌어요/)).toBeNull();
+    });
+
     it('S16: 규칙을 저장하는 동안에는 입력을 잠가 저장 응답이 새 입력을 덮지 않게 한다', async () => {
       const pending = deferred();
       installFakeApi(settingsApi(activeStudy, { 'PUT /api/studies/1/rules': () => pending.promise }));

@@ -247,8 +247,9 @@ function RulesSection({ study }: { study: Study }) {
   const save = useMutation({
     mutationFn: async ({ values, basedOnRuleId, shownPhase }: RuleSave) => {
       // 화면을 연 채 1기 첫날이 됐을 수 있다(오늘 현황은 포커스가 바뀔 때만 다시 받는다). 1기 SCHEDULED면 보내기 전에 새로 받아,
-      // 보여 준 적용 시점과 다르면 보내지 않는다. 받지 못하면 단정하지 않고 보낸다(적용일은 서버가 정한다) (CodeRabbit 리뷰)
-      if (needsStudyDayForPhase(study)) {
+      // 보여 준 적용 시점과 다르면 보내지 않는다. 받지 못하면 단정하지 않고 보낸다(적용일은 서버가 정한다) (CodeRabbit 리뷰).
+      // 적용 시점을 모른다고 보여 줬으면 바뀐 것이 아니니 확인하지 않고 보낸다. 저장 뒤 안내는 응답으로 정한다 (spec-reviewer)
+      if (shownPhase !== 'UNKNOWN' && needsStudyDayForPhase(study)) {
         const fresh = await queryClient.query({ ...studyTodayQuery(study.id), staleTime: 0 }).catch(() => undefined);
         if (fresh !== undefined && rulePhase(study, fresh.studyDay) !== shownPhase) {
           throw new RulePhaseChanged();
