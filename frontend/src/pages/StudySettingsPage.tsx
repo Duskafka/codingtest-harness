@@ -677,7 +677,8 @@ function MembersSection({ study, onDelegated }: { study: Study; onDelegated: (lo
   const today = useStudyToday(study.id);
   const todayKey = studyTodayQuery(study.id).queryKey;
   // 오늘 현황을 받아 성공한 횟수. 내용이 같아 data 참조가 그대로여도(structural sharing) 오르고, 받기가 실패하면 오르지 않는다.
-  // useQuery 결과에는 없어 쿼리 캐시에서 읽는다
+  // useQuery 결과에는 없어 쿼리 캐시에서 읽는다. 이 키에 setQueryData를 하면 받지 않아도 올라 아래 400 제외가 풀리니, 그런 곳을
+  // 더할 때는 이 제외를 다시 본다(지금은 없다)
   const subscribeToday = useCallback((onChange: () => void) => queryClient.getQueryCache().subscribe(onChange), [queryClient]);
   const todayUpdates = useSyncExternalStore(subscribeToday, () => queryClient.getQueryState(todayKey)?.dataUpdateCount ?? 0);
   // 넘기기가 400이면 그 사람은 받은 뒤에 나가 지금 멤버가 아니라서(본문이 ownerUserId뿐이면 서버의 400은 이것뿐) 400 뒤에 명단을
