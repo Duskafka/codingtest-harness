@@ -621,4 +621,32 @@ describe('알림 설정 (화면 10)', () => {
     expect(within(latest).getByText('이 기기')).toBeTruthy();
     expect(within(old).queryByText('이 기기')).toBeNull();
   });
+
+  it('S16: 새 구독을 저장하지 못하면 저장소에 남은 옛 구독을 지운다 (새로고침한 뒤 옛 구독을 이 기기로 보지 않음)', async () => {
+    storeThisDevice(41);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    });
+    let registered = false;
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/push/vapid-public-key': { publicKey: VAPID_PUBLIC_KEY },
+      'GET /api/me/push-subscriptions': () => json(devicePage(registered ? [device(41), device(42)] : [device(41)])),
+      'POST /api/me/push-subscriptions': () => {
+        registered = true;
+        return json({ id: 42, createdAt: '2026-12-14T03:00:00Z' }, 201);
+      },
+    });
+    installFakePush({ permission: 'granted', subscribed: false });
+
+    renderRoute('/notifications');
+    const enable = await screen.findByRole('button', { name: '알림 받기' });
+    await waitFor(() => {
+      expect(enable.hasAttribute('disabled')).toBe(false);
+    });
+    fireEvent.click(enable);
+
+    expect(await screen.findByText('이 기기는 알림을 받고 있어요.')).toBeTruthy();
+    expect(localStorage.getItem(THIS_DEVICE_KEY)).toBeNull();
+  });
 });
