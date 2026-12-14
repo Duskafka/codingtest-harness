@@ -1,14 +1,37 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
-import { THIS_DEVICE_KEY } from '../push/thisDevice';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { THIS_DEVICE_KEY, thisDevice } from '../push/thisDevice';
 import { me, studyPage } from '../test/fixtures';
 import { installFakeApi, json, loggedOut, problem } from '../test/fakeApi';
-import { installFakePush } from '../test/fakePush';
+import { installFakePush, VAPID_PUBLIC_KEY } from '../test/fakePush';
 import { renderRoute } from '../test/render';
 
 afterEach(() => {
+  thisDevice.clear();
   localStorage.clear();
 });
+
+const subscriptionItem = { id: 41, createdAt: '2026-12-13T03:00:00Z', lastSuccessAt: null, userAgent: null };
+
+function subscriptionPage(content: (typeof subscriptionItem)[]) {
+  return { content, page: { size: 50, number: 0, totalElements: content.length, totalPages: 1 } };
+}
+
+/** 이 기기가 41로 알림을 받는 중인 알림 설정 화면의 가짜 API. DELETE 41이면 목록에서 빠진다. */
+function settingsRoutes(extra: Parameters<typeof installFakeApi>[0] = {}) {
+  let deleted = false;
+  return {
+    'GET /api/me': me,
+    'GET /api/studies': studyPage([]),
+    'GET /api/push/vapid-public-key': { publicKey: VAPID_PUBLIC_KEY },
+    'GET /api/me/push-subscriptions': () => json(subscriptionPage(deleted ? [] : [subscriptionItem])),
+    'DELETE /api/me/push-subscriptions/41': () => {
+      deleted = true;
+      return new Response(null, { status: 204 });
+    },
+    ...extra,
+  };
+}
 
 function routes(onLogout: () => void, extra: Parameters<typeof installFakeApi>[0] = {}) {
   let loggedIn = true;
@@ -114,5 +137,126 @@ describe('머리글과 로그아웃', () => {
     expect(await screen.findByRole('link', { name: 'GitHub로 로그인' })).toBeTruthy();
     expect(fake.requests.some((request) => request.method === 'DELETE')).toBe(false);
     expect(localStorage.getItem(THIS_DEVICE_KEY)).toBeNull();
+  });
+
+  it('S16: 로그아웃이 실패해도 이 기기 구독을 지운 결과는 알림 설정 화면에 다시 보여 준다 (CodeRabbit #94)', async () => {
+    localStorage.setItem(THIS_DEVICE_KEY, JSON.stringify({ userId: me.id, subscriptionId: 41 }));
+    installFakeApi(settingsRoutes({ 'POST /logout': () => problem(503, '잠시 뒤 다시 시도해 주세요.') }));
+    installFakePush({ permission: 'granted', subscribed: true });
+
+    renderRoute('/notifications');
+    expect(await screen.findByText('이 기기는 알림을 받고 있어요.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '로그아웃' }));
+
+    expect(await screen.findByText('로그아웃하지 못했어요. 다시 눌러 주세요.')).toBeTruthy();
+    expect(await screen.findByRole('button', { name: '알림 받기' })).toBeTruthy();
+    expect(screen.queryByText('이 기기는 알림을 받고 있어요.')).toBeNull();
+    expect(await screen.findByText('알림을 받는 기기가 없어요.')).toBeTruthy();
+  });
+
+  it('S16: 로그아웃 전 구독 지우기가 2초 안에 끝나지 않으면 끊고 로그아웃한다 (사람이 정함 2026-12-14 "2초")', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      localStorage.setItem(THIS_DEVICE_KEY, JSON.stringify({ userId: me.id, subscriptionId: 41 }));
+      let deleteRequest: Request | undefined;
+      let loggedOutCalled = false;
+      installFakeApi(
+        routes(
+          () => {
+            loggedOutCalled = true;
+          },
+          {
+            // 응답하지 않는 서버. 요청이 끊기면(abort) 실제 fetch처럼 거부한다
+            'DELETE /api/me/push-subscriptions/41': (request) => {
+              deleteRequest = request;
+              return new Promise<Response>((_, reject) => {
+                request.signal.addEventListener('abort', () => {
+                  reject(new DOMException('The operation was aborted.', 'AbortError'));
+                });
+              });
+            },
+          },
+        ),
+      );
+      const push = installFakePush({ permission: 'granted', subscribed: true });
+
+      renderRoute('/');
+      fireEvent.click(await screen.findByRole('button', { name: '로그아웃' }));
+      await waitFor(() => {
+        expect(deleteRequest).toBeDefined();
+      });
+      expect(loggedOutCalled).toBe(false);
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+
+      expect(await screen.findByRole('link', { name: 'GitHub로 로그인' }, { timeout: 300 })).toBeTruthy();
+      expect(loggedOutCalled).toBe(true);
+      expect(deleteRequest?.signal.aborted).toBe(true);
+      expect(push.mocks.unsubscribe).toHaveBeenCalled();
+      expect(localStorage.getItem(THIS_DEVICE_KEY)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('S16: 알림을 등록하는 동안(권한을 묻는 중)에는 로그아웃할 수 없다. 앞 사용자의 구독이 로그아웃 뒤에 남지 않게 한다 (사람이 정함 2026-12-14 "서로 막기")', async () => {
+    installFakeApi(settingsRoutes({ 'GET /api/me/push-subscriptions': () => json(subscriptionPage([])) }));
+    const push = installFakePush({ permission: 'default' });
+    let answer: (value: 'granted' | 'denied' | 'default') => void = () => undefined;
+    push.mocks.requestPermission.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+
+    renderRoute('/notifications');
+    const allow = await screen.findByRole('button', { name: '알림 허용' });
+    await waitFor(() => {
+      expect(allow.hasAttribute('disabled')).toBe(false);
+    });
+    fireEvent.click(allow);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '로그아웃' }).hasAttribute('disabled')).toBe(true);
+    });
+    await act(async () => {
+      answer('default');
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '로그아웃' }).hasAttribute('disabled')).toBe(false);
+    });
+  });
+
+  it('S16: 로그아웃하는 동안에는 알림 허용을 누를 수 없다 (사람이 정함 2026-12-14 "서로 막기")', async () => {
+    let finishLogout: () => void = () => undefined;
+    installFakeApi(
+      settingsRoutes({
+        'GET /api/me/push-subscriptions': () => json(subscriptionPage([])),
+        'POST /logout': () =>
+          new Promise<Response>((resolve) => {
+            finishLogout = () => {
+              resolve(new Response(null, { status: 204 }));
+            };
+          }),
+      }),
+    );
+    const push = installFakePush({ permission: 'default' });
+
+    renderRoute('/notifications');
+    const allow = await screen.findByRole('button', { name: '알림 허용' });
+    await waitFor(() => {
+      expect(allow.hasAttribute('disabled')).toBe(false);
+    });
+    fireEvent.click(screen.getByRole('button', { name: '로그아웃' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '알림 허용' }).hasAttribute('disabled')).toBe(true);
+    });
+    fireEvent.click(screen.getByRole('button', { name: '알림 허용' }));
+    expect(push.mocks.requestPermission).not.toHaveBeenCalled();
+    act(() => {
+      finishLogout();
+    });
   });
 });

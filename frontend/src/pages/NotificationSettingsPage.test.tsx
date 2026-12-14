@@ -1,6 +1,6 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
-import { THIS_DEVICE_KEY } from '../push/thisDevice';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { THIS_DEVICE_KEY, thisDevice } from '../push/thisDevice';
 import { me } from '../test/fixtures';
 import { installFakeApi, json, loggedOut, problem } from '../test/fakeApi';
 import { fakeSubscription, installFakePush, VAPID_PUBLIC_KEY } from '../test/fakePush';
@@ -30,6 +30,7 @@ function find(requests: Request[], method: string, path: string): Request | unde
 }
 
 afterEach(() => {
+  thisDevice.clear();
   localStorage.clear();
 });
 
@@ -469,5 +470,90 @@ describe('알림 설정 (화면 10)', () => {
     await waitFor(() => {
       expect(screen.getByRole('button', { name: '알림 허용' }).hasAttribute('disabled')).toBe(false);
     });
+  });
+
+  it('S16: 이 기기의 알림 상태를 읽지 못하면 계속 확인 중이라고 하지 않고 알리고, 다시 시도할 수 있다 (CodeRabbit #94)', async () => {
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/push/vapid-public-key': { publicKey: VAPID_PUBLIC_KEY },
+      'GET /api/me/push-subscriptions': devicePage([]),
+    });
+    const push = installFakePush({ permission: 'granted', subscribed: false });
+    push.mocks.hasSubscription.mockRejectedValueOnce(new DOMException('Failed to get the registration.', 'InvalidStateError'));
+
+    renderRoute('/notifications');
+
+    expect(await screen.findByText(/이 기기의 알림 상태를 읽지 못했어요/)).toBeTruthy();
+    expect(screen.queryByText('이 기기를 확인하는 중…')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+
+    expect(await screen.findByRole('button', { name: '알림 받기' })).toBeTruthy();
+    expect(screen.queryByText(/이 기기의 알림 상태를 읽지 못했어요/)).toBeNull();
+  });
+
+  it('S16: 이 기기를 저장해 두지 못해도(브라우저 저장소 막힘) 방금 등록한 기기를 이 기기로 보여 준다 (CodeRabbit #94)', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    });
+    let registered = false;
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/push/vapid-public-key': { publicKey: VAPID_PUBLIC_KEY },
+      'GET /api/me/push-subscriptions': () => json(devicePage(registered ? [device(41)] : [])),
+      'POST /api/me/push-subscriptions': () => {
+        registered = true;
+        return json({ id: 41, createdAt: '2026-12-14T03:00:00Z' }, 201);
+      },
+    });
+    installFakePush({ permission: 'granted', subscribed: false });
+
+    renderRoute('/notifications');
+    const enable = await screen.findByRole('button', { name: '알림 받기' });
+    await waitFor(() => {
+      expect(enable.hasAttribute('disabled')).toBe(false);
+    });
+    fireEvent.click(enable);
+
+    expect(await screen.findByText('이 기기는 알림을 받고 있어요.')).toBeTruthy();
+    const list = await screen.findByRole('list', { name: '알림을 받는 기기' });
+    expect(await within(list).findByText('이 기기')).toBeTruthy();
+  });
+
+  it('S16: 등록한 직후 기기 목록을 다시 받는 중이어도(옛 목록) 방금 등록한 이 기기를 받는 중으로 보여 준다 (CodeRabbit #94)', async () => {
+    let registered = false;
+    let sendList: () => void = () => undefined;
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/push/vapid-public-key': { publicKey: VAPID_PUBLIC_KEY },
+      'GET /api/me/push-subscriptions': () =>
+        registered
+          ? new Promise<Response>((resolve) => {
+              sendList = () => {
+                resolve(json(devicePage([device(41)])));
+              };
+            })
+          : json(devicePage([])),
+      'POST /api/me/push-subscriptions': () => {
+        registered = true;
+        return json({ id: 41, createdAt: '2026-12-14T03:00:00Z' }, 201);
+      },
+    });
+    installFakePush({ permission: 'granted', subscribed: false });
+
+    renderRoute('/notifications');
+    const enable = await screen.findByRole('button', { name: '알림 받기' });
+    await waitFor(() => {
+      expect(enable.hasAttribute('disabled')).toBe(false);
+    });
+    fireEvent.click(enable);
+
+    // 새 목록이 아직 오지 않았다
+    expect(await screen.findByText('이 기기는 알림을 받고 있어요.')).toBeTruthy();
+    act(() => {
+      sendList();
+    });
+    const list = await screen.findByRole('list', { name: '알림을 받는 기기' });
+    expect(await within(list).findByText('이 기기')).toBeTruthy();
+    expect(screen.getByText('이 기기는 알림을 받고 있어요.')).toBeTruthy();
   });
 });

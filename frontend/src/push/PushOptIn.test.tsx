@@ -1,12 +1,14 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { invitationPreview, me, studyDetail, studyPage, study } from '../test/fixtures';
 import { installFakeApi, json } from '../test/fakeApi';
 import { fakeSubscription, installFakePush, VAPID_PUBLIC_KEY } from '../test/fakePush';
 import { renderRoute } from '../test/render';
-import { THIS_DEVICE_KEY } from './thisDevice';
+import { THIS_DEVICE_KEY, thisDevice } from './thisDevice';
+import { pushDeviceKey } from './usePushDevice';
 
 afterEach(() => {
+  thisDevice.clear();
   localStorage.clear();
 });
 
@@ -154,5 +156,81 @@ describe('가입 직후 알림 권한 요청 (S16 만들 것 4)', () => {
     expect(await screen.findByRole('heading', { name: '내 스터디' })).toBeTruthy();
     expect(screen.queryByRole('region', { name: '마감 전에 알려 드릴까요?' })).toBeNull();
     expect(push.mocks.requestPermission).not.toHaveBeenCalled();
+  });
+
+  it('S16: 칸에서 알림을 받기 시작한 뒤 이 기기 구독이 사라지면(다른 탭에서 해제) 다시 알림 받기 버튼을 보여 준다 (CodeRabbit #94)', async () => {
+    installFakeApi(
+      joinRoutes({ 'POST /api/me/push-subscriptions': () => json({ id: 41, createdAt: '2026-12-14T03:00:00Z' }, 201) }),
+    );
+    const push = installFakePush({ permission: 'default', answer: 'granted' });
+
+    const { queryClient } = renderRoute('/invite#tok-push');
+    fireEvent.click(await screen.findByRole('button', { name: '가입하기' }));
+    const button = within(await optIn()).getByRole('button', { name: '알림 받기' });
+    await waitFor(() => {
+      expect(button.hasAttribute('disabled')).toBe(false);
+    });
+    fireEvent.click(button);
+    expect(await screen.findByText(/이 기기로 알림을 받아요/)).toBeTruthy();
+
+    // 다른 탭에서 이 기기를 해제했다: 브라우저 구독과 기억이 사라지고, 이 탭으로 돌아와 기기 상태를 다시 읽는다
+    push.state.subscribed = false;
+    localStorage.removeItem(THIS_DEVICE_KEY);
+    await act(() => queryClient.invalidateQueries({ queryKey: pushDeviceKey }));
+
+    expect(await within(await optIn()).findByRole('button', { name: '알림 받기' })).toBeTruthy();
+    expect(screen.queryByText(/이 기기로 알림을 받아요/)).toBeNull();
+  });
+
+  it('S16: 알림 설정에서 이 기기 구독이 서버에 없다고 확인했으면, 스터디를 만든 직후 칸도 받는 중으로 보지 않고 알림 받기를 보여 준다 (CodeRabbit #94)', async () => {
+    localStorage.setItem(THIS_DEVICE_KEY, JSON.stringify({ userId: me.id, subscriptionId: 41 }));
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/push/vapid-public-key': { publicKey: VAPID_PUBLIC_KEY },
+      // 다른 기기에서 41을 해제해 서버 목록에 없다 (목록 전부가 한 페이지에 왔다)
+      'GET /api/me/push-subscriptions': { content: [], page: { size: 50, number: 0, totalElements: 0, totalPages: 0 } },
+      'POST /api/studies': () => json(studyDetail(13, '새 스터디'), 201),
+    });
+    installFakePush({ permission: 'granted', subscribed: true });
+
+    const { router } = renderRoute('/notifications');
+    expect(await screen.findByRole('button', { name: '알림 받기' })).toBeTruthy();
+    await act(() => router.navigate('/studies/new'));
+    fireEvent.change(await screen.findByLabelText('스터디 이름'), { target: { value: '새 스터디' } });
+    fireEvent.click(screen.getByRole('button', { name: '스터디 만들기' }));
+    await screen.findByRole('heading', { name: '스터디를 만들었어요' });
+
+    expect(within(await optIn()).getByRole('button', { name: '알림 받기' })).toBeTruthy();
+  });
+
+  it('S16: 로그아웃하는 동안에는 가입 완료 칸의 알림 받기를 누를 수 없다 (사람이 정함 2026-12-14 "서로 막기")', async () => {
+    let finishLogout: () => void = () => undefined;
+    installFakeApi(
+      joinRoutes({
+        'POST /logout': () =>
+          new Promise<Response>((resolve) => {
+            finishLogout = () => {
+              resolve(new Response(null, { status: 204 }));
+            };
+          }),
+      }),
+    );
+    const push = installFakePush({ permission: 'default' });
+
+    await join();
+    const button = within(await optIn()).getByRole('button', { name: '알림 받기' });
+    await waitFor(() => {
+      expect(button.hasAttribute('disabled')).toBe(false);
+    });
+    fireEvent.click(screen.getByRole('button', { name: '로그아웃' }));
+
+    await waitFor(() => {
+      expect(within(screen.getByRole('region', { name: '마감 전에 알려 드릴까요?' })).getByRole('button', { name: '알림 받기' }).hasAttribute('disabled')).toBe(true);
+    });
+    fireEvent.click(within(screen.getByRole('region', { name: '마감 전에 알려 드릴까요?' })).getByRole('button', { name: '알림 받기' }));
+    expect(push.mocks.requestPermission).not.toHaveBeenCalled();
+    act(() => {
+      finishLogout();
+    });
   });
 });
