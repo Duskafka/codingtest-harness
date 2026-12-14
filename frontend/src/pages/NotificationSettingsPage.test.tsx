@@ -652,7 +652,7 @@ describe('알림 설정 (화면 10)', () => {
   });
 
   it('S16: 저장하지 못한 이 기기 값은 다른 탭이 저장소의 이 기기 기억을 바꾸면 버리고 저장소를 따른다 (CodeRabbit #94)', async () => {
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
     });
     let registered = false;
@@ -675,14 +675,49 @@ describe('알림 설정 (화면 10)', () => {
     fireEvent.click(enable);
     expect(await screen.findByText('이 기기는 알림을 받고 있어요.')).toBeTruthy();
 
-    // 다른 탭이 이 기기 기억을 지웠다(그 탭에서 로그아웃하거나 이 기기를 끔). 이 탭으로 돌아와 기기 상태를 다시 읽는다
+    // 다른 탭이 저장소에 이 기기 기억을 새로 저장했다가(그 탭은 쓸 수 있음) 이 기기를 꺼 지웠다. 이 탭이 저장에 실패할 때
+    // 저장소의 키를 지웠으므로, 다른 탭이 지우기만 해서는 이벤트가 오지 않는다(없는 키). 브라우저는 다른 탭에만 이벤트를 보낸다
+    setItem.mockRestore();
+    const saved = JSON.stringify({ userId: me.id, subscriptionId: 42 });
     act(() => {
-      window.dispatchEvent(new StorageEvent('storage', { key: THIS_DEVICE_KEY, oldValue: null, newValue: null }));
+      localStorage.setItem(THIS_DEVICE_KEY, saved);
+      window.dispatchEvent(new StorageEvent('storage', { key: THIS_DEVICE_KEY, oldValue: null, newValue: saved }));
+      localStorage.removeItem(THIS_DEVICE_KEY);
+      window.dispatchEvent(new StorageEvent('storage', { key: THIS_DEVICE_KEY, oldValue: saved, newValue: null }));
     });
+    // 이 탭으로 돌아와 기기 상태를 다시 읽는다
     await act(() => queryClient.invalidateQueries({ queryKey: pushDeviceKey }));
 
     expect(await screen.findByRole('button', { name: '알림 받기' })).toBeTruthy();
     const list = await screen.findByRole('list', { name: '알림을 받는 기기' });
     expect(within(list).queryByText('이 기기')).toBeNull();
+  });
+
+  it('S16: 등록한 뒤 이 기기 상태를 다시 읽는 중이어도 받는 중으로 보여 주고 알림 받기를 다시 보여 주지 않는다 (두 번 등록하지 않게)', async () => {
+    let registered = false;
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/push/vapid-public-key': { publicKey: VAPID_PUBLIC_KEY },
+      'GET /api/me/push-subscriptions': () => json(devicePage(registered ? [device(42)] : [])),
+      'POST /api/me/push-subscriptions': () => {
+        registered = true;
+        return json({ id: 42, createdAt: '2026-12-14T03:00:00Z' }, 201);
+      },
+    });
+    const push = installFakePush({ permission: 'granted', subscribed: false });
+    // 등록한 뒤의 기기 상태 읽기는 끝나지 않는다(서비스 워커가 늦음)
+    push.mocks.hasSubscription.mockImplementation(() =>
+      registered ? new Promise<boolean>(() => undefined) : Promise.resolve(false),
+    );
+
+    renderRoute('/notifications');
+    const enable = await screen.findByRole('button', { name: '알림 받기' });
+    await waitFor(() => {
+      expect(enable.hasAttribute('disabled')).toBe(false);
+    });
+    fireEvent.click(enable);
+
+    expect(await screen.findByText('이 기기는 알림을 받고 있어요.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '알림 받기' })).toBeNull();
   });
 });

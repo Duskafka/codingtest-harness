@@ -229,6 +229,33 @@ describe('가입 직후 알림 권한 요청 (S16 만들 것 4)', () => {
     }
   });
 
+  it('S16: 칸에서 등록한 뒤 이 기기 상태를 다시 읽는 중이어도 성공 안내를 보여 주고 알림 받기를 다시 보여 주지 않는다', async () => {
+    let registered = false;
+    installFakeApi(
+      joinRoutes({
+        'POST /api/me/push-subscriptions': () => {
+          registered = true;
+          return json({ id: 41, createdAt: '2026-12-14T03:00:00Z' }, 201);
+        },
+      }),
+    );
+    const push = installFakePush({ permission: 'default', answer: 'granted' });
+    // 등록한 뒤의 기기 상태 읽기는 끝나지 않는다(서비스 워커가 늦음)
+    push.mocks.hasSubscription.mockImplementation(() =>
+      registered ? new Promise<boolean>(() => undefined) : Promise.resolve(false),
+    );
+
+    await join();
+    const button = within(await optIn()).getByRole('button', { name: '알림 받기' });
+    await waitFor(() => {
+      expect(button.hasAttribute('disabled')).toBe(false);
+    });
+    fireEvent.click(button);
+
+    expect(await screen.findByText(/이 기기로 알림을 받아요/)).toBeTruthy();
+    expect(within(await optIn()).queryByRole('button', { name: '알림 받기' })).toBeNull();
+  });
+
   it('S16: 로그아웃하는 동안에는 가입 완료 칸의 알림 받기를 누를 수 없다 (사람이 정함 2026-12-14 "서로 막기")', async () => {
     let finishLogout: () => void = () => undefined;
     installFakeApi(
