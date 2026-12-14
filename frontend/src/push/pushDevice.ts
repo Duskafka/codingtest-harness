@@ -130,13 +130,15 @@ export const pushDevice = {
     await subscription?.unsubscribe();
   },
 
-  /** 서버를 거치지 않고 이 기기 안에서 알림을 띄운다 (사람이 정함 2026-12-12). */
+  /**
+   * 서버를 거치지 않고 이 기기 안에서 알림을 띄운다 (사람이 정함 2026-12-12). 서비스 워커 알림처럼 tag를 두지 않아, 다시 눌러도
+   * 앞 알림을 소리 없이 바꿔 끼우지 않고 새로 뜬다.
+   */
   async showTestNotification(): Promise<void> {
     const registration = await activeRegistration();
     await registration.showNotification(TEST_NOTIFICATION.title, {
       body: TEST_NOTIFICATION.body,
       icon: '/icons/icon-192.png',
-      tag: 'TEST',
       data: { url: TEST_NOTIFICATION.url },
     });
   },

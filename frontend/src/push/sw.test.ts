@@ -19,7 +19,7 @@ function loadServiceWorker(windows: FakeWindow[] = []) {
       listeners.set(type, [...(listeners.get(type) ?? []), listener]);
     },
     skipWaiting: vi.fn(() => Promise.resolve()),
-    registration: { showNotification: vi.fn(() => Promise.resolve()) },
+    registration: { showNotification: vi.fn<(title: string, options?: NotificationOptions) => Promise<void>>(() => Promise.resolve()) },
     clients: {
       claim: vi.fn(() => Promise.resolve()),
       matchAll: vi.fn(() => Promise.resolve(windows)),

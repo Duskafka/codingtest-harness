@@ -81,12 +81,13 @@ sw.addEventListener('activate', (event) => {
 
 sw.addEventListener('push', (event) => {
   const message = readMessage(event.data);
-  // 같은 종류·같은 화면의 알림은 새것이 옛것을 덮는다. 서버 Topic 헤더(5.8)와 같은 뜻으로 기기에 이미 뜬 알림에도 적용한다.
+  // tag를 두지 않는다. 마감 전 알림의 url은 날마다 같은 /studies/{id}/today라, tag로 묶으면 어제 알림이 남은 기기에서 오늘 알림이
+  // 소리·진동 없이 바꿔 끼워진다(renotify는 사파리·파이어폭스에 없음). 5.8 '빠지는 건 안 돼요'. 같은 날 알림을 새것으로 덮는 것은
+  // 아직 배달되지 않은 메시지에 대해 서버의 Topic 헤더(종류·스터디·날, 5.8)가 한다.
   event.waitUntil(
     sw.registration.showNotification(message.title, {
       body: message.body,
       icon: ICON,
-      tag: `${message.type} ${message.url}`,
       data: { url: message.url },
     }),
   );
