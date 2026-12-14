@@ -8,7 +8,7 @@
 - 사람이 정한 것 (2026-12-14, 지시 "merge했어 다음 작업을 진행해" 뒤 세션 선택지, 모두 Recommended): 반영 범위 "셋 다 반영", 제안 2의 기다리는 시간 "2초까지 적기", 브랜치 "docs/s16-notifications-spec-changes". 제안의 바탕은 같은 날 "/notifications", "로그아웃 전에 이 기기 구독 지움", 리뷰 반영 "2초"
 - 다음: 이 PR 병합(사람, 열린 질문 1 security.md 9.7 '테스트 알림' 요청 수 제한을 어떻게 할지) → 카카오 공유(H-06 뒤, S16 마지막 묶음: 수용 기준 '핵심 흐름 기록'·'비밀값' 체크, S16 완료). 실제 iPhone·푸시 서비스 수신은 운영 도메인에서 확인
 - 막힌 것: 사람 할 일 H-06(카카오 키)
-- PR: (열면 적음)
+- PR: #95
 
 ## 2026-12-14 S16 묶음 6: 알림 설정·서비스 워커·매니페스트·알림 권한 (세션 6)
 - 한 일: 서비스 워커 `public/sw.js`(push로 알림, tag 없음, 누르면 같은 출처 경로만 열기, `skipWaiting`·`clients.claim`, fetch·캐시 없음, `// @ts-check` + `tsconfig.sw.json`), 매니페스트·아이콘(SVG 원본, PNG는 `scripts/make-icons.mjs`), `check-dist` 허용 목록. `src/push/`(지원 판별·구독·이 기기 기억 `{userId, subscriptionId}`·상태 훅). 화면 10 `/notifications`(허용, iOS 홈 화면 안내, 기기 안 테스트 알림, 알림을 받는 기기 목록·해제), 머리글 링크, 초대 새 가입·만든 직후 '알림 받기' 칸, 로그아웃 전에 이 기기 구독 지움. Nginx `location = /manifest.webmanifest`(`application/manifest+json`, 이미지 mime.types에 없음). 프론트 README PWA 절, S16 수용 기준 'sw.js·index.html 캐시 안 함' 체크
