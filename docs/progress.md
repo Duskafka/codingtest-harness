@@ -8,7 +8,7 @@
 - 사람이 정한 것 (2026-12-14, 지시 "S16 묶음 6 시작해" 뒤 세션 선택지, 모두 Recommended): 경로 "/notifications", 권한 요청 "가입 완료·만든 직후에 버튼 칸", 로그아웃 "로그아웃 전에 이 기기 구독 지움", 브랜치 "feat/S16-notifications-pwa". 테스트 알림은 2026-12-12 "기기 안에서만 띄우기"
 - 다음: PR 검토·병합(사람) → 스펙 변경 제안(1. product.md 2.6 `/notifications`, 2. api.md 4.4 로그아웃 전 이 기기 구독 지움, 3. product.md 2.6 화면 10에 알림을 받는 기기 목록·해제)을 받아들이면 docs PR → 카카오 공유(H-06 뒤, S16 마지막 묶음: 수용 기준 '핵심 흐름 기록'·'비밀값' 체크, S16 완료). 실제 iPhone·푸시 서비스 수신은 운영 도메인에서 확인
 - 막힌 것: 사람 할 일 H-06(카카오 키). 참고: Docker Hub 429면 `docker pull mirror.gcr.io/<이미지>@<다이제스트>`로 같은 이미지를 받을 수 있음(public.ecr.aws는 'Data limit exceeded')
-- PR: #
+- PR: #94
 
 ## 2026-12-13 S16 후속: 현황 멤버의 active와 방장 넘기기 후보 (fix PR, 단계 진행 아님)
 - 한 일: 오늘 현황·그날 상세 `members[]`에 `active`(날과 상관없이 지금 멤버인지, api.md 4.4)를 내보냄. 오늘은 `RosterMember.active` 그대로(쿼리 더하지 않음), 지난 날은 `StudyAccess.activeMemberIds`(`findActiveUserIds`) 한 번. 마감 전 알림·디스코드 카드가 쓰는 `RosterMember.active`의 뜻은 그대로. `openapi.json` 갱신. 화면 9 멤버 목록과 넘길 사람을 `active`로 거름. 400이면 그때 캐시에 있던 명단이 그대로인 동안만 그 사람을 빼고, 명단을 새로 받으면 `active`가 정함(다시 가입하면 다시 보임, #85 CodeRabbit 지적. 같은 내용이면 structural sharing으로 참조가 같아 계속 뺌)
