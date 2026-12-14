@@ -47,11 +47,13 @@ public record StudyDayStatus(StudyDayContext day, List<MemberStatus> members, Li
 	 * 없으면 {@code null} (S11 만들 것 4, 사람이 정함 2026-11-26 "이번 기수")
 	 * @param failCount 그날이 속한 기수에 실패로 판정된 날 수 (지금까지). 기수 밖이거나 벌금 방식이 '없음'이면 {@code null} (S12 만들 것 7)
 	 * @param fineTotal 실패 횟수 × 그 기수의 벌금액(원). 보증금 환급 방식이면 보증금에서 깎일 금액이다. {@code failCount}가 없으면 {@code null}
+	 * @param active 날과 상관없이 지금 이 스터디의 멤버인지 (api.md 4.4 '현황 멤버가 지금 멤버인지'). 그날이나 그 뒤에 나갔으면 거짓, 나갔다가
+	 * 다시 가입했으면 참이다
 	 */
 	public record MemberStatus(long userId, String login, @Nullable String avatarUrl, MembershipRole role,
 			MemberDayProgress progress, boolean exemptionUsed, int solvedCount, @Nullable JudgmentResult result,
 			@Nullable Integer exemptionsRemaining, @Nullable Double selfReportRatio, @Nullable Integer failCount,
-			@Nullable Integer fineTotal) {
+			@Nullable Integer fineTotal, boolean active) {
 
 	}
 

@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -39,7 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>스터디·날짜 단위로 한 번에 가져온다 (architecture.md 6장 ⑤): 권한 1, 그날의 맥락(스터디·규칙·기수·멤버십) 4, 멤버 일 1, 집계 1,
  * 사용자 1, 풀이 기록 1. 기수 안인 날은 쓴 면제권 1 (S11 남은 면제권), 벌금 방식이 있으면 실패 횟수 1 (S12 정산 표시), 보는 사람이
- * 방장이면 센 풀이 1과 수동 인증 1 (S11 수동 인증 비율)을 더한다. 멤버 수와 상관없이 같다 (S10 수용 기준 2). 엔티티를 내보내지 않고 조회용 DTO로 읽는다.
+ * 방장이면 센 풀이 1과 수동 인증 1 (S11 수동 인증 비율), 지난 날이면 지금 멤버 1 (S16 {@code active})을 더한다. 멤버 수와 상관없이 같다 (S10 수용 기준 2). 엔티티를 내보내지 않고 조회용 DTO로 읽는다.
  *
  * <p>여러 문장을 한 스냅샷에서 읽도록 {@code REPEATABLE_READ}로 읽는다. PostgreSQL 기본(READ COMMITTED)은 문장마다 새 스냅샷이라, 그
  * 사이에 배정이 커밋되면 멤버 일(센 수)과 최근 풀이가 서로 어긋날 수 있다 (CodeRabbit PR #26 리뷰). 읽기만 해서 직렬화 실패는 없다.
@@ -95,16 +96,30 @@ public class StudyDayStatusService {
 			.stream()
 			.collect(Collectors.toMap(UserProfile::userId, Function.identity()));
 		SeasonStats seasonStats = seasonStatsOf(day, owner);
+		Predicate<RosterMember> stillMember = stillMemberOf(day);
 		List<MemberStatus> members = day.members()
 			.stream()
 			.map(member -> memberStatus(day, member, rows.get(member.userId()), profileOf(profiles, member.userId()),
-					seasonStats))
+					seasonStats, stillMember.test(member)))
 			.toList();
 		return new StudyDayStatus(day, members, recentSolves(counted, profiles));
 	}
 
+	/**
+	 * 날과 상관없이 지금 이 스터디의 멤버인지 (api.md 4.4 '현황 멤버가 지금 멤버인지', 사람이 정함 2026-12-13 PR #86 열린 질문 1 "(나) 늘
+	 * 지금 멤버인지"). 오늘 명단은 지금 탈퇴하지 않은 멤버십을 모두 담아 {@link RosterMember#active}가 곧 지금 멤버인지다. 지난 날
+	 * 명단의 그 값은 그날 멤버십만 보므로(그 뒤에 다시 가입한 것은 모름) 지금 멤버를 한 번 더 읽는다.
+	 */
+	private Predicate<RosterMember> stillMemberOf(StudyDayContext day) {
+		if (day.studyDay().equals(day.today())) {
+			return RosterMember::active;
+		}
+		Set<Long> activeIds = this.studyAccess.activeMemberIds(day.studyId());
+		return member -> activeIds.contains(member.userId());
+	}
+
 	private static MemberStatus memberStatus(StudyDayContext day, RosterMember member, @Nullable MemberDayRow row,
-			UserProfile profile, SeasonStats seasonStats) {
+			UserProfile profile, SeasonStats seasonStats, boolean active) {
 		int solvedCount = row == null ? 0 : row.solvedCount();
 		boolean exemptionUsed = row != null && row.exemptionUsedAt() != null;
 		MemberDayProgress progress = MemberDayProgress.evaluate(member.judged(), day.restDay(), day.dailyGoal(),
@@ -114,7 +129,7 @@ public class StudyDayStatusService {
 				exemptionUsed, solvedCount, row == null ? null : row.result(),
 				seasonStats.exemptionsRemaining(member.userId(), day.exemptionsPerSeason()),
 				seasonStats.selfReportRatio(member.userId()), failCount,
-				failCount == null ? null : failCount * day.fineAmount());
+				failCount == null ? null : failCount * day.fineAmount(), active);
 	}
 
 	/**

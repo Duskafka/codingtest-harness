@@ -120,6 +120,13 @@ class StudyDayStatusIntegrationTest {
 		return member(body, userId).get("status").asString();
 	}
 
+	/** 멤버의 {@code active}. 필드가 없거나 참·거짓이 아니면 실패한다. */
+	private static boolean active(JsonNode body, long userId) {
+		JsonNode active = member(body, userId).path("active");
+		assertThat(active.isBoolean()).as("%d의 active: %s", userId, active).isTrue();
+		return active.asBoolean();
+	}
+
 	private void setClock(Instant instant) {
 		clock.setInstant(instant);
 	}
@@ -350,6 +357,50 @@ class StudyDayStatusIntegrationTest {
 
 		assertThat(memberIds(body)).containsExactly(alice);
 		assertThat(status(body, alice)).isEqualTo("REMAINING");
+	}
+
+	@Test
+	@DisplayName("S16: 오늘 현황의 active는 지금 멤버인지다. 오늘 나간 사람은 거짓, 오늘 나갔다 다시 가입한 사람은 참 (api.md 4.4)")
+	void todayActiveIsWhetherStillAMember() {
+		long alice = rows.newUser("s16-active-stay");
+		long dave = rows.newUser("s16-active-left");
+		long erin = rows.newUser("s16-active-rejoin");
+		TestStudy study = rows.standardStudy(alice);
+		rows.leave(rows.join(study.studyId(), dave, NOV_1), seoul(NOV_20, 9, 0));
+		rows.leave(rows.join(study.studyId(), erin, NOV_1), seoul(NOV_20, 9, 0));
+		rows.join(study.studyId(), erin, seoul(NOV_20, 10, 0), NOV_21);
+		setClock(seoul(NOV_20, 12, 0));
+
+		JsonNode body = ok(today(alice, study.studyId()));
+
+		assertThat(memberIds(body)).containsExactly(alice, dave, erin);
+		assertThat(active(body, alice)).isTrue();
+		assertThat(active(body, dave)).isFalse();
+		assertThat(active(body, erin)).isTrue();
+	}
+
+	@Test
+	@DisplayName("S16: 그날 상세의 active는 날과 상관없이 지금 멤버인지다. 그날이나 그 뒤에 나간 사람은 거짓, 그 뒤에 나갔다 다시 가입한 사람은 참 (api.md 4.4)")
+	void dayActiveIsWhetherStillAMemberWhateverTheDay() {
+		long alice = rows.newUser("s16-day-stay");
+		long dave = rows.newUser("s16-day-left-that-day");
+		long frank = rows.newUser("s16-day-left-later");
+		long erin = rows.newUser("s16-day-rejoined-later");
+		TestStudy study = rows.standardStudy(alice);
+		rows.leave(rows.join(study.studyId(), dave, NOV_1), seoul(NOV_19, 15, 0));
+		rows.leave(rows.join(study.studyId(), frank, NOV_1), seoul(NOV_20, 9, 0));
+		rows.leave(rows.join(study.studyId(), erin, NOV_1), seoul(NOV_20, 9, 0));
+		rows.join(study.studyId(), erin, seoul(NOV_21, 10, 0), NOV_21.plusDays(1));
+		setClock(seoul(NOV_21, 12, 0));
+
+		JsonNode body = ok(day(alice, study.studyId(), NOV_19));
+
+		// 그날 멤버였던 사람은 모두 남는다 (R14). 다시 가입한 멤버십은 그날 뒤라 그날 명단을 바꾸지 않는다
+		assertThat(memberIds(body)).containsExactly(alice, dave, frank, erin);
+		assertThat(active(body, alice)).isTrue();
+		assertThat(active(body, dave)).isFalse();
+		assertThat(active(body, frank)).isFalse();
+		assertThat(active(body, erin)).isTrue();
 	}
 
 	@Test
