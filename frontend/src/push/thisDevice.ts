@@ -19,8 +19,9 @@ function isStoredDevice(value: unknown): value is StoredDevice {
 
 /**
  * 이 탭이 마지막으로 저장하려다 저장소에 쓰지 못한 값 (CodeRabbit #94). 이번 방문 동안 저장소 값보다 먼저 쓴다. 저장소에
- * 옛 값(이 사용자의 예전 구독이나 다른 사람의 것)이 남아 있어도 방금 등록한 구독을 이 기기로 본다. 저장에 성공하면 비워,
- * 그 뒤로는 저장소 값을 따른다(다른 탭이 저장소에서 지운 값을 이 탭이 되살리지 않음).
+ * 옛 값(이 사용자의 예전 구독이나 다른 사람의 것)이 남아 있어도 방금 등록한 구독을 이 기기로 본다. 이 값이 있는 동안에는
+ * 다른 탭이 저장소를 바꿔도 이 탭은 새로고침 전까지 이 값을 쓴다. 저장에 성공하면 비워, 그 뒤로는 저장소 값을 따른다
+ * (다른 탭이 저장소에서 지운 값을 이 탭이 되살리지 않음).
  */
 let unsaved: StoredDevice | null = null;
 
@@ -47,6 +48,12 @@ export const thisDevice = {
       unsaved = null;
     } catch {
       unsaved = { userId: device.userId, subscriptionId: device.subscriptionId };
+      // 저장소에 남은 옛 값은 지운다. 새로고침한 뒤 옛 구독을 이 기기로 보지 않게 한다(새 구독은 '알림 받기'로 다시 찾음)
+      try {
+        localStorage.removeItem(THIS_DEVICE_KEY);
+      } catch {
+        // 저장소가 막혀 있으면 지울 것도 없다
+      }
     }
   },
   clear(): void {
