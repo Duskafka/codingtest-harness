@@ -256,6 +256,34 @@ describe('머리글과 로그아웃', () => {
     });
   });
 
+  it('S16: 알림 등록(POST)이 끝나면 기기 목록을 다시 받는 중이어도 로그아웃할 수 있다. 서로 막기는 등록 쓰기까지다 (CodeRabbit #94)', async () => {
+    let registered = false;
+    installFakeApi(
+      settingsRoutes({
+        // 등록한 뒤 다시 받는 목록은 오지 않는다(느린 서버)
+        'GET /api/me/push-subscriptions': () =>
+          registered ? new Promise<Response>(() => undefined) : json(subscriptionPage([])),
+        'POST /api/me/push-subscriptions': () => {
+          registered = true;
+          return json({ id: 41, createdAt: '2026-12-14T03:00:00Z' }, 201);
+        },
+      }),
+    );
+    installFakePush({ permission: 'granted', subscribed: false });
+
+    renderRoute('/notifications');
+    const enable = await screen.findByRole('button', { name: '알림 받기' });
+    await waitFor(() => {
+      expect(enable.hasAttribute('disabled')).toBe(false);
+    });
+    fireEvent.click(enable);
+
+    expect(await screen.findByText('이 기기는 알림을 받고 있어요.')).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: '로그아웃' }).hasAttribute('disabled')).toBe(false);
+    });
+  });
+
   it('S16: 로그아웃하는 동안에는 알림 허용을 누를 수 없다 (사람이 정함 2026-12-14 "서로 막기")', async () => {
     let finishLogout: () => void = () => undefined;
     installFakeApi(

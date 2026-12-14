@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { THIS_DEVICE_KEY, thisDevice } from '../push/thisDevice';
+import { pushDeviceKey } from '../push/usePushDevice';
 import { me } from '../test/fixtures';
 import { installFakeApi, json, loggedOut, problem } from '../test/fakeApi';
 import { fakeSubscription, installFakePush, VAPID_PUBLIC_KEY } from '../test/fakePush';
@@ -648,5 +649,40 @@ describe('알림 설정 (화면 10)', () => {
 
     expect(await screen.findByText('이 기기는 알림을 받고 있어요.')).toBeTruthy();
     expect(localStorage.getItem(THIS_DEVICE_KEY)).toBeNull();
+  });
+
+  it('S16: 저장하지 못한 이 기기 값은 다른 탭이 저장소의 이 기기 기억을 바꾸면 버리고 저장소를 따른다 (CodeRabbit #94)', async () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    });
+    let registered = false;
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/push/vapid-public-key': { publicKey: VAPID_PUBLIC_KEY },
+      'GET /api/me/push-subscriptions': () => json(devicePage(registered ? [device(42)] : [])),
+      'POST /api/me/push-subscriptions': () => {
+        registered = true;
+        return json({ id: 42, createdAt: '2026-12-14T03:00:00Z' }, 201);
+      },
+    });
+    installFakePush({ permission: 'granted', subscribed: false });
+
+    const { queryClient } = renderRoute('/notifications');
+    const enable = await screen.findByRole('button', { name: '알림 받기' });
+    await waitFor(() => {
+      expect(enable.hasAttribute('disabled')).toBe(false);
+    });
+    fireEvent.click(enable);
+    expect(await screen.findByText('이 기기는 알림을 받고 있어요.')).toBeTruthy();
+
+    // 다른 탭이 이 기기 기억을 지웠다(그 탭에서 로그아웃하거나 이 기기를 끔). 이 탭으로 돌아와 기기 상태를 다시 읽는다
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: THIS_DEVICE_KEY, oldValue: null, newValue: null }));
+    });
+    await act(() => queryClient.invalidateQueries({ queryKey: pushDeviceKey }));
+
+    expect(await screen.findByRole('button', { name: '알림 받기' })).toBeTruthy();
+    const list = await screen.findByRole('list', { name: '알림을 받는 기기' });
+    expect(within(list).queryByText('이 기기')).toBeNull();
   });
 });
