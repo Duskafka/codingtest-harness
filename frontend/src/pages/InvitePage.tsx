@@ -5,6 +5,7 @@ import { isLoginUnknown, useMe } from '../auth/useMe';
 import { ErrorNotice, Loading } from '../components/Notice';
 import { LoginCheckFailed } from '../components/RequireLogin';
 import { savePendingInvite } from '../invite/pendingInvite';
+import { PushOptIn } from '../push/PushOptIn';
 import { myStudiesQueryKey } from './MyStudiesPage';
 import { RECEIVED_INFO } from './LandingPage';
 import { formatInstant, formatStudyDay, ruleLines, timeZoneNote } from '../studies/ruleText';
@@ -205,6 +206,7 @@ function Joined({
   seasonStartDay: string;
   alreadyMember: boolean;
 }) {
+  const me = useMe();
   if (accepted.myRole === 'OWNER') {
     // 수락은 멱등이라 방장이 자기 링크를 열어 눌러도 200이다 (5.1)
     return (
@@ -247,6 +249,8 @@ function Joined({
           오늘 현황 보기
         </Link>
       </div>
+      {/* 가입한 직후, 이유가 분명할 때 알림 권한을 묻는다 (5.8, 사람이 정함 2026-12-14 "가입 완료·만든 직후에 버튼 칸") */}
+      {me.data ? <PushOptIn userId={me.data.id} /> : null}
     </section>
   );
 }

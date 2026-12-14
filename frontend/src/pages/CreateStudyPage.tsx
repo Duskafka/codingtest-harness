@@ -4,6 +4,8 @@ import { Link } from 'react-router';
 import { api, unwrap, type Schemas } from '../api/client';
 import { ErrorNotice } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
+import { PushOptIn } from '../push/PushOptIn';
+import { useMe } from '../auth/useMe';
 import { InviteLink } from '../studies/InviteLink';
 import { R1_DEFAULTS, RuleEditor, type RuleValues } from '../studies/RuleEditor';
 import { formatStudyDay, ruleLines } from '../studies/ruleText';
@@ -125,6 +127,7 @@ function CreateStudy() {
 
 /** 만든 뒤. 그룹이면 초대 링크를 만들어 카톡방에 공유하게 한다 (방장 여정 2.5, 사람이 정함 2026-12-06 "만든 직후 화면"). */
 function Created({ study }: { study: Schemas['StudyDetailResponse'] }) {
+  const me = useMe();
   return (
     <section className="page">
       <h1>스터디를 만들었어요</h1>
@@ -141,6 +144,8 @@ function Created({ study }: { study: Schemas['StudyDetailResponse'] }) {
           스터디로 가기
         </Link>
       </p>
+      {/* 방장 여정의 '알림 허용' (2.5). 만든 직후에 묻는다 (사람이 정함 2026-12-14 "가입 완료·만든 직후에 버튼 칸") */}
+      {me.data ? <PushOptIn userId={me.data.id} /> : null}
     </section>
   );
 }
