@@ -556,4 +556,69 @@ describe('알림 설정 (화면 10)', () => {
     expect(await within(list).findByText('이 기기')).toBeTruthy();
     expect(screen.getByText('이 기기는 알림을 받고 있어요.')).toBeTruthy();
   });
+
+  it('S16: 이 기기의 알림 상태를 다시 읽는 동안에는 오류 안내와 다시 시도 대신 확인 중이라고 보여 준다', async () => {
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/push/vapid-public-key': { publicKey: VAPID_PUBLIC_KEY },
+      'GET /api/me/push-subscriptions': devicePage([]),
+    });
+    const push = installFakePush({ permission: 'granted', subscribed: false });
+    let answer: (subscribed: boolean) => void = () => undefined;
+    push.mocks.hasSubscription
+      .mockRejectedValueOnce(new DOMException('Failed to get the registration.', 'InvalidStateError'))
+      .mockImplementationOnce(
+        () =>
+          new Promise<boolean>((resolve) => {
+            answer = resolve;
+          }),
+      );
+
+    renderRoute('/notifications');
+    await screen.findByText(/이 기기의 알림 상태를 읽지 못했어요/);
+    fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+
+    expect(await screen.findByText('이 기기를 확인하는 중…')).toBeTruthy();
+    expect(screen.queryByText(/이 기기의 알림 상태를 읽지 못했어요/)).toBeNull();
+    expect(screen.queryByRole('button', { name: '다시 시도' })).toBeNull();
+    act(() => {
+      answer(false);
+    });
+    expect(await screen.findByRole('button', { name: '알림 받기' })).toBeTruthy();
+  });
+
+  it('S16: 저장소에 이 사용자의 옛 구독이 남아 있는데 새 구독을 저장하지 못하면, 옛 구독이 아니라 방금 등록한 기기를 이 기기로 본다', async () => {
+    storeThisDevice(41);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    });
+    let registered = false;
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/push/vapid-public-key': { publicKey: VAPID_PUBLIC_KEY },
+      // 41은 이 브라우저의 예전 구독이다(브라우저 구독은 사라졌고 서버에는 아직 있음)
+      'GET /api/me/push-subscriptions': () => json(devicePage(registered ? [device(41), device(42)] : [device(41)])),
+      'POST /api/me/push-subscriptions': () => {
+        registered = true;
+        return json({ id: 42, createdAt: '2026-12-14T03:00:00Z' }, 201);
+      },
+    });
+    installFakePush({ permission: 'granted', subscribed: false });
+
+    renderRoute('/notifications');
+    const enable = await screen.findByRole('button', { name: '알림 받기' });
+    await waitFor(() => {
+      expect(enable.hasAttribute('disabled')).toBe(false);
+    });
+    fireEvent.click(enable);
+
+    expect(await screen.findByText('이 기기는 알림을 받고 있어요.')).toBeTruthy();
+    const list = await screen.findByRole('list', { name: '알림을 받는 기기' });
+    await waitFor(() => {
+      expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    });
+    const [old, latest] = within(list).getAllByRole('listitem');
+    expect(within(latest).getByText('이 기기')).toBeTruthy();
+    expect(within(old).queryByText('이 기기')).toBeNull();
+  });
 });

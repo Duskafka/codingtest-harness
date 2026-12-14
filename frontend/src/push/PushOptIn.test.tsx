@@ -1,5 +1,5 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { invitationPreview, me, studyDetail, studyPage, study } from '../test/fixtures';
 import { installFakeApi, json } from '../test/fakeApi';
 import { fakeSubscription, installFakePush, VAPID_PUBLIC_KEY } from '../test/fakePush';
@@ -201,6 +201,32 @@ describe('가입 직후 알림 권한 요청 (S16 만들 것 4)', () => {
     await screen.findByRole('heading', { name: '스터디를 만들었어요' });
 
     expect(within(await optIn()).getByRole('button', { name: '알림 받기' })).toBeTruthy();
+  });
+
+  it('S16: 알림 설정을 떠나고 5분이 넘게 지나도(조회 캐시 정리 시간) 서버에 없다고 확인한 것을 잊지 않는다', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      localStorage.setItem(THIS_DEVICE_KEY, JSON.stringify({ userId: me.id, subscriptionId: 41 }));
+      installFakeApi({
+        'GET /api/me': me,
+        'GET /api/push/vapid-public-key': { publicKey: VAPID_PUBLIC_KEY },
+        'GET /api/me/push-subscriptions': { content: [], page: { size: 50, number: 0, totalElements: 0, totalPages: 0 } },
+        'POST /api/studies': () => json(studyDetail(13, '새 스터디'), 201),
+      });
+      installFakePush({ permission: 'granted', subscribed: true });
+
+      const { router } = renderRoute('/notifications');
+      expect(await screen.findByRole('button', { name: '알림 받기' })).toBeTruthy();
+      await act(() => router.navigate('/studies/new'));
+      await act(() => vi.advanceTimersByTimeAsync(6 * 60_000));
+      fireEvent.change(await screen.findByLabelText('스터디 이름'), { target: { value: '새 스터디' } });
+      fireEvent.click(screen.getByRole('button', { name: '스터디 만들기' }));
+      await screen.findByRole('heading', { name: '스터디를 만들었어요' });
+
+      expect(within(await optIn()).getByRole('button', { name: '알림 받기' })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('S16: 로그아웃하는 동안에는 가입 완료 칸의 알림 받기를 누를 수 없다 (사람이 정함 2026-12-14 "서로 막기")', async () => {

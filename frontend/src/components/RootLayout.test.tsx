@@ -154,6 +154,30 @@ describe('머리글과 로그아웃', () => {
     expect(await screen.findByText('알림을 받는 기기가 없어요.')).toBeTruthy();
   });
 
+  it('S16: 로그아웃이 실패하면 기기 목록을 다시 받는 것을 기다리지 않고 바로 알린다', async () => {
+    localStorage.setItem(THIS_DEVICE_KEY, JSON.stringify({ userId: me.id, subscriptionId: 41 }));
+    let logoutFailed = false;
+    installFakeApi(
+      settingsRoutes({
+        // 로그아웃이 실패한 뒤 다시 받는 목록은 오지 않는다(느린 서버)
+        'GET /api/me/push-subscriptions': () =>
+          logoutFailed ? new Promise<Response>(() => undefined) : json(subscriptionPage([subscriptionItem])),
+        'POST /logout': () => {
+          logoutFailed = true;
+          return problem(503, '잠시 뒤 다시 시도해 주세요.');
+        },
+      }),
+    );
+    installFakePush({ permission: 'granted', subscribed: true });
+
+    renderRoute('/notifications');
+    expect(await screen.findByText('이 기기는 알림을 받고 있어요.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '로그아웃' }));
+
+    expect(await screen.findByText('로그아웃하지 못했어요. 다시 눌러 주세요.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '로그아웃' }).hasAttribute('disabled')).toBe(false);
+  });
+
   it('S16: 로그아웃 전 구독 지우기가 2초 안에 끝나지 않으면 끊고 로그아웃한다 (사람이 정함 2026-12-14 "2초")', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
@@ -186,7 +210,11 @@ describe('머리글과 로그아웃', () => {
         expect(deleteRequest).toBeDefined();
       });
       expect(loggedOutCalled).toBe(false);
-      await act(() => vi.advanceTimersByTimeAsync(2000));
+      // 2초가 되기 전에는 끊지 않고 기다린다
+      await act(() => vi.advanceTimersByTimeAsync(1500));
+      expect(loggedOutCalled).toBe(false);
+      expect(deleteRequest?.signal.aborted).toBe(false);
+      await act(() => vi.advanceTimersByTimeAsync(500));
 
       expect(await screen.findByRole('link', { name: 'GitHub로 로그인' }, { timeout: 300 })).toBeTruthy();
       expect(loggedOutCalled).toBe(true);
