@@ -617,7 +617,7 @@ describe('알림 설정 (화면 10)', () => {
     await waitFor(() => {
       expect(within(list).getAllByRole('listitem')).toHaveLength(2);
     });
-    const [old, latest] = within(list).getAllByRole('listitem');
+    const [old, latest] = within(list).getAllByRole('listitem') as [HTMLElement, HTMLElement];
     expect(within(latest).getByText('이 기기')).toBeTruthy();
     expect(within(old).queryByText('이 기기')).toBeNull();
   });

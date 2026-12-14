@@ -37,7 +37,10 @@ function UserMenu({ me }: { me: Me }) {
       await logout();
     },
     // 로그아웃이 실패해도 이 기기 구독은 이미 지웠다. 알림 설정 화면이 받는 중으로 남지 않게 다시 읽는다 (CodeRabbit #94)
-    onError: () => invalidatePush(queryClient),
+    // 다시 받기는 기다리지 않는다. 기다리면 서버가 느릴 때 실패 안내가 늦고 그동안 버튼이 꺼져 있다
+    onError: () => {
+      void invalidatePush(queryClient);
+    },
     onSuccess: async () => {
       // 다른 사람의 데이터가 캐시에 남지 않게 지우고, 로그인하지 않은 상태로 홈(랜딩)에 간다
       // 내 정보(['me'])만 남긴다. ['me', 'solves', …]처럼 'me'로 시작하는 다른 조회도 지운다

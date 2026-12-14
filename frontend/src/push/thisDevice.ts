@@ -18,8 +18,9 @@ function isStoredDevice(value: unknown): value is StoredDevice {
 }
 
 /**
- * 저장소에 쓰지 못했을 때 이번 방문 동안만 쓰는 값 (CodeRabbit #94). 저장에 성공하면 비운다. 다른 탭이 저장소에서 지운 값을
- * 이 탭이 되살리지 않게, 저장소에 쓸 수 있으면 늘 저장소 값을 따른다.
+ * 이 탭이 마지막으로 저장하려다 저장소에 쓰지 못한 값 (CodeRabbit #94). 이번 방문 동안 저장소 값보다 먼저 쓴다. 저장소에
+ * 옛 값(이 사용자의 예전 구독이나 다른 사람의 것)이 남아 있어도 방금 등록한 구독을 이 기기로 본다. 저장에 성공하면 비워,
+ * 그 뒤로는 저장소 값을 따른다(다른 탭이 저장소에서 지운 값을 이 탭이 되살리지 않음).
  */
 let unsaved: StoredDevice | null = null;
 
@@ -29,12 +30,15 @@ let unsaved: StoredDevice | null = null;
  */
 export const thisDevice = {
   read(): StoredDevice | null {
+    if (unsaved !== null) {
+      return unsaved;
+    }
     try {
       const raw = localStorage.getItem(THIS_DEVICE_KEY);
       const parsed = raw === null ? null : (JSON.parse(raw) as unknown);
-      return isStoredDevice(parsed) ? { userId: parsed.userId, subscriptionId: parsed.subscriptionId } : unsaved;
+      return isStoredDevice(parsed) ? { userId: parsed.userId, subscriptionId: parsed.subscriptionId } : null;
     } catch {
-      return unsaved;
+      return null;
     }
   },
   save(device: StoredDevice): void {

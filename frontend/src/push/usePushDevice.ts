@@ -67,9 +67,11 @@ type SubscriptionList = Schemas['PagedModelSubscriptionItemResponse'];
 /**
  * 내 구독 목록 조회. 알림 설정 화면이 받고, 다른 화면(가입 직후 칸)은 요청하지 않고 캐시에 있는 것만 본다(usePushDevice).
  * 그래서 알림 설정에서 '이 기기 구독이 서버에 없음'을 확인했으면 다른 화면도 같은 판단을 쓴다 (CodeRabbit #94).
+ * 알림 설정을 떠난 뒤 기본 정리 시간(5분)이 지나도 그 판단을 잊지 않게 캐시에서 지우지 않는다. 로그아웃하면 지운다(RootLayout).
  */
 export const mySubscriptionsQuery = {
   queryKey: mySubscriptionsKey,
+  gcTime: Infinity,
   queryFn: async (): Promise<SubscriptionList> =>
     unwrap(
       await api.GET('/api/me/push-subscriptions', { params: { query: { page: 0, size: MY_SUBSCRIPTIONS_PAGE_SIZE } } }),
