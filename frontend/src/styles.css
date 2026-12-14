@@ -1112,3 +1112,9 @@ h1 {
 .push-opt-in {
   margin-top: 8px;
 }
+
+/* 가입 완료·만든 직후 화면은 .settings 밖이라 제목 여백을 여기서 맞춘다 */
+.push-opt-in h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
