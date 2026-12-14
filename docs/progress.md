@@ -2,6 +2,14 @@
 
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
+## 2026-12-14 S16 묶음 6: 알림 설정·서비스 워커·매니페스트·알림 권한 (세션 6)
+- 한 일: 서비스 워커 `public/sw.js`(push로 알림, tag 없음, 누르면 같은 출처 경로만 열기, `skipWaiting`·`clients.claim`, fetch·캐시 없음, `// @ts-check` + `tsconfig.sw.json`), 매니페스트·아이콘(SVG 원본, PNG는 `scripts/make-icons.mjs`), `check-dist` 허용 목록. `src/push/`(지원 판별·구독·이 기기 기억 `{userId, subscriptionId}`·상태 훅). 화면 10 `/notifications`(허용, iOS 홈 화면 안내, 기기 안 테스트 알림, 알림을 받는 기기 목록·해제), 머리글 링크, 초대 새 가입·만든 직후 '알림 받기' 칸, 로그아웃 전에 이 기기 구독 지움. Nginx `location = /manifest.webmanifest`(`application/manifest+json`, 이미지 mime.types에 없음). 프론트 README PWA 절, S16 수용 기준 'sw.js·index.html 캐시 안 함' 체크
+- 상태: 빌드 통과(백엔드 그대로). 프론트 320개(새 57개, 구현 전 48개 실패·가드 10개 통과)·lint·typecheck·build 통과. 기존 테스트 기대값 그대로. web 이미지 `docker build`는 Docker Hub 429라, 같은 다이제스트 Nginx를 `mirror.gcr.io`에서 받아 설정·dist를 올려 `curl -I`와 Playwright 17개(실제 CSP, CDP로 실제 push) 확인. spec-reviewer '수정 필요'(알림 tag `종류 url`이 날짜 없이 어제 마감 전 알림을 소리 없이 덮음) → 테스트 먼저 바꾸고 tag를 뺌, 판단 기록·스펙 변경 제안 지적은 PR 본문에, 가드 테스트 2개(해제 404, 방장 재수락 칸 없음) 더함, 로그아웃 DELETE 시간 제한은 클라이언트 전체 일이라 '그 밖에 발견한 것'
+- 사람이 정한 것 (2026-12-14, 지시 "S16 묶음 6 시작해" 뒤 세션 선택지, 모두 Recommended): 경로 "/notifications", 권한 요청 "가입 완료·만든 직후에 버튼 칸", 로그아웃 "로그아웃 전에 이 기기 구독 지움", 브랜치 "feat/S16-notifications-pwa". 테스트 알림은 2026-12-12 "기기 안에서만 띄우기"
+- 다음: PR 검토·병합(사람) → 스펙 변경 제안(1. product.md 2.6 `/notifications`, 2. api.md 4.4 로그아웃 전 이 기기 구독 지움, 3. product.md 2.6 화면 10에 알림을 받는 기기 목록·해제)을 받아들이면 docs PR → 카카오 공유(H-06 뒤, S16 마지막 묶음: 수용 기준 '핵심 흐름 기록'·'비밀값' 체크, S16 완료). 실제 iPhone·푸시 서비스 수신은 운영 도메인에서 확인
+- 막힌 것: 사람 할 일 H-06(카카오 키). 참고: Docker Hub 429면 `docker pull mirror.gcr.io/<이미지>@<다이제스트>`로 같은 이미지를 받을 수 있음(public.ecr.aws는 'Data limit exceeded')
+- PR: #
+
 ## 2026-12-13 S16 후속: 현황 멤버의 active와 방장 넘기기 후보 (fix PR, 단계 진행 아님)
 - 한 일: 오늘 현황·그날 상세 `members[]`에 `active`(날과 상관없이 지금 멤버인지, api.md 4.4)를 내보냄. 오늘은 `RosterMember.active` 그대로(쿼리 더하지 않음), 지난 날은 `StudyAccess.activeMemberIds`(`findActiveUserIds`) 한 번. 마감 전 알림·디스코드 카드가 쓰는 `RosterMember.active`의 뜻은 그대로. `openapi.json` 갱신. 화면 9 멤버 목록과 넘길 사람을 `active`로 거름. 400이면 그때 캐시에 있던 명단이 그대로인 동안만 그 사람을 빼고, 명단을 새로 받으면 `active`가 정함(다시 가입하면 다시 보임, #85 CodeRabbit 지적. 같은 내용이면 structural sharing으로 참조가 같아 계속 뺌)
 - 상태: 빌드 통과(1030개, 새 3개는 구현 전 실패 확인). 프론트 테스트 262개(새 4개, 구현 전 실패 확인)·lint·typecheck·build 통과, 넘기기 테스트 10번 되풀이 통과. 기존 테스트 기대값은 그대로(`dayMember` 기본값에 `active: true`만 더함). Playwright 6개 확인(나간 멤버 숨김, 400 → 나감 → 다시 가입, 휴대폰·어두운 모드). spec-reviewer '수정 필요'(PR 본문 주장, 다시 받기 전에 다시 가입하면 계속 숨는 경합) → 제외 목록을 그때 명단에 묶는 방식으로 바꾸고 테스트를 더함 → 2차 '수정 필요'(PR 본문만: 400 뒤 다시 받기 전에 같은 날 다시 가입하고 다른 변화가 없으면 내용이 같아 계속 숨음) → PR '남는 경우'에 적고 테스트 이름을 '내용이 바뀐 명단'으로 좁힘. 코드는 기존 400 테스트 기대값과 부딪혀 그대로 둠(PR '꼭 봐 주세요')
@@ -119,12 +127,7 @@
 - PR: #58
 
 ## 2026-12-05 S17 PR #48 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
-- 한 일: PR #48 제안 1·2·3·5·6·7과 제안 4 결정을 반영. infra.md 9.6(서버 비밀 파일 셋, 비밀 표 위치·운영 웹훅 행, R2 키와 버킷 잠금, 백업 그림, 컨테이너 '프록시 헤더'), architecture 4.1 프록시 헤더, security 9.7 Dependabot npm, 5.3 웹훅 한도(앱 5MB, Nginx 6MB), 단계 목록 H-00 `image`·H-07 메모·새 H-11(배포 전 사람 보안 점검), 9.10 첫 줄, S17 만들 것 2, S16 만들 것 9(Dependabot npm)
-- 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎). PR #48 병합 뒤 master CI는 Maven Central 429로 두 번 실패, 세 번째 재실행에서 통과(Gradle 캐시 첫 저장, GHCR 두 패키지 생성, 이미 공개)
-- 사람이 정한 것 (2026-12-05): 지시 "docs PR부터 진행해 그리고 배포는 좀 나중에 진행하자. 배포 전에 마지막에 내가 보안 이슈가 터지는 걸 막기 위해 점검할 거야" 뒤 세션 선택지(모두 Recommended): 반영 범위 "1·2·3·5·6·7 모두", 제안 4 "npm 더하기", 보안 점검 "새 사람 할 일 H-11"
-- 다음: 이 PR 병합 → S16 남은 묶음(`dependabot.yml` npm 포함). `deploy/README.md` 11번 'GHCR 공개로 바꾸기'를 '공개인지 확인'으로 고치는 건 docs PR 범위 밖이라 다음 구현 PR에서. 배포(H-07)는 H-11 뒤
-- 막힌 것: 없음. 열린 Dependabot PR 중 #50(Temurin 25→26), #56(Spring Boot 4.1→4.2), #51(nginx 1.30→1.31 mainline)은 기술 기준(Java 25, Boot 4.1)과 부딪혀요. 병합 전에 사람이 정해야 해요
-- PR: #57
+- 요약: PR #48 제안 1·2·3·5·6·7과 제안 4 "npm 더하기" 반영(infra.md 9.6 비밀 파일·R2 잠금·프록시 헤더, architecture 4.1, security 9.7 Dependabot npm, 5.3 웹훅 한도 앱 5MB·Nginx 6MB, 새 H-11 배포 전 사람 보안 점검, S16 만들 것 9). 사람이 정함: 2026-12-05 지시 "docs PR부터 진행해 그리고 배포는 좀 나중에 진행하자…" 뒤 세션 선택지. 빌드 확인 안 함(문서만). PR: #57
 
 ## 2026-12-05 S17 배포 산출물 (세션 1/1)
 - 요약: 앱·web 이미지(비root, 다이제스트 고정), Nginx, `deploy/compose.yaml`(cloudflared·web·app), env 예시, 배포·백업·알림·Compose 검사 스크립트와 systemd 유닛, DB 역할·스키마와 `DeployDbRolesIntegrationTest`, CI `image`·`publish` 잡과 Gradle 캐시, Dependabot, 결정 제안서 013, 런북 4개. 사람이 정함: 2026-12-04 지시 "S17 시작해. 추측하지말고 질문해" 뒤 세션 선택지(web 이미지 따로, DB 계정 분리, GHCR 공개 등), PR 열린 질문 R2 "잠금 29일 + 수명 주기 30일", `image` "필수로 넣기". 빌드 통과(1018개). 남은 사람 할 일 H-07·H-08. PR: #48
