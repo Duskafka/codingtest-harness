@@ -28,7 +28,8 @@ function loadServiceWorker(windows: FakeWindow[] = []) {
   };
   // 서비스 워커 파일은 번들하지 않는 고정 주소 파일이라 모듈로 가져올 수 없다. 원문을 가짜 전역에서 실행한다 (테스트 전용)
   // eslint-disable-next-line @typescript-eslint/no-implied-eval
-  new Function('self', 'URL', swSource)(self, URL);
+  const run = new Function('self', 'URL', swSource) as (self: unknown, url: typeof URL) => void;
+  run(self, URL);
 
   /** 이벤트를 보내고 waitUntil에 넘긴 일이 끝날 때까지 기다린다. */
   async function dispatch(type: string, event: Record<string, unknown> = {}) {

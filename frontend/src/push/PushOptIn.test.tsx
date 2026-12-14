@@ -28,8 +28,9 @@ async function join() {
   await screen.findByRole('heading', { name: '가입했어요' });
 }
 
-function optIn(): HTMLElement {
-  return screen.getByRole('region', { name: '마감 전에 알려 드릴까요?' });
+/** 알림 받기 칸. 기기 상태(권한·구독)를 읽은 뒤에 나타난다. */
+function optIn(): Promise<HTMLElement> {
+  return screen.findByRole('region', { name: '마감 전에 알려 드릴까요?' });
 }
 
 describe('가입 직후 알림 권한 요청 (S16 만들 것 4)', () => {
@@ -41,7 +42,7 @@ describe('가입 직후 알림 권한 요청 (S16 만들 것 4)', () => {
 
     await join();
     expect(push.mocks.requestPermission).not.toHaveBeenCalled();
-    const button = within(optIn()).getByRole('button', { name: '알림 받기' });
+    const button = within(await optIn()).getByRole('button', { name: '알림 받기' });
     await waitFor(() => {
       expect(button.hasAttribute('disabled')).toBe(false);
     });
@@ -52,7 +53,7 @@ describe('가입 직후 알림 권한 요청 (S16 만들 것 4)', () => {
     const post = fake.requests.find((request) => request.method === 'POST' && new URL(request.url).pathname === '/api/me/push-subscriptions');
     expect(JSON.parse(await (post?.clone().text() ?? Promise.resolve('null'))) as unknown).toEqual(fakeSubscription);
     expect(JSON.parse(localStorage.getItem(THIS_DEVICE_KEY) ?? 'null') as unknown).toEqual({ userId: me.id, subscriptionId: 41 });
-    expect(screen.getByRole('link', { name: '알림 설정' }).getAttribute('href')).toBe('/notifications');
+    expect(within(await optIn()).getByRole('link', { name: '알림 설정' }).getAttribute('href')).toBe('/notifications');
   });
 
   it('S16: 이미 이 기기로 알림을 받고 있으면 칸을 보여 주지 않는다', async () => {
@@ -75,7 +76,7 @@ describe('가입 직후 알림 권한 요청 (S16 만들 것 4)', () => {
 
     await join();
 
-    const region = optIn();
+    const region = await optIn();
     expect(within(region).getByText(/홈 화면에 추가한 studybot에서 알림을 받아요/)).toBeTruthy();
     expect(within(region).getByRole('link', { name: '받는 방법 보기' }).getAttribute('href')).toBe('/notifications');
     expect(within(region).queryByRole('button')).toBeNull();
@@ -127,7 +128,7 @@ describe('가입 직후 알림 권한 요청 (S16 만들 것 4)', () => {
     fireEvent.click(screen.getByRole('button', { name: '스터디 만들기' }));
     await screen.findByRole('heading', { name: '스터디를 만들었어요' });
 
-    expect(within(optIn()).getByRole('button', { name: '알림 받기' })).toBeTruthy();
+    expect(within(await optIn()).getByRole('button', { name: '알림 받기' })).toBeTruthy();
     expect(push.mocks.requestPermission).not.toHaveBeenCalled();
   });
 

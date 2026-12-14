@@ -6,7 +6,7 @@ import { installFakeApi, json, loggedOut, problem } from '../test/fakeApi';
 import { fakeSubscription, installFakePush, VAPID_PUBLIC_KEY } from '../test/fakePush';
 import { renderRoute } from '../test/render';
 
-type Device = { id: number; createdAt: string; lastSuccessAt: string | null; userAgent: string | null };
+interface Device { id: number; createdAt: string; lastSuccessAt: string | null; userAgent: string | null }
 
 const CHROME_ANDROID =
   'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36';
@@ -179,11 +179,15 @@ describe('알림 설정 (화면 10)', () => {
   });
 
   it('S16: 권한이 있고 구독도 있지만 이 기기로 기억한 구독이 없으면 알림 받기로 다시 등록한다 (같은 주소는 같은 id, api.md 4.4)', async () => {
+    let registered = false;
     const fake = installFakeApi({
       'GET /api/me': me,
       'GET /api/push/vapid-public-key': { publicKey: VAPID_PUBLIC_KEY },
-      'GET /api/me/push-subscriptions': devicePage([]),
-      'POST /api/me/push-subscriptions': () => json({ id: 77, createdAt: '2026-12-14T03:00:00Z' }, 201),
+      'GET /api/me/push-subscriptions': () => json(devicePage(registered ? [device(77)] : [])),
+      'POST /api/me/push-subscriptions': () => {
+        registered = true;
+        return json({ id: 77, createdAt: '2026-12-14T03:00:00Z' }, 201);
+      },
     });
     const push = installFakePush({ permission: 'granted', subscribed: true });
 
@@ -310,10 +314,10 @@ describe('알림 설정 (화면 10)', () => {
     const list = await screen.findByRole('list', { name: '알림을 받는 기기' });
     const items = await within(list).findAllByRole('listitem');
     expect(items).toHaveLength(2);
-    expect(within(items[0] as HTMLElement).getByText('Chrome · Android')).toBeTruthy();
-    expect(within(items[0] as HTMLElement).getByText('이 기기')).toBeTruthy();
-    expect(within(items[0] as HTMLElement).getByText(/아직 받은 알림이 없어요/)).toBeTruthy();
-    const iphone = items[1] as HTMLElement;
+    const [android, iphone] = items as [HTMLElement, HTMLElement];
+    expect(within(android).getByText('Chrome · Android')).toBeTruthy();
+    expect(within(android).getByText('이 기기')).toBeTruthy();
+    expect(within(android).getByText(/아직 받은 알림이 없어요/)).toBeTruthy();
     expect(within(iphone).getByText('Safari · iPhone')).toBeTruthy();
     expect(within(iphone).queryByText('이 기기')).toBeNull();
     expect(within(iphone).getByText(/마지막으로 받음 12월 13일 오후 10:00/)).toBeTruthy();
@@ -370,7 +374,10 @@ describe('알림 설정 (화면 10)', () => {
   it('S16: 기기가 50대를 넘으면 앞의 50대만 보인다고 알린다', async () => {
     installFakeApi({
       'GET /api/me': me,
-      'GET /api/me/push-subscriptions': devicePage([device(1), device(2)], 51),
+      'GET /api/me/push-subscriptions': devicePage(
+        Array.from({ length: 50 }, (_, index) => device(index + 1)),
+        51,
+      ),
     });
     installFakePush({ permission: 'denied' });
 
