@@ -184,9 +184,21 @@ export function usePushDevice(userId: number) {
       const saved = unwrap(result);
       thisDevice.save({ userId, subscriptionId: saved.id });
       queryClient.setQueryData<SubscriptionList>(mySubscriptionsKey, (list) => withSubscription(list, saved));
+      // 다시 읽기 전에도 바로 받는 중으로 보이게 이 기기 상태를 캐시에 넣는다. 앞서 시작한 읽기가 늦게 와 덮어쓰지 않게 먼저 취소한다
+      const readingKey = [...pushDeviceKey, userId];
+      await queryClient.cancelQueries({ queryKey: readingKey });
+      queryClient.setQueryData<DeviceReading>(readingKey, {
+        permission: 'granted',
+        hasSubscription: true,
+        stored: { userId, subscriptionId: saved.id },
+      });
       return saved;
     },
-    onSettled: () => invalidatePush(queryClient),
+    // 다시 읽기는 기다리지 않는다. 등록 쓰기가 끝나면 이 mutation도 끝나 로그아웃을 다시 누를 수 있다
+    // (서로 막기는 등록 쓰기까지, CodeRabbit #94)
+    onSettled: () => {
+      void invalidatePush(queryClient);
+    },
   });
 
   /**

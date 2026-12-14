@@ -19,11 +19,20 @@ function isStoredDevice(value: unknown): value is StoredDevice {
 
 /**
  * 이 탭이 마지막으로 저장하려다 저장소에 쓰지 못한 값 (CodeRabbit #94). 이번 방문 동안 저장소 값보다 먼저 쓴다. 저장소에
- * 옛 값(이 사용자의 예전 구독이나 다른 사람의 것)이 남아 있어도 방금 등록한 구독을 이 기기로 본다. 이 값이 있는 동안에는
- * 다른 탭이 저장소를 바꿔도 이 탭은 새로고침 전까지 이 값을 쓴다. 저장에 성공하면 비워, 그 뒤로는 저장소 값을 따른다
- * (다른 탭이 저장소에서 지운 값을 이 탭이 되살리지 않음).
+ * 옛 값(이 사용자의 예전 구독이나 다른 사람의 것)이 남아 있어도 방금 등록한 구독을 이 기기로 본다. 저장에 성공하거나,
+ * 다른 탭이 저장소의 이 기기 기억을 바꾸면(지움, 새로 저장) 비워 그 뒤로는 저장소 값을 따른다. 그래서 다른 탭이 지운 값을
+ * 이 탭이 되살리지 않는다.
  */
 let unsaved: StoredDevice | null = null;
+
+// storage 이벤트는 다른 탭(같은 출처의 다른 문서)이 저장소를 바꿀 때만 온다. key가 null이면 그 탭이 저장소를 모두 비웠다
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key === THIS_DEVICE_KEY || event.key === null) {
+      unsaved = null;
+    }
+  });
+}
 
 /**
  * localStorage는 개인 정보 보호 모드 등에서 막힐 수 있다. 그때는 다음 방문에 기억하지 못할 뿐, 이번 방문에서는 위 값으로
