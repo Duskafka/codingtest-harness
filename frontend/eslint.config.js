@@ -36,7 +36,14 @@ export default defineConfig([
   },
   {
     files: ['**/*.{js,mjs}'],
+    ignores: ['public/sw.js'],
     extends: [js.configs.recommended],
     languageOptions: { globals: globals.node },
+  },
+  {
+    // 서비스 워커 (S16 만들 것 3). 번들하지 않는 고정 주소 파일이라 classic script이고, 타입은 tsconfig.sw.json이 본다
+    files: ['public/sw.js'],
+    extends: [js.configs.recommended],
+    languageOptions: { globals: globals.serviceworker, sourceType: 'script' },
   },
 ]);
