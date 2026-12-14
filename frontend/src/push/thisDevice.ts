@@ -17,29 +17,40 @@ function isStoredDevice(value: unknown): value is StoredDevice {
   return Number.isSafeInteger(record.userId) && Number.isSafeInteger(record.subscriptionId);
 }
 
-/** localStorage는 개인 정보 보호 모드 등에서 막힐 수 있다. 그때는 기억하지 못할 뿐 화면은 그대로 쓴다. */
+/**
+ * 저장소에 쓰지 못했을 때 이번 방문 동안만 쓰는 값 (CodeRabbit #94). 저장에 성공하면 비운다. 다른 탭이 저장소에서 지운 값을
+ * 이 탭이 되살리지 않게, 저장소에 쓸 수 있으면 늘 저장소 값을 따른다.
+ */
+let unsaved: StoredDevice | null = null;
+
+/**
+ * localStorage는 개인 정보 보호 모드 등에서 막힐 수 있다. 그때는 다음 방문에 기억하지 못할 뿐, 이번 방문에서는 위 값으로
+ * '이 기기'를 안다.
+ */
 export const thisDevice = {
   read(): StoredDevice | null {
     try {
       const raw = localStorage.getItem(THIS_DEVICE_KEY);
       const parsed = raw === null ? null : (JSON.parse(raw) as unknown);
-      return isStoredDevice(parsed) ? { userId: parsed.userId, subscriptionId: parsed.subscriptionId } : null;
+      return isStoredDevice(parsed) ? { userId: parsed.userId, subscriptionId: parsed.subscriptionId } : unsaved;
     } catch {
-      return null;
+      return unsaved;
     }
   },
   save(device: StoredDevice): void {
     try {
       localStorage.setItem(THIS_DEVICE_KEY, JSON.stringify(device));
+      unsaved = null;
     } catch {
-      // 기억하지 못하면 알림 설정 화면에서 '이 기기'를 표시하지 못할 뿐이다
+      unsaved = { userId: device.userId, subscriptionId: device.subscriptionId };
     }
   },
   clear(): void {
+    unsaved = null;
     try {
       localStorage.removeItem(THIS_DEVICE_KEY);
     } catch {
-      // 위와 같음
+      // 저장소가 막혀 있으면 지울 것도 없다
     }
   },
 };

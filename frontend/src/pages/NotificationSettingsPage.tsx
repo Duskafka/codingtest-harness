@@ -1,16 +1,13 @@
 import { useMutation, useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { api, unwrap, type Schemas } from '../api/client';
+import type { Schemas } from '../api/client';
 import { useMe } from '../auth/useMe';
 import { ErrorNotice, Loading } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
 import { deviceName } from '../push/deviceName';
 import { pushDevice } from '../push/pushDevice';
 import { DENIED_TEXT, EnableFailureNotice, IosHomeScreenSteps } from '../push/PushNotices';
-import { mySubscriptionsKey, usePushDevice, useRemoveSubscription } from '../push/usePushDevice';
+import { mySubscriptionsQuery, usePushDevice, useRemoveSubscription } from '../push/usePushDevice';
 import { formatInstant } from '../studies/ruleText';
-
-/** 내 구독 목록 한 페이지의 크기 (api.md 4.4: 최대 50). 기기가 이보다 많은 사람은 드물어 첫 페이지만 보인다. */
-const PAGE_SIZE = 50;
 
 type DeviceList = Schemas['PagedModelSubscriptionItemResponse'];
 
@@ -35,12 +32,9 @@ function NotificationSettings() {
 }
 
 function Settings({ userId }: { userId: number }) {
-  const devices = useQuery({
-    queryKey: mySubscriptionsKey,
-    queryFn: async () =>
-      unwrap(await api.GET('/api/me/push-subscriptions', { params: { query: { page: 0, size: PAGE_SIZE } } })),
-  });
-  const device = usePushDevice(userId, devices.data);
+  // 내 구독 목록은 이 화면이 받는다. usePushDevice는 같은 캐시를 보고 '이 기기'가 서버에 있는지 가른다
+  const devices = useQuery(mySubscriptionsQuery);
+  const device = usePushDevice(userId);
   return (
     <section className="page settings notifications">
       <h1>알림 설정</h1>
@@ -58,7 +52,20 @@ function ThisDevice({ userId, device }: { userId: number; device: ReturnType<typ
   return (
     <section className="settings-section" aria-labelledby="this-device-heading">
       <h2 id="this-device-heading">이 기기</h2>
-      {device.state === 'checking' ? <Loading label="이 기기를 확인하는 중…" /> : null}
+      {device.readFailed ? (
+        <div className="stack">
+          <p className="notice notice-error" role="alert">
+            이 기기의 알림 상태를 읽지 못했어요. 잠시 뒤 다시 시도해 주세요.
+          </p>
+          <div className="actions">
+            <button type="button" className="button button-quiet" onClick={device.retryRead}>
+              다시 시도
+            </button>
+          </div>
+        </div>
+      ) : device.state === 'checking' ? (
+        <Loading label="이 기기를 확인하는 중…" />
+      ) : null}
       {device.state === 'default' || device.state === 'ready' ? (
         <div className="stack">
           <p className="muted">

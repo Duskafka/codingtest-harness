@@ -5,6 +5,12 @@ export type Me = Schemas['MeResponse'];
 
 export const meQueryKey = ['me'] as const;
 
+/**
+ * 머리글의 로그아웃 mutation 키. 로그아웃하는 동안 알림 등록을 막는 데 쓴다 (사람이 정함 2026-12-14 "서로 막기",
+ * src/push/usePushDevice.ts).
+ */
+export const signOutKey = ['sign-out'] as const;
+
 /** 로그인한 사용자. 로그인하지 않았으면(401) null이다 (GET /api/me, api.md 4.4). */
 export async function fetchMe(): Promise<Me | null> {
   const result = await api.GET('/api/me');

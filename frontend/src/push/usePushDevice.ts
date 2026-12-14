@@ -1,6 +1,7 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, ApiError, unwrap, type Schemas } from '../api/client';
+import { signOutKey } from '../auth/useMe';
 import { pushDevice, type PermissionState, type PushSupport } from './pushDevice';
 import { myDevice, thisDevice, type StoredDevice } from './thisDevice';
 
@@ -55,6 +56,28 @@ export const pushDeviceKey = ['push', 'device'] as const;
 export const vapidKeyQueryKey = ['push', 'vapid-public-key'] as const;
 /** 내 구독(기기) 목록. 로그아웃하면 'me'로 시작하는 다른 조회처럼 지워진다 (RootLayout). */
 export const mySubscriptionsKey = ['me', 'push-subscriptions'] as const;
+/** 알림 등록 mutation 키. 등록하는 동안 로그아웃을 막는 데 쓴다 (사람이 정함 2026-12-14 "서로 막기", RootLayout). */
+export const pushEnableKey = ['push', 'enable'] as const;
+
+/** 내 구독 목록 한 페이지의 크기 (api.md 4.4: 최대 50). 기기가 이보다 많은 사람은 드물어 첫 페이지만 본다. */
+export const MY_SUBSCRIPTIONS_PAGE_SIZE = 50;
+
+type SubscriptionList = Schemas['PagedModelSubscriptionItemResponse'];
+
+/**
+ * 내 구독 목록 조회. 알림 설정 화면이 받고, 다른 화면(가입 직후 칸)은 요청하지 않고 캐시에 있는 것만 본다(usePushDevice).
+ * 그래서 알림 설정에서 '이 기기 구독이 서버에 없음'을 확인했으면 다른 화면도 같은 판단을 쓴다 (CodeRabbit #94).
+ */
+export const mySubscriptionsQuery = {
+  queryKey: mySubscriptionsKey,
+  queryFn: async (): Promise<SubscriptionList> =>
+    unwrap(
+      await api.GET('/api/me/push-subscriptions', { params: { query: { page: 0, size: MY_SUBSCRIPTIONS_PAGE_SIZE } } }),
+    ),
+};
+
+/** 로그아웃 전 이 기기 구독 지우기를 기다리는 최대 시간 (사람이 정함 2026-12-14 "2초", 초대 화면 MY_STUDY_IDS_WAIT_MS와 같음). */
+export const FORGET_DEVICE_WAIT_MS = 2000;
 
 /** 알림 받기가 실패한 까닭. 화면이 안내 문장을 고른다. */
 export type EnableFailure = 'denied' | 'dismissed' | 'push-service' | 'rejected' | 'server';
@@ -79,7 +102,8 @@ function subscriptionRequest(json: PushSubscriptionJSON): Schemas['SubscriptionR
   return json as Schemas['SubscriptionRequest'];
 }
 
-async function invalidatePush(queryClient: QueryClient): Promise<void> {
+/** 이 기기 상태와 내 구독 목록을 다시 읽게 한다. 로그아웃이 실패했을 때도 부른다(그 전에 이 기기 구독을 지웠다, RootLayout). */
+export async function invalidatePush(queryClient: QueryClient): Promise<void> {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: pushDeviceKey }),
     queryClient.invalidateQueries({ queryKey: mySubscriptionsKey }),
@@ -87,14 +111,30 @@ async function invalidatePush(queryClient: QueryClient): Promise<void> {
 }
 
 /**
- * 이 기기를 알림 받는 기기로 등록하고 상태를 읽는다. 알림 설정 화면은 내 구독 목록을 넘겨 '이 기기'가 서버에 있는지도 본다.
+ * 등록한 구독을 캐시에 있는 내 구독 목록에 바로 더한다. 목록을 다시 받는 동안 옛 목록 때문에 방금 등록한 이 기기를
+ * '서버에 없음'으로 보지 않게 한다. 캐시에 목록이 없으면 그대로 둔다.
+ */
+function withSubscription(list: SubscriptionList | undefined, saved: Schemas['SubscriptionResponse']): SubscriptionList | undefined {
+  if (list === undefined || list.content.some((item) => item.id === saved.id)) {
+    return list;
+  }
+  const item = { id: saved.id, createdAt: saved.createdAt, lastSuccessAt: null, userAgent: navigator.userAgent };
+  return { content: [...list.content, item], page: { ...list.page, totalElements: list.page.totalElements + 1 } };
+}
+
+/**
+ * 이 기기를 알림 받는 기기로 등록하고 상태를 읽는다. 캐시에 내 구독 목록이 있으면(알림 설정 화면이 받음) '이 기기'가 서버에 있는지도 본다.
  * 권한은 사용자가 버튼을 눌렀을 때만 묻는다(5.8 '권한 요청은 첫 방문이 아니라'). 그래서 이 훅은 화면을 열 때 권한을 묻거나
  * 서버에 등록하지 않는다. 버튼을 누를 수 있게 VAPID 공개키만 미리 받아 둔다(사파리는 누른 바로 그 처리 안에서 권한을 물어야 하고,
  * 누른 뒤 키를 받느라 늦어지면 묻지 못할 수 있다).
  */
-export function usePushDevice(userId: number, serverList?: Schemas['PagedModelSubscriptionItemResponse']) {
+export function usePushDevice(userId: number) {
   const queryClient = useQueryClient();
   const [support] = useState(() => pushDevice.support());
+  // 로그아웃하는 동안에는 등록하지 않는다. 로그아웃 뒤에 앞 사용자의 구독이 남지 않게 한다 (사람이 정함 2026-12-14 "서로 막기")
+  const signingOut = useIsMutating({ mutationKey: signOutKey }) > 0;
+  // 목록은 여기서 요청하지 않는다(가입 직후 칸이 렌더할 때 서버를 부르지 않음). 알림 설정 화면이 받은 캐시만 본다
+  const serverList = useQuery({ ...mySubscriptionsQuery, enabled: false }).data;
   const reading = useQuery({
     queryKey: [...pushDeviceKey, userId],
     queryFn: async (): Promise<DeviceReading> => ({
@@ -122,6 +162,7 @@ export function usePushDevice(userId: number, serverList?: Schemas['PagedModelSu
     staleTime: Infinity,
   });
   const enable = useMutation({
+    mutationKey: pushEnableKey,
     mutationFn: async ({ permission, key }: { permission: Promise<PermissionState>; key: string }) => {
       const answer = await permission;
       if (answer !== 'granted') {
@@ -140,6 +181,7 @@ export function usePushDevice(userId: number, serverList?: Schemas['PagedModelSu
       }
       const saved = unwrap(result);
       thisDevice.save({ userId, subscriptionId: saved.id });
+      queryClient.setQueryData<SubscriptionList>(mySubscriptionsKey, (list) => withSubscription(list, saved));
       return saved;
     },
     onSettled: () => invalidatePush(queryClient),
@@ -151,7 +193,7 @@ export function usePushDevice(userId: number, serverList?: Schemas['PagedModelSu
    */
   function start(): void {
     const key = vapidKey.data;
-    if (key === undefined || enable.isPending) {
+    if (key === undefined || enable.isPending || queryClient.isMutating({ mutationKey: signOutKey }) > 0) {
       return;
     }
     const permission: Promise<PermissionState> =
@@ -164,10 +206,13 @@ export function usePushDevice(userId: number, serverList?: Schemas['PagedModelSu
     support,
     state,
     stored: missing ? null : stored,
-    /** 공개키를 받아 알림 받기를 누를 수 있다 */
-    canStart: vapidKey.data !== undefined && !enable.isPending,
+    /** 공개키를 받아 알림 받기를 누를 수 있다(로그아웃하는 중이 아님) */
+    canStart: vapidKey.data !== undefined && !enable.isPending && !signingOut,
     keyFailed: vapidKey.isError,
     retryKey: () => void vapidKey.refetch(),
+    /** 이 기기의 권한·구독을 읽지 못했다(아직 읽은 값이 없음). 계속 '확인 중'으로 두지 않고 알린다 (CodeRabbit #94) */
+    readFailed: reading.isError && reading.data === undefined,
+    retryRead: () => void reading.refetch(),
     start,
     starting: enable.isPending,
     started: enable.isSuccess,
@@ -204,16 +249,26 @@ export function useRemoveSubscription(userId: number) {
 /**
  * 로그아웃 전에 이 기기의 알림을 끊는다 (사람이 정함 2026-12-14 "로그아웃 전에 이 기기 구독 지움"). 같은 기기를 다른 사람이 써도
  * 앞 사람의 알림이 뜨지 않게 한다. 하나하나 최선으로 하고 실패해도 던지지 않는다(로그아웃은 막지 않음).
+ * 서버에 지우라는 요청은 FORGET_DEVICE_WAIT_MS까지만 기다리고 끊는다(InvitePage의 myStudyIdsBeforeJoin과 같은 방식).
  * 서버에서 지우지 못해도 브라우저 구독을 해제하면 푸시 서비스가 404·410을 줘 서버도 다음 발송 때 지운다 (5.8).
  * 기억한 구독이 다른 사람의 것이면 서버에는 보내지 않는다(그 사람의 id라 404).
  */
 export async function forgetThisDevice(userId: number): Promise<void> {
   const stored = myDevice(userId);
   if (stored !== null) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      controller.abort();
+    }, FORGET_DEVICE_WAIT_MS);
     try {
-      await api.DELETE('/api/me/push-subscriptions/{id}', { params: { path: { id: stored.subscriptionId } } });
+      await api.DELETE('/api/me/push-subscriptions/{id}', {
+        params: { path: { id: stored.subscriptionId } },
+        signal: controller.signal,
+      });
     } catch {
-      // 네트워크 오류. 아래 브라우저 구독 해제로 끊긴다
+      // 네트워크 오류이거나 기다리다 끊었다. 아래 브라우저 구독 해제로 끊긴다
+    } finally {
+      clearTimeout(timer);
     }
   }
   try {

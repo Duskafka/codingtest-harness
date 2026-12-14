@@ -12,7 +12,8 @@ const HEADING_ID = 'push-opt-in-heading';
  */
 export function PushOptIn({ userId }: { userId: number }) {
   const device = usePushDevice(userId);
-  if (device.started) {
+  // 이 화면에서 등록했고 지금도 받는 중일 때만 성공 안내. 다른 탭에서 해제해 구독이 없어지면 아래 버튼으로 돌아간다 (CodeRabbit #94)
+  if (device.started && device.state === 'subscribed') {
     return (
       <Region>
         <p className="notice notice-good" role="status">
