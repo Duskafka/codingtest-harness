@@ -115,6 +115,19 @@ describe('가입 직후 알림 권한 요청 (S16 만들 것 4)', () => {
     expect(screen.queryByRole('region', { name: '마감 전에 알려 드릴까요?' })).toBeNull();
   });
 
+  it('S16: 방장이 자기 초대 링크로 수락한 화면에는 칸이 없다 (가입한 직후가 아님)', async () => {
+    installFakeApi(
+      joinRoutes({ 'POST /api/invitations/tok-push/accept': () => json({ studyId: 21, myRole: 'OWNER', judgedFrom: '2026-12-01' }) }),
+    );
+    installFakePush({ permission: 'default' });
+
+    renderRoute('/invite#tok-push');
+    fireEvent.click(await screen.findByRole('button', { name: '가입하기' }));
+
+    expect(await screen.findByRole('heading', { name: '이미 방장인 스터디예요' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: '마감 전에 알려 드릴까요?' })).toBeNull();
+  });
+
   it('S16: 스터디를 만든 직후 화면에도 알림 받기 칸이 있다 (방장 여정 2.5 "알림 허용")', async () => {
     installFakeApi({
       'GET /api/me': me,

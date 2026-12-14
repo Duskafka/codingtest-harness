@@ -355,6 +355,30 @@ describe('알림 설정 (화면 10)', () => {
     expect(localStorage.getItem(THIS_DEVICE_KEY)).toBeNull();
   });
 
+  it('S16: 해제할 기기가 이미 없으면(404) 지워진 것으로 보고 목록을 다시 받는다 (api.md 4.4 해제 404)', async () => {
+    storeThisDevice(41);
+    let gone = false;
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/push/vapid-public-key': { publicKey: VAPID_PUBLIC_KEY },
+      'GET /api/me/push-subscriptions': () => json(devicePage(gone ? [] : [device(41)])),
+      'DELETE /api/me/push-subscriptions/41': () => {
+        gone = true;
+        return problem(404, '구독을 찾을 수 없어요.');
+      },
+    });
+    const push = installFakePush({ permission: 'granted', subscribed: true });
+
+    renderRoute('/notifications');
+    const list = await screen.findByRole('list', { name: '알림을 받는 기기' });
+    fireEvent.click(await within(list).findByRole('button', { name: '해제' }));
+
+    expect(await screen.findByText('알림을 받는 기기가 없어요.')).toBeTruthy();
+    expect(screen.queryByText(/해제하지 못했어요/)).toBeNull();
+    expect(push.mocks.unsubscribe).toHaveBeenCalled();
+    expect(localStorage.getItem(THIS_DEVICE_KEY)).toBeNull();
+  });
+
   it('S16: 기기 해제가 실패하면 알리고 목록을 그대로 둔다', async () => {
     installFakeApi({
       'GET /api/me': me,

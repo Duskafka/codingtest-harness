@@ -75,6 +75,23 @@ describe('서비스 워커 등록 (S16 만들 것 3)', () => {
     await expect(pushDevice.register()).resolves.toBeUndefined();
   });
 
+  it('S16: 테스트 알림은 이 기기 안에서 띄우고, 다시 눌러도 앞 알림을 조용히 바꿔 끼우지 않는다 (tag 없음)', async () => {
+    const showNotification = vi.fn(() => Promise.resolve());
+    const registration = { showNotification };
+    Object.defineProperty(navigator, 'serviceWorker', {
+      value: { getRegistration: vi.fn(() => Promise.resolve(registration)), ready: Promise.resolve(registration), register: vi.fn() },
+      configurable: true,
+    });
+
+    await pushDevice.showTestNotification();
+
+    expect(showNotification).toHaveBeenCalledWith('studybot 테스트 알림', {
+      body: '이 기기에서 알림이 이렇게 보여요.',
+      icon: '/icons/icon-192.png',
+      data: { url: '/notifications' },
+    });
+  });
+
   it('S16: 서비스 워커가 없는 브라우저에서 구독 해제·확인은 아무것도 하지 않는다 (로그아웃이 막히지 않게)', async () => {
     await expect(pushDevice.unsubscribe()).resolves.toBeUndefined();
     await expect(pushDevice.hasSubscription()).resolves.toBe(false);

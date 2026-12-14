@@ -66,9 +66,22 @@ describe('서비스 워커 (S16 만들 것 3)', () => {
     expect(sw.self.registration.showNotification).toHaveBeenCalledWith('알고리즘 아침반', {
       body: '오늘 1문제 남았어요, 24:00 마감',
       icon: '/icons/icon-192.png',
-      tag: 'REMINDER /studies/3/today',
       data: { url: '/studies/3/today' },
     });
+  });
+
+  it('S16: 날마다 같은 화면을 여는 알림이 다시 와도 앞 알림을 조용히 바꿔 끼우지 않는다 (tag 없음, 5.8 "빠지는 건 안 돼요")', async () => {
+    const sw = loadServiceWorker();
+    const reminder = { type: 'REMINDER', title: '알고리즘 아침반', body: '오늘 1문제 남았어요, 24:00 마감', url: '/studies/3/today' };
+
+    await sw.dispatch('push', { data: pushData(reminder) });
+    await sw.dispatch('push', { data: pushData({ ...reminder, body: '오늘 2문제 남았어요, 24:00 마감' }) });
+
+    const calls = vi.mocked(sw.self.registration.showNotification).mock.calls;
+    expect(calls).toHaveLength(2);
+    for (const [, options] of calls) {
+      expect(options).not.toHaveProperty('tag');
+    }
   });
 
   it('S16: payload가 없거나 깨졌으면 기본 알림을 띄운다 (userVisibleOnly 구독은 받을 때마다 알림을 보여야 한다)', async () => {
