@@ -2,6 +2,14 @@
 
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
+## 2026-12-16 S16 PR #97 CodeRabbit 리뷰 반영 (같은 세션 이어서, 단계 진행 아님)
+- 한 일: 지적 다섯을 반영. CI `image` 잡 변경의 근거가 단계 문서에 없음(workflow.md 4장 'CI 워크플로는 단계 문서가 정한 경우에만') → docs PR(S16 만들 것 8에 카카오 키 빌드 인자)을 따로 열고 #97은 그 뒤 병합. frontend README: 변수를 등록해도 배포한 이미지는 그대로(다음 master 이미지부터), 개발용 앱의 SDK 도메인(화면 주소)과 웹 도메인(카드 링크의 https 주소)을 나눔. 테스트가 개발자의 `frontend/.env.local` 키를 읽어 '공유 문구 복사' 오류 테스트가 미리 받은 카드의 같은 문구로 통과하던 것 → `vite.config.ts` `test.env`로 키를 비움. SDK가 준비되고 카드만 기다릴 때 버튼이 꺼지는 테스트
+- 상태: (빌드 결과 채움). 프론트 368개(새 2개: 키 테스트는 `.env.local`이 있을 때 고치기 전 실패, 카드 대기 테스트는 조건을 바꾸면 실패 확인)·lint·typecheck 통과
+- 사람이 정한 것: 지시 "코드래빗의 리뷰가 도착했어 반영해"(2026-12-16). docs PR은 같은 날 사람이 고른 "저장소 변수"(선택지 설명에 'CI image 잡이 빌드 인자로 넘겨요 … CI 워크플로가 바뀌어요')를 단계 문서에 옮김
+- 다음: docs PR 병합 → #97 병합(사람) → 스펙 변경 제안(#97 본문)을 받아들이면 docs PR → backlog P2·P3를 S18~ 단계 문서 초안으로 펼치는 docs PR
+- 막힌 것: 사람 할 일 H-06(앞 기록과 같음)
+- PR: #97 (docs PR #)
+
 ## 2026-12-16 S16 마지막 묶음: 카카오톡 공유 (세션 7, S16 완료)
 - 한 일: 만들 것 5. 화면 6 방장 공유 칸에 '카카오톡으로 공유'(`src/share/kakao.ts`: SDK 2.8.5를 SRI와 함께 공유 칸이 보일 때만 넣음, 텍스트 템플릿은 제목·요약 두 줄과 '현황 보기', 200자를 넘으면 코드 포인트로 199자 + '…'). 공유 카드를 미리 받아 누른 그 자리에서 `sendDefault`(PC 팝업), 화면을 보는 동안 1분마다·면제권 뒤 다시 받고, 받은 지 2분 넘은 카드는 보내지 않음. 키 `VITE_KAKAO_JAVASCRIPT_KEY`가 없으면 복사만. web Dockerfile `ARG`, CI `image` 잡이 저장소 변수 `vars.KAKAO_JAVASCRIPT_KEY`를 빌드 인자로. CSP `connect-src https://kapi.kakao.com`, `form-action https://sharer.kakao.com`. `check-dist` 비밀값 모양 검사, frontend README 카카오 절, `.gitignore`에 `frontend/.env.local`. 수용 기준 '핵심 흐름 기록'·'비밀값' 체크, S16 '완료'
 - 상태: 빌드 통과(백엔드 그대로 1030개, Maven Central·Docker Hub 429로 몇 번 다시 돌림). 프론트 366개(새 27개, 구현 전 실패 확인)·lint·typecheck·build 통과, 기존 테스트 기대값 그대로. 같은 다이제스트 Nginx(`mirror.gcr.io`)에 conf·dist를 올려 Playwright로 실제 SDK(가짜 키) 확인: PC 팝업·sharer form POST, 휴대폰 UA 셋의 kapi 요청, 새 CSP 위반은 SDK 숨은 폼의 style 속성 하나(막지 않음). spec-reviewer '수정 필요'(탭이 뒤에 있다 돌아오면 옛 카드가 나감, `!card.isError`를 지키는 테스트 없음, 인계 기록 양식) → 테스트 먼저 더하고 고침. web 이미지 `docker build`는 여기서 끝까지 못 돌려 CI `image` 잡이 처음 확인
@@ -119,12 +127,7 @@
 - PR: #75
 
 ## 2026-12-08 S16 PR #65 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
-- 한 일: PR #65 제안 2를 api.md 4.4에 반영('설치된 레포 목록': 앞의 1,000개까지, `(page + 1) × size`가 1,000을 넘으면 400. 서버 `MAX_VISIBLE_REPOSITORIES`와 같음). 제안 1(내 풀이 `source` 필터)은 backlog P2 표에 한 줄. Dependabot #66~#71 정리안은 채팅으로 드림(병합·닫기는 사람)
-- 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎)
-- 사람이 정한 것 (2026-12-08, 지시 "다 병합했어. 다음으로 뭘 하면 돼?" 뒤 세션 선택지, 모두 Recommended): 순서 "docs PR 먼저 → 묶음 4", 스펙 제안 "제안 2만 반영, 1은 백로그", Dependabot "정리안만 가져오기", 묶음 4 "새 세션에서". 2026-12-10 세션 선택지(모두 Recommended): 이 PR "지켜보기", Dependabot #71(nginx 1.31 mainline) "닫기 + 마이너 무시 설정", 앱 이미지 glibc CVE-2026-136270으로 모든 PR의 `image`가 막힌 것은 "빌드 때 apt 업그레이드"(PR #74, 2026-12-10 병합. 이 PR에 master를 merge해 `image`를 다시 돌림), #73·#74 "지켜보기"
-- 다음: 이 PR과 PR #73(nginx 마이너 무시 `dependabot.yml`, S17 후속) 병합(사람), #71은 닫힘, #66~#70은 `@dependabot rebase` 뒤 하나씩 병합(사람) → 새 세션에서 S16 묶음 4 오늘 현황(6)·내 풀이(7)·면제권(8). 화면 5의 '내 풀이' 안내 세 곳에 화면 7 링크(경로는 묶음 4 PR에서 제안). #73 열린 질문(nginx 1.32 손으로 올리기를 어디서 챙길지)은 H-12로 정함(PR #75)
-- 막힌 것: 없음
-- PR: #72
+- 요약: PR #65 제안 2를 api.md 4.4 '설치된 레포 목록'에 반영(앞의 1,000개까지, 넘으면 400), 제안 1(내 풀이 `source` 필터)은 backlog P2 표에 한 줄. 사람이 정함: 2026-12-08 지시 "다 병합했어. 다음으로 뭘 하면 돼?" 뒤 세션 선택지(docs PR 먼저 → 묶음 4, 제안 2만 반영, Dependabot 정리안만), 2026-12-10 선택지(#71 닫기 + nginx 마이너 무시, glibc CVE는 빌드 때 apt 업그레이드 PR #74). 빌드 확인 안 함(문서만). PR: #72
 
 ## 2026-12-06 S16 묶음 3: GitHub 연결 (세션 3)
 - 요약: 화면 5(`/github`: 설치 전 세 단계 안내, 레포 고르기·바꾸기(100개씩, 1,000개에서 멈춤), 정지 안내, 연결 뒤 테스트 커밋 확인), 홈이 `?github_setup=ok|unverified`면 `/github`로 보내 3초마다 1분까지 설치 확인, `RequireLogin`·`LoginCheckFailed`, Dependabot npm `typescript`·`@types/node` 메이저 무시. 사람이 정함: 2026-12-06 지시 "이어서 해" 뒤 세션 선택지(홈이 /github로 보내기, 내 풀이 최근 기록, 3초마다 최대 1분, #61·#63 닫고 무시 설정), 리뷰 반영 "PR #65에서 함께 고치기". 빌드 통과(프론트 98개). 실제 App 설치 흐름은 H-02. PR: #65
