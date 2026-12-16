@@ -1,3 +1,5 @@
+import { loadKakaoSdk, type KakaoSdk } from './share/kakao';
+
 /**
  * 브라우저에 기대는 일. 테스트가 가짜로 바꿔 끼울 수 있게 객체로 둔다.
  */
@@ -18,5 +20,9 @@ export const browser = {
     } catch {
       return false;
     }
+  },
+  /** 카카오 JavaScript SDK를 불러와 초기화한다 (5.9). 바깥 스크립트를 받으니 테스트는 가짜 SDK로 바꾼다. */
+  loadKakao(key: string): Promise<KakaoSdk> {
+    return loadKakaoSdk(key);
   },
 };
