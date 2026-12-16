@@ -158,10 +158,16 @@ jobs:
       - run: ./gradlew bootJar
 
       # 커밋 라벨은 서버 배포 타이머가 app·web 짝을 맞추는 데 쓴다 (deploy/scripts/deploy.sh).
+      # web 이미지에는 카카오 JavaScript 키를 빌드 인자로 넣는다. 공개 값이라 비밀(secrets)이 아닌 저장소 변수(vars)에 둔다
+      # (사람이 정함, 2026-12-16 S16 "저장소 변수", H-06). 변수가 없으면 빈 값이고 화면은 카카오톡 공유를 숨긴다.
+      # 값은 셸에 직접 넣지 않고 환경 변수로 넘긴다.
       - name: 이미지 만들기
+        env:
+          KAKAO_JAVASCRIPT_KEY: ${{ vars.KAKAO_JAVASCRIPT_KEY }}
         run: |
           docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t studybot:ci .
-          docker build -f deploy/web/Dockerfile --label "org.opencontainers.image.revision=$GITHUB_SHA" -t studybot-web:ci .
+          docker build -f deploy/web/Dockerfile --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --build-arg "VITE_KAKAO_JAVASCRIPT_KEY=$KAKAO_JAVASCRIPT_KEY" -t studybot-web:ci .
 
       - name: root가 아닌 사용자로 뜨는지 확인
         run: |
