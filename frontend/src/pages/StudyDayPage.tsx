@@ -22,8 +22,13 @@ type Kind = 'today' | 'day';
 const TITLES: Record<Kind, string> = { today: '오늘 현황', day: '그날 상세' };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const won = new Intl.NumberFormat('ko-KR');
-/** 카카오톡 공유가 미리 받아 둔 공유 카드를 다시 받는 간격. 누를 때 보내는 현황은 이보다 오래되지 않는다. */
+/** 카카오톡 공유가 미리 받아 둔 공유 카드를 다시 받는 간격. 화면을 보는 동안의 간격이다 (탭이 뒤에 있으면 멈춘다, 쿼리 기본값). */
 const SHARE_CARD_REFRESH_MS = 60_000;
+/**
+ * 카카오톡으로 보낼 수 있는 공유 카드의 나이 한도. 받은 지 이보다 오래된 카드는 보내지 않고 새로 받는다
+ * (탭이 뒤에 있었거나 기기가 잠들었던 뒤). 다시 받는 간격의 두 배라 화면을 보는 동안에는 버튼이 꺼지지 않는다.
+ */
+const SHARE_CARD_MAX_AGE_MS = 2 * SHARE_CARD_REFRESH_MS;
 
 /**
  * 오늘 현황 (화면 6, `/studies/{id}/today`)과 그날 상세 (`/studies/{id}/days/{날짜}`, product.md 2.6 화면 경로).
@@ -337,8 +342,9 @@ function Share({ studyId }: { studyId: number }) {
 /**
  * 카카오톡 공유 (5.9, S16 만들 것 5). 방장이 알림 → 이 버튼 → 단톡방 선택, 세 번 안에 끝낸다.
  * PC의 카카오 SDK는 누른 그 자리에서 공유 팝업을 열어야 막히지 않는다. 그래서 공유 카드와 SDK를 이 칸이 보일 때 미리 받고,
- * 누르면 기다리지 않고 보낸다. 미리 받은 카드가 오래된 현황이 되지 않게, 화면이 보이는 동안 1분마다 다시 받는다
+ * 누르면 기다리지 않고 보낸다. 미리 받은 카드가 오래된 현황이 되지 않게, 화면을 보는 동안 1분마다 다시 받는다
  * (탭이 뒤에 있으면 멈추고 돌아오면 받는다, 쿼리 기본값). 방장이 면제권을 쓰거나 취소해도 다시 받는다.
+ * 받은 지 2분이 넘은 카드는 보내지 않는다. 알림을 누르면 열어 둔 이 창으로 돌아오므로(sw.js) 그 카드는 몇 시간 전 것일 수 있다.
  * 받지 못하면 버튼을 끄고 문구 복사를 안내한다.
  */
 function KakaoShare({ studyId, appKey }: { studyId: number; appKey: string }) {
@@ -353,12 +359,22 @@ function KakaoShare({ studyId, appKey }: { studyId: number; appKey: string }) {
   });
   const card = useQuery({
     queryKey: shareCardQueryKey(studyId),
-    queryFn: async () =>
-      unwrap(await api.GET('/api/studies/{studyId}/share-card', { params: { path: { studyId }, query: { type: 'today' } } })),
+    queryFn: async () => ({
+      card: unwrap(
+        await api.GET('/api/studies/{studyId}/share-card', { params: { path: { studyId }, query: { type: 'today' } } }),
+      ),
+      // 받은 시각. 카드의 나이를 화면의 시계(browser.now)로 잰다. 쿼리의 dataUpdatedAt은 Date.now로 적혀 시계가 둘이 된다
+      receivedAt: browser.now(),
+    }),
+    // SDK를 불러오지 못하면 버튼을 켤 수 없으니 카드도 더 받지 않는다
+    enabled: !sdk.isError,
     refetchInterval: SHARE_CARD_REFRESH_MS,
+    // 카드의 나이는 그릴 때 잰다. 읽은 값이 바뀔 때만 다시 그리는 기본값이면 탭으로 돌아와 다시 받기 시작할 때 그리지 않아 버튼이 켜진 채 남는다
+    notifyOnChangeProps: 'all',
   });
+  const fresh = card.data !== undefined && browser.now() - card.data.receivedAt <= SHARE_CARD_MAX_AGE_MS;
   // 다시 받기가 실패한 카드는 옛 현황이라 보내지 않는다
-  const ready = sdk.data !== undefined && card.data !== undefined && !card.isError;
+  const ready = sdk.data !== undefined && fresh && !card.isError;
   return (
     <>
       <button
@@ -369,8 +385,13 @@ function KakaoShare({ studyId, appKey }: { studyId: number; appKey: string }) {
           if (sdk.data === undefined || card.data === undefined) {
             return;
           }
+          // 화면을 다시 그리기 전에 눌렀을 수 있다(기기가 잠들었다 깬 직후 등). 누른 때 다시 재고, 오래됐으면 새로 받는다
+          if (browser.now() - card.data.receivedAt > SHARE_CARD_MAX_AGE_MS) {
+            void card.refetch({ cancelRefetch: false });
+            return;
+          }
           try {
-            sdk.data.Share.sendDefault(kakaoTextTemplate(card.data));
+            sdk.data.Share.sendDefault(kakaoTextTemplate(card.data.card));
             setOpenFailed(false);
           } catch {
             setOpenFailed(true);
