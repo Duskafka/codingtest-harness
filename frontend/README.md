@@ -52,7 +52,7 @@ npm ci
 
 - 키는 빌드 환경 변수 `VITE_KAKAO_JAVASCRIPT_KEY`예요. 카카오 앱의 **JavaScript 키**만 넣어요. Admin 키·REST API 키는 비밀이라 넣지 않아요. 키가 없으면 카카오톡 버튼이 숨고 복사만 보여요.
     - 운영: 저장소 변수(Settings → Secrets and variables → Actions → **Variables**) `KAKAO_JAVASCRIPT_KEY`를 CI `image` 잡이 web 이미지 빌드 인자로 넘겨요 (H-06). 비밀(Secrets)이 아니에요.
-        - 키는 이미지를 만들 때 들어가요. 변수를 등록해도 CI가 돌지 않고, 이미 배포한 이미지는 바뀌지 않아요. 변수를 등록한 뒤 master에 병합되는 다음 PR의 이미지부터 키가 들어가요. 그 이미지가 배포된 뒤(배포 타이머가 `prod` 태그를 따라감, infra.md 배포 흐름) 공유를 확인해요.
+        - 키는 이미지를 만들 때 들어가요. 변수를 등록해도 CI가 돌지 않고, 이미 배포한 이미지는 바뀌지 않아요. 변수를 등록한 뒤 master에 병합되는 다음 PR의 이미지부터 키가 들어가요. 그 이미지가 배포된 뒤(배포 타이머가 `prod` 태그를 따라감, infra.md 9.2) 공유를 확인해요.
     - 개발: 운영 도메인만 등록한 운영 앱 대신 개발용 카카오 앱을 따로 만들고(5.9), 그 키를 `frontend/.env.local`(커밋하지 않음)에 `VITE_KAKAO_JAVASCRIPT_KEY=…`로 둬요. 테스트(`npm test`)는 이 키를 읽지 않아요(`vite.config.ts`의 `test.env`). 키가 필요한 테스트는 `vi.stubEnv`로 넣어요.
         - JavaScript SDK 도메인에는 화면을 여는 주소(`http://localhost:5173`)를 등록해요.
         - 웹 도메인에는 공유 카드 링크의 도메인을 등록해요. 링크는 백엔드가 `STUDYBOT_PUBLIC_BASE_URL`(경로 없는 https 주소, H-10)로 만들어서 `localhost:5173`이 아니에요. 개발 백엔드에 넣은 https 주소를 등록해야 '현황 보기' 링크가 동작해요.
