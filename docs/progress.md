@@ -3,10 +3,10 @@
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
 ## 2026-12-16 S16 PR #97 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
-- 한 일: #97 제안 1~3 반영. security.md 9.7 '보안 헤더'와 5.9 '주의할 것'에 카카오 CSP 도메인 셋(`script-src https://t1.kakaocdn.net`, `connect-src https://kapi.kakao.com`, `form-action https://sharer.kakao.com`), 단계 목록 H-06 메모에 SDK 도메인 등록·JavaScript 키(Admin·REST 아님)·카카오에 로그인하지 않은 PC 팝업 확인, infra.md 9.6 비밀 표의 카카오 키 보관 위치를 저장소 변수 → web 이미지 빌드 인자로. 코드·설정과 대조함(`security-headers.conf`, `ci.yml` image 잡). Dependabot #89~#93 정리안은 채팅으로 드림(#89 node 26은 `.nvmrc`·engines와 함께 올려야 해 닫기 권함, #90 nginx 보안 패치·#91·#92·#93은 병합 권함)
+- 한 일: #97 제안 1~3 반영. security.md 9.7 '보안 헤더'와 5.9 '주의할 것'에 카카오 CSP 도메인 셋(`script-src https://t1.kakaocdn.net`, `connect-src https://kapi.kakao.com`, `form-action https://sharer.kakao.com`), 단계 목록 H-06 메모에 SDK 도메인 등록·JavaScript 키(Admin·REST 아님)·카카오에 로그인하지 않은 PC 팝업 확인, infra.md 9.6 비밀 표의 카카오 키 보관 위치를 저장소 변수 → web 이미지 빌드 인자로. 코드·설정과 대조함(`security-headers.conf`, `ci.yml` image 잡). Dependabot #89~#93 정리안은 채팅으로 드림(#89 node 26은 `.nvmrc`·engines와 함께 올려야 해 닫기 권함, #91·#92·#93은 병합 권함. #90은 1.30.8 다이제스트 갱신일 뿐이라 nginx 1.30.9 보안 패치(CVE 6건)는 열린 PR이 없음. 선택지에서 #90을 1.30.9라고 잘못 적었고 채팅에서 바로잡음)
 - 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎)
 - 사람이 정한 것 (2026-12-16, 지시 "두개 다 병합했어 이제 뭘 해야해" 뒤 세션 선택지, 모두 Recommended): 순서 "스펙 제안 docs PR 먼저"(S18~ 초안은 새 세션), 스펙 제안 "셋 다 반영", Dependabot "정리안만 받기"
-- 다음: 이 PR 병합(사람), Dependabot 정리(사람) → 새 세션에서 'P1 다음': backlog P2·P3를 S18~ 단계 문서 초안으로 펼치는 docs PR. Node 22 지원 종료(2027-04-30) 전에 node 26으로 `.nvmrc`·engines·web Dockerfile을 함께 올리는 일을 어디서 할지 정하기
+- 다음: 이 PR 병합(사람), Dependabot 정리(사람) → 새 세션에서 'P1 다음': backlog P2·P3를 S18~ 단계 문서 초안으로 펼치는 docs PR. Node 22 지원 종료(2027-04-30) 전에 node 26으로 `.nvmrc`·engines·web Dockerfile을 함께 올리는 일과 web 이미지의 nginx 1.30.9 올리기를 어디서 할지 정하기
 - 막힌 것: 사람 할 일 H-06(카카오 앱·저장소 변수·공유 확인)
 - PR: #
 
