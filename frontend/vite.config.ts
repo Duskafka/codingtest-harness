@@ -30,7 +30,9 @@ export default defineConfig(({ mode }) => {
       setupFiles: ['./src/test/setup.ts'],
       restoreMocks: true,
       unstubGlobals: true,
-      env: { TZ: 'Asia/Seoul' },
+      unstubEnvs: true,
+      // 테스트는 개발자의 frontend/.env.local에 둔 카카오 키를 읽지 않는다. 키가 필요한 테스트는 vi.stubEnv로 넣는다
+      env: { TZ: 'Asia/Seoul', VITE_KAKAO_JAVASCRIPT_KEY: '' },
     },
   };
 });

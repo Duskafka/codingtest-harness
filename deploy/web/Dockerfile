@@ -16,14 +16,17 @@
 #   nginx와 모듈(nginx*)은 nginx.org 저장소에서 받은 것이라 Alpine 저장소만 보는 apk upgrade가 바꾸지 않는다. 바뀌면 빌드를 실패시킨다.
 #   apk-tools 3은 --no-cache여도 /var/cache/apk에 색인을 남겨서 같은 층에서 지운다.
 #   이 단계는 root로 돌고 바로 101(nginx)로 돌아온다. 같은 커밋이라도 빌드한 날에 따라 OS 패키지 버전이 달라질 수 있다.
-# - 프론트에 넣는 빌드 시점 값은 카카오 JavaScript 키뿐이다 (frontend.md 7장, vite.config.ts 허용 목록). 공개 값이고, 공유 화면을 만드는
-#   S16 PR에서 빌드 인자로 더한다(H-06). 지금은 넣는 값이 없다. 비밀값은 넣지 않는다.
+# - 프론트에 넣는 빌드 시점 값은 카카오 JavaScript 키뿐이다 (frontend.md 7장, vite.config.ts 허용 목록). 공개 값이고 등록한 도메인에서만
+#   동작한다(5.9). 빌드 인자 VITE_KAKAO_JAVASCRIPT_KEY로 받는다. CI는 저장소 변수 KAKAO_JAVASCRIPT_KEY를 넘긴다
+#   (사람이 정함, 2026-12-16 S16 "저장소 변수", H-06). 없으면 빈 값이고 화면은 카카오톡 공유를 숨기고 '공유 문구 복사'만 보인다.
+#   비밀값은 넣지 않는다. 카카오 Admin 키·REST API 키는 비밀이라 넣지 않는다.
 
 FROM node:22.23.5-alpine3.25@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS build
 WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --ignore-scripts
 COPY frontend/ ./
+ARG VITE_KAKAO_JAVASCRIPT_KEY=""
 RUN npm run build
 
 FROM nginx/nginx-unprivileged:1.30.8-alpine3.24@sha256:00dd7b9d89a7683b2681184cbaa9535aa98d93d3a138ddd9ad323a16f000e35c

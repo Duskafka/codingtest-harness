@@ -1,6 +1,9 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Schemas } from '../api/client';
+import { browser } from '../browser';
+import type { KakaoSdk } from '../share/kakao';
 import {
   dayMember,
   exemptionResponse,
@@ -408,6 +411,435 @@ describe('공유 문구 복사 (화면 6 공유 버튼, 5.9 텍스트 복사)', 
 
     await screen.findByRole('list', { name: '멤버별 현황' });
     expect(screen.queryByRole('button', { name: '공유 문구 복사' })).toBeNull();
+  });
+});
+
+describe('카카오톡 공유 (화면 6 공유 버튼, 5.9, S16 만들 것 5)', () => {
+  /** 카카오 SDK의 가짜. 화면은 browser.loadKakao로 받는다. */
+  function fakeKakao() {
+    const sendDefault = vi.fn();
+    const sdk: KakaoSdk = { init: vi.fn(), isInitialized: () => true, Share: { sendDefault } };
+    return { sdk, sendDefault };
+  }
+
+  function shareRequests(fake: { requests: Request[] }) {
+    return fake.requests.filter((request) => new URL(request.url).pathname === '/api/studies/1/share-card');
+  }
+
+  it('S16: 키가 있으면 그룹 스터디의 방장은 카카오톡으로 공유할 수 있다. 공유 카드로 만든 텍스트 템플릿을 보낸다', async () => {
+    vi.stubEnv('VITE_KAKAO_JAVASCRIPT_KEY', 'test-key');
+    const { sdk, sendDefault } = fakeKakao();
+    const load = vi.spyOn(browser, 'loadKakao').mockResolvedValue(sdk);
+    const fake = installFakeApi({ ...dayApi(studyDayStatus(), ownerStudy), 'GET /api/studies/1/share-card': shareCard() });
+
+    renderRoute(TODAY);
+
+    const button = await screen.findByRole('button', { name: '카카오톡으로 공유' });
+    await waitFor(() => {
+      expect(button.hasAttribute('disabled')).toBe(false);
+    });
+    fireEvent.click(button);
+
+    expect(load).toHaveBeenCalledWith('test-key');
+    expect(sendDefault).toHaveBeenCalledTimes(1);
+    expect(sendDefault).toHaveBeenCalledWith({
+      objectType: 'text',
+      text: '[알고리즘 아침반] 12/12 인증 현황\n완료 1명 · 남음 1명 (octo-member) · 마감 24:00',
+      link: { webUrl: 'https://example.com/studies/1/today', mobileWebUrl: 'https://example.com/studies/1/today' },
+      buttonTitle: '현황 보기',
+    });
+    expect(new URL(shareRequests(fake)[0]?.url ?? 'http://x').searchParams.get('type')).toBe('today');
+    expect(screen.getByRole('button', { name: '공유 문구 복사' })).toBeTruthy();
+  });
+
+  it('S16: 누른 그 자리에서 공유를 연다. 카드를 미리 받아 두어 PC의 공유 팝업이 막히지 않게 한다', async () => {
+    vi.stubEnv('VITE_KAKAO_JAVASCRIPT_KEY', 'test-key');
+    const { sdk, sendDefault } = fakeKakao();
+    vi.spyOn(browser, 'loadKakao').mockResolvedValue(sdk);
+    const fake = installFakeApi({ ...dayApi(studyDayStatus(), ownerStudy), 'GET /api/studies/1/share-card': shareCard() });
+
+    renderRoute(TODAY);
+
+    const button = await screen.findByRole('button', { name: '카카오톡으로 공유' });
+    await waitFor(() => {
+      expect(button.hasAttribute('disabled')).toBe(false);
+    });
+    // 누르기 전에 카드를 이미 받아 두었다
+    expect(shareRequests(fake)).toHaveLength(1);
+    fireEvent.click(button);
+
+    // 누른 뒤 기다리지 않고 바로 불렸다(누른 뒤 요청을 보내고 기다렸다면 아직 불리지 않음)
+    expect(sendDefault).toHaveBeenCalledTimes(1);
+    expect(shareRequests(fake)).toHaveLength(1);
+  });
+
+  it('S16: 공유 카드와 SDK를 받는 동안에는 카카오톡 버튼이 꺼져 있다', async () => {
+    vi.stubEnv('VITE_KAKAO_JAVASCRIPT_KEY', 'test-key');
+    vi.spyOn(browser, 'loadKakao').mockReturnValue(new Promise<KakaoSdk>(() => undefined));
+    installFakeApi({ ...dayApi(studyDayStatus(), ownerStudy), 'GET /api/studies/1/share-card': shareCard() });
+
+    renderRoute(TODAY);
+
+    const button = await screen.findByRole('button', { name: '카카오톡으로 공유' });
+    expect(button.hasAttribute('disabled')).toBe(true);
+  });
+
+  it('S16: SDK가 준비돼도 공유 카드를 받기 전에는 카카오톡 버튼이 꺼져 있고, 받으면 켜진다 (CodeRabbit 리뷰)', async () => {
+    vi.stubEnv('VITE_KAKAO_JAVASCRIPT_KEY', 'test-key');
+    const { sdk, sendDefault } = fakeKakao();
+    vi.spyOn(browser, 'loadKakao').mockResolvedValue(sdk);
+    const held: (() => void)[] = [];
+    const fake = installFakeApi({
+      ...dayApi(studyDayStatus(), ownerStudy),
+      'GET /api/studies/1/share-card': () =>
+        new Promise<Response>((resolve) => {
+          held.push(() => {
+            resolve(json(shareCard()));
+          });
+        }),
+    });
+
+    renderRoute(TODAY);
+
+    const button = await screen.findByRole('button', { name: '카카오톡으로 공유' });
+    await waitFor(() => {
+      expect(shareRequests(fake)).toHaveLength(1);
+    });
+    // SDK는 준비됐다(바로 풀리는 Promise). 카드 응답만 기다리는 중이다
+    await act(() => Promise.resolve());
+    expect(button.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(button);
+    expect(sendDefault).not.toHaveBeenCalled();
+
+    act(() => {
+      held.forEach((release) => {
+        release();
+      });
+    });
+    await waitFor(() => {
+      expect(button.hasAttribute('disabled')).toBe(false);
+    });
+    fireEvent.click(button);
+    expect(sendDefault).toHaveBeenCalledTimes(1);
+  });
+
+  it('S16: 화면을 보는 동안 공유 카드를 1분마다 다시 받아, 누르면 새 현황을 보낸다', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.stubEnv('VITE_KAKAO_JAVASCRIPT_KEY', 'test-key');
+      const { sdk, sendDefault } = fakeKakao();
+      vi.spyOn(browser, 'loadKakao').mockResolvedValue(sdk);
+      let summary = '완료 0명 · 남음 2명 (octo-member, octo-friend) · 마감 24:00';
+      installFakeApi({
+        ...dayApi(studyDayStatus(), ownerStudy),
+        'GET /api/studies/1/share-card': () => json(shareCard({ summary })),
+      });
+
+      renderRoute(TODAY);
+
+      const button = await screen.findByRole('button', { name: '카카오톡으로 공유' });
+      await waitFor(() => {
+        expect(button.hasAttribute('disabled')).toBe(false);
+      });
+      summary = '완료 1명 · 남음 1명 (octo-friend) · 마감 24:00';
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      fireEvent.click(button);
+
+      expect(sendDefault).toHaveBeenCalledWith(
+        expect.objectContaining({ text: '[알고리즘 아침반] 12/12 인증 현황\n완료 1명 · 남음 1명 (octo-friend) · 마감 24:00' }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('S16: 탭이 뒤에 있다 돌아오면 공유 카드를 새로 받을 때까지 카카오톡 버튼을 끈다. 받은 지 2분이 넘은 카드는 보내지 않는다 (spec-reviewer)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.stubEnv('VITE_KAKAO_JAVASCRIPT_KEY', 'test-key');
+      const { sdk, sendDefault } = fakeKakao();
+      vi.spyOn(browser, 'loadKakao').mockResolvedValue(sdk);
+      let summary = '완료 0명 · 남음 2명 (octo-member, octo-friend) · 마감 24:00';
+      let hold = false;
+      const held: (() => void)[] = [];
+      installFakeApi({
+        ...dayApi(studyDayStatus(), ownerStudy),
+        'GET /api/studies/1/share-card': () => {
+          const body = shareCard({ summary });
+          if (!hold) {
+            return json(body);
+          }
+          return new Promise<Response>((resolve) => {
+            held.push(() => {
+              resolve(json(body));
+            });
+          });
+        },
+      });
+
+      renderRoute(TODAY);
+
+      const button = await screen.findByRole('button', { name: '카카오톡으로 공유' });
+      await waitFor(() => {
+        expect(button.hasAttribute('disabled')).toBe(false);
+      });
+      // 탭이 뒤에 있는 동안은 다시 받지 않는다 (쿼리 기본값). 알림을 누르면 이 창으로 돌아온다 (sw.js notificationclick)
+      act(() => {
+        focusManager.setFocused(false);
+      });
+      await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
+      summary = '완료 1명 · 남음 1명 (octo-friend) · 마감 24:00';
+      hold = true;
+      act(() => {
+        focusManager.setFocused(true);
+      });
+
+      await waitFor(() => {
+        expect(button.hasAttribute('disabled')).toBe(true);
+      });
+      fireEvent.click(button);
+      expect(sendDefault).not.toHaveBeenCalled();
+
+      act(() => {
+        held.forEach((release) => {
+          release();
+        });
+      });
+      await waitFor(() => {
+        expect(button.hasAttribute('disabled')).toBe(false);
+      });
+      fireEvent.click(button);
+      expect(sendDefault).toHaveBeenCalledTimes(1);
+      expect(sendDefault).toHaveBeenCalledWith(
+        expect.objectContaining({ text: '[알고리즘 아침반] 12/12 인증 현황\n완료 1명 · 남음 1명 (octo-friend) · 마감 24:00' }),
+      );
+    } finally {
+      focusManager.setFocused(undefined);
+      vi.useRealTimers();
+    }
+  });
+
+  it('S16: 화면이 다시 그려지기 전에 눌러도(기기가 잠들었다 깬 직후 등) 받은 지 2분이 넘은 카드는 보내지 않고 새로 받는다', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.stubEnv('VITE_KAKAO_JAVASCRIPT_KEY', 'test-key');
+      const { sdk, sendDefault } = fakeKakao();
+      vi.spyOn(browser, 'loadKakao').mockResolvedValue(sdk);
+      let summary = '완료 0명 · 남음 2명 (octo-member, octo-friend) · 마감 24:00';
+      const fake = installFakeApi({
+        ...dayApi(studyDayStatus(), ownerStudy),
+        'GET /api/studies/1/share-card': () => json(shareCard({ summary })),
+      });
+
+      renderRoute(TODAY);
+
+      const button = await screen.findByRole('button', { name: '카카오톡으로 공유' });
+      await waitFor(() => {
+        expect(button.hasAttribute('disabled')).toBe(false);
+      });
+      act(() => {
+        focusManager.setFocused(false);
+      });
+      await act(() => vi.advanceTimersByTimeAsync(3 * 60_000));
+      summary = '완료 1명 · 남음 1명 (octo-friend) · 마감 24:00';
+      // 그동안 다시 받지도, 다시 그리지도 않아 버튼은 켜진 채다
+      expect(button.hasAttribute('disabled')).toBe(false);
+      const before = shareRequests(fake).length;
+      fireEvent.click(button);
+
+      expect(sendDefault).not.toHaveBeenCalled();
+      await waitFor(() => {
+        expect(shareRequests(fake)).toHaveLength(before + 1);
+      });
+      await waitFor(() => {
+        expect(button.hasAttribute('disabled')).toBe(false);
+      });
+      fireEvent.click(button);
+      expect(sendDefault).toHaveBeenCalledWith(
+        expect.objectContaining({ text: '[알고리즘 아침반] 12/12 인증 현황\n완료 1명 · 남음 1명 (octo-friend) · 마감 24:00' }),
+      );
+    } finally {
+      focusManager.setFocused(undefined);
+      vi.useRealTimers();
+    }
+  });
+
+  it('S16: 공유 카드를 다시 받지 못하면 받아 둔 카드가 있어도 카카오톡 버튼을 끄고 다시 받기를 준다 (옛 현황을 보내지 않음)', async () => {
+    vi.stubEnv('VITE_KAKAO_JAVASCRIPT_KEY', 'test-key');
+    const { sdk, sendDefault } = fakeKakao();
+    vi.spyOn(browser, 'loadKakao').mockResolvedValue(sdk);
+    let fail = false;
+    installFakeApi({
+      ...dayApi(studyDayStatus(), ownerStudy),
+      'GET /api/studies/1/share-card': () => (fail ? problem(503, '잠시 뒤 다시 시도해 주세요.') : json(shareCard())),
+      'POST /api/studies/1/exemptions': exemptionResponse({ exemptionsRemaining: 3 }),
+    });
+
+    renderRoute(TODAY);
+
+    const button = await screen.findByRole('button', { name: '카카오톡으로 공유' });
+    await waitFor(() => {
+      expect(button.hasAttribute('disabled')).toBe(false);
+    });
+    fail = true;
+    fireEvent.click(screen.getByRole('button', { name: '면제권 쓰기' }));
+
+    expect(await screen.findByText('잠시 뒤 다시 시도해 주세요.')).toBeTruthy();
+    expect(button.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(button);
+    expect(sendDefault).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: '공유 카드 다시 받기' })).toBeTruthy();
+  });
+
+  it('S16: 방장이 면제권을 쓰면 공유 카드도 다시 받는다 (카드의 면제 수가 바뀜)', async () => {
+    vi.stubEnv('VITE_KAKAO_JAVASCRIPT_KEY', 'test-key');
+    const { sdk } = fakeKakao();
+    vi.spyOn(browser, 'loadKakao').mockResolvedValue(sdk);
+    const fake = installFakeApi({
+      ...dayApi(studyDayStatus(), ownerStudy),
+      'GET /api/studies/1/share-card': shareCard(),
+      'POST /api/studies/1/exemptions': exemptionResponse({ exemptionsRemaining: 3 }),
+    });
+
+    renderRoute(TODAY);
+
+    await waitFor(() => {
+      expect(shareRequests(fake)).toHaveLength(1);
+    });
+    fireEvent.click(await screen.findByRole('button', { name: '면제권 쓰기' }));
+
+    await waitFor(() => {
+      expect(shareRequests(fake)).toHaveLength(2);
+    });
+  });
+
+  it('S16: 키가 없으면 카카오톡 버튼이 없고 SDK와 공유 카드를 미리 받지 않는다 (복사만)', async () => {
+    vi.stubEnv('VITE_KAKAO_JAVASCRIPT_KEY', '');
+    const load = vi.spyOn(browser, 'loadKakao');
+    const fake = installFakeApi({ ...dayApi(studyDayStatus(), ownerStudy), 'GET /api/studies/1/share-card': shareCard() });
+
+    renderRoute(TODAY);
+
+    expect(await screen.findByRole('button', { name: '공유 문구 복사' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '카카오톡으로 공유' })).toBeNull();
+    expect(load).not.toHaveBeenCalled();
+    expect(shareRequests(fake)).toHaveLength(0);
+  });
+
+  it('S16: SDK를 불러오지 못하면(차단·오프라인) 카카오톡 버튼을 끄고 문구 복사를 안내한다', async () => {
+    vi.stubEnv('VITE_KAKAO_JAVASCRIPT_KEY', 'test-key');
+    vi.spyOn(browser, 'loadKakao').mockRejectedValue(new Error('blocked'));
+    installFakeApi({ ...dayApi(studyDayStatus(), ownerStudy), 'GET /api/studies/1/share-card': shareCard() });
+
+    renderRoute(TODAY);
+
+    expect(await screen.findByText('카카오톡 공유를 불러오지 못했어요. 공유 문구를 복사해 주세요.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '카카오톡으로 공유' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: '공유 문구 복사' }).hasAttribute('disabled')).toBe(false);
+  });
+
+  it('S16: SDK를 불러오지 못하면 공유 카드를 더 받지 않는다 (카카오톡 버튼을 켤 수 없어 쓸 데가 없음, spec-reviewer)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      vi.stubEnv('VITE_KAKAO_JAVASCRIPT_KEY', 'test-key');
+      vi.spyOn(browser, 'loadKakao').mockRejectedValue(new Error('blocked'));
+      const fake = installFakeApi({ ...dayApi(studyDayStatus(), ownerStudy), 'GET /api/studies/1/share-card': shareCard() });
+
+      renderRoute(TODAY);
+
+      expect(await screen.findByText('카카오톡 공유를 불러오지 못했어요. 공유 문구를 복사해 주세요.')).toBeTruthy();
+      const before = shareRequests(fake).length;
+      await act(() => vi.advanceTimersByTimeAsync(3 * 60_000));
+      expect(shareRequests(fake)).toHaveLength(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('S16: 공유 카드를 받지 못하면 카카오톡 버튼을 끄고 서버 안내와 다시 받기를 준다', async () => {
+    vi.stubEnv('VITE_KAKAO_JAVASCRIPT_KEY', 'test-key');
+    const { sdk, sendDefault } = fakeKakao();
+    vi.spyOn(browser, 'loadKakao').mockResolvedValue(sdk);
+    let fail = true;
+    installFakeApi({
+      ...dayApi(studyDayStatus(), ownerStudy),
+      'GET /api/studies/1/share-card': () => (fail ? problem(503, '잠시 뒤 다시 시도해 주세요.') : json(shareCard())),
+    });
+
+    renderRoute(TODAY);
+
+    expect(await screen.findByText('잠시 뒤 다시 시도해 주세요.')).toBeTruthy();
+    const button = screen.getByRole('button', { name: '카카오톡으로 공유' });
+    expect(button.hasAttribute('disabled')).toBe(true);
+
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: '공유 카드 다시 받기' }));
+
+    await waitFor(() => {
+      expect(button.hasAttribute('disabled')).toBe(false);
+    });
+    expect(screen.queryByText('잠시 뒤 다시 시도해 주세요.')).toBeNull();
+    fireEvent.click(button);
+    expect(sendDefault).toHaveBeenCalledTimes(1);
+  });
+
+  it('S16: 카카오 SDK가 공유를 열지 못하고 예외를 던지면 문구 복사를 안내한다', async () => {
+    vi.stubEnv('VITE_KAKAO_JAVASCRIPT_KEY', 'test-key');
+    const { sdk, sendDefault } = fakeKakao();
+    sendDefault.mockImplementation(() => {
+      throw new Error('unsupported');
+    });
+    vi.spyOn(browser, 'loadKakao').mockResolvedValue(sdk);
+    installFakeApi({ ...dayApi(studyDayStatus(), ownerStudy), 'GET /api/studies/1/share-card': shareCard() });
+
+    renderRoute(TODAY);
+
+    const button = await screen.findByRole('button', { name: '카카오톡으로 공유' });
+    await waitFor(() => {
+      expect(button.hasAttribute('disabled')).toBe(false);
+    });
+    fireEvent.click(button);
+
+    expect(await screen.findByText('카카오톡 공유를 열지 못했어요. 공유 문구를 복사해 주세요.')).toBeTruthy();
+  });
+
+  it('S16: 방장이 아니면 카카오톡 버튼이 없고 SDK를 불러오지 않는다', async () => {
+    vi.stubEnv('VITE_KAKAO_JAVASCRIPT_KEY', 'test-key');
+    const load = vi.spyOn(browser, 'loadKakao');
+    installFakeApi(dayApi());
+
+    renderRoute(TODAY);
+
+    await screen.findByRole('list', { name: '멤버별 현황' });
+    expect(screen.queryByRole('button', { name: '카카오톡으로 공유' })).toBeNull();
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('S16: 혼자 쓰기 스터디는 방장이어도 카카오톡 버튼이 없고 SDK를 불러오지 않는다 (R15)', async () => {
+    vi.stubEnv('VITE_KAKAO_JAVASCRIPT_KEY', 'test-key');
+    const load = vi.spyOn(browser, 'loadKakao');
+    installFakeApi(dayApi(studyDayStatus(), studyDetail(1, '혼자 풀기', { mode: 'SOLO' })));
+
+    renderRoute(TODAY);
+
+    await screen.findByRole('list', { name: '멤버별 현황' });
+    expect(screen.queryByRole('button', { name: '카카오톡으로 공유' })).toBeNull();
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('S16: 지난 날 상세에는 카카오톡 버튼이 없고 SDK를 불러오지 않는다', async () => {
+    vi.stubEnv('VITE_KAKAO_JAVASCRIPT_KEY', 'test-key');
+    const load = vi.spyOn(browser, 'loadKakao');
+    installFakeApi({
+      ...dayApi(studyDayStatus(), ownerStudy),
+      'GET /api/studies/1/days/2026-12-11': studyDayStatus({ today: false, studyDay: '2026-12-11' }),
+    });
+
+    renderRoute('/studies/1/days/2026-12-11');
+
+    await screen.findByRole('list', { name: '멤버별 현황' });
+    expect(screen.queryByRole('button', { name: '카카오톡으로 공유' })).toBeNull();
+    expect(load).not.toHaveBeenCalled();
   });
 });
 
