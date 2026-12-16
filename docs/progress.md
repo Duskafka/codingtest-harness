@@ -7,7 +7,7 @@
 - 상태: 빌드 통과(백엔드 그대로 1030개, Maven Central·Docker Hub 429로 몇 번 다시 돌림). 프론트 366개(새 27개, 구현 전 실패 확인)·lint·typecheck·build 통과, 기존 테스트 기대값 그대로. 같은 다이제스트 Nginx(`mirror.gcr.io`)에 conf·dist를 올려 Playwright로 실제 SDK(가짜 키) 확인: PC 팝업·sharer form POST, 휴대폰 UA 셋의 kapi 요청, 새 CSP 위반은 SDK 숨은 폼의 style 속성 하나(막지 않음). spec-reviewer '수정 필요'(탭이 뒤에 있다 돌아오면 옛 카드가 나감, `!card.isError`를 지키는 테스트 없음, 인계 기록 양식) → 테스트 먼저 더하고 고침. web 이미지 `docker build`는 여기서 끝까지 못 돌려 CI `image` 잡이 처음 확인
 - 사람이 정한 것 (2026-12-16, 지시 "S16 마지막 묶음을 시작해" 뒤 세션 선택지, 모두 Recommended): 키 넣기 "저장소 변수", 메시지 "텍스트 템플릿", 브랜치 "feat/S16-kakao-share"
 - 다음: PR 검토·병합(사람) → 스펙 변경 제안(PR 본문)을 받아들이면 docs PR → P1 단계가 모두 '완료'라 backlog P2·P3를 S18~ 단계 문서 초안으로 펼치는 docs PR(steps README 'P1 다음')
-- 막힌 것: 사람 할 일 H-06(카카오 앱 JavaScript SDK 도메인·웹 도메인에 운영 도메인 등록, 저장소 변수 `KAKAO_JAVASCRIPT_KEY`, 단톡방·오픈채팅방 공유 확인, 카카오에 로그인하지 않은 PC 브라우저에서 공유 팝업이 CSP `form-action`에 막히지 않는지)
+- 막힌 것: 사람 할 일 H-06(카카오 앱 JavaScript SDK 도메인·웹 도메인에 운영 도메인 등록, 단톡방·오픈채팅방 공유 확인). PR 스펙 변경 제안 2가 H-06에 더하자는 것(아직 반영 안 됨): 저장소 변수 `KAKAO_JAVASCRIPT_KEY` 등록, 카카오에 로그인하지 않은 PC 브라우저에서 공유 팝업이 CSP `form-action`에 막히지 않는지 확인
 - PR: #
 
 ## 2026-12-16 S16 PR #95 열린 질문 반영 (docs PR, 단계 진행 아님)
