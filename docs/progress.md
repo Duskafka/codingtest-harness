@@ -3,12 +3,12 @@
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
 ## 2026-12-16 S16 PR #97 CodeRabbit 리뷰 반영 (같은 세션 이어서, 단계 진행 아님)
-- 한 일: 지적 다섯을 반영. CI `image` 잡 변경의 근거가 단계 문서에 없음(workflow.md 4장 'CI 워크플로는 단계 문서가 정한 경우에만') → docs PR(S16 만들 것 8에 카카오 키 빌드 인자)을 따로 열고 #97은 그 뒤 병합. frontend README: 변수를 등록해도 배포한 이미지는 그대로(다음 master 이미지부터), 개발용 앱의 SDK 도메인(화면 주소)과 웹 도메인(카드 링크의 https 주소)을 나눔. 테스트가 개발자의 `frontend/.env.local` 키를 읽어 '공유 문구 복사' 오류 테스트가 미리 받은 카드의 같은 문구로 통과하던 것 → `vite.config.ts` `test.env`로 키를 비움. SDK가 준비되고 카드만 기다릴 때 버튼이 꺼지는 테스트
+- 한 일: 지적 다섯을 반영. CI `image` 잡 변경의 근거가 단계 문서에 없음(workflow.md 4장 'CI 워크플로는 단계 문서가 정한 경우에만') → docs PR #98(S16 만들 것 8에 카카오 키 빌드 인자, H-06 행에 저장소 변수 등록)을 따로 열고 #97은 그 뒤 병합. frontend README: 변수를 등록해도 배포한 이미지는 그대로(다음 master 이미지부터), 개발용 앱의 SDK 도메인(화면 주소)과 웹 도메인(카드 링크의 https 주소)을 나눔. 테스트가 개발자의 `frontend/.env.local` 키를 읽어 '공유 문구 복사' 오류 테스트가 미리 받은 카드의 같은 문구로 통과하던 것 → `vite.config.ts` `test.env`로 키를 비움. SDK가 준비되고 카드만 기다릴 때 버튼이 꺼지는 테스트
 - 상태: 빌드 통과(백엔드 1030개). 프론트 368개(새 2개: 키 테스트는 `.env.local`이 있을 때 고치기 전 실패, 카드 대기 테스트는 조건을 바꾸면 실패 확인)·lint·typecheck 통과
 - 사람이 정한 것: 지시 "코드래빗의 리뷰가 도착했어 반영해"(2026-12-16). docs PR은 같은 날 사람이 고른 "저장소 변수"(선택지 설명에 'CI image 잡이 빌드 인자로 넘겨요 … CI 워크플로가 바뀌어요')를 단계 문서에 옮김
-- 다음: docs PR 병합 → #97 병합(사람) → 스펙 변경 제안(#97 본문)을 받아들이면 docs PR → backlog P2·P3를 S18~ 단계 문서 초안으로 펼치는 docs PR
+- 다음: #98 병합 → #97 병합(사람) → 스펙 변경 제안(#97 본문)을 받아들이면 docs PR → backlog P2·P3를 S18~ 단계 문서 초안으로 펼치는 docs PR
 - 막힌 것: 사람 할 일 H-06(앞 기록과 같음)
-- PR: #97 (docs PR #)
+- PR: #97 (docs PR #98)
 
 ## 2026-12-16 S16 마지막 묶음: 카카오톡 공유 (세션 7, S16 완료)
 - 한 일: 만들 것 5. 화면 6 방장 공유 칸에 '카카오톡으로 공유'(`src/share/kakao.ts`: SDK 2.8.5를 SRI와 함께 공유 칸이 보일 때만 넣음, 텍스트 템플릿은 제목·요약 두 줄과 '현황 보기', 200자를 넘으면 코드 포인트로 199자 + '…'). 공유 카드를 미리 받아 누른 그 자리에서 `sendDefault`(PC 팝업), 화면을 보는 동안 1분마다·면제권 뒤 다시 받고, 받은 지 2분 넘은 카드는 보내지 않음. 키 `VITE_KAKAO_JAVASCRIPT_KEY`가 없으면 복사만. web Dockerfile `ARG`, CI `image` 잡이 저장소 변수 `vars.KAKAO_JAVASCRIPT_KEY`를 빌드 인자로. CSP `connect-src https://kapi.kakao.com`, `form-action https://sharer.kakao.com`. `check-dist` 비밀값 모양 검사, frontend README 카카오 절, `.gitignore`에 `frontend/.env.local`. 수용 기준 '핵심 흐름 기록'·'비밀값' 체크, S16 '완료'
