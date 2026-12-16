@@ -484,6 +484,45 @@ describe('카카오톡 공유 (화면 6 공유 버튼, 5.9, S16 만들 것 5)', 
     expect(button.hasAttribute('disabled')).toBe(true);
   });
 
+  it('S16: SDK가 준비돼도 공유 카드를 받기 전에는 카카오톡 버튼이 꺼져 있고, 받으면 켜진다 (CodeRabbit 리뷰)', async () => {
+    vi.stubEnv('VITE_KAKAO_JAVASCRIPT_KEY', 'test-key');
+    const { sdk, sendDefault } = fakeKakao();
+    vi.spyOn(browser, 'loadKakao').mockResolvedValue(sdk);
+    const held: (() => void)[] = [];
+    const fake = installFakeApi({
+      ...dayApi(studyDayStatus(), ownerStudy),
+      'GET /api/studies/1/share-card': () =>
+        new Promise<Response>((resolve) => {
+          held.push(() => {
+            resolve(json(shareCard()));
+          });
+        }),
+    });
+
+    renderRoute(TODAY);
+
+    const button = await screen.findByRole('button', { name: '카카오톡으로 공유' });
+    await waitFor(() => {
+      expect(shareRequests(fake)).toHaveLength(1);
+    });
+    // SDK는 준비됐다(바로 풀리는 Promise). 카드 응답만 기다리는 중이다
+    await act(() => Promise.resolve());
+    expect(button.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(button);
+    expect(sendDefault).not.toHaveBeenCalled();
+
+    act(() => {
+      held.forEach((release) => {
+        release();
+      });
+    });
+    await waitFor(() => {
+      expect(button.hasAttribute('disabled')).toBe(false);
+    });
+    fireEvent.click(button);
+    expect(sendDefault).toHaveBeenCalledTimes(1);
+  });
+
   it('S16: 화면을 보는 동안 공유 카드를 1분마다 다시 받아, 누르면 새 현황을 보낸다', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {

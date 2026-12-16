@@ -109,6 +109,12 @@ describe('카카오 JavaScript 키 (빌드 환경 변수 VITE_KAKAO_JAVASCRIPT_K
     expect(kakaoKey()).toBeNull();
   });
 
+  it('S16: 테스트에서는 키를 따로 넣지 않으면 키가 없다. 개발자의 frontend/.env.local 키를 읽지 않는다 (CodeRabbit 리뷰)', async () => {
+    const { kakaoKey } = await freshModule();
+
+    expect(kakaoKey()).toBeNull();
+  });
+
   it('S16: 키가 있으면 앞뒤 공백을 지운 값이다', async () => {
     vi.stubEnv('VITE_KAKAO_JAVASCRIPT_KEY', ' test-key \n');
     const { kakaoKey } = await freshModule();
