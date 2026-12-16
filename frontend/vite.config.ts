@@ -30,6 +30,7 @@ export default defineConfig(({ mode }) => {
       setupFiles: ['./src/test/setup.ts'],
       restoreMocks: true,
       unstubGlobals: true,
+      unstubEnvs: true,
       env: { TZ: 'Asia/Seoul' },
     },
   };
