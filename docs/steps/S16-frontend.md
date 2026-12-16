@@ -42,6 +42,7 @@
 6. **화면 경로:** 알림과 카드·디스코드 링크가 가리키는 경로(`/studies/{id}`, `/studies/{id}/today`, `/studies/{id}/days/{날짜}`, `/studies/{id}/settings`)로 화면이 열리게 한다 (product.md 2.6 '화면 경로', 사람이 정함 2026-11-28).
 7. **CSRF:** 쿠키의 토큰을 `X-XSRF-TOKEN` 헤더로 돌려보낸다 (OD-01 결정을 따름).
 8. **CI:** `.github/workflows/ci.yml`에 프론트 잡을 더한다. `frontend/`가 바뀔 때 의존성 설치·타입 검사·빌드를 돌린다. 첫 PR(골격)에서 더하고, 기존 백엔드 잡은 경로 조건 없이 그대로 두어 약하게 하지 않는다 (workflow 9장, 사람이 정함 2026-11-30 "S16에서 CI에 추가").
+    - 카카오 JavaScript 키(만들 것 5): `image` 잡이 저장소 변수(vars, 비밀 아님) `KAKAO_JAVASCRIPT_KEY`를 web 이미지 빌드 인자 `VITE_KAKAO_JAVASCRIPT_KEY`로 넘긴다. 변수 등록은 사람 할 일 H-06이다. 이 변경은 카카오톡 공유 PR에서 한다 (사람이 정함 2026-12-16 "저장소 변수").
 9. **Dependabot npm:** `.github/dependabot.yml`에 npm 생태계(`/frontend`)를 더한다 (security.md 9.7, 사람이 정함 2026-12-05 S17 PR #48 스펙 변경 제안 4 "npm 더하기").
 
 ## 만들지 않을 것
