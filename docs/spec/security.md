@@ -55,7 +55,7 @@
 
 - Actuator는 `health`만 외부 노출. `env`, `heapdump`, `configprops`는 끄기 (노출되면 비밀번호·키가 그대로 유출) [S57]
 - 오류 응답에 스택 트레이스·쿼리 노출 금지
-- 보안 헤더 (Nginx): CSP (카카오 SDK 도메인과, `img-src`의 GitHub 프로필 사진 도메인 `avatars.githubusercontent.com`만 추가 허용. 사진은 사람이 정함, 2026-12-01 S16 PR #44 스펙 변경 제안 3), `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`,
+- 보안 헤더 (Nginx): CSP (카카오 SDK가 쓰는 도메인 셋 `script-src https://t1.kakaocdn.net`(SDK 스크립트), `connect-src https://kapi.kakao.com`(휴대폰 공유의 템플릿 확인), `form-action https://sharer.kakao.com`(PC 공유 팝업)과, `img-src`의 GitHub 프로필 사진 도메인 `avatars.githubusercontent.com`만 추가 허용. 사진은 사람이 정함, 2026-12-01 S16 PR #44 스펙 변경 제안 3. 카카오 도메인은 사람이 정함, 2026-12-16 S16 PR #97 스펙 변경 제안 1), `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`,
   `Referrer-Policy`
 - `/admin/**`은 Cloudflare Access + 앱 역할 확인
 

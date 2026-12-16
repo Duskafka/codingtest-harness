@@ -92,7 +92,7 @@ flowchart LR
 | H-03 | H-02에 합침 (OD-02, 결정 제안서 005) | — | 번호는 다시 쓰지 않아요 |
 | H-04 | 운영용 VAPID 키 만들기와 보관 (9.6) | S13 배포 전 | 한 번 만들면 바꾸지 않아요. 환경 변수 셋: `WEBPUSH_VAPID_PUBLIC_KEY`, `WEBPUSH_VAPID_PRIVATE_KEY`, `WEBPUSH_VAPID_SUBJECT`(운영자 연락처, 9.6 'VAPID 키') |
 | H-05 | 테스트용 디스코드 채널 웹훅 | S14 실제 게시 확인 | |
-| H-06 | 카카오 디벨로퍼스 앱과 웹 도메인 등록, 저장소 변수(GitHub Actions Variables, 비밀 아님) `KAKAO_JAVASCRIPT_KEY` 등록, 단톡방·오픈채팅방 공유 확인 | S16 | 오픈채팅방이 안 뜨면 '텍스트 복사'가 기본 경로 |
+| H-06 | 카카오 디벨로퍼스 앱과 웹 도메인 등록, 저장소 변수(GitHub Actions Variables, 비밀 아님) `KAKAO_JAVASCRIPT_KEY` 등록, 단톡방·오픈채팅방 공유 확인 | S16 | 오픈채팅방이 안 뜨면 '텍스트 복사'가 기본 경로. S16 PR #97에서 더한 것 (사람이 정함, 2026-12-16 스펙 변경 제안 2): 웹 도메인과 함께 JavaScript SDK 도메인에도 운영 도메인 등록, 변수에는 Admin·REST API 키가 아니라 JavaScript 키, 카카오에 로그인하지 않은 PC 브라우저에서도 공유 팝업이 열리는지 확인 |
 | H-07 | 인프라 계정과 서버: Supabase, 도메인, Cloudflare, Lightsail, R2, 예산 알림 (9장) | S17 적용, H-11 뒤 | 순서는 `deploy/README.md` '처음 적용'. 운영 관리자 GitHub 숫자 ID를 환경 변수 `STUDYBOT_ADMIN_GITHUB_IDS`에 넣기 (9.6, 결정 012. 비어 있으면 관리자 없음, 사람이 정함 2026-11-29). S17 PR #48에서 더한 것 (사람이 정함, 2026-12-05 스펙 변경 제안 5): GHCR 패키지 `studybot`·`studybot-web`가 공개인지 확인(첫 master 실행 뒤 이미 공개였음, 서버는 로그인하지 않고 받음), 서버 파일(Compose·스크립트·systemd)은 서버의 레포 clone에서 `git pull`로 사람이 반영, Supabase CA 인증서를 `/etc/studybot/secrets/supabase-ca.crt`에 두기, R2 백업 버킷에 잠금 29일·수명 주기 30일을 걸고 서버 키로 시험 파일 지우기가 409로 막히는지 확인 |
 | H-08 | 개인정보처리방침 작성과 게시 (9.8) | 운영 시작 전 | 본문은 프론트 `/privacy` 화면에 둬요. 사람이 쓴 본문을 에이전트가 옮겨요 (사람이 정함, 2026-11-30) |
 | H-09 | 클라우드 환경의 설정 스크립트에 JDK 25 설치 명령 넣기 (첫 세션 보고 참고) | S01 전 | 설정 스크립트 결과는 캐시돼요 |
