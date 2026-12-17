@@ -1,0 +1,79 @@
+# S20. 원장
+
+> 초안이에요. P1이 끝난 뒤 에이전트가 `backlog-p2-p3.md` P2 '원장과 정산' 행의 원장 부분을 펼쳤고, 사람이 고쳐서 병합하면 확정돼요 (`docs/workflow.md` 4장 '초안 작업').
+
+| 항목 | 내용 |
+|---|---|
+| 단계 | P2 |
+| 선행 | S12, S15, S16 |
+| 결정 게이트 | 없음 |
+| 사람 할 일 | 없음 (원장 테이블의 UPDATE·DELETE 회수를 서버 DB 역할에서 할지는 아래 '판단 기록') |
+| T번호 | T23, T19, T9 (원장 부분), T30 (원장 부분) |
+
+## 목표
+
+벌금·보증금 기록이 언제나 맞고, 왜 그 금액인지 설명할 수 있게 한다. 원장은 추가만 하고, 잔액은 언제나 원장의 합이다 (5.11, R10, R12, architecture 6장 ③).
+
+## 읽을 문서
+
+- `docs/spec/processes/5.11-ledger-settlement.md` 전체
+- `docs/spec/domain-rules.md`: R10, R12, R14 (탈퇴해도 원장 보존), R15 (혼자 쓰기 벌금 기본값)
+- `docs/spec/data-model.md`: 4.3 `penalty_ledger`·`study_rules`·`member_days` 행, '인덱스 (먼저 만들 것)', '마이그레이션 원칙'의 백필
+- `docs/spec/pseudocode.md`: '판정 배치' (`insert ledger(CHARGE, …)`)
+- `docs/spec/processes/5.10-daily-judgment.md` 전체
+- `docs/spec/processes/5.16-account-deletion.md`: '남기는 것', 판정과 원장 익명 보존
+- `docs/spec/api.md`: 4.4의 원장 두 줄과 '현황의 정산 표시', 오류 응답 규칙, 4.5 권한 표 '납부·보증금·환급 기록'
+- `docs/spec/architecture.md`: 4.2 모듈 구조(`judgment --> ledger`), 6장 ③
+- `docs/spec/infra.md`: 9.4 'DB 역할 분리'
+- `docs/spec/security.md`: 9.8 '판정, 원장' 줄
+- `docs/spec/product.md`: 2.6 화면 11 정산
+- `docs/spec/frontend.md`
+- `docs/spec/testing.md`: T9, T23, T30, 8.1 '원장 잔액'
+- `docs/decisions/README.md`: D6, ADR-007 줄
+
+## 만들 것
+
+1. **원장 엔티티와 저장소:** `penalty_ledger`를 새 마이그레이션으로 만든다. 저장소에는 추가와 조회만 있고 수정·삭제 메서드가 없다. `idempotency_key` UNIQUE, 인덱스 `(study_id, user_id)` (data-model 4.3).
+2. **판정의 CHARGE:** 판정 배치가 FAIL을 남길 때, 그날 규칙의 벌금 방식이 `NONE`이 아니면 같은 트랜잭션에서 CHARGE(그날 규칙의 금액, `JUDGE:{memberDayId}`)를 추가한다 (pseudocode '판정 배치', R10). 관리자 다시 판정(5.17)도 같은 규칙이다.
+3. **P1 기간 백필:** 결과가 FAIL이고 판정 규칙의 벌금 방식이 `NONE`이 아닌데 원장에 없는 멤버 일을 CHARGE로 옮긴다. 키가 같아 다시 돌려도 안전하다 (5.11, data-model 마이그레이션 원칙).
+4. **방장 기록 API:** `POST /api/studies/{id}/ledger/entries`로 PAYMENT·DEPOSIT·REFUND를 기록한다. 요청 헤더 `Idempotency-Key`(화면이 만든 UUID)를 키로 쓴다 (5.11 표, R10).
+5. **원장 조회:** `GET /api/studies/{id}/ledger?userId=`. 목록은 페이지네이션한다 (4.4, 9.4).
+6. **잔액:** 벌금 방식은 낼 돈 = CHARGE − REVERSAL − PAYMENT, 보증금 방식은 돌려받을 돈 = DEPOSIT − (CHARGE − REVERSAL) − REFUND. 초과 납부(음수)도 그대로 보여 준다 (R12, 5.11 주의할 것).
+7. **화면 11 정산 (원장 부분):** 멤버별 잔액과 원장 줄, 방장의 납부·보증금·환급 기록, "서비스는 돈을 받거나 보내지 않아요" 안내 (2.6, D6). `frontend/openapi.json` 갱신.
+8. **결정 제안서:** 원장 모델 (ADR-007). 추가만 하는 원장, 반대 기록, `idempotency_key`, 잔액 계산 위치.
+
+## 만들지 않을 것
+
+- 주간·기수 정산 스냅샷, 주간 정산 카드, 공유 카드·디스코드의 벌금 금액 (S21)
+- 이의 정정의 REVERSAL·CHARGE (S22)
+- 몰수된 금액의 처리 (Q9, 열린 질문)
+
+## 수용 기준
+
+- [ ] T23: 원장 백필을 두 번 실행해도 중복 기록이 없다
+- [ ] T9 (원장 부분): 판정 배치를 두 번 실행해도 CHARGE는 멤버 일마다 하나다
+- [ ] 벌금 방식이 `NONE`인 날의 FAIL에는 CHARGE가 없다. 금액은 그날 규칙의 금액이다 (규칙을 바꾼 기수 경계 포함, R2)
+- [ ] '잔액 = 원장 합' 불변식: 임의의 기록 순서(CHARGE·PAYMENT·DEPOSIT·REFUND, 백필 포함)에서 R12 잔액이 원장 줄의 합과 같다
+- [ ] 같은 `Idempotency-Key`로 두 번(동시 포함) 기록해도 줄은 하나다
+- [ ] 방장이 아닌 멤버의 기록은 403, 멤버가 아니면 404다. 금액이 0 이하거나 정수가 아니면 400이다
+- [ ] T19: 다른 스터디의 원장 조회·기록은 404다 (스터디 ID로 범위를 묶은 쿼리)
+- [ ] T30 (원장 부분): 계정을 삭제해도 그 사용자의 원장 줄은 남고, 다른 멤버의 잔액은 그대로다
+- [ ] 앱 코드에 원장 줄을 고치거나 지우는 경로가 없다
+- [ ] 화면 11의 핵심 흐름(잔액 보기, 납부 기록, 같은 요청 다시 보내기)을 실제로 눌러 본 기록이 PR에 있다
+
+## 주의할 것
+
+- 금액은 원 단위 정수예요 (5.11).
+- 원장은 추가만 해요. 잘못 기록한 줄은 고치지 않고 반대 기록으로 바로잡아요 (R10).
+- 탈퇴한 멤버의 원장은 보존해요 (R14). 계정 삭제(5.16)는 원장을 지우지 않고 사용자 행만 익명화해요.
+- 혼자 쓰기 스터디는 벌금 방식 기본값이 '없음'이에요 (R15). 방장이 바꾼 경우의 기록 API를 막을지는 아래 '판단 기록'.
+
+## 판단 기록이 필요한 곳
+
+- **결정 제안서:** 원장 모델 (ADR-007, 위 8번)
+- 모듈 경계: 원장 API의 멤버·방장 확인은 `StudyAccess`(study 모듈)가 하는데 ledger → study 화살표가 없어요 (architecture 4.2, 결정 001 ②). 화살표를 더할지, 다른 길로 할지 스펙 변경 제안으로 올려요
+- 원장 테이블의 UPDATE·DELETE 권한 회수(infra 9.4): 마이그레이션에서 할지(앱 역할 이름을 알아야 함), 서버 DB 역할 설정(사람 할 일)로 할지
+- 백필을 무엇으로 돌릴지 (관리자 명령 / 앱 시작 시 한 번 / 배포 절차)
+- 원장 조회·기록 API의 응답 모양 ('꼭 봐 주세요', `docs/workflow.md` 3장)
+- 화면 11의 경로 (product.md 2.6에 없음, 스펙 변경 제안)
+- 멤버가 남의 원장을 볼 수 있는지 (`?userId=`의 권한, 4.4는 '멤버')
