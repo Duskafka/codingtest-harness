@@ -8,7 +8,7 @@
 - 사람이 정한 것 (2026-12-17, 지시 "P2 로 기능을 더 만들어" 뒤 세션 선택지, 모두 Recommended): 순서 "신뢰성 먼저", 화면 "단계마다 화면까지", 브랜치 "docs/p2-step-drafts". 질문 "그런데 내가 s17을 안 했는데 해야하나?"에는 S17은 완료(#48)이고 남은 H-11→H-07, H-04·H-10, H-08은 운영 전 사람 할 일이라 P2 개발을 막지 않는다고 답함
 - 다음: PR 검토·수정·병합(사람, 열린 질문 답) → 새 세션에서 S18. S22 전에 OD-12
 - 막힌 것: 없음 (S22의 일부는 OD-12)
-- PR: #
+- PR: #100
 
 ## 2026-12-16 S16 PR #97 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
 - 한 일: #97 제안 1~3 반영. security.md 9.7 '보안 헤더'와 5.9 '주의할 것'에 카카오 CSP 도메인 셋(`script-src https://t1.kakaocdn.net`, `connect-src https://kapi.kakao.com`, `form-action https://sharer.kakao.com`), 단계 목록 H-06 메모에 SDK 도메인 등록·JavaScript 키(Admin·REST 아님)·카카오에 로그인하지 않은 PC 팝업 확인, infra.md 9.6 비밀 표의 카카오 키 보관 위치를 저장소 변수 → web 이미지 빌드 인자로. 코드·설정과 대조함(`security-headers.conf`, `ci.yml` image 잡). Dependabot #89~#93 정리안은 채팅으로 드림(#89 node 26은 `.nvmrc`·engines와 함께 올려야 해 닫기 권함, #91·#92·#93은 병합 권함. #90은 1.30.8 다이제스트 갱신일 뿐이라 nginx 1.30.9 보안 패치(CVE 6건)는 열린 PR이 없음. 선택지에서 #90을 1.30.9라고 잘못 적었고 채팅에서 바로잡음)
