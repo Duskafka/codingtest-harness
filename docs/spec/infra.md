@@ -171,7 +171,7 @@ sequenceDiagram
 | R2 키 (백업 버킷 하나로 좁힌 Object Read & Write) | `ops.env`                    | 폐기 후 재발급                                                          |
 | 운영 채널 디스코드 웹훅 (`OPS_DISCORD_WEBHOOK_URL`) | `ops.env`                  | 채널에서 새 웹훅을 만들고 옛 웹훅 삭제                                  |
 | 백업 암호화 키                          | 공개키만 서버에, 개인키는 오프라인     | —                                                                       |
-| 카카오 JavaScript 키                    | 프론트 (공개 값)                       | 등록 도메인 제한 확인                                                   |
+| 카카오 JavaScript 키                    | GitHub Actions 저장소 변수 `KAKAO_JAVASCRIPT_KEY` → web 이미지 빌드 인자 (공개 값, 사람이 정함, 2026-12-16 S16 PR #97 스펙 변경 제안 3) | 등록 도메인 제한 확인                         |
 
 - **서버 비밀 파일 셋:** 서버 `/etc/studybot/`에 컨테이너·스크립트별로 나눠 둬요(권한 600, root 소유). 각자 자기 비밀만 봐요 (사람이 정함, 2026-12-05 S17 PR #48 스펙 변경 제안 1, 운영 파일 분리는 사람이 정함 2026-12-04).
     - `app.env`: 앱 컨테이너 환경 변수 (예시 `deploy/env/app.env.example`)
