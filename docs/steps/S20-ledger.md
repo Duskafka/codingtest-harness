@@ -25,6 +25,7 @@
 - `docs/spec/api.md`: 4.4의 원장 두 줄과 '현황의 정산 표시', 오류 응답 규칙, 4.5 권한 표 '납부·보증금·환급 기록'
 - `docs/spec/architecture.md`: 4.2 모듈 구조(`judgment --> ledger`), 6장 ③
 - `docs/spec/infra.md`: 9.4 'DB 역할 분리'
+- `docs/ops/runbooks/restore.md` '복원', `deploy/db/schema.sql`, `src/test/java/com/duskafka/studybot/DeployDbRolesIntegrationTest.java` (원장 권한 회수와 복구)
 - `docs/spec/security.md`: 9.8 '판정, 원장' 줄
 - `docs/spec/product.md`: 2.6 화면 11 정산
 - `docs/spec/frontend.md`
@@ -41,6 +42,7 @@
 6. **잔액:** 벌금 방식은 낼 돈 = CHARGE − REVERSAL − PAYMENT, 보증금 방식은 돌려받을 돈 = DEPOSIT − (CHARGE − REVERSAL) − REFUND. 초과 납부(음수)도 그대로 보여 준다 (R12, 5.11 주의할 것).
 7. **화면 11 정산 (원장 부분):** 멤버별 잔액과 원장 줄, 방장의 납부·보증금·환급 기록, "서비스는 돈을 받거나 보내지 않아요" 안내 (2.6, D6). `frontend/openapi.json` 갱신.
 8. **결정 제안서:** 원장 모델 (ADR-007). 추가만 하는 원장, 반대 기록, `idempotency_key`, 잔액 계산 위치.
+9. **원장 권한 회수:** 앱 역할에서 원장 테이블의 UPDATE·DELETE를 회수한다 (infra 9.4). 방법은 아래 '판단 기록'이다. 복구 런북(`docs/ops/runbooks/restore.md`)에 복원 뒤 원장 권한을 다시 회수하는 단계와 그 확인을 더한다. 복원은 `--no-privileges`라 `deploy/db/schema.sql`의 기본 권한(UPDATE·DELETE 포함)이 다시 붙고, 회수 마이그레이션은 Flyway 이력에 있어 다시 돌지 않기 때문이다.
 
 ## 만들지 않을 것
 
@@ -59,12 +61,15 @@
 - [ ] T19: 다른 스터디의 원장 조회·기록은 404다 (스터디 ID로 범위를 묶은 쿼리)
 - [ ] T30 (원장 부분): 계정을 삭제해도 그 사용자의 원장 줄은 남고, 다른 멤버의 잔액은 그대로다
 - [ ] 앱 코드에 원장 줄을 고치거나 지우는 경로가 없다
+- [ ] 앱 역할로 원장 줄을 UPDATE·DELETE하면 DB가 거절한다 (회수를 마이그레이션으로 할 때. 서버 역할 설정으로 하면 확인 방법을 PR에 적음)
+- [ ] 복구 런북에 복원 뒤 원장 권한 회수 단계와 확인이 있다
 - [ ] 화면 11의 핵심 흐름(잔액 보기, 납부 기록, 같은 요청 다시 보내기)을 실제로 눌러 본 기록이 PR에 있다
 
 ## 주의할 것
 
 - 금액은 원 단위 정수예요 (5.11).
 - 원장은 추가만 해요. 잘못 기록한 줄은 고치지 않고 반대 기록으로 바로잡아요 (R10).
+- 회수를 마이그레이션으로 하면 S17 `DeployDbRolesIntegrationTest.appRoleCanReadAndWriteEveryTable`(앱 역할은 모든 테이블에 UPDATE·DELETE)이 실패해요. 기대값을 바꾸지 말고 PR에서 요청해요 (`docs/workflow.md` 9장). 테스트 수정은 이 단계 범위에 넣지 않아요.
 - 탈퇴한 멤버의 원장은 보존해요 (R14). 계정 삭제(5.16)는 원장을 지우지 않고 사용자 행만 익명화해요.
 - 혼자 쓰기 스터디는 벌금 방식 기본값이 '없음'이에요 (R15). 방장이 바꾼 경우의 기록 API를 막을지는 아래 '판단 기록'.
 
@@ -72,7 +77,7 @@
 
 - **결정 제안서:** 원장 모델 (ADR-007, 위 8번)
 - 모듈 경계: 원장 API의 멤버·방장 확인(`StudyAccess`, study), 잔액 계산에 쓰는 벌금 방식(study 규칙), 백필이 읽는 멤버 일 결과와 판정 규칙(progress·study)이 모두 ledger 밖에 있는데, ledger에서 나가는 화살표가 없어요 (architecture 4.2, 결정 001 ②). 판정의 CHARGE와 백필을 judgment에 두면 지금 화살표(`judgment --> progress`·`study`·`ledger`)로 되지만, 원장 API와 잔액 계산은 남아요. 백필을 어느 모듈에 둘지, 화살표를 더할지 스펙 변경 제안으로 올려요
-- 원장 테이블의 UPDATE·DELETE 권한 회수(infra 9.4): 마이그레이션에서 할지(앱 역할 이름을 알아야 함), 서버 DB 역할 설정(사람 할 일)로 할지
+- 원장 테이블의 UPDATE·DELETE 권한 회수(infra 9.4): 마이그레이션에서 할지(앱 역할 이름을 알아야 함), 서버 DB 역할 설정(사람 할 일)로 할지. 어느 쪽이든 복원 뒤에는 다시 회수해야 해요(위 만들 것 9). 마이그레이션이면 위 '주의할 것'의 테스트 기대값 변경을 PR에서 요청해요
 - 백필을 무엇으로 돌릴지 (관리자 명령 / 앱 시작 시 한 번 / 배포 절차)
 - 원장 조회·기록 API의 응답 모양 ('꼭 봐 주세요', `docs/workflow.md` 3장)
 - 화면 11의 경로 (product.md 2.6에 없음, 스펙 변경 제안)

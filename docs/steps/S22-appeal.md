@@ -34,7 +34,7 @@
 ## 만들 것
 
 1. **이의 테이블:** `appeals`를 새 마이그레이션으로 만든다. 대상별 `OPEN` 이의는 하나다 (부분 UNIQUE, data-model 4.3).
-2. **신청:** `POST /api/studies/{id}/appeals`. 종류는 (a) 본인 판정 정정 요청(`JUDGMENT`), (b) 다른 멤버의 수동 인증 반대(`SELF_REPORT_OBJECTION`)다. 판정 후 3일 안에만 받는다. 사유와 증거 링크(선택)를 남긴다 (R11, 4.5 권한 표).
+2. **신청:** `POST /api/studies/{id}/appeals`. 종류는 (a) 본인 판정 정정 요청(`JUDGMENT`), (b) 다른 멤버의 수동 인증 반대(`SELF_REPORT_OBJECTION`)다. 판정 후 3일 안에만 받는다 (수동 인증 반대를 판정 전에도 받을지는 아래 '판단 기록'). 사유와 증거 링크(선택)를 남긴다 (R11, 4.5 권한 표).
 3. **결정:** `POST /api/studies/{id}/appeals/{aid}/decision` (방장, 인정 또는 기각). 한 트랜잭션에서 멤버 일 결과를 바꾸고(`version` 확인), 원장을 정정하고, 이의 상태를 바꾼다 (pseudocode '이의 결정').
     - 판정 정정 인정: FAIL → SUCCESS, REVERSAL(그날 CHARGE한 금액, `APPEAL:{appealId}`). 되돌릴 CHARGE가 없으면(벌금 방식 `NONE`) 아래 '판단 기록'
     - 수동 인증 반대 인정: 수동 인증 `REJECTED`, 센 수 다시 계산, 목표 미달이 되면 SUCCESS → FAIL과, 벌금 방식이 있으면 CHARGE(`APPEAL:{appealId}`, R10)
