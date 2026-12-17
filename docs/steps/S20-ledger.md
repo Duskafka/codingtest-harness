@@ -69,7 +69,7 @@
 
 - 금액은 원 단위 정수예요 (5.11).
 - 원장은 추가만 해요. 잘못 기록한 줄은 고치지 않고 반대 기록으로 바로잡아요 (R10).
-- 회수를 마이그레이션으로 하면 S17 `DeployDbRolesIntegrationTest.appRoleCanReadAndWriteEveryTable`(앱 역할은 모든 테이블에 UPDATE·DELETE)이 실패해요. 기대값을 바꾸지 말고 PR에서 요청해요 (`docs/workflow.md` 9장). 테스트 수정은 이 단계 범위에 넣지 않아요.
+- 회수를 마이그레이션으로 하면 S17 `DeployDbRolesIntegrationTest.appRoleCanReadAndWriteEveryTable`(앱 역할은 모든 테이블에 UPDATE·DELETE)이 실패해요. 기대값은 스스로 바꾸지 않고 PR에서 요청해요 (`docs/workflow.md` 9장). 사람이 승인하기 전에는 그 길로 구현하지 않아요(빌드가 깨짐, 6장). 승인되면 같은 PR에서 그 테스트를 고치고 무엇을 바꿨는지 PR에 적어요.
 - 탈퇴한 멤버의 원장은 보존해요 (R14). 계정 삭제(5.16)는 원장을 지우지 않고 사용자 행만 익명화해요.
 - 혼자 쓰기 스터디는 벌금 방식 기본값이 '없음'이에요 (R15). 방장이 바꾼 경우의 기록 API를 막을지는 아래 '판단 기록'.
 
