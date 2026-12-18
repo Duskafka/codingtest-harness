@@ -39,11 +39,11 @@
 3. **P1 기간 백필:** 결과가 FAIL이고 판정 규칙의 벌금 방식이 `NONE`이 아닌데 원장에 없는 멤버 일을 CHARGE로 옮긴다. 키가 같아 다시 돌려도 안전하다 (5.11, data-model 마이그레이션 원칙). 판정의 CHARGE처럼 judgment가 맡는다 (architecture 4.2, 사람이 정함 2026-12-17, PR #100).
 4. **방장 기록 API:** `POST /api/studies/{id}/ledger/entries`로 PAYMENT·DEPOSIT·REFUND를 기록한다. 요청 헤더 `Idempotency-Key`(화면이 만든 UUID)를 키로 쓴다 (5.11 표, R10).
 5. **원장 조회:** `GET /api/studies/{id}/ledger?userId=`. 목록은 페이지네이션한다 (4.4, 9.4).
-6. **잔액:** ledger는 `ledger --> study`로 원장 API의 멤버·방장 확인(`StudyAccess`)과 벌금 방식을 읽는다 (architecture 4.2, 사람이 정함 2026-12-17, PR #100). 벌금 방식은 낼 돈 = CHARGE − REVERSAL − PAYMENT, 보증금 방식은 돌려받을 돈 = DEPOSIT − (CHARGE − REVERSAL) − REFUND. 초과 납부(음수)도 그대로 보여 준다 (R12, 5.11 주의할 것).
+6. **잔액:** ledger는 `ledger --> study`로 원장 API의 멤버·방장 확인(`StudyAccess`)과 벌금 방식을 읽는다 (architecture 4.2, 사람이 정함 2026-12-17, PR #100). ArchUnit `ModuleRules` 허용 목록은 4.2에 사람이 더한 이 화살표만큼만 넓힌다. 벌금 방식은 낼 돈 = CHARGE − REVERSAL − PAYMENT, 보증금 방식은 돌려받을 돈 = DEPOSIT − (CHARGE − REVERSAL) − REFUND. 초과 납부(음수)도 그대로 보여 준다 (R12, 5.11 주의할 것).
 7. **화면 11 정산 (원장 부분):** 멤버별 잔액과 원장 줄, 방장의 납부·보증금·환급 기록, "서비스는 돈을 받거나 보내지 않아요" 안내 (2.6, D6). `frontend/openapi.json` 갱신.
 8. **결정 제안서:** 원장 모델 (ADR-007). 추가만 하는 원장, 반대 기록, `idempotency_key`, 잔액 계산 위치.
 9. **원장 권한 회수:** 앱 역할에서 원장 테이블의 UPDATE·DELETE를 회수한다 (infra 9.4). 방법은 아래 '판단 기록'이다. 복구 런북(`docs/ops/runbooks/restore.md`)에 복원 뒤 원장 권한을 다시 회수하는 단계와 그 확인을 더한다. 복원은 `--no-privileges`라 `deploy/db/schema.sql`의 기본 권한(UPDATE·DELETE 포함)이 다시 붙고, 회수 마이그레이션은 Flyway 이력에 있어 다시 돌지 않기 때문이다.
-10. **자동 정정의 REVERSAL:** 늦게 처리된 풀이의 자동 정정(R4, S18·S19)으로 FAIL이 SUCCESS가 되면, 그날 CHARGE를 되돌리는 REVERSAL을 같은 트랜잭션에서 추가한다 (R10 판정 정정, 사람이 정함 2026-12-17, PR #100). 면제였던 날(면제권)이 성공이 되면 되돌릴 CHARGE가 없고, 정산이 확정된 기수의 날은 정정하지 않으니 REVERSAL도 없다 (R4, 사람이 정함 2026-12-18, PR #100).
+10. **자동 정정의 REVERSAL:** 늦게 처리된 풀이의 자동 정정(R4, S18·S19)으로 FAIL이 SUCCESS가 되면, 그날 CHARGE를 되돌리는 REVERSAL을 추가한다 (R10 판정 정정, 사람이 정함 2026-12-17, PR #100). CHARGE가 없으면(벌금 방식 `NONE` 등) 되돌릴 것이 없고, 금액은 그 CHARGE와 같다 (R10 '반대 기록', pseudocode '이의 결정' `chargedAmount`). 판정 정정과 같은 트랜잭션에서 남기는 것으로 읽어요 (architecture 6장 ③, 5.12 '동시 결정' 선례. 어느 모듈이 쓰는지는 S18 '판단 기록'과 함께). 면제였던 날(면제권)이 성공이 되면 되돌릴 CHARGE가 없고, 정산이 확정된 기수의 날은 정정하지 않으니 REVERSAL도 없다 (R4, 사람이 정함 2026-12-18, PR #100).
 
 ## 만들지 않을 것
 
@@ -61,7 +61,7 @@
 - [ ] 방장이 아닌 멤버의 기록은 403, 멤버가 아니면 404다. 금액이 정수가 아니면 400이다 (0·음수는 아래 '판단 기록')
 - [ ] T19: 다른 스터디의 원장 조회·기록은 404다 (스터디 ID로 범위를 묶은 쿼리)
 - [ ] T30 (원장 부분): 계정을 삭제해도 그 사용자의 원장 줄은 남고, 다른 멤버의 잔액은 그대로다
-- [ ] 늦게 처리된 풀이의 자동 정정으로 FAIL이 SUCCESS가 된 날에는 REVERSAL이 하나 생기고, 다시 돌려도 늘지 않는다. 정산이 확정된 기수의 날에는 원장 줄이 생기지 않는다
+- [ ] 늦게 처리된 풀이의 자동 정정으로 FAIL이 SUCCESS가 된 날에 CHARGE가 있으면 같은 금액의 REVERSAL이 하나 생기고, 다시 돌려도 늘지 않는다. 정산이 확정된 기수의 날에는 원장 줄이 생기지 않는다
 - [ ] 앱 코드에 원장 줄을 고치거나 지우는 경로가 없다
 - [ ] 앱 역할로 원장 줄을 UPDATE·DELETE하면 DB가 거절한다 (회수를 마이그레이션으로 할 때. 서버 역할 설정으로 하면 확인 방법을 PR에 적음)
 - [ ] 복구 런북에 복원 뒤 원장 권한 회수 단계와 확인이 있다
