@@ -170,11 +170,12 @@ sequenceDiagram
 | Cloudflare Tunnel 토큰                  | `tunnel.env`                           | 교체                                                                    |
 | R2 키 (백업 버킷 하나로 좁힌 Object Read & Write) | `ops.env`                    | 폐기 후 재발급                                                          |
 | 운영 채널 디스코드 웹훅 (`OPS_DISCORD_WEBHOOK_URL`) | `ops.env`                  | 채널에서 새 웹훅을 만들고 옛 웹훅 삭제                                  |
+| (P2) 앱용 운영 채널 디스코드 웹훅 (이름은 S24에서 정함) | `app.env`               | 채널에서 새 웹훅을 만들고 옛 웹훅 삭제 |
 | 백업 암호화 키                          | 공개키만 서버에, 개인키는 오프라인     | —                                                                       |
 | 카카오 JavaScript 키                    | GitHub Actions 저장소 변수 `KAKAO_JAVASCRIPT_KEY` → web 이미지 빌드 인자 (공개 값, 사람이 정함, 2026-12-16 S16 PR #97 스펙 변경 제안 3) | 등록 도메인 제한 확인                         |
 
 - **서버 비밀 파일 셋:** 서버 `/etc/studybot/`에 컨테이너·스크립트별로 나눠 둬요(권한 600, root 소유). 각자 자기 비밀만 봐요 (사람이 정함, 2026-12-05 S17 PR #48 스펙 변경 제안 1, 운영 파일 분리는 사람이 정함 2026-12-04).
-    - `app.env`: 앱 컨테이너 환경 변수 (예시 `deploy/env/app.env.example`)
+    - `app.env`: 앱 컨테이너 환경 변수 (예시 `deploy/env/app.env.example`). P2부터 앱이 운영 채널로 알릴 때 쓰는 앱용 웹훅도 여기 둬요. 같은 채널에 타이머용(`ops.env`)과 따로 만든 웹훅이에요 (S24, H-13, 사람이 정함 2026-12-17, PR #100)
     - `tunnel.env`: cloudflared의 Tunnel 토큰 (`deploy/env/tunnel.env.example`)
     - `ops.env`: 배포·백업 타이머만 읽는 운영 값. 운영 채널 웹훅, R2 키, 백업 DB 비밀번호 (`deploy/env/ops.env.example`)
     - 키 파일(GitHub App private key, Supabase CA 인증서 `supabase-ca.crt`)은 `/etc/studybot/secrets/`에 두고 읽기 전용으로 마운트해요.
@@ -195,6 +196,7 @@ sequenceDiagram
         2. 앱이 뜰 때 옛 키로 저장된 주소를 지금 키로 다시 암호화해요. 그동안 옛 키 주소도 풀리니 게시는 멈추지 않아요.
         3. 로그와 지표 `studybot.notification.discord.rewrapped`·`unreadable`로 남은 행이 없는지 확인해요.
         4. 옛 키를 빼고 다시 배포해요.
+- **앱용 운영 채널 웹훅 (S24, H-13):** 없으면 앱이 뜨지 않아요. 운영 알림(`DEAD`·급증·지연)이 모르는 사이 꺼져 있지 않게 하려는 거예요. 환경 변수 이름과 형식 검사는 S24에서 정해요 (사람이 정함 2026-12-17, PR #100).
 - **화면 주소 (S14, H-10):** `STUDYBOT_PUBLIC_BASE_URL`에 운영 도메인을 경로 없는 `https://` 주소로 넣어요. 공유 카드·디스코드 게시의 링크(앱 밖에서 열림)에 써요. 비밀값은 아니지만 레포에 적지 않고 기본값도 없어서, 없으면 앱이 뜨지 않아요.
 - **관리자 GitHub ID (S15, H-07):** `STUDYBOT_ADMIN_GITHUB_IDS`에 관리자의 GitHub 숫자 사용자 ID를 쉼표로 넣어요. 비밀값은 아니지만 레포에 적지 않아요. 비어 있으면 관리자가 없고 앱은 그대로 떠요(기본이 닫힘). 목록에서 빼고 재시작하면 바로 회수돼요 (결정 012).
 

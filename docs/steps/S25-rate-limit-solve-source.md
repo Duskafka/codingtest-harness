@@ -18,7 +18,7 @@
 
 - `docs/spec/security.md`: 9.7 '남용 방지'
 - `docs/spec/architecture.md`: 기술 스택의 '요청 수 제한' 줄과 'Boot 4에서 자주 틀리는 것'
-- `docs/spec/domain-rules.md`: R7 (하루 5건)
+- `docs/spec/domain-rules.md`: R3 (재전송 풀이의 출처 `RECOVERY`), R7 (하루 5건)
 - `docs/spec/api.md`: 4.4 오류 응답 규칙, '내 풀이', '수동 인증', 초대 수락·이의 신청 줄
 - `docs/spec/processes/5.01-study-and-invite.md`
 - `docs/spec/processes/5.06-self-report.md`
@@ -60,4 +60,5 @@
 - 제한 값(요청 수와 시간 창), 누구를 기준으로 셀지(로그인한 사용자 ID / IP), 거절 응답 코드(429)와 `code` 이름 ('꼭 봐 주세요')
 - 라이브러리 선택과 Boot 4 지원 근거
 - 9.7의 '수동 인증 (하루 5건)': R7을 가리킨 것으로 읽어요 (에이전트 해석, PR '꼭 봐 주세요'). 하루 5건짜리 요청 수 제한을 R7 앞에 두면 6건째가 409 `SELF_REPORT_DAILY_LIMIT` 대신 요청 수 제한으로 거절돼 `SelfReportIntegrationTest.t29_sixthReportOfTheDayIsRejected`가 깨져요. 고정 `Clock`에서 같은 사용자가 11번 요청하는 `t29_limitIsPerStudyDayAndCountsWithdrawn`도 기대값을 바꾸지 않고 통과해야 해요. 그래서 요청 수 제한의 값과 시간 창은 R7과 겹치지 않게, 테스트에서 제한을 어떻게 둘지와 함께 정해요
+- 재전송 풀이의 출처: S19부터 재전송으로 받은 풀이는 출처가 `RECOVERY`예요 (R3, 사람이 정함 2026-12-17, PR #100). 화면 5 테스트 커밋이 웹훅 실패 뒤 재전송으로 들어오면 `source=GITHUB`만 받는 확인에서 빠져요. GitHub 것으로 함께 볼지 정해요
 - 초대 수락은 로그인한 요청이라 사용자 ID로 셀 수 있어요. 초대 미리보기(공개)도 걸지 (9.7에 없음, 스펙 변경 제안)
