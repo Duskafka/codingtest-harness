@@ -84,11 +84,13 @@ P2(이 브랜치):
 
 결과는 `build/experiments/inbox-latency-p2-1.md`에 남아요.
 
-P1(master): 작업 트리를 만들고 실험 파일을 복사한 뒤, 그 작업 트리의 `build.gradle`에 이 브랜치의 `experiment` 작업과 `test`의 태그 제외를 똑같이 더해서 돌려요.
+P1(기준 커밋 `13bef05`): 작업 트리를 만들고 실험 파일을 복사한 뒤, 그 작업 트리의 `build.gradle`에 이 브랜치의 `experiment` 작업과 `test`의 태그 제외를 똑같이 더해서 돌려요.
 
 ```bash
-git worktree add --detach ../master-wt master
+git worktree add --detach ../master-wt 13bef05e4e12d95185b4e779d79d44ded9c0a450
 ```
+
+이 PR이 병합되면 `master`에도 P2가 들어가니, 기준 커밋으로 고정해요.
 
 ```bash
 cp src/test/java/com/duskafka/studybot/InboxLatencyExperiment.java ../master-wt/src/test/java/com/duskafka/studybot/
