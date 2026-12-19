@@ -71,6 +71,7 @@ select status, count(*) from studybot.webhook_inbox where status in ('RECEIVED',
 | 200 `{inboxId, status: "PROCESSED" 또는 "IGNORED", …}` | 다시 처리됨 | 확인 방법으로 |
 | 200 `{…, status: "FAILED", attempts, lastError}` | `FAILED` 행이 또 실패함. 워커가 백오프 뒤 다시 시도해요 (6번째 실패면 `DEAD`) | `lastError`와 로그(`웹훅을 다시 처리하다 실패했어요: inbox=…`)를 보고 원인을 고쳐요 |
 | 200 `{…, status: "DEAD", attempts, lastError}` | `DEAD` 행이 또 실패함. `DEAD` 그대로이고 새 DEAD 알림은 남기지 않아요 | 원인을 고친 뒤 다시 |
+| 500 | 또 실패했는데 그 실패도 수신함에 남기지 못함 (로그 `다시 처리한 실패를 수신함에 남기지 못했어요`). 행은 그대로예요 | DB 상태를 확인하고, 돌아오면 다시 |
 | 401 / 403 | 로그인 안 됨 / 관리자 허용 목록에 없음 | `STUDYBOT_ADMIN_GITHUB_IDS` 확인 (결정 012) |
 | 404 | 없는 행 | id 확인 |
 | 409 `INBOX_NOT_FAILED` | `FAILED`·`DEAD`가 아님 | 이미 처리됐거나(`PROCESSED`·`IGNORED`), 워커가 곧 처리할 `RECEIVED` 행이에요. `RECEIVED`면 기다려요 |
@@ -79,7 +80,9 @@ select status, count(*) from studybot.webhook_inbox where status in ('RECEIVED',
 ### 도구로 못 메우는 경우
 
 - 3일이 지나 재전송할 수 없는 전달과 원본을 지운 행(14일)은 다시 처리할 수 없어요. 원본을 지운 대기·`FAILED` 행은 워커가 `DEAD`로 바꿔요 (`last_error`: `원본(payload)을 이미 지워…`).
-- 처리 실패를 기록하지 못한 행(로그 `웹훅 처리 실패를 수신함에 남기지 못했어요`)은 그대로 남아 워커가 다시 가져가요. 손댈 일이 없어요.
+- 처리 실패를 기록하지 못한 행(로그 `웹훅 처리 실패를 수신함에 남기지 못했어요`)은 상태가 그대로예요.
+  - 워커가 고르는 행은 손댈 일이 없어요. `RECEIVED` 행은 다음 실행이, `next_attempt_at`이 있는 `FAILED` 행은 그 시각이 지나면 워커가 다시 가져가요.
+  - `DEAD` 행과 `next_attempt_at`이 비어 있는 `FAILED` 행(P1이 남긴 행)은 워커가 가져가지 않아요. 관리자 재처리에서 이렇게 됐으면 응답이 500이에요. DB가 돌아온 뒤 관리자 재처리를 다시 해요.
 - 오늘이나 유예 중인 전날이면 멤버가 수동 인증(D8, 5.6, R7)으로 메워요.
 - 그보다 지난 날은 아직 고칠 도구가 없어요. 판정 결과를 바꾸는 이의(5.12, S22)와 자동 누락 복구(5.14, S19)는 아직 만들지 않았어요. 어떤 전달이 빠졌는지 `docs/ops/`의 장애 기록에 남겨 누락 복구와 비교할 수 있게 해요 (D21).
 

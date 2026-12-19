@@ -384,6 +384,31 @@ class InboxWorkerIntegrationTest extends WebhookTestSupport {
 	}
 
 	@Test
+	@DisplayName("S18: 관리자 재처리가 또 실패하고 그 실패도 남기지 못하면 지난 결과를 돌려주지 않고 오류를 낸다")
+	void unrecordedReprocessFailureIsAnError() {
+		clock.setInstant(T0);
+		pushHandler.willDo(event -> {
+			throw new IllegalStateException("첫 실패");
+		});
+		String delivery = newDeliveryId();
+		sendSignedWithoutProcessing("push", delivery, PUSH);
+		long id = onlyInboxRow(delivery).id();
+		assertThat(inboxProcessor.process(id)).isEqualTo(InboxOutcome.FAILED);
+		pushHandler.willDo(event -> {
+			databaseOutage.failNextConnections(1);
+			throw new IllegalStateException("다시 처리해도 실패");
+		});
+
+		assertThatThrownBy(() -> inboxProcessor.reprocess(id)).isInstanceOf(IllegalStateException.class)
+			.hasMessageContaining("inbox=" + id);
+
+		InboxRow left = onlyInboxRow(delivery);
+		assertThat(left.status()).isEqualTo("FAILED");
+		assertThat(left.attempts()).as("이번 실패는 남지 않았다").isEqualTo(1);
+		assertThat(pushCallsFor(delivery)).hasSize(2);
+	}
+
+	@Test
 	@DisplayName("S18: 처리했거나 무시한 행은 다시 가져가지 않는다")
 	void finishedRowsAreNotPickedAgain() {
 		clock.setInstant(T0);

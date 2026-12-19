@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
@@ -182,12 +183,27 @@ public class WebhookTestConfiguration {
 
 		private final AtomicBoolean down = new AtomicBoolean();
 
+		private final AtomicInteger failingConnections = new AtomicInteger();
+
+		private volatile @Nullable Thread failingThread;
+
 		public void start() {
 			down.set(true);
 		}
 
 		public void stop() {
 			down.set(false);
+			failingThread = null;
+			failingConnections.set(0);
+		}
+
+		/**
+		 * 부른 스레드가 다음에 새 연결을 달라는 요청 {@code count}번만 실패하게 한다. 이미 받아 둔 연결은 그대로 쓴다. 트랜잭션 하나만 연결을
+		 * 얻지 못하고 그다음 트랜잭션은 되는 짧은 장애를 흉내 낸다. 다른 스레드(세션 정리 작업 등)의 요청은 세지 않는다.
+		 */
+		public void failNextConnections(int count) {
+			failingThread = Thread.currentThread();
+			failingConnections.set(count);
 		}
 
 		@Override
@@ -198,12 +214,14 @@ public class WebhookTestConfiguration {
 					@Override
 					public Connection getConnection() throws SQLException {
 						failIfDown();
+						failIfFailingConnection();
 						return guard(super.getConnection());
 					}
 
 					@Override
 					public Connection getConnection(String username, String password) throws SQLException {
 						failIfDown();
+						failIfFailingConnection();
 						return guard(super.getConnection(username, password));
 					}
 
@@ -231,6 +249,13 @@ public class WebhookTestConfiguration {
 		private void failIfDown() throws SQLTransientConnectionException {
 			if (down.get()) {
 				throw new SQLTransientConnectionException("테스트: DB에 연결할 수 없어요");
+			}
+		}
+
+		private void failIfFailingConnection() throws SQLTransientConnectionException {
+			if (Thread.currentThread() == failingThread
+					&& failingConnections.getAndUpdate(left -> Math.max(0, left - 1)) > 0) {
+				throw new SQLTransientConnectionException("테스트: DB에 연결할 수 없어요 (한 번)");
 			}
 		}
 

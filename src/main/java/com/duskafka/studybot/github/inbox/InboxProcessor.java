@@ -147,10 +147,12 @@ public class InboxProcessor {
 	 * 409다. FAILED 행은 다음 시도 시각 전이어도 다시 처리한다.</li>
 	 * <li>시도 횟수는 이어서 센다.</li>
 	 * <li>또 실패하면 그 트랜잭션은 되돌리고 새 트랜잭션에서 남긴다. DEAD 행은 DEAD 그대로(자동 재시도 없음, 다시 알리지 않음), FAILED 행은
-	 * 워커와 같은 규칙(다음 시도 시각, {@value InboxRetryPolicy#MAX_ATTEMPTS}번째 실패면 DEAD)이다.</li>
+	 * 워커와 같은 규칙(다음 시도 시각, {@value InboxRetryPolicy#MAX_ATTEMPTS}번째 실패면 DEAD)이다. 그 실패도 남기지 못하면 행은 그대로이고
+	 * 오류를 던진다 (응답 500).</li>
 	 * <li>받은 시각보다 늦게 처리하니 그 사이 판정된 날은 배정이 자동 정정한다 (R4 '늦게 처리된 풀이').</li>
 	 * </ul>
 	 *
+	 * @throws IllegalStateException 다시 처리하다 실패했고 그 실패를 남기지 못함
 	 * @throws NotFoundException 없는 행
 	 * @throws ConflictException {@value #INBOX_NOT_FAILED}(FAILED·DEAD가 아님), {@value #INBOX_PAYLOAD_PURGED}(14일이 지나 원본을 비움,
 	 * R16)
@@ -168,7 +170,10 @@ public class InboxProcessor {
 			}
 			log.error("웹훅을 다시 처리하다 실패했어요: inbox={}, delivery={}, event={}", inboxId, claim.deliveryId(),
 					claim.eventType(), ex);
-			recordFailure(claim, ex, claim.status() == WebhookInboxStatus.DEAD);
+			if (recordFailure(claim, ex, claim.status() == WebhookInboxStatus.DEAD) == Recorded.UNRECORDED) {
+				// 지난 시도 횟수·오류를 이번 결과처럼 돌려주지 않는다. 기록 트랜잭션이 실패하면 오류로 알리던 S15와 같다
+				throw new IllegalStateException("다시 처리한 실패를 수신함에 남기지 못했어요: inbox=" + inboxId, ex);
+			}
 			return Objects.requireNonNull(this.newTransaction.execute(status -> outcomeOf(this.inboxRepository
 				.findById(inboxId)
 				.orElseThrow(() -> new IllegalStateException("수신함 행이 없어요: " + inboxId)))));
@@ -246,7 +251,7 @@ public class InboxProcessor {
 					claim.inboxId(), claim.status().name(), claim.attempts(), status.name(), nextAttemptAt, error)));
 		}
 		catch (RuntimeException ex) {
-			log.error("웹훅 처리 실패를 수신함에 남기지 못했어요. 행은 그대로 남아 다음 실행이 다시 가져가요: delivery={}, inbox={}",
+			log.error("웹훅 처리 실패를 수신함에 남기지 못했어요. 행은 그대로예요 (워커가 고르는 행이면 다음 실행이 다시 가져가요): delivery={}, inbox={}",
 					claim.deliveryId(), claim.inboxId(), ex);
 			return Recorded.UNRECORDED;
 		}
