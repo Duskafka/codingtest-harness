@@ -8,6 +8,7 @@ import com.duskafka.studybot.MutableClock;
 import com.duskafka.studybot.TestApi;
 import com.duskafka.studybot.github.GithubConnectionRows.TestUser;
 import com.duskafka.studybot.github.PushPayloads.Commit;
+import com.duskafka.studybot.github.inbox.InboxProcessor;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
@@ -54,6 +55,9 @@ class AccountDeletionPushRaceIntegrationTest {
 	@Autowired
 	private PlatformTransactionManager transactionManager;
 
+	@Autowired
+	private InboxProcessor inboxProcessor;
+
 	@Test
 	@DisplayName("S15: 계정 삭제가 커밋되기 전에 온 push는 삭제가 끝날 때까지 기다렸다가 무시되고 풀이 기록을 남기지 않는다")
 	void pushDuringDeletionLeavesNoSolveRecord() throws Exception {
@@ -84,14 +88,20 @@ class AccountDeletionPushRaceIntegrationTest {
 			long waitingBefore = waitingOnLock();
 			Future<MvcTestResult> deletion = executor.submit(() -> api.delete(user.id(), "/api/me"));
 			await().atMost(Duration.ofSeconds(10)).until(() -> waitingOnLock() > waitingBefore);
-			Future<MvcTestResult> push = executor.submit(() -> mvc.post()
-				.uri("/webhooks/github")
-				.contentType(MediaType.APPLICATION_JSON)
-				.header("X-GitHub-Event", "push")
-				.header("X-GitHub-Delivery", deliveryId)
-				.header("X-Hub-Signature-256", WebhookSigner.sign(body))
-				.content(body)
-				.exchange());
+			Future<MvcTestResult> push = executor.submit(() -> {
+				MvcTestResult received = mvc.post()
+					.uri("/webhooks/github")
+					.contentType(MediaType.APPLICATION_JSON)
+					.header("X-GitHub-Event", "push")
+					.header("X-GitHub-Delivery", deliveryId)
+					.header("X-Hub-Signature-256", WebhookSigner.sign(body))
+					.content(body)
+					.exchange();
+				// S18부터 수신은 저장만 하고 워커가 처리한다. 워커 스케줄은 테스트에서 꺼져 있어 워커처럼 그 행을 처리한다
+				// (사람이 정함, 2026-12-18 S18 세션 "레이스 테스트 2개는 본문에 워커 처리 호출을 더함").
+				processInbox(deliveryId);
+				return received;
+			});
 			await().atMost(Duration.ofSeconds(10))
 				.alias("push가 삭제 트랜잭션의 사용자 행 잠금에 막힌다")
 				.until(() -> waitingOnLock() > waitingBefore + 1);
@@ -113,6 +123,15 @@ class AccountDeletionPushRaceIntegrationTest {
 			.param("delivery", deliveryId)
 			.query(String.class)
 			.single()).isEqualTo("IGNORED");
+	}
+
+	/** 그 전달의 수신함 행을 워커와 같은 처리로 한 번 처리한다 (S18). */
+	private void processInbox(String deliveryId) {
+		long inboxId = jdbc.sql("select id from studybot.webhook_inbox where delivery_id = :delivery")
+			.param("delivery", deliveryId)
+			.query(Long.class)
+			.single();
+		inboxProcessor.process(inboxId);
 	}
 
 	/** 행 잠금을 기다리는 연결 수. */

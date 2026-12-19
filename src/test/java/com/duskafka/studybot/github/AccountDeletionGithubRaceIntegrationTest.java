@@ -12,6 +12,7 @@ import com.duskafka.studybot.github.GithubApiStub.Repo;
 import com.duskafka.studybot.github.GithubConnectionRows.TestUser;
 import com.duskafka.studybot.github.InstallationPayloads.Account;
 import com.duskafka.studybot.github.connection.GithubConnectionService;
+import com.duskafka.studybot.github.inbox.InboxProcessor;
 import com.duskafka.studybot.github.installation.GithubInstallationLinker;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -56,6 +57,9 @@ class AccountDeletionGithubRaceIntegrationTest {
 	private GithubInstallationLinker linker;
 
 	@Autowired
+	private InboxProcessor inboxProcessor;
+
+	@Autowired
 	private GithubConnectionService connections;
 
 	@Test
@@ -87,14 +91,21 @@ class AccountDeletionGithubRaceIntegrationTest {
 			long waitingBefore = waitingOnLock();
 			Future<MvcTestResult> deletion = executor.submit(() -> api.delete(user.id(), "/api/me"));
 			await().atMost(Duration.ofSeconds(10)).until(() -> waitingOnLock() > waitingBefore);
-			Future<MvcTestResult> webhook = executor.submit(() -> mvc.post()
-				.uri("/webhooks/github")
-				.contentType(MediaType.APPLICATION_JSON)
-				.header("X-GitHub-Event", "installation")
-				.header("X-GitHub-Delivery", UUID.randomUUID().toString())
-				.header("X-Hub-Signature-256", WebhookSigner.sign(body))
-				.content(body)
-				.exchange());
+			String deliveryId = UUID.randomUUID().toString();
+			Future<MvcTestResult> webhook = executor.submit(() -> {
+				MvcTestResult received = mvc.post()
+					.uri("/webhooks/github")
+					.contentType(MediaType.APPLICATION_JSON)
+					.header("X-GitHub-Event", "installation")
+					.header("X-GitHub-Delivery", deliveryId)
+					.header("X-Hub-Signature-256", WebhookSigner.sign(body))
+					.content(body)
+					.exchange();
+				// S18부터 수신은 저장만 하고 워커가 처리한다. 워커 스케줄은 테스트에서 꺼져 있어 워커처럼 그 행을 처리한다
+				// (사람이 정함, 2026-12-18 S18 세션 "레이스 테스트 2개는 본문에 워커 처리 호출을 더함").
+				processInbox(deliveryId);
+				return received;
+			});
 			await().atMost(Duration.ofSeconds(10))
 				.alias("설치 연결이 삭제 트랜잭션의 사용자 행 잠금에 막힌다")
 				.until(() -> waitingOnLock() > waitingBefore + 1);
@@ -152,6 +163,15 @@ class AccountDeletionGithubRaceIntegrationTest {
 				update studybot.users set github_id = null, github_login = '탈퇴한 사용자', avatar_url = null, deleted_at = :now
 				where id = :id
 				""").param("now", Timestamp.from(clock.instant())).param("id", userId).update();
+	}
+
+	/** 그 전달의 수신함 행을 워커와 같은 처리로 한 번 처리한다 (S18). */
+	private void processInbox(String deliveryId) {
+		long inboxId = jdbc.sql("select id from studybot.webhook_inbox where delivery_id = :delivery")
+			.param("delivery", deliveryId)
+			.query(Long.class)
+			.single();
+		inboxProcessor.process(inboxId);
 	}
 
 	/** 행 잠금을 기다리는 연결 수. */
