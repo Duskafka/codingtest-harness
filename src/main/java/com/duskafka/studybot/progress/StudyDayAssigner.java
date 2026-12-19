@@ -41,7 +41,12 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>확인 대기 지정({@link #assignIdentified}, S10)은 지정할 때 멤버였던 스터디에 넣고, 넣기 전에 배정할 날이 판정됐는지 본다.
  *
- * <p>잠금 순서와 그 이유(교착 방지)는 결정 제안서 007에 있다. 다시 판정은 이미 잠근 행만 고친다.
+ * <p>잠금 순서와 그 이유(교착 방지)는 결정 제안서 007에 있다. 다시 판정은 이미 잠근 행만 고친다. 고칠 날의 기수 행은 멤버 일 행 다음에
+ * {@code FOR SHARE}로 잠그고 정산 확정을 다시 본다 ({@link MemberStudies#lockSettledOn}). 그래서 정산 확정과 정정이 겹치지 않는다. 기수
+ * 행을 바꾸는 쪽(정산 확정·정산 중 표시·예정 기수의 끝 날짜)은 각자 트랜잭션에서 스터디 행을 먼저 잡고, 사용자 행은 알림 행의 외래 키 확인으로
+ * {@code FOR KEY SHARE}만 잡고, 멤버 일 행은 잡지 않는다. 배정도 사용자 행은 {@code FOR KEY SHARE}만 잡으니 교착이 생기지 않는다. 한
+ * 트랜잭션이 기수 행을 둘 잠그는 경우(문제가 여럿인 push에서 전날과 그날이 다른 기수이고 둘 다 고칠 때)는 늘 전날 기수 → 그날 기수(기수 번호
+ * 순서)다. 정산 확정도 기수 행을 번호 순서로 읽어 바꾼다 ({@code StudySeasons#prepare}). 이 순서를 바꾸면 교착을 다시 따져야 한다.
  */
 @Slf4j
 @Component
@@ -73,7 +78,9 @@ class StudyDayAssigner implements StudyDayAssignment {
 		for (Target target : targets) {
 			Decision decision = decide(target.plan(), locked, true);
 			boolean correcting = decision.row().getJudgedAfterReceipt();
-			if (correcting && target.study().isSettledOn(decision.day())) {
+			// 앞에서 읽은 기수 상태는 멤버 일 잠금을 기다리는 사이 바뀌었을 수 있어 기수 행을 잠그고 다시 본다. 확정은 되돌아가지 않으니 이미 확정으로 읽었으면 잠그지 않는다
+			if (correcting && (target.study().isSettledOn(decision.day())
+					|| this.memberStudies.lockSettledOn(target.study(), decision.day()))) {
 				// 정산이 확정된 기수의 판정은 고치지 않는다. 그 날에 넣으면 판정과 센 수가 어긋나니 이 스터디에서는 세지 않는다
 				log.info("정산이 확정된 기수의 날이라 늦게 처리한 풀이를 세지 않아요: study={}, user={}, day={}, solveRecord={}",
 						decision.studyId(), solve.userId(), decision.day(), solve.solveRecordId());

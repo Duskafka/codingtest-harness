@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -59,5 +60,16 @@ public interface SeasonRepository extends JpaRepository<Season, Long> {
 			where study_id = :studyId and status = 'ACTIVE' and end_day <= :judgedDay
 			""", nativeQuery = true)
 	int markSettling(@Param("studyId") long studyId, @Param("judgedDay") LocalDate judgedDay, @Param("now") Instant now);
+
+	/**
+	 * 기수 행을 {@code FOR SHARE}로 잠그고 정산이 확정됐는지({@code CLOSED}) 본다. 기수 행을 바꾸는 쪽(정산 확정
+	 * {@code StudySeasons#prepare}, 정산 중 표시 {@link #markSettling})과 서로 기다린다: 확정이 먼저 잠갔으면 커밋될 때까지 기다렸다가
+	 * 확정된 상태를 보고, 이 트랜잭션이 먼저 잠갔으면 확정이 이 트랜잭션이 끝날 때까지 기다린다. 같은 행을 {@code FOR SHARE}로 잠그는 다른
+	 * 트랜잭션과는 서로 기다리지 않는다.
+	 *
+	 * @return 정산이 확정됐는지. 없는 기수 행이면 빈 값
+	 */
+	@Query(value = "select status = 'CLOSED' from studybot.seasons where id = :seasonId for share", nativeQuery = true)
+	Optional<Boolean> lockSettled(@Param("seasonId") long seasonId);
 
 }

@@ -5,6 +5,7 @@ import static com.duskafka.studybot.progress.StudyDayRows.NOV_28;
 import static com.duskafka.studybot.progress.StudyDayRows.SEOUL;
 import static com.duskafka.studybot.progress.StudyDayRows.seoul;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import com.duskafka.studybot.IntegrationTest;
 import com.duskafka.studybot.MutableClock;
@@ -17,10 +18,16 @@ import com.duskafka.studybot.progress.StudyDayRows.TestStudy;
 import com.duskafka.studybot.progress.persistence.MemberDayRepository;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -233,6 +240,52 @@ class LateSolveCorrectionIntegrationTest {
 		assertThat(rows.solveRecord(solveId).status()).isEqualTo("CONFIRMED");
 	}
 
+	@Test
+	@DisplayName("S18: 배정이 기수 상태를 읽고 멤버 일 잠금을 기다리는 사이 정산이 확정되면 판정을 고치지 않고 세지 않는다")
+	void seasonSettledWhileWaitingForMemberDayLockIsNotCorrected() throws Exception {
+		Member member = member("s18-settled-race");
+		judgeNov20(member);
+		Judged judged = judged(member, NOV_20);
+		long solveId = rows.solve(member.userId, "BOJ", "1000", IN_GRACE);
+		CountDownLatch locked = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			Future<?> blocker = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+				jdbc.sql("select id from studybot.member_days where id = :id for update")
+					.param("id", judged.id())
+					.query(Long.class)
+					.single();
+				locked.countDown();
+				awaitQuietly(release);
+			}));
+			assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+			long waitingBefore = waitingOnLock();
+			Future<?> late = executor.submit(() -> assign(solveId, member.userId, "1000", IN_GRACE, PROCESSED_AT));
+			await().atMost(Duration.ofSeconds(10))
+				.alias("늦은 풀이의 배정이 기수 상태를 읽은 뒤 전날 멤버 일 잠금을 기다린다")
+				.until(() -> waitingOnLock() > waitingBefore);
+			jdbc.sql("update studybot.seasons set status = 'CLOSED', settling_started_at = :settlingStartedAt where id = :id")
+				.param("settlingStartedAt", java.sql.Timestamp.from(JUDGE_AT))
+				.param("id", member.study.seasonId())
+				.update();
+			release.countDown();
+			blocker.get(20, TimeUnit.SECONDS);
+			late.get(20, TimeUnit.SECONDS);
+		}
+		finally {
+			release.countDown();
+			executor.shutdownNow();
+		}
+
+		Judged after = judged(member, NOV_20);
+		assertThat(after.result()).isEqualTo("FAIL");
+		assertThat(after.resultSource()).isEqualTo("BATCH");
+		assertThat(after.solvedCount()).isZero();
+		assertThat(after.version()).isEqualTo(judged.version());
+		assertThat(rows.studyDaySolves(member.study.studyId(), member.userId)).as("오늘로도 보내지 않는다").isEmpty();
+	}
+
 	// --- 받은 시각의 멤버십 ---
 
 	@Test
@@ -335,6 +388,26 @@ class LateSolveCorrectionIntegrationTest {
 			.tags("source", "LATE_SOLVE", "from", from, "to", to)
 			.counter();
 		return counter == null ? 0 : counter.count();
+	}
+
+	/** 행 잠금을 기다리는 연결 수 (pg_stat_activity). */
+	private long waitingOnLock() {
+		return jdbc.sql("""
+				select count(*) from pg_stat_activity
+				where datname = current_database() and wait_event_type = 'Lock'
+				""").query(Long.class).single();
+	}
+
+	private static void awaitQuietly(CountDownLatch latch) {
+		try {
+			if (!latch.await(30, TimeUnit.SECONDS)) {
+				throw new IllegalStateException("잠금을 풀라는 신호가 오지 않았다");
+			}
+		}
+		catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException(ex);
+		}
 	}
 
 	private record Member(long userId, TestStudy study) {
