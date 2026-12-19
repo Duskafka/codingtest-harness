@@ -2,7 +2,9 @@ package com.duskafka.studybot.github.persistence;
 
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -49,7 +51,8 @@ public interface WebhookInboxRepository extends JpaRepository<WebhookInbox, Long
 	int purgePayloads(@Param("receivedBefore") Instant receivedBefore, @Param("limit") int limit);
 
 	/**
-	 * 다시 처리할 행을 잠근다 (관리자 도구, S15). 같은 행을 두 관리자가 동시에 다시 처리하지 않게 한 줄로 세운다.
+	 * 다시 처리할 행을 잠근다 (관리자 도구, S15). 같은 행을 두 관리자가 동시에 다시 처리하지 않게 한 줄로 세운다. 워커가 처리 중인 행이면
+	 * 워커가 끝날 때까지 기다린다 ({@link #claim}과 같은 행 잠금, S18).
 	 */
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select i from WebhookInbox i where i.id = :id")
@@ -59,5 +62,74 @@ public interface WebhookInboxRepository extends JpaRepository<WebhookInbox, Long
 	@Query(value = "select cast(payload as text) from studybot.webhook_inbox where id = :id and payload is not null",
 			nativeQuery = true)
 	Optional<String> findPayload(@Param("id") long id);
+
+	/**
+	 * 워커가 처리할 차례인 행의 ID (S18 만들 것 2): 받은 상태({@code RECEIVED})이거나, 실패했고({@code FAILED}) 다음 시도 시각이 지난 행.
+	 * 오래된(ID) 순서로 {@code limit}개까지다. 잠그지 않는다. 행마다 {@link #claim}으로 잠그고 다시 확인한다. 인덱스
+	 * {@code webhook_inbox_status_next_attempt_idx}({@code status, next_attempt_at})를 쓴다.
+	 */
+	@Query(value = """
+			select id from studybot.webhook_inbox
+			where status = 'RECEIVED' or (status = 'FAILED' and next_attempt_at <= :now)
+			order by id
+			limit :limit
+			""", nativeQuery = true)
+	List<Long> findDueIds(@Param("now") Instant now, @Param("limit") int limit);
+
+	/**
+	 * 워커가 처리할 행 하나를 잠근다 (S18 만들 것 2, 5.3 P2 '{@code FOR UPDATE SKIP LOCKED}'). 아직 처리할 차례({@link #findDueIds}와 같은
+	 * 조건)이고 다른 트랜잭션이 잠그고 있지 않을 때만 ID를 돌려준다. 잠겨 있으면 기다리지 않고 빈 값이다. 그래서 워커가 여럿이어도(서버 여러 대
+	 * 포함) 한 행은 한 번만 처리된다.
+	 *
+	 * <p>잠금은 {@code FOR NO KEY UPDATE}다. 상태만 바꾸고 키는 바꾸지 않아서, 처리기가 같은 트랜잭션에서 이 행을 참조하는 풀이 기록을
+	 * 넣을 때(외래 키 확인의 {@code KEY SHARE})와 다른 트랜잭션의 외래 키 확인을 막지 않는다. Hibernate의
+	 * {@code PESSIMISTIC_WRITE}({@link #findForUpdate})도 PostgreSQL에서 같은 잠금이라 관리자 재처리와 서로 막는다. 쓰기 트랜잭션 안에서
+	 * 부른다.
+	 */
+	@Query(value = """
+			select id from studybot.webhook_inbox
+			where id = :id and (status = 'RECEIVED' or (status = 'FAILED' and next_attempt_at <= :now))
+			for no key update skip locked
+			""", nativeQuery = true)
+	Optional<Long> claim(@Param("id") long id, @Param("now") Instant now);
+
+	/**
+	 * 처리 실패를 남긴다 (S18 만들 것 3). 처리 트랜잭션이 롤백된 뒤 새 트랜잭션에서 부른다. 처리하려고 잠갔을 때의 상태와 시도 횟수가 그대로일
+	 * 때만 바꾼다. 롤백과 이 기록 사이에 다른 워커가 같은 행을 먼저 처리했으면 아무것도 하지 않는다 (시도를 두 번 세지 않음).
+	 *
+	 * @param expectedStatus 잠갔을 때의 상태
+	 * @param expectedAttempts 잠갔을 때의 시도 횟수
+	 * @param status 남길 상태 ({@code FAILED} 또는 {@code DEAD})
+	 * @param nextAttemptAt 다음 시도 시각. DEAD면 {@code null}
+	 * @param lastError 오류 내용 ({@link WebhookInbox#truncateError}로 자른 것)
+	 * @return 바꾼 행 수
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(value = """
+			update studybot.webhook_inbox
+			set status = :status, attempts = attempts + 1, next_attempt_at = cast(:nextAttemptAt as timestamptz),
+				last_error = :lastError, processed_at = null
+			where id = :id and status = :expectedStatus and attempts = :expectedAttempts
+			""", nativeQuery = true)
+	int recordFailure(@Param("id") long id, @Param("expectedStatus") String expectedStatus,
+			@Param("expectedAttempts") int expectedAttempts, @Param("status") String status,
+			@Param("nextAttemptAt") @Nullable Instant nextAttemptAt, @Param("lastError") String lastError);
+
+	/** 상태별 행 수 (수신함 지표, S18 만들 것 6). 처리를 기다리거나 끝내지 못한 상태만 센다. */
+	@Query(value = """
+			select status as "status", count(*) as "count" from studybot.webhook_inbox
+			where status in ('RECEIVED', 'FAILED', 'DEAD')
+			group by status
+			""", nativeQuery = true)
+	List<StatusCount> countUnfinishedByStatus();
+
+	/** 상태별 행 수. */
+	interface StatusCount {
+
+		String getStatus();
+
+		long getCount();
+
+	}
 
 }

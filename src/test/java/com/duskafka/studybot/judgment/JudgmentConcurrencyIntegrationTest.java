@@ -86,17 +86,20 @@ class JudgmentConcurrencyIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("T8: 판정이 먼저 행을 잡으면 실패로 판정하고, 배정은 판정된 전날 대신 오늘로 보낸다")
-	void t8JudgmentFirstThenAssignmentGoesToToday() throws Exception {
+	// S18에서 늦게 처리된 풀이의 자동 정정(R4)이 생겨 기대값을 'FAIL·오늘로'에서 '전날로 가고 전날을 다시 판정해 SUCCESS'로 바꿨다.
+	// 판정(00:40)이 받은 시각(00:29)과 배정 사이에 있었고 전날이 실패로 판정됐기 때문이다 (사람이 정함 2026-12-18 PR #100 "기대값이
+	// '풀이는 11-20, 11-20 SUCCESS'로 바뀐다", S18 세션 "T8 기대값 변경 지금 승인"). 결정 008의 T8 문장('판정이 먼저면 오늘로')은 P1 기준이다.
+	@DisplayName("T8·S18: 판정이 먼저 행을 잡아 실패로 판정해도, 배정은 받은 시각대로 전날로 가고 전날을 다시 판정해 성공이 된다")
+	void t8JudgmentFirstThenAssignmentCorrectsPreviousDay() throws Exception {
 		Fixture fixture = fixture("s12-t8-judge");
 
 		race(fixture, false);
 
-		assertThat(judgments.result(fixture.study.studyId(), fixture.userId, NOV_20)).isEqualTo("FAIL");
-		assertThat(rows.solvedCount(fixture.study.studyId(), fixture.userId, NOV_20)).isZero();
+		assertThat(judgments.result(fixture.study.studyId(), fixture.userId, NOV_20)).isEqualTo("SUCCESS");
+		assertThat(rows.solvedCount(fixture.study.studyId(), fixture.userId, NOV_20)).isEqualTo(1);
 		assertThat(rows.studyDaySolves(fixture.study.studyId(), fixture.userId)).as("누락·중복 없음")
 			.extracting(StudyDayRows.StudyDaySolveRow::studyDay)
-			.containsExactly(NOV_21);
+			.containsExactly(NOV_20);
 	}
 
 	private Fixture fixture(String login) {

@@ -33,8 +33,11 @@ import tools.jackson.databind.json.JsonMapper;
  * <tr><td>관심 없는 이벤트</td><td>204 (남기지 않음)</td></tr>
  * <tr><td>수신함에 저장하지 못함</td><td>503</td></tr>
  * <tr><td>이미 받은 전달, ping</td><td>200</td></tr>
- * <tr><td>저장 성공 (처리 성공·실패와 상관없이)</td><td>202</td></tr>
+ * <tr><td>저장 성공 (처리는 워커가 나중에 함)</td><td>202</td></tr>
  * </table>
+ *
+ * <p>S18부터 저장만 하고 답한다. 처리는 수신함 워커가 한다 (5.3 P2). 그래서 ping도 저장한 뒤 바로 200이고, 수신함 행은 워커가 처리한 뒤
+ * PROCESSED가 된다.
  */
 @Slf4j
 @RestController
@@ -84,9 +87,9 @@ class GithubWebhookController {
 		if (deliveryId == null || deliveryId.isBlank()) {
 			throw new BadRequestException(DELIVERY_HEADER + " 헤더가 없어요");
 		}
-		JsonNode payload = parseObject(body);
+		parseObject(body);
 
-		Receipt receipt = receiver.receive(event.get(), deliveryId, payload, new String(body, StandardCharsets.UTF_8));
+		Receipt receipt = receiver.receive(event.get(), deliveryId, new String(body, StandardCharsets.UTF_8));
 
 		if (receipt == Receipt.DUPLICATE || event.get() == GithubEvent.PING) {
 			return ResponseEntity.ok().build();
@@ -125,7 +128,7 @@ class GithubWebhookController {
 				: cleaned;
 	}
 
-	/** 서명을 확인한 뒤에 파싱한다. GitHub App 웹훅의 본문은 JSON 객체다. */
+	/** 서명을 확인한 뒤에 파싱해 JSON 객체인지 본다. GitHub App 웹훅의 본문은 JSON 객체다. 수신함에는 원문을 남긴다. */
 	private JsonNode parseObject(byte[] body) {
 		JsonNode payload;
 		try {

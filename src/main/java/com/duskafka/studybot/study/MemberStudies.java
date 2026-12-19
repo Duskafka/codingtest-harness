@@ -8,6 +8,7 @@ import com.duskafka.studybot.study.persistence.Study;
 import com.duskafka.studybot.study.persistence.StudyRepository;
 import com.duskafka.studybot.study.persistence.StudyRule;
 import com.duskafka.studybot.study.persistence.StudyRuleRepository;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
@@ -38,6 +39,21 @@ public class MemberStudies {
 	@Transactional(readOnly = true)
 	public List<MemberStudy> activeStudiesOf(long userId) {
 		return this.membershipRepository.findActiveInActiveStudies(userId).stream().map(this::toMemberStudy).toList();
+	}
+
+	/**
+	 * 풀이를 받은 시각에 사용자가 멤버였던 활성 스터디 ({@code joined_at <= t < left_at}). 늦게 처리한 풀이도 받은 시각의 멤버십으로
+	 * 센다: 받은 뒤 탈퇴했어도 세고, 받은 뒤 가입한 스터디에는 세지 않는다 (R4 '늦게 처리된 풀이', 사람이 정함 2026-12-18 PR #100, S18).
+	 * 스터디 ID 순서다.
+	 *
+	 * <p>스터디 상태는 지금 상태로 본다. 받은 뒤 닫힌 스터디에는 세지 않는다 ({@link #activeStudiesOf}와 같다).
+	 */
+	@Transactional(readOnly = true)
+	public List<MemberStudy> studiesAt(long userId, Instant receivedAt) {
+		return this.membershipRepository.findInActiveStudiesAt(userId, receivedAt)
+			.stream()
+			.map(this::toMemberStudy)
+			.toList();
 	}
 
 	/**
@@ -74,7 +90,8 @@ public class MemberStudies {
 			.toList();
 		List<MemberStudy.SeasonPeriod> seasons = this.seasonRepository.findByStudyIdOrderBySeqAsc(studyId)
 			.stream()
-			.map(season -> new MemberStudy.SeasonPeriod(season.getId(), season.getStartDay(), season.getEndDay()))
+			.map(season -> new MemberStudy.SeasonPeriod(season.getId(), season.getStartDay(), season.getEndDay(),
+					season.getStatus() == SeasonStatus.CLOSED))
 			.toList();
 		return new MemberStudy(studyId, membership.getJudgedFrom(), calendar, goals, seasons);
 	}

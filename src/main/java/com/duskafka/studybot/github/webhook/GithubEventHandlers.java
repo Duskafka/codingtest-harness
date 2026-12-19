@@ -21,7 +21,7 @@ import org.springframework.stereotype.Component;
  * </ul>
  */
 @Component
-class GithubEventHandlers {
+public class GithubEventHandlers {
 
 	private final Map<GithubEvent, GithubEventHandler> byEvent = new EnumMap<>(GithubEvent.class);
 
@@ -49,6 +49,23 @@ class GithubEventHandlers {
 
 	Optional<GithubEventHandler> find(GithubEvent event) {
 		return Optional.ofNullable(byEvent.get(event));
+	}
+
+	/**
+	 * 이벤트에 맞는 처리기로 처리한다. 수신함 워커와 관리자 재처리가 부른다 (S18). 처리기 계약({@link GithubEventHandler})대로 부르는 쪽
+	 * 트랜잭션 안에서 돈다.
+	 *
+	 * @throws IllegalStateException 처리기가 없거나 결과를 돌려주지 않음 (버그)
+	 */
+	public HandlingResult handle(GithubWebhookEvent event) {
+		// 받는 이벤트는 모두 처리기가 있어야 앱이 뜬다 (requireAllEvents, S08 만들 것 7).
+		GithubEventHandler handler = find(event.event())
+			.orElseThrow(() -> new IllegalStateException("처리기가 없는 이벤트예요: " + event.event().headerValue()));
+		HandlingResult result = handler.handle(event);
+		if (result == null) {
+			throw new IllegalStateException("처리기가 결과를 돌려주지 않았어요: " + handler.getClass().getName());
+		}
+		return result;
 	}
 
 }

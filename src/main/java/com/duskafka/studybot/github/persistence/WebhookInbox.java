@@ -19,7 +19,7 @@ import org.jspecify.annotations.Nullable;
  * 웹훅 수신함의 한 행 (data-model.md 4.3 {@code webhook_inbox}, 5.3).
  *
  * <p>행은 {@link WebhookInboxRepository#insertIfAbsent}가 한 문장으로 만든다 (같은 전달이 동시에 와도 한 행만 남게).
- * 이 엔티티는 처리 결과를 남길 때만 쓴다.
+ * 이 엔티티는 처리 결과를 남길 때만 쓴다. 처리 실패는 처리 트랜잭션이 롤백된 뒤 {@link WebhookInboxRepository#recordFailure}로 남긴다.
  *
  * <p>{@code payload} 컬럼은 매핑하지 않는다. 처리기는 요청에서 읽은 본문을 받고, 엔티티로 payload를 읽거나 쓸 일이 없다.
  * JSONB를 엔티티에 매핑하면 Hibernate의 JSON 변환기(Jackson 버전)에 기대게 된다 (S06 PR 판단 기록).
@@ -56,11 +56,11 @@ public class WebhookInbox {
 	@Column(name = "status", nullable = false)
 	private WebhookInboxStatus status;
 
-	/** 처리를 시도한 횟수. P1은 받은 요청 안에서 한 번 처리한다. */
+	/** 처리를 시도한 횟수 (워커의 시도와 관리자 재처리를 모두 센다). 6번째 실패에 DEAD가 된다 (S18). */
 	@Column(name = "attempts", nullable = false)
 	private int attempts;
 
-	/** 다음 재시도 시각. P2 워커가 쓴다. */
+	/** 다음 재시도 시각. FAILED일 때만 있다. 워커는 이 시각이 지난 FAILED 행을 다시 가져간다 (S18). */
 	@Column(name = "next_attempt_at")
 	private @Nullable Instant nextAttemptAt;
 
@@ -71,51 +71,49 @@ public class WebhookInbox {
 	@Column(name = "processed_at")
 	private @Nullable Instant processedAt;
 
+	/** 처리했다. 처리를 기다리는(RECEIVED·FAILED) 행이나 관리자가 다시 처리하는 DEAD 행에서 부른다. */
 	public void markProcessed(Instant at) {
-		finish(WebhookInboxStatus.PROCESSED, Objects.requireNonNull(at, "at"), null);
+		finish(WebhookInboxStatus.PROCESSED, Objects.requireNonNull(at, "at"));
 	}
 
+	/** 처리할 것이 없어 무시했다. {@link #markProcessed}와 같은 상태에서 부른다. */
 	public void markIgnored(Instant at) {
-		finish(WebhookInboxStatus.IGNORED, Objects.requireNonNull(at, "at"), null);
-	}
-
-	/** 처리에 실패했다. 오류 내용은 {@link #LAST_ERROR_MAX_LENGTH}자까지 남긴다. */
-	public void markFailed(String error) {
-		Objects.requireNonNull(error, "error");
-		finish(WebhookInboxStatus.FAILED, null,
-				error.length() > LAST_ERROR_MAX_LENGTH ? error.substring(0, LAST_ERROR_MAX_LENGTH) : error);
+		finish(WebhookInboxStatus.IGNORED, Objects.requireNonNull(at, "at"));
 	}
 
 	/**
-	 * 실패한 행을 다시 처리하려고 받은 상태(RECEIVED)로 되돌린다 (관리자 도구, S15 만들 것 5). 시도 횟수와 오류는 그대로 두고, 처리 결과를
-	 * 남길 때({@link #markProcessed} 등) 시도 횟수가 오르고 오류가 바뀐다. 실패한 행이 아니면 버그다.
+	 * 처리할 수 없어 더 시도하지 않는다 (DEAD). 처리를 기다리는 행의 원본이 이미 지워졌을 때 워커가 부른다 (S18). 시도 횟수를 하나 올린다.
+	 * 처리하다 실패해 DEAD가 되는 것은 처리 트랜잭션이 롤백된 뒤라 {@link WebhookInboxRepository#recordFailure}로 남긴다.
 	 */
-	public void reopenFailed() {
-		if (this.status != WebhookInboxStatus.FAILED) {
-			throw new IllegalStateException("다시 처리는 FAILED 행만 할 수 있어요: " + this.status);
-		}
-		this.status = WebhookInboxStatus.RECEIVED;
-	}
-
-	/** 다시 처리했는데 또 실패했다 (관리자 도구, S15). FAILED로 남기고 시도 횟수와 오류를 갱신한다. */
-	public void recordRetryFailure(String error) {
+	public void markDead(String error) {
 		Objects.requireNonNull(error, "error");
-		if (this.status != WebhookInboxStatus.FAILED) {
-			throw new IllegalStateException("다시 처리 실패는 FAILED 행에만 남길 수 있어요: " + this.status);
+		if (this.status != WebhookInboxStatus.RECEIVED && this.status != WebhookInboxStatus.FAILED) {
+			throw new IllegalStateException("DEAD는 처리를 기다리는 행에만 남길 수 있어요: " + this.status);
 		}
+		this.status = WebhookInboxStatus.DEAD;
 		this.attempts++;
-		this.lastError = error.length() > LAST_ERROR_MAX_LENGTH ? error.substring(0, LAST_ERROR_MAX_LENGTH) : error;
+		this.nextAttemptAt = null;
+		this.lastError = truncateError(error);
 	}
 
-	/** P1은 받은 직후(RECEIVED)에 한 번만 결과를 남긴다. 다른 상태에서 다시 부르면 버그다. */
-	private void finish(WebhookInboxStatus result, @Nullable Instant at, @Nullable String error) {
-		if (this.status != WebhookInboxStatus.RECEIVED) {
-			throw new IllegalStateException("처리 결과는 RECEIVED 상태에서만 남길 수 있어요: " + this.status);
+	/** {@code last_error}에 남길 모양으로 자른다 ({@link #LAST_ERROR_MAX_LENGTH}자까지). */
+	public static String truncateError(String error) {
+		return error.length() > LAST_ERROR_MAX_LENGTH ? error.substring(0, LAST_ERROR_MAX_LENGTH) : error;
+	}
+
+	/**
+	 * 처리 결과를 남긴다. 처리를 기다리는 행(RECEIVED, 다음 시도 시각이 된 FAILED)은 워커가, FAILED·DEAD 행은 관리자 재처리가 부른다 (S18).
+	 * 이미 끝난 행(PROCESSED·IGNORED)에서 부르면 버그다. 시도 횟수를 올리고 다음 시도 시각과 오류를 지운다.
+	 */
+	private void finish(WebhookInboxStatus result, Instant at) {
+		if (this.status == WebhookInboxStatus.PROCESSED || this.status == WebhookInboxStatus.IGNORED) {
+			throw new IllegalStateException("이미 처리를 마친 행이에요: " + this.status);
 		}
 		this.status = result;
 		this.attempts++;
 		this.processedAt = at;
-		this.lastError = error;
+		this.nextAttemptAt = null;
+		this.lastError = null;
 	}
 
 }

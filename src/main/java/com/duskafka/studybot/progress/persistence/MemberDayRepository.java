@@ -51,6 +51,50 @@ public interface MemberDayRepository extends JpaRepository<MemberDay, Long> {
 			@Param("studyDay") LocalDate studyDay);
 
 	/**
+	 * 풀이를 배정하려고 멤버 일 행을 잠그고 지금 값을 읽는다. {@link #lock}과 같고, 그 행이 풀이를 받은 시각보다 뒤에 판정됐는지도 읽는다
+	 * ({@code judged_at > received_at}). 받은 시각보다 늦게 처리한 풀이(워커 지연·재시도·관리자 재처리)를 가린다 (R4 '늦게 처리된 풀이',
+	 * S18).
+	 */
+	@Query(value = """
+			select id as "id", solved_count as "solvedCount", (exemption_used_at is not null) as "exemptionUsed",
+				(result is not null) as "judged", coalesce(result = 'FAIL', false) as "failed",
+				coalesce(judged_at > :receivedAt, false) as "judgedAfterReceipt"
+			from studybot.member_days
+			where study_id = :studyId and user_id = :userId and study_day = :studyDay
+			for update
+			""", nativeQuery = true)
+	Optional<LockedAssignmentDay> lockForAssignment(@Param("studyId") long studyId, @Param("userId") long userId,
+			@Param("studyDay") LocalDate studyDay, @Param("receivedAt") Instant receivedAt);
+
+	/**
+	 * 잠근 멤버 일 행의 판정 결과와 그 판정에 쓰는 값 (늦게 처리한 풀이의 자동 정정, S18). 같은 트랜잭션에서 이미 잠근 행을 다시 잠그므로
+	 * 기다리지 않는다.
+	 */
+	@Query(value = """
+			select result as "result", solved_count as "solvedCount", (exemption_used_at is not null) as "exemptionUsed"
+			from studybot.member_days
+			where id = :id
+			for update
+			""", nativeQuery = true)
+	Optional<JudgedMemberDay> lockJudged(@Param("id") long id);
+
+	/**
+	 * 판정 결과를 고친다 (늦게 처리한 풀이의 자동 정정, R4·R9, S18). 판정 시각({@code judged_at})·규칙 버전은 그대로 두고 결과를 정한 곳과
+	 * 낙관적 잠금 값을 바꾼다 (사람이 정함, 2026-12-18 S18 세션 "LATE_SOLVE, judged_at 그대로"). 결과가 {@code fromResult}일 때만
+	 * 고친다. 행을 잠근 뒤에 부른다.
+	 *
+	 * @return 고친 행 수
+	 */
+	@Modifying
+	@Query(value = """
+			update studybot.member_days
+			set result = :toResult, result_source = :resultSource, version = version + 1
+			where id = :id and result = :fromResult
+			""", nativeQuery = true)
+	int correctResult(@Param("id") long id, @Param("fromResult") String fromResult, @Param("toResult") String toResult,
+			@Param("resultSource") String resultSource);
+
+	/**
 	 * 센 수를 그 날의 {@code study_day_solves} 행 수로 다시 센다 (S09 만들 것 4). 낙관적 잠금 값도 올린다. 행을 잠근 뒤에 부른다.
 	 *
 	 * @return 고친 행 수
@@ -190,6 +234,26 @@ public interface MemberDayRepository extends JpaRepository<MemberDay, Long> {
 
 		/** 실패로 판정됐는지 ({@code result = 'FAIL'}). 확인 대기 지정(S10)이 본다. */
 		boolean getFailed();
+
+	}
+
+	/** 배정하려고 잠근 멤버 일의 지금 값 ({@link #lockForAssignment}). */
+	interface LockedAssignmentDay extends LockedMemberDay {
+
+		/** 풀이를 받은 시각보다 뒤에 판정됐는지 ({@code judged_at > received_at}). 판정 전이면 거짓이다. */
+		boolean getJudgedAfterReceipt();
+
+	}
+
+	/** 자동 정정하려고 잠근 멤버 일의 판정 결과와 그 판정에 쓰는 값 ({@link #lockJudged}). */
+	interface JudgedMemberDay {
+
+		/** 판정 결과 ({@code JudgmentResult} 이름). 판정 전이면 {@code null}. */
+		@Nullable String getResult();
+
+		int getSolvedCount();
+
+		boolean getExemptionUsed();
 
 	}
 

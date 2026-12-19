@@ -5,6 +5,7 @@ import com.duskafka.studybot.MutableClock;
 import com.duskafka.studybot.github.WebhookTestConfiguration.DatabaseOutage;
 import com.duskafka.studybot.github.WebhookTestConfiguration.RecordingPushHandler;
 import com.duskafka.studybot.github.WebhookTestConfiguration.RecordingStudyDayAssignment;
+import com.duskafka.studybot.github.inbox.InboxProcessor;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -31,6 +32,11 @@ import tools.jackson.databind.json.JsonMapper;
  * 보내고, 수신함 행을 읽는다. 본문은 {@code src/test/resources/github-payloads/}의 샘플이다.
  *
  * <p>테스트끼리 DB를 공유하므로 전달 ID는 테스트마다 새로 만들고({@link #newDeliveryId()}), 수신함은 전달 ID로 찾는다.
+ *
+ * <p>P2부터 수신은 저장만 하고 워커가 처리한다 (S18, 5.3 P2). 테스트에서는 워커 스케줄을 끄고, 보내기 도우미({@link #send})가 응답이
+ * 200·202이면 그 전달의 수신함 행을 워커와 같은 처리({@link InboxProcessor#process})로 한 번 처리한다. 그래서 S06·S08 테스트는 응답 뒤
+ * 처리된 결과를 그대로 본다 (사람이 정함, 2026-12-18 S18 세션 "스케줄 끄고 도우미가 처리"). 처리 전 상태를 보려면
+ * {@link #sendSignedWithoutProcessing}을 쓴다.
  */
 @IntegrationTest
 @Import(WebhookTestConfiguration.class)
@@ -64,6 +70,9 @@ abstract class WebhookTestSupport {
 	@Autowired
 	protected DatabaseOutage databaseOutage;
 
+	@Autowired
+	protected InboxProcessor inboxProcessor;
+
 	@BeforeEach
 	void resetDoubles() {
 		databaseOutage.stop();
@@ -95,8 +104,26 @@ abstract class WebhookTestSupport {
 		return send(event, deliveryId, body, WebhookSigner.sign(body));
 	}
 
-	/** 헤더를 직접 정해서 보낸다. 값이 {@code null}인 헤더는 붙이지 않는다. */
+	/**
+	 * 헤더를 직접 정해서 보낸다. 값이 {@code null}인 헤더는 붙이지 않는다. 응답이 200·202면 그 전달의 수신함 행을 워커처럼 한 번 처리한다
+	 * (머리말).
+	 */
 	MvcTestResult send(@Nullable String event, @Nullable String deliveryId, byte[] body, @Nullable String signature) {
+		MvcTestResult result = sendWithoutProcessing(event, deliveryId, body, signature);
+		int status = result.getResponse().getStatus();
+		if (deliveryId != null && (status == 200 || status == 202)) {
+			inboxRows(deliveryId).forEach(row -> inboxProcessor.process(row.id()));
+		}
+		return result;
+	}
+
+	/** 서명해서 보내기만 하고 수신함 행은 처리하지 않는다 (워커가 처리하기 전 상태를 볼 때, S18). */
+	MvcTestResult sendSignedWithoutProcessing(String event, String deliveryId, byte[] body) {
+		return sendWithoutProcessing(event, deliveryId, body, WebhookSigner.sign(body));
+	}
+
+	private MvcTestResult sendWithoutProcessing(@Nullable String event, @Nullable String deliveryId, byte[] body,
+			@Nullable String signature) {
 		MockMvcRequestBuilder request = mvc.post()
 			.uri(WEBHOOK_URL)
 			.contentType(MediaType.APPLICATION_JSON)
