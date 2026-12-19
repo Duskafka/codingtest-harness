@@ -300,4 +300,35 @@ class AssignmentPlanTest {
 
 	}
 
+	@Nested
+	@DisplayName("S18: 받은 시각보다 늦게 처리한 풀이 (R4 '늦게 처리된 풀이')")
+	class LateProcessing {
+
+		@Test
+		@DisplayName("S18: 유예 안에 받았고 전날이 받은 뒤 실패로 판정됐으면 전날로 배정 (받은 시각에는 전날로 갔을 풀이)")
+		void previousDayFailedAfterReceiptTakesTheSolve() {
+			AssignmentPlan plan = AssignmentPlan.of(defaultStudy(), seoulNov21(0, 29));
+
+			assertThat(plan.decide(new MemberDayState(true, false, 0, true, true))).isEqualTo(NOV_20);
+		}
+
+		@Test
+		@DisplayName("S18: 전날이 받은 뒤 판정됐어도 실패가 아니면(성공·면제) 오늘로 배정")
+		void previousDayJudgedAfterReceiptButNotFailedSendsTheSolveToToday() {
+			AssignmentPlan plan = AssignmentPlan.of(defaultStudy(), seoulNov21(0, 29));
+
+			assertThat(plan.decide(new MemberDayState(true, false, 1, true, false))).as("성공").isEqualTo(NOV_21);
+			assertThat(plan.decide(new MemberDayState(true, true, 0, true, false))).as("면제권 면제").isEqualTo(NOV_21);
+		}
+
+		@Test
+		@DisplayName("S18: 전날이 받기 전에 실패로 판정됐으면 지금 R4대로 오늘로 배정")
+		void previousDayFailedBeforeReceiptSendsTheSolveToToday() {
+			AssignmentPlan plan = AssignmentPlan.of(defaultStudy(), seoulNov21(0, 29));
+
+			assertThat(plan.decide(new MemberDayState(true, false, 0, false, true))).isEqualTo(NOV_21);
+		}
+
+	}
+
 }

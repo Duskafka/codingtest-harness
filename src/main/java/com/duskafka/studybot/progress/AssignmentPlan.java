@@ -16,7 +16,8 @@ import org.jspecify.annotations.Nullable;
  * <li>잠그기 전 ({@link #of}): 시각이 속한 스터디 일 N을 세고, 전날(N−1)이 후보인지 본다. 후보는 바뀌지 않는 조건만으로 정한다:
  * t가 N의 기준 시각부터 N 규칙의 유예 안에 있고, 전날이 이 멤버의 판정 대상(가입·기수, R9)이고, 전날 규칙으로 쉬는 요일이 아니다.</li>
  * <li>전날 멤버 일 행을 잠근 뒤 ({@link #decide}): 아직 판정 전이고, 면제권을 쓰지 않았고, 센 수가 전날 규칙의 목표보다 적으면 전날로,
- * 아니면 N으로 배정한다.</li>
+ * 아니면 N으로 배정한다. 전날이 풀이를 받은 뒤에 판정됐으면(늦게 처리한 풀이) 실패로 판정됐을 때만 전날로, 아니면 N으로 배정한다 (R4
+ * '늦게 처리된 풀이', S18). 실패는 판정할 때 목표 미달·면제권 없음이었다는 뜻이라 받은 시각에는 전날로 갔을 풀이다.</li>
  * </ol>
  *
  * <p>잠글 행은 후보 전날과 N이다 ({@link #rowsToLock}). 전날로 배정하더라도 N을 잠근다. 잠금 순서를 풀이와 상관없이 정해 두기 위해서다
@@ -82,6 +83,9 @@ record AssignmentPlan(long studyId, LocalDate today, @Nullable Long todaySeasonI
 			return this.today;
 		}
 		Objects.requireNonNull(previousDay, "후보 전날이 있으면 잠근 전날 행을 넘겨야 해요");
+		if (previousDay.judgedAfterReceipt()) {
+			return previousDay.failed() ? candidate : this.today;
+		}
 		boolean previousTakesIt = !previousDay.judged() && !previousDay.exemptionUsed()
 				&& previousDay.solvedCount() < this.previousGoal;
 		return previousTakesIt ? candidate : this.today;

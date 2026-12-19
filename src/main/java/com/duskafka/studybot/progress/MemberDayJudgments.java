@@ -1,6 +1,7 @@
 package com.duskafka.studybot.progress;
 
 import com.duskafka.studybot.progress.persistence.MemberDayRepository;
+import com.duskafka.studybot.progress.persistence.MemberDayRepository.JudgedMemberDay;
 import com.duskafka.studybot.progress.persistence.MemberDayRepository.LockedMemberDay;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -23,6 +24,12 @@ public class MemberDayJudgments {
 
 	/** 판정 배치가 정한 결과의 {@code result_source} 값 (data-model '멤버 일 테이블': 값은 S12에서 정함). */
 	public static final String BATCH_SOURCE = "BATCH";
+
+	/**
+	 * 늦게 처리한 풀이로 자동 정정한 결과의 {@code result_source} 값 (R4 '늦게 처리된 풀이', 사람이 정함 2026-12-18 S18 세션 "LATE_SOLVE,
+	 * judged_at 그대로").
+	 */
+	public static final String LATE_SOLVE_SOURCE = "LATE_SOLVE";
 
 	private final MemberDayRepository memberDays;
 
@@ -50,6 +57,35 @@ public class MemberDayJudgments {
 	public boolean record(long memberDayId, JudgmentResult result, long ruleId, @Nullable Long seasonId,
 			Instant judgedAt) {
 		return this.memberDays.recordJudgment(memberDayId, result.name(), BATCH_SOURCE, judgedAt, ruleId, seasonId) == 1;
+	}
+
+	/**
+	 * 판정된 멤버 일 행을 잠그고 판정 결과와 그 판정에 쓰는 값을 읽는다 (늦게 처리한 풀이의 자동 정정, S18). 배정이 이미 잠근 행이다.
+	 *
+	 * @throws IllegalStateException 행이 없거나 판정 전임
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public JudgedDayState lockJudged(long memberDayId) {
+		JudgedMemberDay row = this.memberDays.lockJudged(memberDayId)
+			.orElseThrow(() -> new IllegalStateException("멤버 일 행이 없어요: " + memberDayId));
+		String result = row.getResult();
+		if (result == null) {
+			throw new IllegalStateException("판정 전인 멤버 일이에요: " + memberDayId);
+		}
+		return new JudgedDayState(memberDayId, JudgmentResult.valueOf(result), row.getSolvedCount(),
+				row.getExemptionUsed());
+	}
+
+	/**
+	 * 판정 결과를 고친다. 판정 시각·규칙 버전은 그대로이고 낙관적 잠금 값이 오른다. 결과가 {@code from}일 때만 고친다. {@link #lockJudged}로
+	 * 잠근 뒤 같은 트랜잭션에서 부른다.
+	 *
+	 * @param source 고친 곳 ({@link #LATE_SOLVE_SOURCE})
+	 * @return 고쳤는지
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public boolean correct(long memberDayId, JudgmentResult from, JudgmentResult to, String source) {
+		return this.memberDays.correctResult(memberDayId, from.name(), to.name(), source) == 1;
 	}
 
 }

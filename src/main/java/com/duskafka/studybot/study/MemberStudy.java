@@ -48,12 +48,19 @@ public record MemberStudy(long studyId, LocalDate judgedFrom, RuleVersionCalenda
 	 * @param seasonId 기수 행 ID ({@code seasons.id})
 	 * @param startDay 시작일
 	 * @param endDay 마지막 날
+	 * @param settled 정산이 확정됐는지 ({@code CLOSED}, R13). 확정된 기수의 판정은 늦게 처리한 풀이로 고치지 않는다 (R4 '늦게 처리된
+	 * 풀이', S18)
 	 */
-	public record SeasonPeriod(long seasonId, LocalDate startDay, LocalDate endDay) {
+	public record SeasonPeriod(long seasonId, LocalDate startDay, LocalDate endDay, boolean settled) {
 
 		public SeasonPeriod {
 			Objects.requireNonNull(startDay, "startDay");
 			Objects.requireNonNull(endDay, "endDay");
+		}
+
+		/** 정산 확정을 보지 않는 곳(현황, 면제권 한도)이 쓰는 기간. */
+		public SeasonPeriod(long seasonId, LocalDate startDay, LocalDate endDay) {
+			this(seasonId, startDay, endDay, false);
 		}
 
 		boolean contains(LocalDate day) {
@@ -117,6 +124,12 @@ public record MemberStudy(long studyId, LocalDate judgedFrom, RuleVersionCalenda
 			}
 		}
 		return null;
+	}
+
+	/** 그 스터디 일을 담은 기수의 정산이 확정됐는지 ({@code CLOSED}, R13). 기수 밖인 날이면 거짓이다. */
+	public boolean isSettledOn(LocalDate studyDay) {
+		SeasonPeriod season = seasonOn(studyDay);
+		return season != null && season.settled();
 	}
 
 	/**
