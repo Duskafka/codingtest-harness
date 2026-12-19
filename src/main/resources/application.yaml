@@ -93,7 +93,8 @@ studybot:
     retention:
       cron: "0 41 * * * *"
     # 수신함 워커 (S18, processes 5.3 P2). github.inbox.InboxSchedule, InboxProperties
-    # 1초마다 처리할 행을 10개까지 처리한다. FOR UPDATE SKIP LOCKED라 ShedLock 없음. "-"면 끈다(Spring 비활성 cron).
+    # 1초마다 돌고, 처리할 행을 10개씩 묶어 묶음이 꽉 차는 동안 이어서 처리한다. FOR NO KEY UPDATE SKIP LOCKED라 ShedLock 없음.
+    # "-"면 끈다(Spring 비활성 cron).
     # 실패하면 30초·1분·2분·4분·8분 뒤 다시 시도하고, 6번째 실패에 DEAD가 된다(ERROR 로그와 지표 studybot.webhook.inbox.dead).
     inbox:
       cron: "* * * * * *"

@@ -210,6 +210,25 @@ class InboxWorkerIntegrationTest extends WebhookTestSupport {
 		});
 	}
 
+	@Test
+	@DisplayName("S18: 처리할 행이 한 묶음(10행)보다 많으면 한 번 돌 때 묶음이 꽉 차는 동안 다음 묶음을 이어서 처리한다 (측정 뒤 사람이 정함, 2026-12-19)")
+	void drainTakesTheNextBatchWhileBatchesAreFull() {
+		clock.setInstant(T0);
+		List<String> deliveries = new ArrayList<>();
+		for (int i = 0; i < 15; i++) {
+			String delivery = newDeliveryId();
+			deliveries.add(delivery);
+			sendSignedWithoutProcessing("push", delivery, PUSH);
+		}
+
+		worker.drain();
+
+		assertThat(deliveries).allSatisfy(delivery -> {
+			assertThat(onlyInboxRow(delivery).status()).isEqualTo("PROCESSED");
+			assertThat(pushCallsFor(delivery)).hasSize(1);
+		});
+	}
+
 	// --- 처리 중 재시작 ---
 
 	@Test
