@@ -38,7 +38,7 @@ S18 이 세션에서 사람이 정한 것 (2026-12-18, 선택지 모두 Recommen
 **C** (구현함). 결정적인 이유는 둘이에요.
 
 1. **실패한 풀이를 잃지 않아요.** P1에서 첫 시도에 실패한 10%는 관리자가 손대기 전까지 세어지지 않았어요. GitHub가 다시 보내지 않기 때문이에요. P2는 그 50건을 모두 자동으로 다시 시도해 500건을 다 셌어요. 6장 ①의 '놓치지 않고 한 번만 처리'에 맞는 쪽이에요.
-2. **처리 지연이 판정에 닿지 않아요.** C의 처리 지연(몰렸을 때 p95 약 4초)은 판정 시각(유예가 끝나고 10분 뒤, R9)보다 훨씬 짧아요. 더 늦게 처리돼도 R4 '늦게 처리된 풀이'가 그날을 고쳐요.
+2. **처리 지연이 판정에 닿지 않아요.** C의 처리 지연(몰렸을 때 p95 약 4초, 백오프 기준 1초로 잰 값. 운영값 30초에서 일시 실패한 행은 30초를 더 기다려요)은 판정 시각(유예가 끝나고 10분 뒤, R9)보다 훨씬 짧아요. 더 늦게 처리돼도 R4 '늦게 처리된 풀이'가 그날을 고쳐요.
 
 B 대신 C인 이유: B는 몰릴 때 줄이 초당 10행씩만 줄어요. 측정을 본 뒤 사람이 C로 정했어요 (2026-12-19 S18 세션 "꽉 차면 다음 묶음").
 
@@ -54,6 +54,7 @@ A를 고르면 S18을 되돌려요. 그러면 일시 실패는 관리자 재처�
 
 - **실험:** `docs/experiments/S18-inbox-worker.md`.
   - 조건: push 500건, 동시 8, 멤버 50명, 10%는 첫 시도 실패, 실제 HTTP와 실제 시계, vCPU 4 컨테이너 한 대.
+  - P2는 실험에서만 백오프 기준을 1초로 뒀어요. 운영 기본은 30초라, 일시 실패한 행의 처리 지연은 적어도 30초가 돼요. 이 실험처럼 10%가 실패하면 운영값에서는 처리 지연 p95도 30초대가 될 거예요 (재지 않은 추정). 그래도 판정 여유(유예가 끝나고 10분)보다 짧아요.
   - 코드마다 3번 돌렸고, 값은 실행 사이의 범위예요.
 
 | | 응답 p95 | 처리 지연 p95 | 다 처리할 때까지 | 끝난 뒤 실패 | 센 풀이 |
@@ -64,8 +65,9 @@ A를 고르면 S18을 되돌려요. 그러면 일시 실패는 관리자 재처�
 
 - **공식 문서:**
   - PostgreSQL 17 행 잠금과 `SKIP LOCKED`: https://www.postgresql.org/docs/17/sql-select.html#SQL-FOR-UPDATE-SHARE, https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-ROWS
-  - Spring Framework `@Scheduled` cron (작업이 끝난 뒤 다음 실행): https://docs.spring.io/spring-framework/reference/integration/scheduling.html
-  - Micrometer Timer 백분위수: https://docs.micrometer.io/micrometer/reference/concepts/timers.html
+  - Spring Framework 스케줄링: https://docs.spring.io/spring-framework/reference/integration/scheduling.html
+  - cron 트리거는 앞 실행이 끝난 시각으로 다음 실행을 정해 겹쳐 돌지 않음 ("overlapping executions won't occur"): https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/scheduling/support/CronTrigger.html#nextExecution(org.springframework.scheduling.TriggerContext). `@Scheduled(cron)`은 이 트리거로 등록돼요 (이 빌드의 spring-context 7.0.11 `ScheduledAnnotationBeanPostProcessor`가 `new CronTrigger(...)`로 `CronTask`를 만듦, `javap`로 확인)
+  - Micrometer 백분위수(`publishPercentiles`): https://docs.micrometer.io/micrometer/reference/concepts/histogram-quantiles.html
 - **GitHub가 실패한 전달을 다시 보내지 않음:** architecture 6장 ① [S33][S34].
 - **추측:** 실제 스터디의 push 빈도(멤버 수십 명, 하루 몇 번)에서는 줄이 거의 생기지 않을 거예요. 운영 데이터로 확인해야 해요.
 

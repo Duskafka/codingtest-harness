@@ -133,8 +133,9 @@ public record MemberStudy(long studyId, LocalDate judgedFrom, RuleVersionCalenda
 	}
 
 	/**
-	 * 이 멤버를 그 스터디 일에 판정하는지 (R9 '판정 대상'): 판정 시작일({@code judgedFrom}) 이후이고 기수 안인 날. 탈퇴하지 않은 멤버십만
-	 * 다루므로 탈퇴한 날은 보지 않는다 ({@link MemberStudies}). 쉬는 요일도 판정은 하므로(면제) 여기서 보지 않는다.
+	 * 이 멤버를 그 스터디 일에 판정하는지 (R9 '판정 대상'): 판정 시작일({@code judgedFrom}) 이후이고 기수 안인 날. 탈퇴한 날은 보지 않는다:
+	 * 배정에 쓰는 멤버십은 탈퇴하지 않았거나({@link MemberStudies#activeStudiesOf}) 풀이를 받은 시각에 아직 탈퇴하기 전이라
+	 * ({@link MemberStudies#studiesAt}) 배정할 날이 탈퇴한 날을 넘지 않는다. 쉬는 요일도 판정은 하므로(면제) 여기서 보지 않는다.
 	 */
 	public boolean isJudgedOn(LocalDate studyDay) {
 		return !studyDay.isBefore(this.judgedFrom) && seasonIdOn(studyDay) != null;

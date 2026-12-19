@@ -90,7 +90,8 @@ class LatePushProcessingIntegrationTest extends WebhookTestSupport {
 		assertThat(corrected.resultSource()).isEqualTo("LATE_SOLVE");
 		assertThat(corrected.judgedAt()).as("판정 시각은 그대로").isEqualTo(JUDGE_AT);
 		assertThat(corrected.solvedCount()).isEqualTo(1);
-		assertThat(corrected.version()).as("이의 결정과 겹치면 409가 되게 버전을 올린다 (5.12)").isGreaterThan(judged.version());
+		assertThat(corrected.version()).as("이의 결정과 겹치면 409가 되게 버전을 올린다 (5.12): 센 수 다시 세기 +1, 정정 +1")
+			.isEqualTo(judged.version() + 2);
 		assertThat(daysOf(pusher)).containsExactly(NOV_20);
 	}
 
