@@ -6,6 +6,7 @@
 - 한 일: #101 스펙 변경 제안 1~10 반영. api.md 4.4·5.17 P2 관리자 재처리(FAILED·DEAD, 같은 요청), 5.3 P2 워커 그림(ID 고르기 → 행마다 `FOR NO KEY UPDATE SKIP LOCKED`, 꽉 차면 다음 묶음)·상태도 정리·처리 순서 5(인정 시각 멤버십, 받은 뒤 닫힌 스터디 제외), 5.5 배정 대상·잠금 순서(기수 행 `FOR SHARE`), architecture 4.2 결정 015 줄, data-model `LATE_SOLVE`·`judged_at` 그대로, metrics 10.2 처리 지연은 워커 처리만, 부록 D `recordSolve`, R4(판정하지 않는 날은 확정 기수여도 셈, 받은 뒤 닫힌 스터디 제외), S18 만들 것 2·8. 결정 제안서 014(C)·015(A)의 '결정'을 받아 적고 확정, 015 본문을 리뷰 반영·2026-12-20 결정에 맞춤, 결정 대장 목록·ADR-005 줄. S23 '판단 기록이 필요한 곳'에 받은 뒤 닫힌 스터디의 늦은 풀이(열린 질문 2). 전체 기록이 16개가 되어 가장 오래된 전체 기록(#82)을 한 줄로 줄임
 - 상태: 문서만 바꿈(빌드 확인 안 함, CI가 돎). 바꾼 Mermaid 그림 4개 parse·render 통과. spec-reviewer '수정 필요' 필수 1개(부록 D `planStudyDay` 가입일 주석)는 고침, 참고 지적은 고치거나 PR 본문에 출처를 적음
 - 사람이 정한 것 (2026-12-20, PR #101 병합 뒤 지시 "Start spec docs PR" 뒤 세션 선택지, 모두 Recommended): 범위 "All 10", 결정 제안서 "Record and confirm", 열린 질문 "S23 only"(정정 알림을 S22와 함께 정할지는 이 PR 열린 질문으로), 브랜치 "docs/s18-inbox-spec-changes"
+- 리뷰 반영 (CodeRabbit Minor 5개, 사람 지시 "Watch PR 102" 2026-12-20, 뒤 세션 선택지 "Push now"·"Add it here"): 5.3 상태도는 원본 정리가 `payload`만 비우고 워커가 잡을 때 `DEAD`, 멤버십 식에 `left_at`이 없는 현재 멤버, S18 만들 것 5에 정한 계약 안내, S18 수용 기준에 판정하지 않는 날 예외, 부록 D `assignStudyDay`·`recordSolve`에 늦은 풀이 정정 경로(PR #100부터 빈 곳)
 - 다음: 이 PR 병합(사람) → S19 누락 복구
 - 막힌 것: 없음
 - PR: #102

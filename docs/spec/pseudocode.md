@@ -18,9 +18,11 @@ planStudyDay(study, user, t):                      -- 잠그기 전: 바뀌지 �
         return plan(N, candidate = prev)
     return plan(N, candidate = none)
 
-assignStudyDay(plan, md):                          -- 잠근 뒤: md는 잠근 후보 전날 행
-    if plan.candidate
-       and md.result is null
+assignStudyDay(plan, md, receivedAt):              -- 잠근 뒤: md는 잠근 후보 전날 행
+    if plan.candidate is none: return plan.N
+    if md.judgedAt > receivedAt:                   -- P2 늦게 처리된 풀이: 받은 뒤 판정된 전날은 실패일 때만 (R4)
+        return md.result == FAIL ? plan.candidate : plan.N
+    if md.result is null
        and md.exemptionUsedAt is null
        and md.solvedCount < rule(plan.candidate).dailyGoal:
         return plan.candidate
@@ -29,16 +31,26 @@ assignStudyDay(plan, md):                          -- 잠근 뒤: md는 잠근 �
 recordSolve(user, problem, receivedAt, source):    -- push·누락 복구. 수동 인증은 이 길을 쓰지 않고 그 스터디의 고른 날에만 센다 (R7)
     solve = insert solve_records(...) on conflict do nothing
     if solve was duplicate: return
-    plans = [planStudyDay(study, user, receivedAt) for study in activeStudiesAt(user, receivedAt)]   -- 인정 시각에 멤버였던(joined_at <= t < left_at) 활성 스터디. 받은 뒤 닫힌 스터디는 빠짐 (R4·R14, 5.5 '배정 대상')
+    plans = [planStudyDay(study, user, receivedAt) for study in activeStudiesAt(user, receivedAt)]   -- 인정 시각에 멤버였던(joined_at <= t, left_at이 없거나 t < left_at) 활성 스터디. 받은 뒤 닫힌 스터디는 빠짐 (R4·R14, 5.5 '배정 대상')
     rows = 모든 plan의 (후보 전날, N) 행, (스터디 일, 스터디 ID) 순서로 정렬               -- 결정 제안서 007
     for row in rows:                               -- 한 트랜잭션(풀이들의 인정 시각이 같음), 전날로 배정해도 N 행을 잠금
         locked[row] = lockMemberDay(row.study, user, row.day)   -- INSERT ON CONFLICT DO NOTHING + SELECT FOR UPDATE
     for plan in plans:
         md = plan.candidate ? locked[(plan.study, plan.candidate)] : none
-        day = assignStudyDay(plan, md)
+        day = assignStudyDay(plan, md, receivedAt)
+        target = locked[(plan.study, day)]
+        correcting = target.judgedAt > receivedAt  -- P2 늦게 처리된 풀이: 배정한 날이 받은 뒤 판정됨 (R4). 판정하지 않는 날은 거짓이라 확정 기수여도 셈
+        if correcting
+           and (seasonOf(plan.study, day).status == CLOSED                 -- 잠그기 전에 읽은 기수 상태
+                or lockSeasonForShare(plan.study, day).status == CLOSED):  -- 멤버 일을 모두 잠근 뒤 기수 행 FOR SHARE로 다시 봄 (5.5 '잠금 순서')
+            continue                               -- 정산이 확정된 기수의 판정은 고치지 않고, 이 스터디에서는 세지 않음 (R4)
         if insert study_day_solves(plan.study, user, day, problem) on conflict do nothing:
             member_days.solvedCount = count(study_day_solves where study, user, day)
+            if correcting:
+                rejudge(target)                    -- judgment가 구현한 LateSolveRejudgment, 같은 트랜잭션 (결정 015). R9로 다시 판정해 결과가 바뀌면 result_source = LATE_SOLVE, judged_at 그대로, version + 1
 ```
+
+`assignStudyDay`의 늦은 풀이 줄과 `recordSolve`의 정정 경로는 S18 PR #101 구현(`StudyDayAssigner`, `AssignmentPlan#decide`)대로예요 (R4 '늦게 처리된 풀이' 사람이 정함 2026-12-17·18·20, 의사코드 반영은 사람이 정함 2026-12-20 PR #102 CodeRabbit 리뷰 뒤 세션 선택지 "Add it here").
 
 ## push 웹훅 처리 (5.3)
 
