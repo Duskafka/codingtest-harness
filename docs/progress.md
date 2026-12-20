@@ -8,7 +8,7 @@
 - 사람이 정한 것 (2026-12-20, PR #101 병합 뒤 지시 "Start spec docs PR" 뒤 세션 선택지, 모두 Recommended): 범위 "All 10", 결정 제안서 "Record and confirm", 열린 질문 "S23 only"(정정 알림을 S22와 함께 정할지는 이 PR 열린 질문으로), 브랜치 "docs/s18-inbox-spec-changes"
 - 다음: 이 PR 병합(사람) → S19 누락 복구
 - 막힌 것: 없음
-- PR: (열면 채움)
+- PR: #102
 
 ## 2026-12-19 S18 inbox 워커와 DEAD (세션 1/1, S18 완료)
 - 한 일: 수신은 저장만(202)하고 워커가 1초마다 `FOR NO KEY UPDATE SKIP LOCKED`로 처리, 묶음 10행이 꽉 차는 동안 이어서 처리. 실패는 30초·1분·2분·4분·8분 백오프, 6번째 실패에 DEAD(커밋 뒤 ERROR 로그 1줄·카운터). 관리자 재처리는 FAILED·DEAD를 같은 요청에서. 지표(지연 타이머, 결과·실패·DEAD 카운터, 상태별 게이지). 늦게 처리된 풀이는 받은 시각 멤버십·받은 시각으로 배정하고 그 사이 판정된 날을 다시 판정(`LATE_SOLVE`, judged_at 그대로, version+1, 정산 확정 기수 제외, progress `LateSolveRejudgment`를 judgment가 구현). P1/P2 측정 실험(`./gradlew experiment`), `docs/experiments/S18-inbox-worker.md`, 결정 제안서 014(ADR-005)·015(정정 모듈 경계), webhook-replay 런북 P2. T8 기대값·이름 변경, 계정 삭제 레이스 테스트 2개에 워커 처리 호출
