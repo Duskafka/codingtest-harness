@@ -286,6 +286,28 @@ class LateSolveCorrectionIntegrationTest {
 		assertThat(rows.studyDaySolves(member.study.studyId(), member.userId)).as("오늘로도 보내지 않는다").isEmpty();
 	}
 
+	@Test
+	@DisplayName("S18: 정산이 확정된 기수라도 판정하지 않는 날(가입 당일)에 받은 풀이는 늦게 처리해도 R4대로 그날 센다 (사람이 정함 2026-12-20)")
+	void lateSolveOnUnjudgedDayInSettledSeasonIsCounted() {
+		long userId = rows.newUser("s18-settled-joining-day");
+		long studyId = rows.newStudy(SEOUL);
+		rows.addRule(studyId, NOV_1, 1, LocalTime.MIDNIGHT, 30, "");
+		long seasonId = rows.addSeason(studyId, 1, NOV_1, NOV_28);
+		rows.join(studyId, userId, seoul(NOV_20, 10, 0), NOV_21);
+		jdbc.sql("update studybot.seasons set status = 'CLOSED', settling_started_at = :settlingStartedAt where id = :id")
+			.param("settlingStartedAt", java.sql.Timestamp.from(seoul(NOV_28.plusDays(1), 0, 40)))
+			.param("id", seasonId)
+			.update();
+		Instant receivedAt = seoul(NOV_20, 15, 0);
+		long solveId = rows.solve(userId, "BOJ", "1000", receivedAt);
+
+		assign(solveId, userId, "1000", receivedAt, seoul(NOV_28.plusDays(5), 12, 0));
+
+		assertThat(rows.studyDaySolves(studyId, userId)).extracting(StudyDaySolveRow::studyDay).containsExactly(NOV_20);
+		assertThat(rows.solvedCount(studyId, userId, NOV_20)).isEqualTo(1);
+		assertThat(judgments.judged(studyId, userId, NOV_20).orElseThrow().result()).as("판정하지 않는 날").isNull();
+	}
+
 	// --- 받은 시각의 멤버십 ---
 
 	@Test
