@@ -48,12 +48,19 @@ public record MemberStudy(long studyId, LocalDate judgedFrom, RuleVersionCalenda
 	 * @param seasonId 기수 행 ID ({@code seasons.id})
 	 * @param startDay 시작일
 	 * @param endDay 마지막 날
+	 * @param settled 정산이 확정됐는지 ({@code CLOSED}, R13). 확정된 기수의 판정은 늦게 처리한 풀이로 고치지 않는다 (R4 '늦게 처리된
+	 * 풀이', S18)
 	 */
-	public record SeasonPeriod(long seasonId, LocalDate startDay, LocalDate endDay) {
+	public record SeasonPeriod(long seasonId, LocalDate startDay, LocalDate endDay, boolean settled) {
 
 		public SeasonPeriod {
 			Objects.requireNonNull(startDay, "startDay");
 			Objects.requireNonNull(endDay, "endDay");
+		}
+
+		/** 정산 확정을 보지 않는 곳(현황, 면제권 한도)이 쓰는 기간. */
+		public SeasonPeriod(long seasonId, LocalDate startDay, LocalDate endDay) {
+			this(seasonId, startDay, endDay, false);
 		}
 
 		boolean contains(LocalDate day) {
@@ -119,9 +126,16 @@ public record MemberStudy(long studyId, LocalDate judgedFrom, RuleVersionCalenda
 		return null;
 	}
 
+	/** 그 스터디 일을 담은 기수의 정산이 확정됐는지 ({@code CLOSED}, R13). 기수 밖인 날이면 거짓이다. */
+	public boolean isSettledOn(LocalDate studyDay) {
+		SeasonPeriod season = seasonOn(studyDay);
+		return season != null && season.settled();
+	}
+
 	/**
-	 * 이 멤버를 그 스터디 일에 판정하는지 (R9 '판정 대상'): 판정 시작일({@code judgedFrom}) 이후이고 기수 안인 날. 탈퇴하지 않은 멤버십만
-	 * 다루므로 탈퇴한 날은 보지 않는다 ({@link MemberStudies}). 쉬는 요일도 판정은 하므로(면제) 여기서 보지 않는다.
+	 * 이 멤버를 그 스터디 일에 판정하는지 (R9 '판정 대상'): 판정 시작일({@code judgedFrom}) 이후이고 기수 안인 날. 탈퇴한 날은 보지 않는다:
+	 * 배정에 쓰는 멤버십은 탈퇴하지 않았거나({@link MemberStudies#activeStudiesOf}) 풀이를 받은 시각에 아직 탈퇴하기 전이라
+	 * ({@link MemberStudies#studiesAt}) 배정할 날이 탈퇴한 날을 넘지 않는다. 쉬는 요일도 판정은 하므로(면제) 여기서 보지 않는다.
 	 */
 	public boolean isJudgedOn(LocalDate studyDay) {
 		return !studyDay.isBefore(this.judgedFrom) && seasonIdOn(studyDay) != null;

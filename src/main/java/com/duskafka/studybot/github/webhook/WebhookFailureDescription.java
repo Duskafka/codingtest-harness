@@ -20,7 +20,7 @@ import java.util.Set;
  * <li>{@link WebhookHandlingException}이면 그 메시지를 붙인다. 처리기가 남겨도 된다고 준 문장이다.</li>
  * </ul>
  */
-final class WebhookFailureDescription {
+public final class WebhookFailureDescription {
 
 	static final int MAX_DEPTH = 5;
 
@@ -29,7 +29,7 @@ final class WebhookFailureDescription {
 	private WebhookFailureDescription() {
 	}
 
-	static String of(Throwable failure) {
+	public static String of(Throwable failure) {
 		List<String> parts = new ArrayList<>();
 		Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
 		Throwable current = failure;

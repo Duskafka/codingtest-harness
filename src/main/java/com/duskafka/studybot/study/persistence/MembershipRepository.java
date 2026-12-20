@@ -80,6 +80,18 @@ public interface MembershipRepository extends JpaRepository<Membership, Long> {
 	List<Membership> findActiveInActiveStudies(@Param("userId") long userId);
 
 	/**
+	 * 그 시각에 유효했던 사용자의 멤버십 중 활성 스터디의 것 ({@code joined_at <= t < left_at}), 스터디 ID 순서 (늦게 처리한 풀이의 배정,
+	 * R4, S18). 한 시각에 한 스터디의 멤버십은 하나다: 탈퇴한 시각 이후에만 다시 가입한다.
+	 */
+	@Query("""
+			select m from Membership m join Study s on s.id = m.studyId
+			where m.userId = :userId and m.joinedAt <= :at and (m.leftAt is null or m.leftAt > :at)
+				and s.status = com.duskafka.studybot.study.persistence.StudyStatus.ACTIVE
+			order by m.studyId
+			""")
+	List<Membership> findInActiveStudiesAt(@Param("userId") long userId, @Param("at") Instant at);
+
+	/**
 	 * 이 사용자가 탈퇴하지 않은 스터디의 ID. 스터디 상태와 상관없다. 스터디 ID 순서라, 여러 스터디 행을 차례로 잠글 때(계정 삭제) 늘 같은
 	 * 순서가 된다.
 	 */

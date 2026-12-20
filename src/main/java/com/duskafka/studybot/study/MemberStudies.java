@@ -8,11 +8,14 @@ import com.duskafka.studybot.study.persistence.Study;
 import com.duskafka.studybot.study.persistence.StudyRepository;
 import com.duskafka.studybot.study.persistence.StudyRule;
 import com.duskafka.studybot.study.persistence.StudyRuleRepository;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -38,6 +41,32 @@ public class MemberStudies {
 	@Transactional(readOnly = true)
 	public List<MemberStudy> activeStudiesOf(long userId) {
 		return this.membershipRepository.findActiveInActiveStudies(userId).stream().map(this::toMemberStudy).toList();
+	}
+
+	/**
+	 * 풀이를 받은 시각에 사용자가 멤버였던 활성 스터디 ({@code joined_at <= t < left_at}). 늦게 처리한 풀이도 받은 시각의 멤버십으로
+	 * 센다: 받은 뒤 탈퇴했어도 세고, 받은 뒤 가입한 스터디에는 세지 않는다 (R4 '늦게 처리된 풀이', 사람이 정함 2026-12-18 PR #100, S18).
+	 * 스터디 ID 순서다.
+	 *
+	 * <p>스터디 상태는 지금 상태로 본다. 받은 뒤 닫힌 스터디에는 세지 않는다 ({@link #activeStudiesOf}와 같다).
+	 */
+	@Transactional(readOnly = true)
+	public List<MemberStudy> studiesAt(long userId, Instant receivedAt) {
+		return this.membershipRepository.findInActiveStudiesAt(userId, receivedAt)
+			.stream()
+			.map(this::toMemberStudy)
+			.toList();
+	}
+
+	/**
+	 * 그 스터디 일을 담은 기수의 정산이 확정됐는지({@code CLOSED}, R13) 기수 행을 {@code FOR SHARE}로 잠그고 본다. 늦게 처리한 풀이로
+	 * 판정을 고치기 직전에 부른다 (R4 '늦게 처리된 풀이'). {@link MemberStudy#isSettledOn}은 배정 앞에서 읽은 값이라 멤버 일 잠금을
+	 * 기다리는 사이 정산이 확정됐을 수 있다. 잠근 뒤에는 정산 확정이 부르는 쪽 트랜잭션이 끝날 때까지 기다린다. 기수 밖인 날이면 거짓이다.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public boolean lockSettledOn(MemberStudy study, LocalDate studyDay) {
+		Long seasonId = study.seasonIdOn(studyDay);
+		return seasonId != null && this.seasonRepository.lockSettled(seasonId).orElse(false);
 	}
 
 	/**
@@ -74,7 +103,8 @@ public class MemberStudies {
 			.toList();
 		List<MemberStudy.SeasonPeriod> seasons = this.seasonRepository.findByStudyIdOrderBySeqAsc(studyId)
 			.stream()
-			.map(season -> new MemberStudy.SeasonPeriod(season.getId(), season.getStartDay(), season.getEndDay()))
+			.map(season -> new MemberStudy.SeasonPeriod(season.getId(), season.getStartDay(), season.getEndDay(),
+					season.getStatus() == SeasonStatus.CLOSED))
 			.toList();
 		return new MemberStudy(studyId, membership.getJudgedFrom(), calendar, goals, seasons);
 	}
