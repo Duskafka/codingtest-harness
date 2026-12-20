@@ -13,7 +13,7 @@ planStudyDay(study, user, t):                      -- 잠그기 전: 바뀌지 �
     N = cal.studyDayOf(t)
     prev = N - 1
     if cal.isInGrace(t)                            -- startOf(N) + rule(N).grace
-       and cal.isJudgeTarget(user, prev)           -- 가입·기수. 가입일은 배정할 때의 멤버십 (R14)
+       and cal.isJudgeTarget(user, prev)           -- 가입·기수. 가입일은 배정에 쓰는 멤버십 (recordSolve는 인정 시각의 것, 5.5 '배정 대상')
        and not isRestDay(rule(prev), prev):
         return plan(N, candidate = prev)
     return plan(N, candidate = none)
@@ -29,7 +29,7 @@ assignStudyDay(plan, md):                          -- 잠근 뒤: md는 잠근 �
 recordSolve(user, problem, receivedAt, source):    -- push·누락 복구. 수동 인증은 이 길을 쓰지 않고 그 스터디의 고른 날에만 센다 (R7)
     solve = insert solve_records(...) on conflict do nothing
     if solve was duplicate: return
-    plans = [planStudyDay(study, user, receivedAt) for study in activeStudiesOf(user)]   -- 배정할 때 탈퇴하지 않은 멤버십 (R14)
+    plans = [planStudyDay(study, user, receivedAt) for study in activeStudiesAt(user, receivedAt)]   -- 인정 시각에 멤버였던(joined_at <= t < left_at) 활성 스터디. 받은 뒤 닫힌 스터디는 빠짐 (R4·R14, 5.5 '배정 대상')
     rows = 모든 plan의 (후보 전날, N) 행, (스터디 일, 스터디 ID) 순서로 정렬               -- 결정 제안서 007
     for row in rows:                               -- 한 트랜잭션(풀이들의 인정 시각이 같음), 전날로 배정해도 N 행을 잠금
         locked[row] = lockMemberDay(row.study, user, row.day)   -- INSERT ON CONFLICT DO NOTHING + SELECT FOR UPDATE

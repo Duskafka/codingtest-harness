@@ -145,6 +145,7 @@
     - 다른 활성 멤버가 있는 스터디의 방장이면 409 `OWNS_STUDY`와 그 스터디들의 `studyIds`예요. 다른 활성 멤버가 없는 스터디의 방장(혼자 쓰기 포함)은 그 스터디에서도 탈퇴해요 (R14, 사람이 정함 2026-11-29).
 - **관리자 도구 (`/admin/**`, 5.17, S15):** 로그인하지 않았으면 401, 허용 목록에 없으면 403이에요. 상태를 바꾸는 요청은 다른 요청처럼 CSRF 토큰이 필요해요 (결정 012). 아래 요청·응답은 S15 PR #39에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함 2026-11-29).
     - 다시 처리: `{inboxId, status, attempts, lastError}`. 없는 행 404, 실패한 행이 아니면 409 `INBOX_NOT_FAILED`, 원본을 지웠으면(14일) 409 `INBOX_PAYLOAD_PURGED`.
+        - P2 (S18): 대상은 `FAILED`·`DEAD` 행이고, 같은 요청 안에서 처리해요. 응답은 처리한 결과라 `status`에 `DEAD`가 나올 수 있어요. 409 `INBOX_NOT_FAILED`의 뜻은 '`FAILED`·`DEAD`가 아님'이고 이름은 그대로예요 (같은 요청에서 처리는 사람이 정함 2026-12-18 S18 세션 "같은 요청에서 처리". 응답 모양은 PR #101 판단 기록 1, 사람이 스펙 반영을 정함 2026-12-20). 처리 세부는 5.17 P2예요.
     - 다시 판정: `{studyId, studyDay, judged, alreadyJudged, failed}`. 결과가 있는 멤버 일은 건너뛰어요. 없는 스터디 404, 판정 배치가 아직 오지 않은 날 409 `DAY_NOT_JUDGED_YET`, 날짜 형식(yyyy-MM-dd)이 틀리면 400.
     - 다시 분석: 본문 `{"parserVersionBelow": N}`, 응답 `{parserVersion, examined, identified, unchanged, skipped}`. N이 1보다 작거나 지금 파서 버전보다 크거나 없으면 400.
     - 알림 조회: `{counts: {상태: 수}, items: [...], page, size, totalElements}`. 상태별 수는 상태 거르기만 빼고 세요. 내용(payload)과 중복 방지 키는 담지 않아요. 최근 것부터, size는 1~100.

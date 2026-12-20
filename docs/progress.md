@@ -2,6 +2,14 @@
 
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
+## 2026-12-20 S18 PR #101 스펙 변경 제안 반영과 결정 014·015 확정 (docs PR, 단계 진행 아님)
+- 한 일: #101 스펙 변경 제안 1~10 반영. api.md 4.4·5.17 P2 관리자 재처리(FAILED·DEAD, 같은 요청), 5.3 P2 워커 그림(ID 고르기 → 행마다 `FOR NO KEY UPDATE SKIP LOCKED`, 꽉 차면 다음 묶음)·상태도 정리·처리 순서 5(인정 시각 멤버십, 받은 뒤 닫힌 스터디 제외), 5.5 배정 대상·잠금 순서(기수 행 `FOR SHARE`), architecture 4.2 결정 015 줄, data-model `LATE_SOLVE`·`judged_at` 그대로, metrics 10.2 처리 지연은 워커 처리만, 부록 D `recordSolve`, R4(판정하지 않는 날은 확정 기수여도 셈, 받은 뒤 닫힌 스터디 제외), S18 만들 것 2·8. 결정 제안서 014(C)·015(A)의 '결정'을 받아 적고 확정, 015 본문을 리뷰 반영·2026-12-20 결정에 맞춤, 결정 대장 목록·ADR-005 줄. S23 '판단 기록이 필요한 곳'에 받은 뒤 닫힌 스터디의 늦은 풀이(열린 질문 2). 전체 기록이 16개가 되어 가장 오래된 전체 기록(#82)을 한 줄로 줄임
+- 상태: 문서만 바꿈(빌드 확인 안 함, CI가 돎). 바꾼 Mermaid 그림 4개 parse·render 통과. spec-reviewer '수정 필요' 필수 1개(부록 D `planStudyDay` 가입일 주석)는 고침, 참고 지적은 고치거나 PR 본문에 출처를 적음
+- 사람이 정한 것 (2026-12-20, PR #101 병합 뒤 지시 "Start spec docs PR" 뒤 세션 선택지, 모두 Recommended): 범위 "All 10", 결정 제안서 "Record and confirm", 열린 질문 "S23 only"(정정 알림을 S22와 함께 정할지는 이 PR 열린 질문으로), 브랜치 "docs/s18-inbox-spec-changes"
+- 다음: 이 PR 병합(사람) → S19 누락 복구
+- 막힌 것: 없음
+- PR: (열면 채움)
+
 ## 2026-12-19 S18 inbox 워커와 DEAD (세션 1/1, S18 완료)
 - 한 일: 수신은 저장만(202)하고 워커가 1초마다 `FOR NO KEY UPDATE SKIP LOCKED`로 처리, 묶음 10행이 꽉 차는 동안 이어서 처리. 실패는 30초·1분·2분·4분·8분 백오프, 6번째 실패에 DEAD(커밋 뒤 ERROR 로그 1줄·카운터). 관리자 재처리는 FAILED·DEAD를 같은 요청에서. 지표(지연 타이머, 결과·실패·DEAD 카운터, 상태별 게이지). 늦게 처리된 풀이는 받은 시각 멤버십·받은 시각으로 배정하고 그 사이 판정된 날을 다시 판정(`LATE_SOLVE`, judged_at 그대로, version+1, 정산 확정 기수 제외, progress `LateSolveRejudgment`를 judgment가 구현). P1/P2 측정 실험(`./gradlew experiment`), `docs/experiments/S18-inbox-worker.md`, 결정 제안서 014(ADR-005)·015(정정 모듈 경계), webhook-replay 런북 P2. T8 기대값·이름 변경, 계정 삭제 레이스 테스트 2개에 워커 처리 호출
 - 상태: 빌드 통과(1069개, master 1030개). 새 테스트는 구현 전 실패 확인. github·progress·T8 테스트 3번 되풀이 통과. 측정(push 500건, 10% 첫 시도 실패): P1 응답 p95 59~69ms·지연 p95 47~52ms·FAILED 50 남음, P2 응답 p95 25~28ms·지연 p95 3.8~4.3초·실패 0(1초 한 묶음일 때는 지연 p95 52초). spec-reviewer '통과', 참고 지적은 고치거나 PR 스펙 변경 제안·판단 기록으로
@@ -126,12 +134,7 @@
 - PR: #83
 
 ## 2026-12-12 S16 후속: 목록 철회, 만든 날 전날 링크, 화면 2 마감 24:00 (fix PR, 단계 진행 아님)
-- 한 일: docs PR #81이 스펙에 넣은 것을 구현. 백엔드는 내 풀이 `selfReport`(`SolveRecordRepository` 세 쿼리를 `left join SelfReport`로, count 그대로), 스터디 상세 `firstStudyDay`(`StudyDays`와 같은 `calendar.studyDayOf(createdAt)`), 내 스터디 목록 한 줄 `timezone`(스펙 변경 제안 1), `openapi.json` 갱신. 화면 7은 인정된 수동 인증 줄에서 한 번 더 묻고 철회(철회한 줄은 '철회함'), 화면 6은 만든 날과 그 전에 전날 링크 없음, 화면 2는 마감 `24:00` 표기(한국 시간 아닌 스터디만 시간대 안내)
-- 상태: 빌드 통과(1022개). 프론트 185개(새 9개)·lint·typecheck·build 통과. 구현 전 새 테스트 13개(백엔드 4, 프론트 9) 모두 실패 확인. Playwright 10개 확인. spec-reviewer '수정 필요'(필수: 기존 테스트 기대값 변경은 사람 승인 먼저)는 세션 선택지로 승인받아 반영, 고려·참고는 PR 본문에 적음
-- 사람이 정한 것 (2026-12-12, 모두 Recommended): 지시 "병합했어. 다음으로 뭘 할까" 뒤 "이 세션에서 바로", "목록에 timezone을 더하고 제안", "한 번 더 묻기", "fix/S16-solves-withdraw-first-day". spec-reviewer 지적 뒤 기존 테스트 기대값 한 줄 "Approve this one line"(`MyStudiesPage.test.tsx` '카드에 오늘 내 상태가 보인다'의 `/마감 12월 1일 오전 4:00/` → `/마감 28:00/`, 커밋 `4e55718`)
-- 다음: PR 검토·병합(사람) → docs PR(제안 1: api.md 4.4 목록 한 줄 `timezone`) → 묶음 5 설정(9)·알림 설정(10)·디스코드 상태 GET + T19 → PWA·알림 권한, 카카오 공유(H-06)
-- 막힌 것: 없음. 참고: 워커 재시작 뒤 dockerd가 "timeout waiting for containerd"로 뜨지 않으면 `CLAUDE_CODE_REMOTE=true bash scripts/cloud-session-setup.sh`
-- PR: #82
+- 요약: docs PR #81이 스펙에 넣은 것을 구현(내 풀이 `selfReport`, 상세 `firstStudyDay`, 목록 한 줄 `timezone`, 화면 7 철회, 화면 6 전날 링크, 화면 2 마감 `24:00`). 빌드 1022개·프론트 185개 통과. 사람이 정함: 2026-12-12 지시 "병합했어. 다음으로 뭘 할까" 뒤 세션 선택지(모두 Recommended), 기존 테스트 기대값 한 줄 "Approve this one line"(커밋 `4e55718`). 참고: dockerd가 뜨지 않으면 `CLAUDE_CODE_REMOTE=true bash scripts/cloud-session-setup.sh`. PR: #82
 
 ## 2026-12-12 S16 PR #80 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
 - 요약: PR #80 제안 1~3과 '마감 표기'를 반영(product.md 2.6 `/solves`·면제권 위치·마감 `24:00` 표기, api.md 4.4 내 풀이 `selfReport`·상세 `firstStudyDay`). 사람이 정함: 2026-12-12 지시 "병합했어. 스펙 변경 제안 docs PR 진행해" 뒤 세션 선택지(모두 Recommended: "셋 다 반영", "24:00으로 통일 + 스펙에", "지금대로 멈추고 다시 고르기", "docs/s16-solves-spec-changes, 뒤는 작은 PR"). 빌드 확인 안 함(문서만). PR: #81
