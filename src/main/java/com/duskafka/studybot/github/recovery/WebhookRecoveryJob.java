@@ -48,8 +48,9 @@ import org.springframework.stereotype.Component;
  * 로그와 지표를 남긴다.</li>
  * </ol>
  *
- * <p>요청 수를 올린 쓰기를 커밋한 뒤 GitHub에 요청하기 전에 서버가 죽으면 그 행은 요청하지 않은 채 {@code REQUESTED}로 남는다. 그 전달은 다시
- * 오지 않으니 목록에 실패한 재전송도 없어 다시 요청하지 않는다 (알려진 한계, PR 판단 기록). 같은 전달을 두 번 요청하는 것보다 낫다고 봤다.
+ * <p>요청 수를 올린 쓰기를 커밋한 뒤 GitHub에 요청하기 전에 서버가 죽거나, 실패를 남기는 쓰기가 실패하거나, GitHub가 받아들이고도 보내지
+ * 않으면 그 행은 {@code REQUESTED}로 남는다. 목록에 실패한 재전송도 없어 다시 요청하지 않고, 원래 전달이 3일을 넘기면 그만둔다(경고 로그와
+ * 지표). 같은 전달을 두 번 요청하는 것보다 낫다고 봤다 (알려진 한계, PR 판단 기록).
  *
  * <p>GitHub 응답을 기다리는 동안 DB 트랜잭션을 잡지 않는다. 쓰기는 문장마다 따로 커밋된다 ({@link WebhookRedeliveries}).
  */
@@ -72,6 +73,11 @@ public class WebhookRecoveryJob {
 	 * 여유로 앞 요청의 결과를 잘못 세지 않는다.
 	 */
 	static final Duration CLOCK_TOLERANCE = Duration.ofMinutes(1);
+
+	/**
+	 * 요청한 전달이 원래 전달 3일을 넘기고도 다시 오지 않았을 때, 마지막 요청에서 이만큼은 더 기다린다 (방금 요청한 재전송이 오는 중일 수 있어서).
+	 */
+	static final Duration REDELIVERY_GRACE = Duration.ofHours(1);
 
 	/** 한 실행에서 읽는 전달 목록 쪽 수 상한 (한 쪽 {@value GithubApiClient#MAX_PER_PAGE}개). 넘으면 목록을 읽지 못한 것으로 본다. */
 	static final int MAX_PAGES = 100;
@@ -106,8 +112,10 @@ public class WebhookRecoveryJob {
 		for (List<WebhookDelivery> group : byGuid(seen).values()) {
 			review(group, expiredBefore, tally);
 		}
-		for (Redelivery expired : this.redeliveries.giveUpExpired(expiredBefore, this.clock.instant())) {
-			gaveUp(expired, "원래 전달이 3일을 넘겨 재전송할 수 없어요");
+		Instant now = this.clock.instant();
+		for (Redelivery expired : this.redeliveries.giveUpExpired(expiredBefore, now.minus(REDELIVERY_GRACE), now)) {
+			gaveUp(expired, expired.status() == RedeliveryStatus.REQUESTED ? "재전송을 요청했지만 3일 안에 다시 오지 않았어요"
+					: "원래 전달이 3일을 넘겨 재전송할 수 없어요");
 			tally.gaveUp++;
 		}
 		this.redeliveries.saveCheckpoint(startedAt, this.clock.instant());
@@ -179,6 +187,7 @@ public class WebhookRecoveryJob {
 			return;
 		}
 		if (original.get().deliveredAt().isBefore(expiredBefore)) {
+			// 볼 범위가 3일 안이라 보통은 앞에서 걸러진다. 범위 규칙이 바뀌어도 3일 규칙을 지키게 둔다.
 			return;
 		}
 		if (this.redeliveries.insertPendingIfAbsent(guid, event, original.get().id(), original.get().deliveredAt(),
@@ -235,12 +244,19 @@ public class WebhookRecoveryJob {
 				this.metrics.request(true);
 				tally.accepted++;
 			}
-			catch (GithubApiUnavailableException ex) {
+			catch (RuntimeException ex) {
+				// GitHub 장애(GithubApiUnavailableException) 말고도(예: App JWT를 만들지 못함) 요청한 채로 남기지 않고 다시 요청할 차례로 돌린다.
 				this.metrics.request(false);
 				tally.failed++;
 				boolean giveUp = redelivery.requestCount() >= MAX_REQUESTS;
-				String error = ex instanceof GithubApiRejectedException rejected
-						? "GitHub가 재전송 요청을 거절했어요: status=" + rejected.status() : "GitHub에 재전송을 요청하지 못했어요";
+				String error = switch (ex) {
+					case GithubApiRejectedException rejected -> "GitHub가 재전송 요청을 거절했어요: status=" + rejected.status();
+					case GithubApiUnavailableException unavailable -> "GitHub에 재전송을 요청하지 못했어요";
+					default -> {
+						log.error("웹훅 재전송 요청 중 예상하지 못한 오류가 났어요: guid={}", redelivery.deliveryGuid(), ex);
+						yield "재전송 요청 중 예상하지 못한 오류: " + ex.getClass().getName();
+					}
+				};
 				if (this.redeliveries.recordRequestFailure(redelivery.id(), redelivery.requestCount(), error, giveUp,
 						this.clock.instant()) == 1 && giveUp) {
 					gaveUp(redelivery, error);

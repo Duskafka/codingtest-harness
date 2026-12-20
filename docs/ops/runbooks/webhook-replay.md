@@ -18,7 +18,7 @@
 `github.recovery.WebhookRecoveryJob`이 15분마다(매시 4·19·34·49분, ShedLock `webhook-recovery`) 앱 웹훅의 전달 목록(GitHub App 설정 → Advanced → Recent Deliveries와 같은 목록)을 보고, 성공(OK)한 적이 없고 수신함에도 없는 전달을 GitHub에 재전송 요청해요. 다시 온 전달은 같은 GUID로 오고, 워커가 처리하면서 **원래 전달 시각**으로 인정하고 출처를 `RECOVERY`로 남겨요 (R3). 그 사이 판정이 끝난 날이면 위와 같이 `LATE_SOLVE`로 고쳐요.
 
 - 처음에는 지난 3일, 그 뒤로는 지난 확인 지점 5분 앞부터 봐요. 목록을 읽지 못하면 확인 지점을 넘기지 않고 다음 실행이 같은 범위부터 다시 봐요 (로그 `웹훅 전달 목록을 읽지 못해 이번 누락 복구를 건너뛰어요`, 지표 `studybot.webhook.recovery.runs{result=list_failed}`).
-- GUID마다 3번까지 요청해요. 요청이 실패하거나 다시 온 전달도 실패하면 다음 실행에서 다시 요청해요. 3번 다 실패하거나 원래 전달이 3일을 넘기면 그만두고 WARN 로그 `웹훅 전달을 메우지 못해 더 재전송을 요청하지 않아요: guid=…`와 지표 `studybot.webhook.recovery.gave_up`을 남겨요. 이 GUID는 아래 '도구로 못 메우는 경우'로 가요.
+- GUID마다 3번까지 요청해요. 요청이 실패하거나 다시 온 전달도 실패하면 다음 실행에서 다시 요청해요. 3번 다 실패하거나, 원래 전달이 3일을 넘기거나, 요청했는데 원래 전달 3일이 지나도록 다시 오지 않으면 그만두고 WARN 로그 `웹훅 전달을 메우지 못해 더 재전송을 요청하지 않아요: guid=…`와 지표 `studybot.webhook.recovery.gave_up`을 남겨요.
 - 지표: 요청 수 `studybot.webhook.recovery.requests{result=accepted|failed}`, 메운 수 `studybot.webhook.recovery.recovered{event}` (10.2 누락률). 빈 커밋 목록 보완은 `studybot.webhook.push.commits_supplemented{result=supplemented|rejected}`.
 
 ```sql
@@ -30,10 +30,14 @@ from studybot.webhook_redeliveries order by id desc limit 20;
 select checked_until, updated_at from studybot.webhook_recovery_checkpoint;
 ```
 
+워커는 **누락 복구 작업이 한 번이라도 요청한 GUID**(`first_requested_at`이 있음)를 그 뒤에 받으면 재전송으로 보고 원래 전달 시각·`RECOVERY`로 인정해요. 누가 다시 보냈는지는 가리지 않아요. 그래서:
+
+- `REQUESTED`·`GAVE_UP`(3번 요청함) GUID는 Recent Deliveries에서 손으로 Redeliver를 눌러도 원래 전달 시각·`RECOVERY`로 들어가고, 재전송 기록이 `RECEIVED`가 되고, 메운 수에도 세요. `GAVE_UP`인데 원래 전달이 3일 안이면 손으로 눌러 메워요.
+- **작업이 아직 요청하지 않은 GUID**(재전송 기록이 없거나 `PENDING`이고 `request_count = 0`)를 손으로 다시 보내면 다시 온 시각·`GITHUB`로 인정해요 (알려진 한계). 판정이 끝난 날의 풀이가 다시 온 날로 갈 수 있어요. 복구 작업이 15분 안에 요청하니 기다려요.
+
 알려진 한계:
 
-- **Recent Deliveries에서 손으로 누른 Redeliver는 `RECOVERY`가 아니에요.** 누락 복구 작업이 요청한 적이 없는 GUID라 다시 온 시각으로 인정해요. 복구 작업이 곧 같은 전달을 요청할 테니 15분 안이면 기다려요. 손으로 눌러야 한다면 판정이 끝난 날의 풀이가 다시 온 날로 갈 수 있다는 걸 알고 눌러요.
-- 요청 수를 남긴 뒤 GitHub에 요청하기 전에 서버가 죽으면 그 GUID는 `REQUESTED`로 남고 다시 요청하지 않아요. `REQUESTED`인데 `last_requested_at`에서 한참 지나도 Recent Deliveries에 그 뒤의 시도가 없으면 Redeliver를 손으로 눌러요(위 한계처럼 다시 온 시각으로 인정돼요).
+- 요청 기록을 남긴 뒤 GitHub에 요청하기 전에 서버가 죽거나, GitHub가 받아들이고도 보내지 않으면 그 GUID는 `REQUESTED`로 남고 다시 요청하지 않아요. 원래 전달 3일이 지나면 `GAVE_UP`(WARN)이 돼요. 그 전에 `REQUESTED`인데 `last_requested_at`에서 한참 지나도 Recent Deliveries에 그 뒤의 시도가 없으면 Redeliver를 손으로 눌러요(위처럼 `RECOVERY`로 들어가요).
 - 서버가 3일 넘게 꺼져 있었으면 재전송으로 메울 수 없어요 [S35].
 
 ## 언제 쓰나
@@ -65,7 +69,7 @@ select status, count(*) from studybot.webhook_inbox where status in ('RECEIVED',
 
 ### 2-a. 행이 없음 → 누락 복구를 기다리거나 GitHub에서 재전송
 
-앱이 저장한 적이 없으니 같은 전달을 다시 보내면 처음처럼 처리돼요. S19부터는 누락 복구 작업이 15분 안에 재전송을 요청하니, 먼저 재전송 기록(위 쿼리)에서 그 GUID를 찾아요. `REQUESTED`·`RECEIVED`면 기다리거나 확인만 해요. `GAVE_UP`이거나 기록이 없고 15분이 넘게 지났으면 아래처럼 손으로 해요 (손으로 한 재전송은 `RECOVERY`가 아니에요, 위 '알려진 한계').
+앱이 저장한 적이 없으니 같은 전달을 다시 보내면 처음처럼 처리돼요. S19부터는 누락 복구 작업이 15분 안에 재전송을 요청하니, 먼저 재전송 기록(위 쿼리)에서 그 GUID를 찾아요. `REQUESTED`·`RECEIVED`면 기다리거나 확인만 해요. `GAVE_UP`이고 원래 전달이 3일 안이면 아래처럼 손으로 해요(원래 전달 시각·`RECOVERY`로 들어가요). 기록이 없으면 15분 기다려요. 그래도 없으면 범위 밖이었던 전달이라 손으로 하고, 그때는 다시 온 시각으로 인정돼요 (위 누락 복구 작업 절).
 
 1. 원인부터 없애요: 배포가 끝났는지(health UP), 413이면 한도를 올리는 변경이 배포됐는지, 401이면 시크릿이 맞는지(`secret-rotation.md`).
 2. Recent Deliveries에서 그 전달을 열고 **Redeliver**를 눌러요. GitHub는 실패한 전달을 스스로 다시 보내지 않고 [S34], 재전송은 **최근 3일 안**의 전달만 돼요 [S35].

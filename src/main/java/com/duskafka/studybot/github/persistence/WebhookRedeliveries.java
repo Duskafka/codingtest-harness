@@ -135,16 +135,35 @@ public class WebhookRedeliveries {
 	}
 
 	/**
-	 * 요청할 차례지만 원래 전달이 너무 오래돼 재전송할 수 없는 행을 더 요청하지 않는 것({@code GAVE_UP})으로 바꾼다.
+	 * 원래 전달이 너무 오래돼 더 메울 수 없는 행을 더 요청하지 않는 것({@code GAVE_UP})으로 바꾼다.
+	 * <ul>
+	 * <li>요청할 차례({@code PENDING}): 재전송할 수 없다 [S35].</li>
+	 * <li>요청한 것({@code REQUESTED})인데 마지막 요청이 {@code requestedBefore}보다 앞: 다시 오지도, 목록에 실패한 재전송이 남지도 않았다
+	 * (GitHub가 받아들인 뒤 보내지 않음, 요청 기록을 커밋한 뒤 요청 전에 서버가 죽음 등). 더 기다려도 메울 수 없다.</li>
+	 * </ul>
+	 * 그 뒤에 다시 온 전달도 워커가 RECEIVED로 바꾸고 원래 전달 시각으로 인정한다.
 	 *
-	 * @param deliveredBefore 원래 전달 시각이 이보다 앞이면 재전송할 수 없다 (3일, [S35])
-	 * @return 바꾼 행
+	 * @param deliveredBefore 원래 전달 시각이 이보다 앞이면 재전송할 수 없다 (3일)
+	 * @param requestedBefore 요청한 행은 마지막 요청이 이보다 앞일 때만 그만둔다 (방금 요청한 재전송이 오는 중일 수 있어서)
+	 * @return 바꾼 행 (바꾸기 전 상태)
 	 */
-	public List<Redelivery> giveUpExpired(Instant deliveredBefore, Instant now) {
-		return this.jdbc.sql("update studybot.webhook_redeliveries set status = 'GAVE_UP',"
-				+ " last_error = '원래 전달이 3일을 넘어 재전송할 수 없어요', updated_at = :now"
-				+ " where status = 'PENDING' and original_delivered_at < :deliveredBefore returning " + COLUMNS)
+	public List<Redelivery> giveUpExpired(Instant deliveredBefore, Instant requestedBefore, Instant now) {
+		return this.jdbc.sql("""
+				with expired as (
+					select id, status as previous_status from studybot.webhook_redeliveries
+					where original_delivered_at < :deliveredBefore
+						and (status = 'PENDING' or (status = 'REQUESTED' and last_requested_at < :requestedBefore))
+					for update skip locked
+				)
+				update studybot.webhook_redeliveries r set status = 'GAVE_UP', updated_at = :now,
+					last_error = case when expired.previous_status = 'PENDING' then '원래 전달이 3일을 넘어 재전송할 수 없어요'
+						else '재전송을 요청했지만 3일 안에 다시 오지 않았어요' end
+				from expired where r.id = expired.id
+				returning r.id, r.delivery_guid, r.event_type, r.github_delivery_id, r.original_delivered_at,
+					expired.previous_status as status, r.request_count, r.first_requested_at, r.last_requested_at
+				""")
 			.param("deliveredBefore", utc(deliveredBefore))
+			.param("requestedBefore", utc(requestedBefore))
 			.param("now", utc(now))
 			.query(WebhookRedeliveries::redelivery)
 			.list();

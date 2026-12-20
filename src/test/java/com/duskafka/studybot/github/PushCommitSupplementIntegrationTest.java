@@ -15,6 +15,11 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -242,7 +247,62 @@ class PushCommitSupplementIntegrationTest extends WebhookTestSupport {
 		assertThat(solves()).singleElement().satisfies(solve -> assertThat(solve.commitSha()).isEqualTo(commit.sha()));
 	}
 
+	@Test
+	@DisplayName("S19: 워커가 compare 응답을 기다리는 동안에도 웹훅 수신(202)과 다른 API는 정상이다 (수신은 GitHub를 부르지 않음, 6장 ⑥)")
+	void slowCompareDoesNotBlockReceivingOrOtherApis() throws Exception {
+		String before = PushPayloads.newSha();
+		String solution = PushPayloads.newSha();
+		GithubApiStub.stubCompare(PushPayloads.FULL_NAME, before, solution, 1,
+				List.of(new ComparedCommit(solution, BOJ_MESSAGE)));
+		GithubApiStub.stubCommitFiles(PushPayloads.FULL_NAME, solution, ChangedFile.of(BOJ_FILE, "added"));
+		String slowDelivery = newDeliveryId();
+		assertThat(sendSignedWithoutProcessing("push", slowDelivery,
+				PushPayloads.withoutCommits(repoId, PushPayloads.MAIN, before, solution)))
+			.hasStatus(202);
+		long slowInboxId = onlyInboxRow(slowDelivery).id();
+		CountDownLatch inCompare = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		GithubApiStub.beforeNextCompareResponse(() -> {
+			inCompare.countDown();
+			awaitRelease(release);
+		});
+		ExecutorService executor = Executors.newSingleThreadExecutor();
+		try {
+			Future<InboxOutcome> worker = executor.submit(() -> inboxProcessor.process(slowInboxId));
+			assertThat(inCompare.await(30, TimeUnit.SECONDS)).isTrue();
+
+			String other = newDeliveryId();
+			assertThat(sendSignedWithoutProcessing("push", other,
+					PushPayloads.push(repoId, PushPayloads.MAIN, List.of(Commit.adding(BOJ_MESSAGE, BOJ_FILE)))))
+				.hasStatus(202);
+			assertThat(inboxProcessor.process(onlyInboxRow(other).id())).as("다른 행은 그대로 처리된다")
+				.isEqualTo(InboxOutcome.PROCESSED);
+			assertThat(mvc.get().uri("/actuator/health")).hasStatus(200);
+			assertThat(worker).as("보완은 아직 GitHub를 기다린다").isNotDone();
+
+			release.countDown();
+			assertThat(worker.get(30, TimeUnit.SECONDS)).isEqualTo(InboxOutcome.PROCESSED);
+		}
+		finally {
+			release.countDown();
+			executor.shutdownNow();
+		}
+		assertThat(solves()).extracting(SolveRow::commitSha).contains(solution);
+	}
+
 	// --- 도우미 ---
+
+	private static void awaitRelease(CountDownLatch latch) {
+		try {
+			if (!latch.await(60, TimeUnit.SECONDS)) {
+				throw new IllegalStateException("테스트가 60초 안에 놓아 주지 않았어요");
+			}
+		}
+		catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException("놓아 주기를 기다리다 인터럽트됐어요", ex);
+		}
+	}
 
 	private byte[] pushWithCommit(String before, Commit commit) {
 		tools.jackson.databind.node.ObjectNode root = (tools.jackson.databind.node.ObjectNode) JSON

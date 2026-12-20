@@ -156,8 +156,10 @@ class WebhookRecoveryIntegrationTest extends WebhookTestSupport {
 		clock.setInstant(seoul(NOV_21, 0, 35));
 		redeliver(dropped);
 
-		assertThat(solveRows(pusher)).singleElement()
-			.satisfies(solve -> assertThat(solve.receivedAt()).isEqualTo(seoul(NOV_21, 0, 29)));
+		assertThat(solveRows(pusher)).singleElement().satisfies(solve -> {
+			assertThat(solve.source()).isEqualTo("RECOVERY");
+			assertThat(solve.receivedAt()).isEqualTo(seoul(NOV_21, 0, 29));
+		});
 		assertThat(daysOf(pusher)).containsExactly(NOV_20);
 		clock.setInstant(JUDGE_AT);
 		judgmentBatch.judgeStudy(pusher.study().studyId());
@@ -209,6 +211,10 @@ class WebhookRecoveryIntegrationTest extends WebhookTestSupport {
 		assertThat(corrected.resultSource()).isEqualTo("LATE_SOLVE");
 		assertThat(corrected.judgedAt()).isEqualTo(JUDGE_AT);
 		assertThat(daysOf(pusher)).containsExactly(NOV_20);
+		assertThat(solveRows(pusher)).singleElement().satisfies(solve -> {
+			assertThat(solve.source()).isEqualTo("RECOVERY");
+			assertThat(solve.receivedAt()).isEqualTo(seoul(NOV_20, 23, 59));
+		});
 	}
 
 	@Test
@@ -527,6 +533,41 @@ class WebhookRecoveryIntegrationTest extends WebhookTestSupport {
 		assertThat(redelivery(dropped.guid()).orElseThrow().status()).isEqualTo("GAVE_UP");
 	}
 
+	@Test
+	@DisplayName("S19: 요청했지만(202) 다시 오지 않은 전달은 원래 전달이 3일을 넘기면 더 기다리지 않는다 (GAVE_UP, 경고 로그·지표)")
+	void requestedDeliveryThatNeverComesBackIsGivenUpAfterThreeDays(CapturedOutput output) {
+		Dropped dropped = drop(newPusher("s19-never-back"), seoul(NOV_20, 21, 0));
+		clock.setInstant(seoul(NOV_20, 21, 4));
+		job.run();
+		assertThat(redelivery(dropped.guid()).orElseThrow().status()).isEqualTo("REQUESTED");
+		double gaveUpBefore = counter(GAVE_UP);
+
+		GithubApiStub.stubDeliveries();
+		clock.setInstant(dropped.deliveredAt().plus(Duration.ofDays(3)).plusSeconds(1));
+		RecoveryRun run = job.run();
+
+		assertThat(run.gaveUp()).isEqualTo(1);
+		assertThat(redelivery(dropped.guid()).orElseThrow().status()).isEqualTo("GAVE_UP");
+		assertThat(GithubApiStub.redeliverRequests(dropped.githubDeliveryId())).hasSize(1);
+		assertThat(counter(GAVE_UP) - gaveUpBefore).isEqualTo(1.0);
+		assertThat(output.getOut()).contains("WARN").contains("guid=" + dropped.guid());
+	}
+
+	@Test
+	@DisplayName("S19: 재전송 요청에 GitHub가 응답 없이 연결을 끊으면 요청한 채로 남기지 않고 다시 요청할 차례로 돌린다")
+	void requestWithoutResponseReturnsToPending() {
+		Dropped dropped = drop(newPusher("s19-unexpected"), seoul(NOV_20, 21, 0));
+		GithubApiStub.stubRedeliverFault(dropped.githubDeliveryId());
+		clock.setInstant(seoul(NOV_20, 21, 4));
+
+		RecoveryRun run = job.run();
+
+		assertThat(run.failed()).isEqualTo(1);
+		RedeliveryRow row = redelivery(dropped.guid()).orElseThrow();
+		assertThat(row.status()).isEqualTo("PENDING");
+		assertThat(row.requestCount()).isEqualTo(1);
+	}
+
 	// --- GitHub 장애 ---
 
 	@Test
@@ -555,7 +596,7 @@ class WebhookRecoveryIntegrationTest extends WebhookTestSupport {
 	}
 
 	@Test
-	@DisplayName("S19: GitHub가 느린 동안에도(전달 목록 응답 대기) 웹훅 수신과 처리는 정상이다 (6장 ⑥)")
+	@DisplayName("S19: GitHub가 느린 동안에도(전달 목록 응답 대기) 웹훅 수신·처리와 다른 API는 정상이다 (6장 ⑥)")
 	void slowGithubDoesNotBlockWebhooks() throws Exception {
 		Pusher pusher = newPusher("s19-slow");
 		clock.setInstant(seoul(NOV_20, 21, 4));
@@ -574,6 +615,7 @@ class WebhookRecoveryIntegrationTest extends WebhookTestSupport {
 			String guid = newDeliveryId();
 			assertThat(sendSigned("push", guid, pushBody(pusher))).hasStatus(202);
 			assertThat(onlyInboxRow(guid).status()).isEqualTo("PROCESSED");
+			assertThat(mvc.get().uri("/actuator/health")).as("웹훅이 아닌 API").hasStatus(200);
 			assertThat(running).as("작업은 아직 GitHub를 기다린다").isNotDone();
 
 			release.countDown();

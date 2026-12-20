@@ -17,6 +17,7 @@ import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.client.ScenarioMappingBuilder;
 import com.github.tomakehurst.wiremock.extension.Parameters;
+import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.extension.ServeEventListener;
 import com.github.tomakehurst.wiremock.stubbing.ServeEvent;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
@@ -64,6 +65,8 @@ public final class GithubApiStub {
 
 	private static final AtomicReference<Runnable> BEFORE_REDELIVER_RESPONSE = new AtomicReference<>();
 
+	private static final AtomicReference<Runnable> BEFORE_COMPARE_RESPONSE = new AtomicReference<>();
+
 	private static final String DELIVERIES_PATH = "/app/hook/deliveries";
 
 	private static final WireMockServer SERVER = new WireMockServer(
@@ -90,6 +93,12 @@ public final class GithubApiStub {
 		BEFORE_REPOSITORIES_RESPONSE.set(null);
 		BEFORE_DELIVERIES_RESPONSE.set(null);
 		BEFORE_REDELIVER_RESPONSE.set(null);
+		BEFORE_COMPARE_RESPONSE.set(null);
+	}
+
+	/** 다음 커밋 비교 응답을 보내기 직전에 한 번 실행한다 (GitHub가 느린 동안 수신이 정상인지 볼 때, S19). WireMock 요청 스레드에서 돈다. */
+	public static void beforeNextCompareResponse(Runnable action) {
+		BEFORE_COMPARE_RESPONSE.set(action);
 	}
 
 	/** 다음 전달 목록 응답을 보내기 직전에 한 번 실행한다 (GitHub가 느린 동안 다른 일이 정상인지 볼 때, S19). WireMock 요청 스레드에서 돈다. */
@@ -244,6 +253,12 @@ public final class GithubApiStub {
 		server().stubFor(post(urlPathEqualTo(redeliverPath(deliveryId))).willReturn(response));
 	}
 
+	/** 이 전달의 재전송 요청에 GitHub가 응답하지 않고 연결을 끊는다 (응답 없음). */
+	public static void stubRedeliverFault(long deliveryId) {
+		server().stubFor(post(urlPathEqualTo(redeliverPath(deliveryId)))
+			.willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
+	}
+
 	public static List<LoggedRequest> redeliverRequests(long deliveryId) {
 		return server().findAll(postRequestedFor(urlPathEqualTo(redeliverPath(deliveryId))));
 	}
@@ -389,6 +404,9 @@ public final class GithubApiStub {
 			}
 			else if (url.startsWith(DELIVERIES_PATH)) {
 				runOnce(BEFORE_DELIVERIES_RESPONSE);
+			}
+			else if (url.startsWith("/repos/") && url.contains("/compare/")) {
+				runOnce(BEFORE_COMPARE_RESPONSE);
 			}
 		}
 
