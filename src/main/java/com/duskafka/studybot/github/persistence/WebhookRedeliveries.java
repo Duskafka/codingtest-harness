@@ -80,11 +80,39 @@ public class WebhookRedeliveries {
 			.update() == 1;
 	}
 
-	/** 요청할 차례인 행 (오래된 것부터 {@code limit}개). 잠그지 않는다. 요청하기 전에 {@link #claimForRequest}로 잡는다. */
+	/**
+	 * 요청할 차례인 행 (오래된 것부터 {@code limit}개). 그 GUID가 이미 수신함에 있으면 빼고 센다. 다시 요청해도 GitHub가 같은 GUID로 보내 수신함이
+	 * 받지 않으니, 그런 행이 한도를 채워 새 누락 전달의 요청이 밀리지 않게 한다 (S19 리뷰 반영). 잠그지 않는다. 요청하기 전에
+	 * {@link #claimForRequest}로 잡는다.
+	 */
 	public List<Redelivery> findPending(int limit) {
 		return this.jdbc.sql("select " + COLUMNS + """
-				 from studybot.webhook_redeliveries where status = 'PENDING' order by id limit :limit
+				 from studybot.webhook_redeliveries r where status = 'PENDING'
+					and not exists (select 1 from studybot.webhook_inbox i
+						where i.source = 'GITHUB' and i.delivery_id = r.delivery_guid)
+				order by id limit :limit
 				""").param("limit", limit).query(WebhookRedeliveries::redelivery).list();
+	}
+
+	/**
+	 * 아직 기다리는 행({@code PENDING}·{@code REQUESTED}) 가운데 그 GUID의 수신함 행이 처리를 마친(PROCESSED·IGNORED) 것을 RECEIVED로
+	 * 바꾼다. 워커는 처리할 때 재전송 기록을 RECEIVED로 바꾸는데, 복구 작업이 기록을 남기기 전에 워커가 먼저 처리를 마쳤으면(수신함 확인과 기록
+	 * 사이) 기록이 그대로 남는다. 그런 행이 3일 뒤 그만둔 것(GAVE_UP)으로 세지지 않게 한다 (S19 리뷰 반영). 지표 '메운 수'는 워커가 센다.
+	 *
+	 * <p>아직 처리 중(RECEIVED·FAILED)이거나 DEAD인 수신함 행의 기록은 바꾸지 않는다. 워커나 관리자 재처리(DEAD)가 처리를 마칠 때 바꾸고,
+	 * 요청해서 다시 온 전달이면 그때 메운 수에 센다. 여기서 먼저 RECEIVED로 바꾸면 재처리가 RECOVERY 풀이를 남겨도 메운 수에 들어가지 않아
+	 * 두 수가 어긋난다 (metrics.md 10.2, S19 만들 것 5). 그동안 이런 행은 요청하지도({@link #findPending}) 그만두지도
+	 * ({@link #giveUpExpired}) 않는다.
+	 *
+	 * @return 바꾼 행 수
+	 */
+	public int markReceivedFromFinishedInbox(Instant now) {
+		return this.jdbc.sql("""
+				update studybot.webhook_redeliveries r set status = 'RECEIVED', received_inbox_id = i.id, updated_at = :now
+				from studybot.webhook_inbox i
+				where r.status in ('PENDING', 'REQUESTED') and i.source = 'GITHUB' and i.delivery_id = r.delivery_guid
+					and i.status in ('PROCESSED', 'IGNORED')
+				""").param("now", utc(now)).update();
 	}
 
 	/**
@@ -141,7 +169,8 @@ public class WebhookRedeliveries {
 	 * <li>요청한 것({@code REQUESTED})인데 마지막 요청이 {@code requestedBefore}보다 앞: 다시 오지도, 목록에 실패한 재전송이 남지도 않았다
 	 * (GitHub가 받아들인 뒤 보내지 않음, 요청 기록을 커밋한 뒤 요청 전에 서버가 죽음 등). 더 기다려도 메울 수 없다.</li>
 	 * </ul>
-	 * 그 뒤에 다시 온 전달도 워커가 RECEIVED로 바꾸고 원래 전달 시각으로 인정한다.
+	 * 그 뒤에 다시 온 전달도 워커가 RECEIVED로 바꾸고 원래 전달 시각으로 인정한다. 그 GUID가 이미 수신함에 있으면(받았고 처리를 기다리거나
+	 * DEAD라 관리자 재처리를 기다림) 그만두지 않는다 (S19 리뷰 반영).
 	 *
 	 * @param deliveredBefore 원래 전달 시각이 이보다 앞이면 재전송할 수 없다 (3일)
 	 * @param requestedBefore 요청한 행은 마지막 요청이 이보다 앞일 때만 그만둔다 (방금 요청한 재전송이 오는 중일 수 있어서)
@@ -153,6 +182,8 @@ public class WebhookRedeliveries {
 					select id, status as previous_status from studybot.webhook_redeliveries
 					where original_delivered_at < :deliveredBefore
 						and (status = 'PENDING' or (status = 'REQUESTED' and last_requested_at < :requestedBefore))
+						and not exists (select 1 from studybot.webhook_inbox i
+							where i.source = 'GITHUB' and i.delivery_id = webhook_redeliveries.delivery_guid)
 					for update skip locked
 				)
 				update studybot.webhook_redeliveries r set status = 'GAVE_UP', updated_at = :now,

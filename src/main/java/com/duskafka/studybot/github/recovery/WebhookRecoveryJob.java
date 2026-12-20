@@ -41,6 +41,9 @@ import org.springframework.stereotype.Component;
  * 알 수 없어 건너뛴다. 원래 전달이 3일을 넘겼으면 건너뛴다. 나머지는 요청할 차례({@code PENDING})로 남긴다 (GUID UNIQUE).</li>
  * <li><b>다시 온 전달도 실패:</b> 요청한({@code REQUESTED}) GUID에 마지막 요청 뒤의 실패한 재전송이 보이면 다시 요청할 차례로 돌린다. 요청
  * 수가 다 찼으면 그만둔다.</li>
+ * <li><b>이미 받은 전달:</b> 기다리는 기록의 GUID가 수신함에서 처리를 마쳤으면(처리함·무시함) RECEIVED로 바꾼다. 작업이 기록을 남기기
+ * 전에 워커가 먼저 처리를 마친 경우다. DEAD는 관리자가 다시 처리할 수 있어 바꾸지 않는다 (재처리가 메운 수에 세게). 수신함에 있는 GUID는
+ * 요청 한도에 세지 않고 3일이 지나도 그만두지 않는다 (S19 리뷰 반영).</li>
  * <li><b>확인 지점:</b> 목록을 끝까지 읽었을 때만 이번 실행의 시작 시각으로 남긴다. 목록을 읽지 못하면 확인 지점도 재전송 요청도 건너뛰고
  * 로그·지표만 남긴다 (6장 ⑥).</li>
  * <li><b>요청:</b> 요청할 차례인 행마다 요청 수를 올려 {@code REQUESTED}로 먼저 커밋한 뒤 GitHub에 요청한다. 겹친 실행은 이 조건부 쓰기에서
@@ -111,6 +114,10 @@ public class WebhookRecoveryJob {
 		Tally tally = new Tally();
 		for (List<WebhookDelivery> group : byGuid(seen).values()) {
 			review(group, expiredBefore, tally);
+		}
+		int alreadyReceived = this.redeliveries.markReceivedFromFinishedInbox(this.clock.instant());
+		if (alreadyReceived > 0) {
+			log.info("수신함에서 처리를 마친 전달의 재전송 기록을 RECEIVED로 바꿨어요. 요청하지 않아요: count={}", alreadyReceived);
 		}
 		Instant now = this.clock.instant();
 		for (Redelivery expired : this.redeliveries.giveUpExpired(expiredBefore, now.minus(REDELIVERY_GRACE), now)) {
@@ -230,7 +237,7 @@ public class WebhookRecoveryJob {
 	private void request(Tally tally) {
 		for (Redelivery pending : this.redeliveries.findPending(MAX_REQUESTS_PER_RUN)) {
 			if (this.inboxRepository.existsBySourceAndDeliveryId(WebhookSource.GITHUB, pending.deliveryGuid())) {
-				// 그사이 받았다. 워커가 처리하면서 RECEIVED로 바꾼다.
+				// 조회한 뒤에 받았다. 워커가(DEAD면 관리자 재처리가) 처리하면서 RECEIVED로 바꾼다. 워커보다 먼저 처리를 마쳤으면 다음 실행이 바꾼다.
 				continue;
 			}
 			Optional<Redelivery> claimed = this.redeliveries.claimForRequest(pending.id(), MAX_REQUESTS,

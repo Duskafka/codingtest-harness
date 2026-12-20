@@ -17,10 +17,12 @@ import com.duskafka.studybot.progress.StudyDayRows.TestStudy;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -92,6 +94,9 @@ class WebhookRecoveryIntegrationTest extends WebhookTestSupport {
 
 	private StudyDayRows studyDays;
 
+	/** 테스트가 직접 넣은 수신함 행. 끝나면 지운다 (다른 테스트의 워커·지표에 섞이지 않게). */
+	private final List<Long> insertedInboxIds = new ArrayList<>();
+
 	@BeforeEach
 	void setUp() {
 		pushHandler.passThrough();
@@ -105,6 +110,10 @@ class WebhookRecoveryIntegrationTest extends WebhookTestSupport {
 	void tearDown() {
 		GithubApiStub.reset();
 		cleanRecoveryRows();
+		for (Long inboxId : insertedInboxIds) {
+			jdbc.sql("delete from studybot.webhook_inbox where id = :id").param("id", inboxId).update();
+		}
+		insertedInboxIds.clear();
 	}
 
 	// --- 버린 웹훅을 메운다 ---
@@ -628,6 +637,121 @@ class WebhookRecoveryIntegrationTest extends WebhookTestSupport {
 		}
 	}
 
+	// --- S19 리뷰 반영 (PR #103 CodeRabbit) ---
+
+	@Test
+	@DisplayName("S19 리뷰: 수신함에 이미 있는 GUID의 기록이 요청할 차례로 한 번의 요청 한도(100개)만큼 남아 있어도 그 뒤의 새 누락 전달을 요청한다 (한도는 수신함에 없는 것에 쓴다)")
+	void pendingRowsAlreadyInInboxDoNotUseUpRequestLimit() {
+		clock.setInstant(seoul(NOV_20, 20, 0));
+		List<String> alreadyInInbox = new ArrayList<>();
+		for (int i = 0; i < 100; i++) {
+			String guid = newDeliveryId();
+			insertInboxRow(guid, "FAILED");
+			insertRedelivery(guid, seoul(NOV_20, 20, 0));
+			alreadyInInbox.add(guid);
+		}
+		Dropped dropped = drop(newPusher("s19-limit"), seoul(NOV_20, 21, 0));
+
+		clock.setInstant(seoul(NOV_20, 21, 4));
+		RecoveryRun run = job.run();
+
+		assertThat(run.accepted()).isEqualTo(1);
+		assertThat(GithubApiStub.redeliverRequests(dropped.githubDeliveryId())).hasSize(1);
+		assertThat(GithubApiStub.redeliverRequests()).hasSize(1);
+		assertThat(redelivery(alreadyInInbox.getFirst()).orElseThrow().status())
+			.as("수신함에서 아직 처리 중인 GUID는 워커가 RECEIVED로 바꾼다")
+			.isEqualTo("PENDING");
+	}
+
+	@Test
+	@DisplayName("S19 리뷰: 재전송 기록의 GUID가 수신함에서 처리를 마쳤으면(처리함·무시함) 작업이 RECEIVED로 바꾸고 요청하지 않는다. 3일이 지나도 그만둔 것(GAVE_UP)으로 세지 않는다")
+	void recordsAlreadyFinishedInInboxAreMarkedReceived() {
+		clock.setInstant(seoul(NOV_20, 21, 0));
+		String processed = newDeliveryId();
+		long processedInbox = insertInboxRow(processed, "PROCESSED");
+		insertRedelivery(processed, seoul(NOV_20, 20, 0));
+		String ignored = newDeliveryId();
+		long ignoredInbox = insertInboxRow(ignored, "IGNORED");
+		insertRedelivery(ignored, seoul(NOV_20, 20, 0));
+		String expired = newDeliveryId();
+		long expiredInbox = insertInboxRow(expired, "PROCESSED");
+		insertRedelivery(expired, seoul(NOV_20, 20, 0).minus(Duration.ofDays(3)));
+		GithubApiStub.stubDeliveries();
+		double gaveUpBefore = counter(GAVE_UP);
+		double recoveredBefore = counter(RECOVERED, "event", "push");
+
+		clock.setInstant(seoul(NOV_20, 21, 4));
+		job.run();
+
+		assertThat(redelivery(processed)).hasValue(new RedeliveryRow("RECEIVED", 0, processedInbox));
+		assertThat(redelivery(ignored)).hasValue(new RedeliveryRow("RECEIVED", 0, ignoredInbox));
+		assertThat(redelivery(expired)).hasValue(new RedeliveryRow("RECEIVED", 0, expiredInbox));
+		assertThat(GithubApiStub.redeliverRequests()).isEmpty();
+		assertThat(counter(GAVE_UP) - gaveUpBefore).isZero();
+		assertThat(counter(RECOVERED, "event", "push") - recoveredBefore).as("메운 수는 워커가 다시 온 전달을 처리할 때만 센다")
+			.isZero();
+	}
+
+	@Test
+	@DisplayName("S19 리뷰: 원래 전달이 3일을 넘겼어도 그 GUID가 수신함에서 아직 처리 중(FAILED)이면 작업이 그만두지(GAVE_UP) 않고 요청하지도 않는다")
+	void expiredRecordsStillProcessingInInboxAreNotGivenUp() {
+		clock.setInstant(seoul(NOV_20, 21, 0));
+		Instant longAgo = seoul(NOV_20, 20, 0).minus(Duration.ofDays(3));
+		String pending = newDeliveryId();
+		insertInboxRow(pending, "FAILED");
+		insertRedelivery(pending, longAgo);
+		String requested = newDeliveryId();
+		insertInboxRow(requested, "FAILED");
+		insertRequestedRedelivery(requested, longAgo, longAgo.plus(Duration.ofMinutes(4)));
+		GithubApiStub.stubDeliveries();
+		double gaveUpBefore = counter(GAVE_UP);
+
+		clock.setInstant(seoul(NOV_20, 21, 4));
+		job.run();
+
+		assertThat(redelivery(pending)).hasValue(new RedeliveryRow("PENDING", 0, null));
+		assertThat(redelivery(requested)).hasValue(new RedeliveryRow("REQUESTED", 1, null));
+		assertThat(GithubApiStub.redeliverRequests()).isEmpty();
+		assertThat(counter(GAVE_UP) - gaveUpBefore).isZero();
+	}
+
+	@Test
+	@DisplayName("S19 리뷰: 요청해서 다시 온 전달의 처리가 DEAD가 되면 기록은 REQUESTED로 남아 3일이 지나도 그만두지 않고, 관리자가 다시 처리하면 원래 전달 시각·RECOVERY로 들어가고 메운 수에 센다")
+	void deadRedeliveryReprocessedByAdminIsCountedAsRecovered() {
+		Pusher pusher = newPusher("s19-dead-reprocess");
+		Dropped dropped = drop(pusher, seoul(NOV_20, 21, 0));
+		clock.setInstant(seoul(NOV_20, 21, 4));
+		job.run();
+		studyDayAssignment.willThrow(new IllegalStateException("테스트: 배정 실패"));
+		clock.setInstant(seoul(NOV_20, 21, 5));
+		redeliver(dropped);
+		long inboxId = onlyInboxRow(dropped.guid()).id();
+		markDead(inboxId);
+		studyDayAssignment.reset();
+		GithubApiStub.stubDeliveries();
+		double gaveUpBefore = counter(GAVE_UP);
+		double recoveredBefore = counter(RECOVERED, "event", "push");
+
+		// 원래 전달 3일과 요청 뒤 유예(1시간)를 모두 넘긴 때
+		clock.setInstant(seoul(NOV_20, 21, 0).plus(Duration.ofDays(3)).plus(Duration.ofHours(2)));
+		job.run();
+
+		assertThat(redelivery(dropped.guid())).as("처리를 마치지 못한 전달은 받은 것으로 바꾸지 않는다")
+			.hasValue(new RedeliveryRow("REQUESTED", 1, null));
+		assertThat(counter(GAVE_UP) - gaveUpBefore).as("수신함에 있는 GUID는 그만두지 않는다").isZero();
+		assertThat(GithubApiStub.redeliverRequests(dropped.githubDeliveryId())).as("다시 요청하지 않는다").hasSize(1);
+
+		inboxProcessor.reprocess(inboxId);
+
+		assertThat(onlyInboxRow(dropped.guid()).status()).isEqualTo("PROCESSED");
+		assertThat(solveRows(pusher)).singleElement().satisfies(solve -> {
+			assertThat(solve.source()).isEqualTo("RECOVERY");
+			assertThat(solve.receivedAt()).isEqualTo(seoul(NOV_20, 21, 0));
+		});
+		assertThat(redelivery(dropped.guid())).hasValue(new RedeliveryRow("RECEIVED", 1, inboxId));
+		assertThat(counter(RECOVERED, "event", "push") - recoveredBefore).as("RECOVERY 풀이와 같은 수").isEqualTo(1.0);
+	}
+
 	// --- 도우미 ---
 
 	private Pusher newPusher(String login) {
@@ -691,6 +815,66 @@ class WebhookRecoveryIntegrationTest extends WebhookTestSupport {
 					rs.getObject("judged_at", OffsetDateTime.class) == null ? null
 							: rs.getObject("judged_at", OffsetDateTime.class).toInstant()))
 			.single();
+	}
+
+	/** 수신함 행을 바로 넣는다 (원본은 빈 객체, 처리하지 않을 행). */
+	private long insertInboxRow(String guid, String status) {
+		long id = jdbc.sql("""
+				insert into studybot.webhook_inbox
+					(source, delivery_id, event_type, payload, received_at, status, attempts, next_attempt_at, processed_at)
+				values ('GITHUB', :guid, 'push', cast('{}' as jsonb), :now, :status, :attempts, :nextAttemptAt, :processedAt)
+				returning id
+				""")
+			.param("guid", guid)
+			.param("now", Timestamp.from(clock.instant()))
+			.param("status", status)
+			.param("attempts", "RECEIVED".equals(status) ? 0 : 1)
+			.param("nextAttemptAt", "FAILED".equals(status) ? Timestamp.from(clock.instant().plus(Duration.ofDays(365)))
+					: null)
+			.param("processedAt", "PROCESSED".equals(status) ? Timestamp.from(clock.instant()) : null)
+			.query(Long.class)
+			.single();
+		insertedInboxIds.add(id);
+		return id;
+	}
+
+	/** 요청할 차례(PENDING)인 재전송 기록을 바로 넣는다. */
+	private void insertRedelivery(String guid, Instant originalDeliveredAt) {
+		jdbc.sql("""
+				insert into studybot.webhook_redeliveries
+					(delivery_guid, event_type, github_delivery_id, original_delivered_at, status, request_count, created_at,
+					updated_at)
+				values (:guid, 'push', :githubDeliveryId, :deliveredAt, 'PENDING', 0, :now, :now)
+				""")
+			.param("guid", guid)
+			.param("githubDeliveryId", NEXT_GITHUB_DELIVERY_ID.incrementAndGet())
+			.param("deliveredAt", Timestamp.from(originalDeliveredAt))
+			.param("now", Timestamp.from(clock.instant()))
+			.update();
+	}
+
+	/** 요청한 것(REQUESTED, 1번)인 재전송 기록을 바로 넣는다. */
+	private void insertRequestedRedelivery(String guid, Instant originalDeliveredAt, Instant requestedAt) {
+		jdbc.sql("""
+				insert into studybot.webhook_redeliveries
+					(delivery_guid, event_type, github_delivery_id, original_delivered_at, status, request_count,
+					first_requested_at, last_requested_at, created_at, updated_at)
+				values (:guid, 'push', :githubDeliveryId, :deliveredAt, 'REQUESTED', 1, :requestedAt, :requestedAt, :now, :now)
+				""")
+			.param("guid", guid)
+			.param("githubDeliveryId", NEXT_GITHUB_DELIVERY_ID.incrementAndGet())
+			.param("deliveredAt", Timestamp.from(originalDeliveredAt))
+			.param("requestedAt", Timestamp.from(requestedAt))
+			.param("now", Timestamp.from(clock.instant()))
+			.update();
+	}
+
+	/** 수신함 행이 여섯 번 실패해 더 시도하지 않는 것(DEAD)이 된 것처럼 바꾼다 (S18 워커의 상한). */
+	private void markDead(long inboxId) {
+		jdbc.sql("""
+				update studybot.webhook_inbox set status = 'DEAD', attempts = 6, next_attempt_at = null
+				where id = :id and status = 'FAILED'
+				""").param("id", inboxId).update();
 	}
 
 	private Optional<RedeliveryRow> redelivery(String guid) {

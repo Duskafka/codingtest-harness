@@ -62,9 +62,28 @@ class GithubApiClientRecoveryTest {
 		assertThat(GithubApiClient.isPermanent(error(HttpStatus.TOO_MANY_REQUESTS, new HttpHeaders()))).isFalse();
 	}
 
+	@Test
+	@DisplayName("S19 리뷰: retry-after가 없고 x-ratelimit-remaining이 남아 있어도 secondary rate limit 403은 일시 장애다 (오류 메시지로 가린다)")
+	void secondaryRateLimitIsTransient() {
+		HttpHeaders remaining = new HttpHeaders();
+		remaining.set("x-ratelimit-remaining", "4990");
+
+		assertThat(GithubApiClient.isPermanent(error(HttpStatus.FORBIDDEN, remaining,
+				"{\"message\": \"You have exceeded a secondary rate limit. Please wait a few minutes before you try again.\"}")))
+			.isFalse();
+		assertThat(GithubApiClient
+			.isPermanent(error(HttpStatus.FORBIDDEN, remaining, "{\"message\": \"Resource not accessible by integration\"}")))
+			.as("권한 없음은 그대로 같은 답일 거절")
+			.isTrue();
+	}
+
 	private static HttpClientErrorException error(HttpStatus status, HttpHeaders headers) {
-		return HttpClientErrorException.create(status, status.getReasonPhrase(), headers, new byte[0],
-				StandardCharsets.UTF_8);
+		return error(status, headers, "");
+	}
+
+	private static HttpClientErrorException error(HttpStatus status, HttpHeaders headers, String body) {
+		return HttpClientErrorException.create(status, status.getReasonPhrase(), headers,
+				body.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
 	}
 
 }

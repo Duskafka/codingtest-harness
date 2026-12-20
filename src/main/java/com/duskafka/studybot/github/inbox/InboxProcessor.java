@@ -38,7 +38,9 @@ import tools.jackson.databind.json.JsonMapper;
  * <ol>
  * <li><b>준비 (S19):</b> 잠그기 전에 행을 읽어 처리기의 준비 단계({@link GithubEventHandlers#prepare})를 트랜잭션 밖에서 부른다. push의 빈
  * 커밋 목록을 GitHub API로 보완하는 일이다 (S19 만들 것 4). GitHub를 기다리는 동안 행 잠금·DB 연결을 잡지 않는다. 준비가 실패하면 처리 실패와
- * 같이 남긴다 (아래 실패 기록, 사람이 정함 2026-12-20 S19 세션 "처리 실패로 재시도").</li>
+ * 같이 남긴다 (아래 실패 기록, 사람이 정함 2026-12-20 S19 세션 "처리 실패로 재시도"). 잠그기 전에 읽어서, 준비한 뒤 잠글 때까지 행 상태나
+ * 연결이 바뀔 수 있다 (예: 관리자 재처리가 RECEIVED를 보고 준비를 건너뛰었는데 그사이 워커가 FAILED를 남김). 그래서 처리기가 처리할 때 준비
+ * 결과가 지금 상태와 맞는지 보고, 맞지 않으면 처리 실패로 알려 다음 시도에서 다시 준비하게 한다 (push, S19 리뷰 반영).</li>
  * <li><b>처리:</b> 행을 {@code FOR NO KEY UPDATE SKIP LOCKED}로 잠그고({@link WebhookInboxRepository#claim}) 처리기를 부른 뒤, 같은
  * 트랜잭션에서 PROCESSED·IGNORED로 바꾼다. 처리 결과와 상태가 함께 커밋되거나 함께 롤백된다 (5.3 P2 그림). 다른 워커가 잡고 있거나 처리할
  * 차례가 아니면 건너뛴다.</li>

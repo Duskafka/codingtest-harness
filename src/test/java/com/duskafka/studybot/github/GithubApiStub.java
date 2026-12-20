@@ -271,14 +271,70 @@ public final class GithubApiStub {
 	/** 두 커밋 비교가 이 커밋들을 준다 (오래된 것부터). {@code totalCommits}가 커밋 수보다 크면 잘린 응답이다. */
 	public static void stubCompare(String fullName, String base, String head, int totalCommits,
 			List<ComparedCommit> commits) {
+		stubCompareAt(repoPath(fullName), base, head, totalCommits, commits);
+	}
+
+	/**
+	 * {@link #stubCompare}와 같은데 레포 주소를 직접 정한다 ({@link #repoPath} 또는 {@link #repositoryIdPath}). 이름이 바뀐 레포의 옛 이름은
+	 * GitHub가 레포 ID 주소로 옮겨 준다 (S19 리뷰 반영).
+	 */
+	public static void stubCompareAt(String repoPrefix, String base, String head, int totalCommits,
+			List<ComparedCommit> commits) {
 		List<Map<String, Object>> items = new ArrayList<>();
 		for (ComparedCommit commit : commits) {
 			items.add(Map.of("sha", commit.sha(), "commit", Map.of("message", commit.message())));
 		}
-		server().stubFor(get(urlPathEqualTo(comparePath(fullName, base, head))).willReturn(aResponse().withStatus(200)
+		server().stubFor(get(urlPathEqualTo(repoPrefix + "/compare/" + base + "..." + head))
+			.willReturn(aResponse().withStatus(200)
+				.withHeader("Content-Type", "application/json; charset=utf-8")
+				.withBody(json(Map.of("status", "ahead", "ahead_by", totalCommits, "behind_by", 0, "total_commits",
+						totalCommits, "commits", items, "files", List.of())))));
+	}
+
+	/** 레포 이름 주소 {@code /repos/{owner}/{repo}}. */
+	public static String repoPath(String fullName) {
+		return "/repos/" + fullName;
+	}
+
+	/** 레포 ID 주소 {@code /repositories/{id}}. GitHub가 옮겨 주는 주소와 다음 쪽 링크가 이 모양이다. */
+	public static String repositoryIdPath(long repoId) {
+		return "/repositories/" + repoId;
+	}
+
+	/**
+	 * 이 주소의 GET이 301로 {@code toPath}(이 서버의 절대 주소)로 옮겨 간다. 이름을 바꾼 레포의 옛 이름으로 부르면 GitHub가 이렇게 답한다 (S19
+	 * 리뷰 반영, GitHub 문서 'Follow redirects').
+	 */
+	public static void stubMovedPermanently(String fromPath, String toPath) {
+		String location = baseUrl() + toPath;
+		server().stubFor(get(urlPathEqualTo(fromPath)).willReturn(aResponse().withStatus(301)
+			.withHeader("Location", location)
 			.withHeader("Content-Type", "application/json; charset=utf-8")
-			.withBody(json(Map.of("status", "ahead", "ahead_by", totalCommits, "behind_by", 0, "total_commits",
-					totalCommits, "commits", items, "files", List.of())))));
+			.withBody(json(Map.of("message", "Moved Permanently", "url", location, "documentation_url",
+					"https://docs.github.com/rest/guides/best-practices-for-using-the-rest-api#follow-redirects")))));
+	}
+
+	/**
+	 * 이 주소의 GET이 301로 {@code location}을 그대로 싣는다. 다른 출처나 읽을 수 없는 주소로 옮기는 응답을 흉내 낼 때 쓴다 (S19 리뷰 반영).
+	 */
+	public static void stubRedirectTo(String fromPath, String location) {
+		server().stubFor(get(urlPathEqualTo(fromPath)).willReturn(aResponse().withStatus(301)
+			.withHeader("Location", location)
+			.withHeader("Content-Type", "application/json; charset=utf-8")
+			.withBody("{\"message\": \"Moved Permanently\"}")));
+	}
+
+	/**
+	 * 이 주소(쿼리는 보지 않음)의 커밋 조회가 이 파일들과 {@code Link} 헤더의 {@code rel="next"} 주소를 준다. 다음 쪽이 끝나지 않거나 다른
+	 * 출처를 가리키는 응답을 흉내 낼 때 쓴다 (S19 리뷰 반영).
+	 */
+	public static void stubCommitFilesWithNext(String path, String sha, String nextUrl, ChangedFile... files) {
+		server().stubFor(get(urlPathEqualTo(path)).willReturn(commitResponse(sha, List.of(files), nextUrl)));
+	}
+
+	/** 레포 ID 주소({@link #repositoryIdPath})로 온 GET. */
+	public static List<LoggedRequest> repositoryIdRequests() {
+		return server().findAll(getRequestedFor(urlPathMatching("/repositories/[0-9]+/.+")));
 	}
 
 	/** 두 커밋 비교가 이 상태 코드로 실패한다. */
@@ -294,6 +350,38 @@ public final class GithubApiStub {
 
 	/** 커밋 조회가 이 파일들을 준다. */
 	public static void stubCommitFiles(String fullName, String sha, ChangedFile... files) {
+		stubCommitFilesAt(repoPath(fullName), sha, files);
+	}
+
+	/** {@link #stubCommitFiles}와 같은데 레포 주소를 직접 정한다 ({@link #stubCompareAt}). */
+	public static void stubCommitFilesAt(String repoPrefix, String sha, ChangedFile... files) {
+		server().stubFor(get(urlPathEqualTo(repoPrefix + "/commits/" + sha)).willReturn(commitResponse(sha,
+				List.of(files), null)));
+	}
+
+	/**
+	 * 바뀐 파일이 많은 커밋: 첫 쪽은 레포 이름 주소로, 다음 쪽부터는 {@code Link} 헤더의 {@code rel="next"}가 가리키는 레포 ID 주소
+	 * ({@code ?page=N})로 준다. GitHub는 파일이 300개를 넘으면 나머지를 다음 쪽으로 준다 (3000개까지, S19 리뷰 반영).
+	 */
+	public static void stubCommitFilesPages(String fullName, long repoId, String sha, List<List<ChangedFile>> pages) {
+		for (int i = 0; i < pages.size(); i++) {
+			int page = i + 1;
+			String next = page < pages.size()
+					? baseUrl() + repositoryIdPath(repoId) + "/commits/" + sha + "?page=" + (page + 1) : null;
+			if (page == 1) {
+				server().stubFor(get(urlPathEqualTo(commitPath(fullName, sha))).withQueryParam("page", absent())
+					.willReturn(commitResponse(sha, pages.get(i), next)));
+			}
+			else {
+				server().stubFor(get(urlPathEqualTo(repositoryIdPath(repoId) + "/commits/" + sha))
+					.withQueryParam("page", equalTo(String.valueOf(page)))
+					.willReturn(commitResponse(sha, pages.get(i), next)));
+			}
+		}
+	}
+
+	private static ResponseDefinitionBuilder commitResponse(String sha, List<ChangedFile> files,
+			@Nullable String nextUrl) {
 		List<Map<String, Object>> items = new ArrayList<>();
 		for (ChangedFile file : files) {
 			Map<String, Object> item = new LinkedHashMap<>();
@@ -305,9 +393,23 @@ public final class GithubApiStub {
 			}
 			items.add(item);
 		}
-		server().stubFor(get(urlPathEqualTo(commitPath(fullName, sha))).willReturn(aResponse().withStatus(200)
+		ResponseDefinitionBuilder response = aResponse().withStatus(200)
 			.withHeader("Content-Type", "application/json; charset=utf-8")
-			.withBody(json(Map.of("sha", sha, "commit", Map.of("message", "FAKE"), "files", items)))));
+			.withBody(json(Map.of("sha", sha, "commit", Map.of("message", "FAKE"), "files", items)));
+		return nextUrl == null ? response : response.withHeader("Link", "<" + nextUrl + ">; rel=\"next\"");
+	}
+
+	/**
+	 * 두 커밋 비교가 secondary rate limit으로 403이다. {@code retry-after}가 없고 {@code x-ratelimit-remaining}이 0이 아니다. GitHub 문서는
+	 * 이때도 1분 넘게 기다렸다 다시 하라고 한다 (S19 리뷰 반영).
+	 */
+	public static void stubCompareSecondaryRateLimit(String fullName, String base, String head) {
+		server().stubFor(get(urlPathEqualTo(comparePath(fullName, base, head))).willReturn(aResponse().withStatus(403)
+			.withHeader("Content-Type", "application/json; charset=utf-8")
+			.withHeader("x-ratelimit-limit", "5000")
+			.withHeader("x-ratelimit-remaining", "4990")
+			.withBody("{\"message\": \"You have exceeded a secondary rate limit. Please wait a few minutes before you try again.\","
+					+ " \"documentation_url\": \"https://docs.github.com/rest/overview/rate-limits-for-the-rest-api\"}")));
 	}
 
 	/** 커밋 조회가 이 상태 코드로 실패한다. */

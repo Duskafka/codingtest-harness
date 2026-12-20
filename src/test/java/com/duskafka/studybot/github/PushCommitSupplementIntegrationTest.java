@@ -7,12 +7,16 @@ import com.duskafka.studybot.github.GithubApiStub.ComparedCommit;
 import com.duskafka.studybot.github.GithubConnectionRows.TestUser;
 import com.duskafka.studybot.github.PushPayloads.Commit;
 import com.duskafka.studybot.github.inbox.InboxOutcome;
+import com.duskafka.studybot.github.inbox.InboxProcessor.ReprocessOutcome;
+import com.duskafka.studybot.github.persistence.WebhookInboxStatus;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
@@ -27,6 +31,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * S19 만들 것 4: 커밋 목록이 빈 push를 compare API로 보완한다 (5.3 주의할 것 '{@code commits} 목록은 잘릴 수 있어요', P2). 워커가 처리
@@ -48,6 +54,9 @@ class PushCommitSupplementIntegrationTest extends WebhookTestSupport {
 
 	@Autowired
 	private MeterRegistry meterRegistry;
+
+	@Autowired
+	private PlatformTransactionManager transactionManager;
 
 	private TestUser user;
 
@@ -290,6 +299,212 @@ class PushCommitSupplementIntegrationTest extends WebhookTestSupport {
 		assertThat(solves()).extracting(SolveRow::commitSha).contains(solution);
 	}
 
+	// --- S19 리뷰 반영 (PR #103 CodeRabbit) ---
+
+	@Test
+	@DisplayName("S19 리뷰: 보완을 준비하는 사이 레포가 다른 사람에게 연결되면 앞 연결의 설치 권한으로 받은 커밋을 새 사람의 풀이로 남기지 않고 처리 실패로 남긴다. 다음 시도는 새 연결로 보완한다")
+	void linkChangedWhilePreparingIsRetriedWithNewLink() {
+		String before = PushPayloads.newSha();
+		String solution = PushPayloads.newSha();
+		GithubApiStub.stubCompare(PushPayloads.FULL_NAME, before, solution, 1,
+				List.of(new ComparedCommit(solution, BOJ_MESSAGE)));
+		GithubApiStub.stubCommitFiles(PushPayloads.FULL_NAME, solution, ChangedFile.of(BOJ_FILE, "added"));
+		GithubConnectionRows rows = new GithubConnectionRows(jdbc);
+		TestUser next = rows.newUser("s19-next-owner", clock.instant());
+		long nextInstallation = rows.insertLinkedInstallation(next, clock.instant());
+		GithubApiStub.stubInstallationToken(nextInstallation, clock.instant().plus(Duration.ofHours(1)));
+		GithubApiStub.beforeNextCompareResponse(() -> {
+			jdbc.sql("update studybot.linked_repositories set status = 'INACTIVE' where repo_id = :repoId and status = 'ACTIVE'")
+				.param("repoId", repoId)
+				.update();
+			rows.insertLink(next, nextInstallation, repoId, next.login() + "/algorithm", "ACTIVE", clock.instant());
+		});
+		String delivery = newDeliveryId();
+
+		sendSigned("push", delivery, PushPayloads.withoutCommits(repoId, PushPayloads.MAIN, before, solution));
+
+		InboxRow failed = onlyInboxRow(delivery);
+		assertThat(failed.status()).isEqualTo("FAILED");
+		assertThat(solvesOf(user.id())).isEmpty();
+		assertThat(solvesOf(next.id())).as("앞 연결의 설치 권한으로 받은 커밋을 새 사람에게 남기지 않는다").isEmpty();
+
+		clock.setInstant(Objects.requireNonNull(failed.nextAttemptAt()));
+		assertThat(inboxProcessor.process(failed.id())).isEqualTo(InboxOutcome.PROCESSED);
+
+		assertThat(solvesOf(next.id())).singleElement()
+			.satisfies(solve -> assertThat(solve.commitSha()).isEqualTo(solution));
+		assertThat(requestsContaining(GithubApiStub.compareRequests(), before)).last()
+			.satisfies(request -> assertThat(request.getHeader("Authorization"))
+				.isEqualTo("Bearer " + GithubApiStub.tokenFor(nextInstallation, 1)));
+	}
+
+	@Test
+	@DisplayName("S19 리뷰: 관리자 재처리가 아직 RECEIVED인 행을 읽어 준비를 건너뛴 뒤 워커가 FAILED를 남기면, 재처리는 커밋 없는 PROCESSED로 끝내지 않고 처리 실패로 남긴다. 다음 시도에서 보완한다")
+	void reprocessThatSkippedPreparationDoesNotFinishWithoutSupplement() throws Exception {
+		String before = PushPayloads.newSha();
+		String solution = PushPayloads.newSha();
+		GithubApiStub.stubCompare(PushPayloads.FULL_NAME, before, solution, 1,
+				List.of(new ComparedCommit(solution, BOJ_MESSAGE)));
+		GithubApiStub.stubCommitFiles(PushPayloads.FULL_NAME, solution, ChangedFile.of(BOJ_FILE, "added"));
+		String delivery = newDeliveryId();
+		assertThat(sendSignedWithoutProcessing("push", delivery,
+				PushPayloads.withoutCommits(repoId, PushPayloads.MAIN, before, solution)))
+			.hasStatus(202);
+		long inboxId = onlyInboxRow(delivery).id();
+		CountDownLatch workerHoldsRow = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		TransactionTemplate workerTransaction = new TransactionTemplate(transactionManager);
+		ExecutorService executor = Executors.newFixedThreadPool(2);
+		try {
+			// 워커가 이 행을 잠그고 실패(FAILED)를 남기는 중이다. 아직 커밋하지 않았다.
+			Future<?> worker = executor.submit(() -> workerTransaction.executeWithoutResult(status -> {
+				jdbc.sql("select id from studybot.webhook_inbox where id = :id for update")
+					.param("id", inboxId)
+					.query(Long.class)
+					.single();
+				jdbc.sql("""
+						update studybot.webhook_inbox set status = 'FAILED', attempts = 1, next_attempt_at = :next,
+							last_error = 'S19 테스트: 워커가 실패를 남김'
+						where id = :id
+						""").param("next", Timestamp.from(clock.instant().plusSeconds(30))).param("id", inboxId).update();
+				workerHoldsRow.countDown();
+				awaitRelease(release);
+			}));
+			assertThat(workerHoldsRow.await(30, TimeUnit.SECONDS)).isTrue();
+			Future<ReprocessOutcome> reprocess = executor.submit(() -> inboxProcessor.reprocess(inboxId));
+			awaitLockWait();
+
+			release.countDown();
+			worker.get(30, TimeUnit.SECONDS);
+			ReprocessOutcome outcome = reprocess.get(30, TimeUnit.SECONDS);
+
+			assertThat(outcome.status()).as("보완하지 않은 빈 push를 PROCESSED로 끝내지 않는다")
+				.isEqualTo(WebhookInboxStatus.FAILED);
+			assertThat(outcome.attempts()).isEqualTo(2);
+		}
+		finally {
+			release.countDown();
+			executor.shutdownNow();
+		}
+		assertThat(solves()).isEmpty();
+
+		InboxRow failed = onlyInboxRow(delivery);
+		clock.setInstant(Objects.requireNonNull(failed.nextAttemptAt()));
+		assertThat(inboxProcessor.process(inboxId)).isEqualTo(InboxOutcome.PROCESSED);
+		assertThat(solves()).singleElement().satisfies(solve -> assertThat(solve.commitSha()).isEqualTo(solution));
+	}
+
+	@Test
+	@DisplayName("S19 리뷰: secondary rate limit 403(retry-after 없음, x-ratelimit-remaining 남음)은 보완 없이 끝내지 않고 처리 실패로 남아 다시 시도한다")
+	void secondaryRateLimitIsRetriedAsProcessingFailure() {
+		String before = PushPayloads.newSha();
+		String solution = PushPayloads.newSha();
+		GithubApiStub.stubCompareSecondaryRateLimit(PushPayloads.FULL_NAME, before, solution);
+		String delivery = newDeliveryId();
+
+		sendSigned("push", delivery, PushPayloads.withoutCommits(repoId, PushPayloads.MAIN, before, solution));
+
+		InboxRow failed = onlyInboxRow(delivery);
+		assertThat(failed.status()).isEqualTo("FAILED");
+		assertThat(failed.lastError()).isEqualTo("com.duskafka.studybot.github.api.GithubApiUnavailableException");
+		assertThat(solves()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("S19 리뷰: 바뀐 파일이 300개를 넘는 커밋은 다음 쪽(Link rel=next)까지 읽어 뒤쪽의 풀이 파일도 반영한다")
+	void commitFilesOnLaterPagesAreRead() {
+		String before = PushPayloads.newSha();
+		String solution = PushPayloads.newSha();
+		GithubApiStub.stubCompare(PushPayloads.FULL_NAME, before, solution, 1,
+				List.of(new ComparedCommit(solution, "풀이 올림")));
+		GithubApiStub.stubCommitFilesPages(PushPayloads.FULL_NAME, repoId, solution,
+				List.of(notes(300), List.of(ChangedFile.of(BOJ_FILE, "added"))));
+		String delivery = newDeliveryId();
+
+		sendSigned("push", delivery, PushPayloads.withoutCommits(repoId, PushPayloads.MAIN, before, solution));
+
+		assertThat(onlyInboxRow(delivery).status()).isEqualTo("PROCESSED");
+		assertThat(solves()).filteredOn(solve -> BOJ_FILE.equals(solve.rawPath())).singleElement().satisfies(solve -> {
+			assertThat(solve.commitSha()).isEqualTo(solution);
+			assertThat(solve.problemNo()).isEqualTo("2178");
+		});
+		assertThat(requestsContaining(GithubApiStub.repositoryIdRequests(), "page=2")).hasSize(1);
+	}
+
+	@Test
+	@DisplayName("S19 리뷰: 커밋의 바뀐 파일이 GitHub 한도(3000개)에 닿으면 받은 파일만 넣고 경고 로그를 남긴다")
+	void commitFilesAtGithubLimitAreRecordedWithWarning(CapturedOutput output) {
+		String before = PushPayloads.newSha();
+		String solution = PushPayloads.newSha();
+		GithubApiStub.stubCompare(PushPayloads.FULL_NAME, before, solution, 1,
+				List.of(new ComparedCommit(solution, BOJ_MESSAGE)));
+		List<ChangedFile> files = new ArrayList<>();
+		files.add(ChangedFile.of(BOJ_FILE, "added"));
+		files.addAll(notes(2999));
+		GithubApiStub.stubCommitFilesPages(PushPayloads.FULL_NAME, repoId, solution, List.of(files));
+		String delivery = newDeliveryId();
+
+		sendSigned("push", delivery, PushPayloads.withoutCommits(repoId, PushPayloads.MAIN, before, solution));
+
+		assertThat(onlyInboxRow(delivery).status()).isEqualTo("PROCESSED");
+		assertThat(solves()).extracting(SolveRow::rawPath).contains(BOJ_FILE);
+		assertThat(output.getOut()).contains("WARN").contains("delivery=" + delivery).contains("files=3000");
+	}
+
+	@Test
+	@DisplayName("S19 리뷰: 보완 중 GitHub가 일시 장애로 답하면(401, 취소된 토큰 등) 캐시한 설치 토큰을 비워 다음 시도는 새 토큰으로 부른다")
+	void transientFailureEvictsCachedInstallationToken() {
+		Instant expiresAt = clock.instant().plus(Duration.ofHours(1));
+		GithubApiStub.stubInstallationTokens(installationId, List.of(expiresAt, expiresAt));
+		String before = PushPayloads.newSha();
+		String solution = PushPayloads.newSha();
+		GithubApiStub.stubCompareFailure(PushPayloads.FULL_NAME, before, solution, 401);
+		String delivery = newDeliveryId();
+
+		sendSigned("push", delivery, PushPayloads.withoutCommits(repoId, PushPayloads.MAIN, before, solution));
+
+		InboxRow failed = onlyInboxRow(delivery);
+		assertThat(failed.status()).isEqualTo("FAILED");
+		GithubApiStub.stubCompare(PushPayloads.FULL_NAME, before, solution, 1,
+				List.of(new ComparedCommit(solution, BOJ_MESSAGE)));
+		GithubApiStub.stubCommitFiles(PushPayloads.FULL_NAME, solution, ChangedFile.of(BOJ_FILE, "added"));
+		clock.setInstant(Objects.requireNonNull(failed.nextAttemptAt()));
+
+		assertThat(inboxProcessor.process(failed.id())).isEqualTo(InboxOutcome.PROCESSED);
+
+		assertThat(GithubApiStub.tokenRequests(installationId)).hasSize(2);
+		assertThat(requestsContaining(GithubApiStub.compareRequests(), before)).last()
+			.satisfies(request -> assertThat(request.getHeader("Authorization"))
+				.isEqualTo("Bearer " + GithubApiStub.tokenFor(installationId, 2)));
+		assertThat(solves()).singleElement().satisfies(solve -> assertThat(solve.commitSha()).isEqualTo(solution));
+	}
+
+	@Test
+	@DisplayName("S19 리뷰: push 뒤 레포 이름이 바뀌어 옛 이름 주소가 301로 옮겨 가면 옮긴 주소를 따라가 보완한다 (GitHub 문서 'Follow redirects')")
+	void renamedRepositoryRedirectIsFollowed() {
+		String before = PushPayloads.newSha();
+		String solution = PushPayloads.newSha();
+		String oldPrefix = GithubApiStub.repoPath(PushPayloads.FULL_NAME);
+		String idPrefix = GithubApiStub.repositoryIdPath(repoId);
+		String basehead = "/compare/" + before + "..." + solution;
+		GithubApiStub.stubMovedPermanently(oldPrefix + basehead, idPrefix + basehead);
+		GithubApiStub.stubCompareAt(idPrefix, before, solution, 1, List.of(new ComparedCommit(solution, BOJ_MESSAGE)));
+		GithubApiStub.stubMovedPermanently(oldPrefix + "/commits/" + solution, idPrefix + "/commits/" + solution);
+		GithubApiStub.stubCommitFilesAt(idPrefix, solution, ChangedFile.of(BOJ_FILE, "added"));
+		String delivery = newDeliveryId();
+
+		sendSigned("push", delivery, PushPayloads.withoutCommits(repoId, PushPayloads.MAIN, before, solution));
+
+		assertThat(onlyInboxRow(delivery).status()).isEqualTo("PROCESSED");
+		assertThat(solves()).singleElement().satisfies(solve -> {
+			assertThat(solve.commitSha()).isEqualTo(solution);
+			assertThat(solve.rawPath()).isEqualTo(BOJ_FILE);
+		});
+		assertThat(requestsContaining(GithubApiStub.repositoryIdRequests(), solution)).hasSize(2)
+			.allSatisfy(request -> assertThat(request.getHeader("Authorization"))
+				.isEqualTo("Bearer " + GithubApiStub.tokenFor(installationId, 1)));
+	}
+
 	// --- 도우미 ---
 
 	private static void awaitRelease(CountDownLatch latch) {
@@ -315,12 +530,41 @@ class PushCommitSupplementIntegrationTest extends WebhookTestSupport {
 		return requests.stream().filter(request -> request.getUrl().contains(part)).toList();
 	}
 
+	/** 풀이가 아닌 파일 {@code count}개 (바뀐 파일이 많은 커밋을 만들 때). */
+	private static List<ChangedFile> notes(int count) {
+		List<ChangedFile> files = new ArrayList<>(count);
+		for (int i = 0; i < count; i++) {
+			files.add(ChangedFile.of("notes/note-" + i + ".md", "added"));
+		}
+		return files;
+	}
+
+	/** 다른 트랜잭션이 잡은 행 잠금을 누가 기다릴 때까지 기다린다. */
+	private void awaitLockWait() throws InterruptedException {
+		long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+		while (System.nanoTime() < deadline) {
+			Long waiting = jdbc.sql("""
+					select count(*) from pg_stat_activity
+					where datname = current_database() and wait_event_type = 'Lock'
+					""").query(Long.class).single();
+			if (waiting > 0) {
+				return;
+			}
+			Thread.sleep(20);
+		}
+		throw new IllegalStateException("30초 안에 잠금을 기다리는 처리가 없었어요");
+	}
+
 	private List<SolveRow> solves() {
+		return solvesOf(user.id());
+	}
+
+	private List<SolveRow> solvesOf(long userId) {
 		return jdbc.sql("""
 				select source, status, platform, problem_no, commit_sha, raw_path, received_at
 				from studybot.solve_records where user_id = :userId order by id
 				""")
-			.param("userId", user.id())
+			.param("userId", userId)
 			.query((rs, rowNum) -> new SolveRow(rs.getString("source"), rs.getString("status"), rs.getString("platform"),
 					rs.getString("problem_no"), rs.getString("commit_sha"), rs.getString("raw_path"),
 					rs.getObject("received_at", OffsetDateTime.class).toInstant()))

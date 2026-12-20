@@ -11,7 +11,8 @@
 -- status
 --   PENDING   재전송을 요청할 차례 (아직 요청하지 않았거나, 요청·재전송이 실패해 다시 요청할 차례)
 --   REQUESTED 재전송을 요청했고 GitHub가 받아들였다(202). 다시 오기를 기다린다
---   RECEIVED  다시 온 전달을 수신함 워커가 처리했다 (received_inbox_id)
+--   RECEIVED  다시 온 전달을 수신함 워커가 처리했다. 또는 복구 작업이 그 GUID의 수신함 행이 처리를 마친 것(처리함·무시함)을 봤다
+--             (received_inbox_id). 수신함 행이 DEAD면 관리자가 다시 처리할 때 바뀐다
 --   GAVE_UP   3번 요청해도 메우지 못했거나 원래 전달이 3일을 넘겨 더 요청하지 않는다
 -- github_delivery_id는 재전송 요청(POST /app/hook/deliveries/{id}/attempts)에 쓰는 GitHub의 전달 ID(숫자)다. GUID와 다르다.
 -- original_delivered_at은 전달 목록에 남은 원래 전달 시각이다. 재전송으로 받은 풀이의 인정 시각이다 (R3).

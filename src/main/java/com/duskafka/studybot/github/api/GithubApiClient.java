@@ -12,14 +12,17 @@ import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.web.client.DefaultResponseErrorHandler;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -45,6 +48,12 @@ import org.springframework.web.util.UriUtils;
  * 연결 3초·응답 10초 시간 제한을 둔다 (architecture.md 6장 ⑥). 실패는 {@link GithubApiUnavailableException}(503)으로 바꾼다. 다시 해도
  * 같은 답일 거절(없음·처리 불가·속도 제한이 아닌 권한 없음)은 그 하위 예외 {@link GithubApiRejectedException}이다 (S19).
  * 로그에는 설치 ID와 상태 코드만 남긴다. 토큰·JWT·응답 본문은 남기지 않는다.
+ *
+ * <p>HTTP 클라이언트는 3xx를 스스로 따라가지 않는다. 커밋 비교·커밋 조회는 GitHub 문서대로 3xx의 {@code location}을 따라간다 (레포 이름이
+ * 바뀌면 옛 이름 주소가 301로 옮겨 간다, S19 리뷰 반영). 옮겨 갈 주소와 다음 쪽 주소는 API 주소와 출처(scheme·host·port)가 같을 때만
+ * 따라가 설치 토큰이 다른 곳으로 가지 않게 한다.
+ * <a href="https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#follow-redirects">GitHub
+ * 문서 (Follow redirects)</a>
  */
 @Slf4j
 public class GithubApiClient {
@@ -62,6 +71,21 @@ public class GithubApiClient {
 	/** 쪽을 나누지 않은 비교 응답의 커밋 수 상한 (GitHub 문서 "limited to 250 commits"). */
 	public static final int COMPARE_MAX_COMMITS = 250;
 
+	/**
+	 * 커밋 조회가 주는 바뀐 파일 수 상한 (GitHub 문서 "up to a limit of 3000 files"). 이만큼 받으면 더 있어도 GitHub가 주지 않으니 받은 쪽이
+	 * 잘렸을 수 있다고 본다 (S19 리뷰 반영).
+	 */
+	public static final int COMMIT_MAX_FILES = 3000;
+
+	/** 커밋 조회의 쪽 수 상한. 쪽 크기는 문서에 없어(실제로는 300개) 가장 작은 기본 크기 30개로 3000개를 나눈 값으로 둔다. */
+	static final int COMMIT_MAX_PAGES = 100;
+
+	/** 3xx를 따라가는 횟수 상한. */
+	static final int MAX_REDIRECTS = 3;
+
+	/** 4xx·5xx를 {@link RestClientResponseException}으로 바꾼다 ({@code retrieve()}와 같은 규칙). */
+	private static final DefaultResponseErrorHandler ERROR_HANDLER = new DefaultResponseErrorHandler();
+
 	/** {@code Link} 헤더의 다음 쪽 주소. */
 	private static final Pattern NEXT_LINK = Pattern.compile("<([^>]*)>\\s*;\\s*rel=\"next\"");
 
@@ -72,9 +96,12 @@ public class GithubApiClient {
 
 	private final GithubAppJwt jwt;
 
-	GithubApiClient(RestClient rest, GithubAppJwt jwt) {
+	private final URI baseUrl;
+
+	GithubApiClient(RestClient rest, GithubAppJwt jwt, URI baseUrl) {
 		this.rest = rest;
 		this.jwt = jwt;
+		this.baseUrl = baseUrl;
 	}
 
 	public static GithubApiClient create(URI baseUrl, GithubAppJwt jwt) {
@@ -92,7 +119,7 @@ public class GithubApiClient {
 			.defaultHeader("X-GitHub-Api-Version", API_VERSION)
 			.defaultHeader(HttpHeaders.USER_AGENT, "studybot")
 			.build();
-		return new GithubApiClient(rest, jwt);
+		return new GithubApiClient(rest, jwt, baseUrl);
 	}
 
 	/** 설치 토큰을 새로 발급받는다. 캐시는 {@link InstallationTokenCache}가 한다. */
@@ -258,11 +285,9 @@ public class GithubApiClient {
 		String[] ownerAndName = splitFullName(fullName);
 		CompareJson body;
 		try {
-			body = this.rest.get()
-				.uri("/repos/{owner}/{repo}/compare/{basehead}", ownerAndName[0], ownerAndName[1], base + "..." + head)
-				.header(HttpHeaders.AUTHORIZATION, "Bearer " + installationToken)
-				.retrieve()
-				.body(CompareJson.class);
+			body = get(apiUri("/repos/{owner}/{repo}/compare/{basehead}", ownerAndName[0], ownerAndName[1],
+					base + "..." + head), installationToken, CompareJson.class)
+				.body();
 		}
 		catch (RestClientException ex) {
 			throw unavailable("커밋 비교", installationId, ex);
@@ -285,38 +310,45 @@ public class GithubApiClient {
 	}
 
 	/**
-	 * 커밋 하나가 바꾼 파일을 읽는다 ({@code GET /repos/{owner}/{repo}/commits/{ref}}, 설치 토큰, S19). 첫 쪽(파일 300개까지)만 읽는다.
+	 * 커밋 하나가 바꾼 파일을 읽는다 ({@code GET /repos/{owner}/{repo}/commits/{ref}}, 설치 토큰, S19). 파일이 300개를 넘으면 GitHub가
+	 * 나머지를 {@code Link} 헤더의 다음 쪽으로 주니 끝까지 따라 읽는다. GitHub는 {@value #COMMIT_MAX_FILES}개까지만 주므로, 그만큼 받으면 더
+	 * 읽지 않는다. 그때는 잘렸을 수 있으니 부르는 쪽이 개수를 보고 알린다 (S19 리뷰 반영).
 	 *
 	 * @param fullName {@code owner/name}
 	 * @throws GithubApiRejectedException 레포·커밋이 없음(404) 등
+	 * @see <a href="https://docs.github.com/en/rest/commits/commits#get-a-commit">GitHub 문서 (Get a commit)</a>
 	 */
 	public List<CommitFile> getCommitFiles(long installationId, String installationToken, String fullName, String sha) {
 		String[] ownerAndName = splitFullName(fullName);
-		CommitJson body;
-		try {
-			body = this.rest.get()
-				.uri("/repos/{owner}/{repo}/commits/{ref}", ownerAndName[0], ownerAndName[1], sha)
-				.header(HttpHeaders.AUTHORIZATION, "Bearer " + installationToken)
-				.retrieve()
-				.body(CommitJson.class);
-		}
-		catch (RestClientException ex) {
-			throw unavailable("커밋 조회", installationId, ex);
-		}
-		if (body == null) {
-			log.warn("GitHub 커밋 조회 응답이 비었어요: installation={}", installationId);
-			throw new GithubApiUnavailableException();
-		}
-		if (body.files() == null) {
-			return List.of();
-		}
-		List<CommitFile> files = new ArrayList<>(body.files().size());
-		for (CommitFileJson file : body.files()) {
-			if (file == null || file.filename() == null || file.filename().isEmpty() || file.status() == null) {
-				log.warn("GitHub 커밋 조회 응답의 파일에 값이 없어요: installation={}", installationId);
+		@Nullable URI next = apiUri("/repos/{owner}/{repo}/commits/{ref}", ownerAndName[0], ownerAndName[1], sha);
+		List<CommitFile> files = new ArrayList<>();
+		for (int page = 1; next != null && files.size() < COMMIT_MAX_FILES; page++) {
+			if (page > COMMIT_MAX_PAGES) {
+				log.warn("GitHub 커밋 조회의 파일 목록이 {}쪽을 넘어요: installation={}", COMMIT_MAX_PAGES, installationId);
 				throw new GithubApiUnavailableException();
 			}
-			files.add(new CommitFile(file.filename(), file.status(), file.previousFilename()));
+			Fetched<CommitJson> fetched;
+			try {
+				fetched = get(next, installationToken, CommitJson.class);
+			}
+			catch (RestClientException ex) {
+				throw unavailable("커밋 조회", installationId, ex);
+			}
+			CommitJson body = fetched.body();
+			if (body == null) {
+				log.warn("GitHub 커밋 조회 응답이 비었어요: installation={}", installationId);
+				throw new GithubApiUnavailableException();
+			}
+			if (body.files() != null) {
+				for (CommitFileJson file : body.files()) {
+					if (file == null || file.filename() == null || file.filename().isEmpty() || file.status() == null) {
+						log.warn("GitHub 커밋 조회 응답의 파일에 값이 없어요: installation={}", installationId);
+						throw new GithubApiUnavailableException();
+					}
+					files.add(new CommitFile(file.filename(), file.status(), file.previousFilename()));
+				}
+			}
+			next = nextLink(fetched.headers().getFirst(HttpHeaders.LINK));
 		}
 		return files;
 	}
@@ -345,9 +377,109 @@ public class GithubApiClient {
 		return new GithubApiUnavailableException();
 	}
 
+	/** API 주소 아래 경로를 만든다. 경로 변수는 인코딩한다. */
+	private URI apiUri(String pathTemplate, Object... variables) {
+		return UriComponentsBuilder.fromUri(this.baseUrl).path(pathTemplate).encode().buildAndExpand(variables).toUri();
+	}
+
+	/**
+	 * 설치 토큰으로 GET 한다. 3xx면 {@code location}을 따라가고({@value #MAX_REDIRECTS}번까지), 4xx·5xx는 {@code retrieve()}처럼
+	 * {@link RestClientResponseException}으로 던진다.
+	 *
+	 * @throws RestClientException 실패 응답이나 연결 실패
+	 * @throws GithubApiUnavailableException 옮겨 갈 주소가 없거나 읽을 수 없거나 API 주소 밖이거나 너무 여러 번 옮겨 감
+	 */
+	private <T> Fetched<T> get(URI uri, String installationToken, Class<T> type) {
+		URI current = sameOrigin(uri);
+		for (int redirects = 0;; redirects++) {
+			Fetched<T> fetched = this.rest.get()
+				.uri(current)
+				.header(HttpHeaders.AUTHORIZATION, "Bearer " + installationToken)
+				.exchange((request, response) -> {
+					HttpStatusCode status = response.getStatusCode();
+					if (status.is3xxRedirection()) {
+						return new Fetched<T>(status.value(), null, response.getHeaders());
+					}
+					if (status.isError()) {
+						ERROR_HANDLER.handleError(request.getURI(), request.getMethod(), response);
+					}
+					return new Fetched<>(status.value(), response.bodyTo(type), response.getHeaders());
+				});
+			if (!HttpStatusCode.valueOf(fetched.status()).is3xxRedirection()) {
+				return fetched;
+			}
+			URI location = location(fetched);
+			if (location == null || redirects >= MAX_REDIRECTS) {
+				log.warn("GitHub API가 옮겨 갈 주소를 주지 않았거나 너무 여러 번 옮겨 가요: status={}, redirects={}", fetched.status(),
+						redirects);
+				throw new GithubApiUnavailableException();
+			}
+			current = sameOrigin(current.resolve(location));
+		}
+	}
+
+	/**
+	 * 3xx의 {@code location}. 주소로 읽을 수 없으면 다음 쪽 링크({@link #nextLink})처럼 일시 장애로 본다. 값에 레포 경로가 들어 있을 수 있어
+	 * 로그에 남기지 않는다 (S19 리뷰 반영).
+	 */
+	private static @Nullable URI location(Fetched<?> fetched) {
+		try {
+			return fetched.headers().getLocation();
+		}
+		catch (IllegalArgumentException ex) {
+			log.warn("GitHub API가 준 옮겨 갈 주소를 읽지 못했어요: status={}", fetched.status());
+			throw new GithubApiUnavailableException();
+		}
+	}
+
+	/** {@code Link} 헤더의 다음 쪽 주소. 다음 쪽이 없으면 {@code null}. */
+	private @Nullable URI nextLink(@Nullable String linkHeader) {
+		if (linkHeader == null) {
+			return null;
+		}
+		Matcher matcher = NEXT_LINK.matcher(linkHeader);
+		if (!matcher.find()) {
+			return null;
+		}
+		try {
+			return sameOrigin(this.baseUrl.resolve(matcher.group(1)));
+		}
+		catch (IllegalArgumentException ex) {
+			log.warn("GitHub API의 다음 쪽 주소를 읽지 못했어요");
+			throw new GithubApiUnavailableException();
+		}
+	}
+
+	/** API 주소와 출처(scheme·host·port)가 같은 주소만 따라간다 (설치 토큰이 다른 곳으로 가지 않게). */
+	private URI sameOrigin(URI uri) {
+		if (!sameOrigin(this.baseUrl, uri)) {
+			log.warn("GitHub API가 API 주소 밖으로 보내려 해서 따라가지 않아요: host={}", uri.getHost());
+			throw new GithubApiUnavailableException();
+		}
+		return uri;
+	}
+
+	static boolean sameOrigin(URI base, URI uri) {
+		return uri.getScheme() != null && uri.getScheme().equalsIgnoreCase(base.getScheme()) && uri.getHost() != null
+				&& uri.getHost().equalsIgnoreCase(base.getHost()) && port(uri) == port(base);
+	}
+
+	private static int port(URI uri) {
+		if (uri.getPort() != -1) {
+			return uri.getPort();
+		}
+		return "http".equalsIgnoreCase(uri.getScheme()) ? 80 : 443;
+	}
+
+	/** 응답 하나 (3xx면 본문 없음). */
+	private record Fetched<T>(int status, @Nullable T body, HttpHeaders headers) {
+	}
+
 	/**
 	 * 다시 해도 같은 답일 거절인지 (S19). 404·410(없음), 422(처리할 수 없음), 속도 제한이 아닌 403(권한 없음·정지된 설치)이다. 속도 제한 403은
-	 * GitHub 문서대로 {@code retry-after}가 있거나 {@code x-ratelimit-remaining}이 0이다. 401(JWT·토큰 문제), 429, 5xx는 일시 장애로 본다.
+	 * GitHub 문서대로 {@code retry-after}가 있거나 {@code x-ratelimit-remaining}이 0이다. secondary rate limit은 둘 다 없을 수 있고 오류
+	 * 메시지로 알리므로("an error message that indicates that you exceeded a secondary rate limit") 본문에 {@code rate limit}이 있어도
+	 * 속도 제한으로 본다 (S19 리뷰 반영). 본문은 이 판단에만 쓰고 남기지 않는다. 401(JWT·토큰 문제), 429, 5xx는 일시 장애로 본다.
 	 *
 	 * @see <a href="https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api">GitHub 문서 (속도 제한)</a>
 	 */
@@ -360,11 +492,11 @@ public class GithubApiClient {
 			return false;
 		}
 		HttpHeaders headers = response.getResponseHeaders();
-		if (headers == null) {
-			return true;
+		if (headers != null && (headers.getFirst(HttpHeaders.RETRY_AFTER) != null
+				|| "0".equals(headers.getFirst("x-ratelimit-remaining")))) {
+			return false;
 		}
-		return headers.getFirst(HttpHeaders.RETRY_AFTER) == null
-				&& !"0".equals(headers.getFirst("x-ratelimit-remaining"));
+		return !response.getResponseBodyAsString(StandardCharsets.UTF_8).toLowerCase(Locale.ROOT).contains("rate limit");
 	}
 
 	/** {@code Link} 헤더에서 다음 쪽의 {@code cursor}를 꺼낸다. 다음 쪽이 없으면 {@code null}. */
