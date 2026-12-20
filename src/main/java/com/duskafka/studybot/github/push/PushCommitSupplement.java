@@ -35,11 +35,14 @@ import tools.jackson.databind.node.ObjectNode;
  * 같은 규칙으로 읽는다 ({@link PushEventHandler}).
  *
  * <p>GitHub가 다시 해도 같은 답으로 거절하면(레포·커밋이 없음 404, 비교할 수 없음 422, 설치 토큰을 받을 수 없음 404·403) {@code null}을 돌려주고
- * 경고 로그와 지표를 남긴다. 그 push는 보완 없이 처리된다. 그 밖의 실패(시간 초과, 5xx, 429, 속도 제한 403, 401)는 그대로 던져 수신함 행이
- * 처리 실패로 남고 다시 시도한다 (S18 백오프). 이때 캐시한 설치 토큰을 비워 다음 시도는 새 토큰을 받는다. 토큰이 만료 전에 취소됐으면(401) 같은
- * 토큰으로 다시 해도 실패해서다 (S19 리뷰 반영). 로그에는 전달 ID·수신함 ID·레포 ID·건수·상태 코드만 남긴다.
+ * 경고 로그와 지표를 남긴다. 그 push는 보완 없이 처리된다. 커밋 하나의 조회만 거절되면 그 커밋만 빼고 경고 로그를 남긴 뒤 나머지 커밋은 넣는다
+ * (사람이 정함, S19 리뷰 반영 2차 "Skip only that commit"). 앞서 받은 커밋의 풀이까지 버리지 않기 위해서다.
  *
- * <p>지표 {@value #METRIC}{@code {result}}: {@code supplemented}(보완함)·{@code rejected}(거절돼 보완하지 못함).
+ * <p>그 밖의 실패(시간 초과, 5xx, 429, 속도 제한 403, 401)는 그대로 던져 수신함 행이 처리 실패로 남고 다시 시도한다 (S18 백오프). 이때
+ * 캐시한 설치 토큰을 비워 다음 시도는 새 토큰을 받는다. 토큰이 만료 전에 취소됐으면(401) 같은 토큰으로 다시 해도 실패해서다 (S19 리뷰 반영).
+ * 로그에는 전달 ID·수신함 ID·레포 ID·건수·상태 코드만 남긴다.
+ *
+ * <p>지표 {@value #METRIC}{@code {result}}: {@code supplemented}(보완함)·{@code rejected}(거절돼 보완하지 못했거나 일부 커밋을 뺌).
  */
 @Slf4j
 @Component
@@ -58,7 +61,7 @@ class PushCommitSupplement {
 
 	/**
 	 * @param fullName 레포 {@code owner/name}
-	 * @return push payload의 {@code commits[]} 모양 배열. GitHub가 거절해 보완하지 못하면 {@code null}
+	 * @return push payload의 {@code commits[]} 모양 배열(조회가 거절된 커밋은 뺌). 설치 토큰이나 비교가 거절돼 보완하지 못하면 {@code null}
 	 * @throws GithubApiUnavailableException 일시 장애 (다시 시도할 것)
 	 */
 	@Nullable ArrayNode supplement(GithubWebhookEvent event, long installationId, long repoId, String fullName,
@@ -71,17 +74,27 @@ class PushCommitSupplement {
 						event.deliveryId(), event.inboxId(), repoId, compared.totalCommits(), compared.commits().size());
 			}
 			ArrayNode commits = this.jsonMapper.createArrayNode();
+			int skipped = 0;
 			for (ComparedCommits.Commit commit : compared.commits()) {
-				List<CommitFile> files = this.github.getCommitFiles(installationId, token, fullName, commit.sha());
+				List<CommitFile> files;
+				try {
+					files = this.github.getCommitFiles(installationId, token, fullName, commit.sha());
+				}
+				catch (GithubApiRejectedException ex) {
+					skipped++;
+					log.warn("GitHub가 커밋 하나의 조회를 거절해 그 커밋만 빼고 보완해요: delivery={}, inbox={}, repo={}, status={}",
+							event.deliveryId(), event.inboxId(), repoId, ex.status());
+					continue;
+				}
 				if (files.size() >= GithubApiClient.COMMIT_MAX_FILES) {
 					log.warn("커밋의 바뀐 파일이 GitHub 한도에 닿아 받은 파일만 넣어요: delivery={}, inbox={}, repo={}, files={}",
 							event.deliveryId(), event.inboxId(), repoId, files.size());
 				}
 				commits.add(commitNode(commit, files));
 			}
-			count("supplemented");
-			log.info("빈 커밋 목록을 compare로 보완했어요: delivery={}, inbox={}, repo={}, commits={}", event.deliveryId(),
-					event.inboxId(), repoId, commits.size());
+			count(skipped > 0 ? "rejected" : "supplemented");
+			log.info("빈 커밋 목록을 compare로 보완했어요: delivery={}, inbox={}, repo={}, commits={}, skipped={}",
+					event.deliveryId(), event.inboxId(), repoId, commits.size(), skipped);
 			return commits;
 		}
 		catch (GithubApiRejectedException ex) {

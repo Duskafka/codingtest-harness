@@ -19,7 +19,7 @@
 
 - 처음에는 지난 3일, 그 뒤로는 지난 확인 지점 5분 앞부터 봐요. 목록을 읽지 못하면 확인 지점을 넘기지 않고 다음 실행이 같은 범위부터 다시 봐요 (로그 `웹훅 전달 목록을 읽지 못해 이번 누락 복구를 건너뛰어요`, 지표 `studybot.webhook.recovery.runs{result=list_failed}`).
 - GUID마다 3번까지 요청해요. 요청이 실패하거나 다시 온 전달도 실패하면 다음 실행에서 다시 요청해요. 3번 다 실패하거나, 원래 전달이 3일을 넘기거나, 요청했는데 원래 전달 3일이 지나도록 다시 오지 않으면 그만두고 WARN 로그 `웹훅 전달을 메우지 못해 더 재전송을 요청하지 않아요: guid=…`와 지표 `studybot.webhook.recovery.gave_up`을 남겨요.
-- 지표: 요청 수 `studybot.webhook.recovery.requests{result=accepted|failed}`, 메운 수 `studybot.webhook.recovery.recovered{event}` (10.2 누락률). 빈 커밋 목록 보완은 `studybot.webhook.push.commits_supplemented{result=supplemented|rejected}`.
+- 지표: 요청 수 `studybot.webhook.recovery.requests{result=accepted|failed}`, 메운 수 `studybot.webhook.recovery.recovered{event}` (10.2 누락률). 빈 커밋 목록 보완은 `studybot.webhook.push.commits_supplemented{result=supplemented|rejected}`. `rejected`에는 GitHub가 거절해 보완하지 못한 push와 커밋 하나의 조회가 거절돼 그 커밋만 빼고 보완한 push가 함께 들어가요. 둘은 INFO 로그 `빈 커밋 목록을 compare로 보완했어요`의 `skipped=`(뺀 커밋 수)로 가려요.
 
 ```sql
 -- 재전송 기록: PENDING(요청할 차례) / REQUESTED(요청함, 다시 오기를 기다림) / RECEIVED(다시 온 전달을 처리함) / GAVE_UP(그만둠)

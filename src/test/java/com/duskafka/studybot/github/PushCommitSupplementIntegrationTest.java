@@ -2,6 +2,8 @@ package com.duskafka.studybot.github;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.duskafka.studybot.AdminUsers;
+import com.duskafka.studybot.TestApi;
 import com.duskafka.studybot.github.GithubApiStub.ChangedFile;
 import com.duskafka.studybot.github.GithubApiStub.ComparedCommit;
 import com.duskafka.studybot.github.GithubConnectionRows.TestUser;
@@ -31,6 +33,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -49,6 +53,10 @@ class PushCommitSupplementIntegrationTest extends WebhookTestSupport {
 	private static final String BOJ_FILE = "백준/Silver/2178. 미로 탐색/미로 탐색.java";
 
 	private static final String BOJ_README = "백준/Silver/2178. 미로 탐색/README.md";
+
+	private static final String BOJ_MESSAGE_2 = "[Bronze V] Title: A+B, Time: 0 ms, Memory: 14164 KB -BaekjoonHub";
+
+	private static final String BOJ_FILE_2 = "백준/Bronze/1000. A＋B/A＋B.java";
 
 	private static final String SUPPLEMENTED = "studybot.webhook.push.commits_supplemented";
 
@@ -505,7 +513,97 @@ class PushCommitSupplementIntegrationTest extends WebhookTestSupport {
 				.isEqualTo("Bearer " + GithubApiStub.tokenFor(installationId, 1)));
 	}
 
+	// --- S19 리뷰 반영 (PR #103 CodeRabbit 2차) ---
+
+	@Test
+	@DisplayName("S19 리뷰 2차: 관리자 재처리가 보완을 준비하는 사이 연결의 기본 브랜치가 바뀌면, 처리는 바뀐 기본 브랜치로 판단한다 (요청에 묶인 EntityManager에 남은 옛 연결을 쓰지 않음)")
+	void adminReprocessSeesDefaultBranchChangedWhilePreparing() {
+		String before = PushPayloads.newSha();
+		String solution = PushPayloads.newSha();
+		long inboxId = failedEmptyPush(before, solution);
+		GithubApiStub.beforeNextCompareResponse(() -> jdbc
+			.sql("update studybot.linked_repositories set default_branch = 'develop' where repo_id = :repoId and status = 'ACTIVE'")
+			.param("repoId", repoId)
+			.update());
+
+		MvcTestResult result = adminReprocess(inboxId);
+
+		assertThat(result).hasStatus(HttpStatus.OK);
+		assertThat(TestApi.json(result).get("status").asString()).as("main push는 이제 기본 브랜치가 아니다")
+			.isEqualTo("IGNORED");
+		assertThat(solves()).isEmpty();
+	}
+
+	@Test
+	@DisplayName("S19 리뷰 2차: 관리자 재처리가 보완을 준비하는 사이 워커가 그 행을 먼저 끝내면(PROCESSED), 재처리는 잠근 뒤 지금 상태를 보고 409(INBOX_NOT_FAILED)로 다시 처리하지 않는다")
+	void adminReprocessDoesNotRedoRowFinishedWhilePreparing() {
+		String before = PushPayloads.newSha();
+		String solution = PushPayloads.newSha();
+		long inboxId = failedEmptyPush(before, solution);
+		GithubApiStub.beforeNextCompareResponse(() -> jdbc.sql("""
+				update studybot.webhook_inbox set status = 'PROCESSED', processed_at = :now, next_attempt_at = null
+				where id = :id and status = 'FAILED'
+				""").param("id", inboxId).param("now", Timestamp.from(clock.instant())).update());
+
+		MvcTestResult result = adminReprocess(inboxId);
+
+		assertThat(result).hasStatus(HttpStatus.CONFLICT);
+		assertThat(TestApi.json(result).get("code").asString()).isEqualTo("INBOX_NOT_FAILED");
+		assertThat(solves()).as("다시 처리하지 않는다").isEmpty();
+		assertThat(jdbc.sql("select status from studybot.webhook_inbox where id = :id").param("id", inboxId)
+			.query(String.class)
+			.single()).isEqualTo("PROCESSED");
+	}
+
+	@Test
+	@DisplayName("S19 리뷰 2차: 보완 중 커밋 하나의 조회만 거절되면(404) 그 커밋만 빼고 앞뒤 커밋은 반영한다. 경고 로그와 rejected 지표를 남긴다 (사람이 정함 \"Skip only that commit\")")
+	void rejectedCommitIsSkippedAndOthersAreRecorded(CapturedOutput output) {
+		String before = PushPayloads.newSha();
+		String first = PushPayloads.newSha();
+		String rejected = PushPayloads.newSha();
+		String last = PushPayloads.newSha();
+		GithubApiStub.stubCompare(PushPayloads.FULL_NAME, before, last, 3, List.of(new ComparedCommit(first, BOJ_MESSAGE),
+				new ComparedCommit(rejected, "README 고침"), new ComparedCommit(last, BOJ_MESSAGE_2)));
+		GithubApiStub.stubCommitFiles(PushPayloads.FULL_NAME, first, ChangedFile.of(BOJ_FILE, "added"));
+		GithubApiStub.stubCommitFailure(PushPayloads.FULL_NAME, rejected, 404);
+		GithubApiStub.stubCommitFiles(PushPayloads.FULL_NAME, last, ChangedFile.of(BOJ_FILE_2, "added"));
+		double rejectedBefore = counter(SUPPLEMENTED, "result", "rejected");
+		double supplementedBefore = counter(SUPPLEMENTED, "result", "supplemented");
+		String delivery = newDeliveryId();
+
+		sendSigned("push", delivery, PushPayloads.withoutCommits(repoId, PushPayloads.MAIN, before, last));
+
+		assertThat(onlyInboxRow(delivery).status()).isEqualTo("PROCESSED");
+		assertThat(solves()).extracting(SolveRow::commitSha).containsExactly(first, last);
+		assertThat(output.getOut()).contains("WARN").contains("delivery=" + delivery).contains("status=404")
+			.doesNotContain(rejected);
+		assertThat(counter(SUPPLEMENTED, "result", "rejected") - rejectedBefore).as("다 보완하지 못한 push").isEqualTo(1.0);
+		assertThat(counter(SUPPLEMENTED, "result", "supplemented") - supplementedBefore).isZero();
+	}
+
 	// --- 도우미 ---
+
+	/**
+	 * 커밋 목록이 빈 main push가 compare 500으로 처리 실패(FAILED)한 행을 만들고, compare·커밋 조회를 성공으로 바꿔 둔다 (관리자 재처리가 보완할
+	 * 수 있게).
+	 */
+	private long failedEmptyPush(String before, String solution) {
+		GithubApiStub.stubCompareFailure(PushPayloads.FULL_NAME, before, solution, 500);
+		String delivery = newDeliveryId();
+		sendSigned("push", delivery, PushPayloads.withoutCommits(repoId, PushPayloads.MAIN, before, solution));
+		InboxRow failed = onlyInboxRow(delivery);
+		assertThat(failed.status()).isEqualTo("FAILED");
+		GithubApiStub.stubCompare(PushPayloads.FULL_NAME, before, solution, 1,
+				List.of(new ComparedCommit(solution, BOJ_MESSAGE)));
+		GithubApiStub.stubCommitFiles(PushPayloads.FULL_NAME, solution, ChangedFile.of(BOJ_FILE, "added"));
+		return failed.id();
+	}
+
+	/** 관리자 도구의 다시 처리 ({@code POST /admin/webhook-inbox/{id}/reprocess}). 실제 요청이라 open-in-view가 켜진 경로다. */
+	private MvcTestResult adminReprocess(long inboxId) {
+		return new TestApi(mvc, jdbc).postJson(AdminUsers.adminUserId(jdbc), "/admin/webhook-inbox/{id}/reprocess", "{}",
+				inboxId);
+	}
 
 	private static void awaitRelease(CountDownLatch latch) {
 		try {

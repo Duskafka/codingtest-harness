@@ -90,7 +90,8 @@ class PushEventHandler implements GithubEventHandler {
 
 	/**
 	 * 커밋 목록이 빈 push를 보완한다 (머리말). 보완할 push가 아니면 {@code null}이다. 결과에는 어느 연결로 준비했는지와 받은 커밋을 담는다.
-	 * GitHub가 거절했으면 커밋 없이 담는다 (보완 없이 처리). 일시 장애는 던진다 (처리 실패로 다시 시도).
+	 * 설치 토큰이나 비교를 GitHub가 거절했으면 커밋 없이 담는다 (보완 없이 처리). 커밋 하나의 조회만 거절됐으면 그 커밋만 빼고 담는다
+	 * ({@link PushCommitSupplement}). 일시 장애는 던진다 (처리 실패로 다시 시도).
 	 */
 	@Override
 	public @Nullable JsonNode prepare(GithubWebhookEvent event) {
