@@ -12,6 +12,8 @@ import com.duskafka.studybot.github.inbox.InboxOutcome;
 import com.duskafka.studybot.github.inbox.InboxProcessor.ReprocessOutcome;
 import com.duskafka.studybot.github.persistence.WebhookInboxStatus;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
+import com.zaxxer.hikari.HikariDataSource;
+import com.zaxxer.hikari.HikariPoolMXBean;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
@@ -26,6 +28,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -65,6 +69,9 @@ class PushCommitSupplementIntegrationTest extends WebhookTestSupport {
 
 	@Autowired
 	private PlatformTransactionManager transactionManager;
+
+	@Autowired
+	private DataSource dataSource;
 
 	private TestUser user;
 
@@ -581,6 +588,29 @@ class PushCommitSupplementIntegrationTest extends WebhookTestSupport {
 		assertThat(counter(SUPPLEMENTED, "result", "supplemented") - supplementedBefore).isZero();
 	}
 
+	// --- S19 리뷰 반영 (PR #103 CodeRabbit 3차) ---
+
+	@Test
+	@DisplayName("S19 리뷰 3차: 관리자 재처리가 보완할 커밋을 GitHub에서 받는 동안 DB 연결을 잡지 않는다 (요청에 묶인 EntityManager가 준비 단계의 연결을 요청 끝까지 들고 있지 않음)")
+	void adminReprocessDoesNotHoldDbConnectionWhileCallingGithub() throws Exception {
+		String before = PushPayloads.newSha();
+		String solution = PushPayloads.newSha();
+		long inboxId = failedEmptyPush(before, solution);
+		HikariPoolMXBean pool = this.dataSource.unwrap(HikariDataSource.class).getHikariPoolMXBean();
+		AtomicInteger activeWhileComparing = new AtomicInteger(-1);
+		// 풀 전체의 수라 다른 스레드(Spring Session의 만료 세션 정리, 매분 0초)가 잠깐 빌려 가면 1이 될 수 있어, 여러 번 읽어 가장 작은 값을 본다.
+		// 요청의 EntityManager가 연결을 쥐고 있으면 가장 작은 값도 1 이상이다.
+		GithubApiStub.beforeNextCompareResponse(() -> activeWhileComparing.set(fewestActiveConnections(pool)));
+
+		MvcTestResult result = adminReprocess(inboxId);
+
+		assertThat(result).hasStatus(HttpStatus.OK);
+		assertThat(TestApi.json(result).get("status").asString()).isEqualTo("PROCESSED");
+		assertThat(solves()).extracting(SolveRow::commitSha).containsExactly(solution);
+		assertThat(activeWhileComparing.get()).as("compare 응답을 기다리는 동안 풀에서 빌려 간 연결 수 (여러 번 읽은 가장 작은 값)")
+			.isZero();
+	}
+
 	// --- 도우미 ---
 
 	/**
@@ -597,6 +627,22 @@ class PushCommitSupplementIntegrationTest extends WebhookTestSupport {
 				List.of(new ComparedCommit(solution, BOJ_MESSAGE)));
 		GithubApiStub.stubCommitFiles(PushPayloads.FULL_NAME, solution, ChangedFile.of(BOJ_FILE, "added"));
 		return failed.id();
+	}
+
+	/** 풀에서 빌려 간 연결 수를 10ms 간격으로 10번 읽어 가장 작은 값을 준다. */
+	private static int fewestActiveConnections(HikariPoolMXBean pool) {
+		int fewest = Integer.MAX_VALUE;
+		for (int i = 0; i < 10; i++) {
+			fewest = Math.min(fewest, pool.getActiveConnections());
+			try {
+				Thread.sleep(10);
+			}
+			catch (InterruptedException ex) {
+				Thread.currentThread().interrupt();
+				break;
+			}
+		}
+		return fewest;
 	}
 
 	/** 관리자 도구의 다시 처리 ({@code POST /admin/webhook-inbox/{id}/reprocess}). 실제 요청이라 open-in-view가 켜진 경로다. */

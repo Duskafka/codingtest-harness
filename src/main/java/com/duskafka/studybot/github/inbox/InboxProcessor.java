@@ -13,7 +13,7 @@ import com.duskafka.studybot.github.webhook.GithubEventHandlers;
 import com.duskafka.studybot.github.webhook.GithubWebhookEvent;
 import com.duskafka.studybot.github.webhook.HandlingResult;
 import com.duskafka.studybot.github.webhook.WebhookFailureDescription;
-import jakarta.persistence.EntityManager;
+import jakarta.persistence.EntityManagerFactory;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -27,6 +27,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -41,8 +42,8 @@ import tools.jackson.databind.json.JsonMapper;
  * 커밋 목록을 GitHub API로 보완하는 일이다 (S19 만들 것 4). GitHub를 기다리는 동안 행 잠금·DB 연결을 잡지 않는다. 준비가 실패하면 처리 실패와
  * 같이 남긴다 (아래 실패 기록, 사람이 정함 2026-12-20 S19 세션 "처리 실패로 재시도"). 잠그기 전에 읽어서, 준비한 뒤 잠글 때까지 행 상태나
  * 연결이 바뀔 수 있다 (예: 관리자 재처리가 RECEIVED를 보고 준비를 건너뛰었는데 그사이 워커가 FAILED를 남김). 그래서 처리기가 처리할 때 준비
- * 결과가 지금 상태와 맞는지 보고, 맞지 않으면 처리 실패로 알려 다음 시도에서 다시 준비하게 한다 (push, S19 리뷰 반영). 관리자 재처리는 준비가
- * 읽은 엔티티를 잠그기 전에 영속성 컨텍스트에서 비운다 ({@link #reprocess}, open-in-view).</li>
+ * 결과가 지금 상태와 맞는지 보고, 맞지 않으면 처리 실패로 알려 다음 시도에서 다시 준비하게 한다 (push, S19 리뷰 반영). 관리자 재처리도 준비는
+ * 요청에 묶인 EntityManager 밖에서 한다 ({@link #reprocess}, open-in-view).</li>
  * <li><b>처리:</b> 행을 {@code FOR NO KEY UPDATE SKIP LOCKED}로 잠그고({@link WebhookInboxRepository#claim}) 처리기를 부른 뒤, 같은
  * 트랜잭션에서 PROCESSED·IGNORED로 바꾼다. 처리 결과와 상태가 함께 커밋되거나 함께 롤백된다 (5.3 P2 그림). 다른 워커가 잡고 있거나 처리할
  * 차례가 아니면 건너뛴다.</li>
@@ -98,11 +99,11 @@ public class InboxProcessor {
 
 	private final TransactionTemplate newTransaction;
 
-	private final EntityManager entityManager;
+	private final EntityManagerFactory entityManagerFactory;
 
 	InboxProcessor(WebhookInboxRepository inboxRepository, GithubEventHandlers handlers, InboxRetryPolicy retryPolicy,
 			InboxMetrics metrics, WebhookRedeliveries redeliveries, JsonMapper jsonMapper, Clock clock,
-			PlatformTransactionManager transactionManager, EntityManager entityManager) {
+			PlatformTransactionManager transactionManager, EntityManagerFactory entityManagerFactory) {
 		this.inboxRepository = inboxRepository;
 		this.handlers = handlers;
 		this.retryPolicy = retryPolicy;
@@ -112,7 +113,7 @@ public class InboxProcessor {
 		this.clock = clock;
 		this.newTransaction = new TransactionTemplate(transactionManager);
 		this.newTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-		this.entityManager = entityManager;
+		this.entityManagerFactory = entityManagerFactory;
 	}
 
 	/**
@@ -198,15 +199,33 @@ public class InboxProcessor {
 	}
 
 	/**
-	 * 준비 단계가 읽은 엔티티(수신함 행, 처리기가 읽은 연결 등)를 영속성 컨텍스트에서 비운다. 관리자 재처리는 HTTP 요청 안에서 돌고
-	 * {@code spring.jpa.open-in-view}가 켜져 있어, 준비와 그 뒤 트랜잭션들이 요청에 묶인 EntityManager 하나를 같이 쓴다. 비우지 않으면 잠근
-	 * 뒤의 조회({@link WebhookInboxRepository#findForUpdate}, 처리기의 연결 조회)가 DB의 지금 값 대신 준비 때 올린 엔티티를 돌려준다. 그러면
-	 * 준비하는 사이 워커가 끝낸 행을 옛 FAILED로 보고 다시 처리하거나, 바뀐 기본 브랜치를 보지 못한다 (S19 리뷰 반영 2차). 요청 안에서
-	 * 재처리 전에 읽은 엔티티도 분리되지만, 관리자 컨트롤러는 재처리 결과(값 객체)만 쓴다. 워커({@link #process})는 요청 밖이라 트랜잭션마다
-	 * 새 EntityManager를 써서 부를 필요가 없다.
+	 * 관리자 재처리의 준비를 요청에 묶인 EntityManager 밖에서 부른다. 관리자 재처리는 HTTP 요청 안에서 돌고 {@code spring.jpa.open-in-view}가
+	 * 켜져 있어, 그대로 부르면 준비의 조회가 요청의 EntityManager를 쓴다. 그러면 두 가지가 틀어진다 (S19 리뷰 반영 2차·3차).
+	 * <ul>
+	 * <li>그 EntityManager는 요청이 끝날 때까지 DB 연결을 놓지 않아(Spring의 Hibernate 연결 처리 {@code DELAYED_ACQUISITION_AND_HOLD}),
+	 * GitHub 응답을 기다리는 동안 연결을 잡는다 (머리말 '준비').</li>
+	 * <li>잠근 뒤의 조회({@link WebhookInboxRepository#findForUpdate}, 처리기의 연결 조회)가 DB의 지금 값 대신 준비 때 올린 엔티티를 돌려준다.
+	 * 준비하는 사이 워커가 끝낸 행을 옛 FAILED로 보고 다시 처리하거나, 바뀐 기본 브랜치를 보지 못한다.</li>
+	 * </ul>
+	 * 그래서 준비하는 동안만 요청의 EntityManager를 스레드에서 떼어 두고, 준비가 워커처럼 조회마다 EntityManager를 새로 열고 닫게 한다. 끝나면
+	 * 다시 붙인다 (요청이 끝날 때 open-in-view가 떼어 닫는다). 트랜잭션이나 트랜잭션 동기화 범위 안에서 불렸으면 그 범위가 붙인 것일 수 있어
+	 * 떼지 않는다 (떼면 그 범위가 멈추거나 끝날 때 다시 떼려다 실패한다). 떼어도 요청의 EntityManager가 이미 얻은 연결은 놓지 않으니, 요청 안에서
+	 * 재처리 전에 그 EntityManager로 DB를 읽지 않아야 한다 (지금 관리자 컨트롤러는 세션의 로그인 사용자만 쓴다). 워커({@link #process})는
+	 * 요청 밖이라 부를 필요가 없다.
 	 */
-	private void forgetPreparedEntities() {
-		this.entityManager.clear();
+	private Prepared prepareOutsideRequest(long inboxId) {
+		boolean inTransactionScope = TransactionSynchronizationManager.isSynchronizationActive()
+				|| TransactionSynchronizationManager.isActualTransactionActive();
+		Object requestBound = inTransactionScope ? null
+				: TransactionSynchronizationManager.unbindResourceIfPossible(this.entityManagerFactory);
+		try {
+			return prepare(inboxId, inbox -> REPROCESSABLE.contains(inbox.getStatus()));
+		}
+		finally {
+			if (requestBound != null) {
+				TransactionSynchronizationManager.bindResource(this.entityManagerFactory, requestBound);
+			}
+		}
 	}
 
 	/** 워커가 처리할 차례인 행인지 ({@link WebhookInboxRepository#claim}의 조건과 같다). */
@@ -247,7 +266,7 @@ public class InboxProcessor {
 	 * 워커와 같은 규칙(다음 시도 시각, {@value InboxRetryPolicy#MAX_ATTEMPTS}번째 실패면 DEAD)이다. 그 실패도 남기지 못하면 행은 그대로이고
 	 * 오류를 던진다 (응답 500).</li>
 	 * <li>받은 시각보다 늦게 처리하니 그 사이 판정된 날은 배정이 자동 정정한다 (R4 '늦게 처리된 풀이').</li>
-	 * <li>준비(잠그기 전) 뒤에는 준비가 읽은 엔티티를 영속성 컨텍스트에서 비운다 ({@link #forgetPreparedEntities}).</li>
+	 * <li>준비(잠그기 전)는 요청에 묶인 EntityManager 밖에서 한다 ({@link #prepareOutsideRequest}).</li>
 	 * </ul>
 	 *
 	 * @throws IllegalStateException 다시 처리하다 실패했고 그 실패를 남기지 못함
@@ -256,8 +275,7 @@ public class InboxProcessor {
 	 * R16)
 	 */
 	public ReprocessOutcome reprocess(long inboxId) {
-		Prepared prepared = prepare(inboxId, inbox -> REPROCESSABLE.contains(inbox.getStatus()));
-		forgetPreparedEntities();
+		Prepared prepared = prepareOutsideRequest(inboxId);
 		if (prepared instanceof Prepared.Failed failed) {
 			return reprocessFailed(inboxId, failed.claim(), failed.cause());
 		}
