@@ -3,6 +3,7 @@ package com.duskafka.studybot.verification;
 import com.duskafka.studybot.progress.SolveToAssign;
 import com.duskafka.studybot.progress.StudyDayAssignment;
 import com.duskafka.studybot.verification.persistence.SolveRecordRepository;
+import com.duskafka.studybot.verification.persistence.SolveSource;
 import com.duskafka.studybot.verification.persistence.SolveStatus;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 문제를 식별한 커밋에 남은 파일은 확인 대기로 남기지 않는다.</li>
  * </ol>
  *
- * <p>인정 시각은 넘겨받은 수신 시각이다. 처리하는 시각을 쓰지 않는다 (R3, D5). 기록에는 원본 경로와 파서 버전을 남기고, 커밋 메시지와
+ * <p>인정 시각은 넘겨받은 수신 시각이다. 처리하는 시각을 쓰지 않는다 (R3, D5). 누락 복구가 재전송을 요청해 받은 push는 원래 전달 시각이
+ * 넘어오고, 출처를 {@code RECOVERY}로 남긴다 (R3, S19 만들 것 2). 기록에는 원본 경로와 파서 버전을 남기고, 커밋 메시지와
  * 작성자 정보는 남기지 않는다 (R16, 9.8).
  *
  * <p>호출하는 쪽의 트랜잭션 안에서만 부른다. push라면 수신함 상태(PROCESSED)와 풀이 기록, 배정이 한 트랜잭션으로 커밋되거나 함께
@@ -60,9 +62,13 @@ public class GithubSolveRecorder {
 		return new RecordedSolves(confirmed, pending);
 	}
 
+	private static String source(GithubPush push) {
+		return (push.recovered() ? SolveSource.RECOVERY : SolveSource.GITHUB).name();
+	}
+
 	private boolean insertConfirmed(GithubPush push, GithubCommit commit, IdentifiedProblem problem) {
 		ProblemRef ref = problem.ref();
-		Optional<Long> id = solveRecords.insertGithubIfAbsent(push.userId(), ref.platform().name(), ref.problemNo(),
+		Optional<Long> id = solveRecords.insertGithubIfAbsent(source(push), push.userId(), ref.platform().name(), ref.problemNo(),
 				problem.title(), push.receivedAt(), commit.sha(), push.repoId(), push.inboxId(), problem.rawPath(),
 				ProblemParser.VERSION, SolveStatus.CONFIRMED.name());
 		id.ifPresent(solveRecordId -> studyDayAssignment.assign(new SolveToAssign(solveRecordId, push.userId(),
@@ -72,7 +78,7 @@ public class GithubSolveRecorder {
 
 	private boolean insertPending(GithubPush push, GithubCommit commit, String rawPath) {
 		return solveRecords
-			.insertGithubIfAbsent(push.userId(), null, null, null, push.receivedAt(), commit.sha(), push.repoId(),
+			.insertGithubIfAbsent(source(push), push.userId(), null, null, null, push.receivedAt(), commit.sha(), push.repoId(),
 					push.inboxId(), rawPath, ProblemParser.VERSION, SolveStatus.PENDING_IDENTIFICATION.name())
 			.isPresent();
 	}

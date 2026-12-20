@@ -58,6 +58,9 @@ public interface WebhookInboxRepository extends JpaRepository<WebhookInbox, Long
 	@Query("select i from WebhookInbox i where i.id = :id")
 	Optional<WebhookInbox> findForUpdate(@Param("id") long id);
 
+	/** 이 전달(GUID)을 이미 받았는지. 누락 복구가 받은 전달을 다시 요청하지 않게 본다 (S19, 사람이 정함 2026-12-20 "요청하지 않음"). */
+	boolean existsBySourceAndDeliveryId(WebhookSource source, String deliveryId);
+
 	/** 웹훅 원본 JSON. 14일이 지나 비웠으면 빈 값이다 (R16). */
 	@Query(value = "select cast(payload as text) from studybot.webhook_inbox where id = :id and payload is not null",
 			nativeQuery = true)

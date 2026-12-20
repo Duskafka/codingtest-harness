@@ -5,6 +5,9 @@ import com.duskafka.studybot.common.error.NotFoundException;
 import com.duskafka.studybot.github.persistence.WebhookInbox;
 import com.duskafka.studybot.github.persistence.WebhookInboxRepository;
 import com.duskafka.studybot.github.persistence.WebhookInboxStatus;
+import com.duskafka.studybot.github.persistence.WebhookRedeliveries;
+import com.duskafka.studybot.github.persistence.WebhookRedeliveries.Redelivery;
+import com.duskafka.studybot.github.persistence.WebhookSource;
 import com.duskafka.studybot.github.webhook.GithubEvent;
 import com.duskafka.studybot.github.webhook.GithubEventHandlers;
 import com.duskafka.studybot.github.webhook.GithubWebhookEvent;
@@ -15,13 +18,16 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -30,6 +36,9 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * <p>워커의 처리({@link #process})는 트랜잭션을 둘로 나눈다. 트랜잭션 경계를 코드에서 보이게 하려고 {@link TransactionTemplate}을 쓴다.
  * <ol>
+ * <li><b>준비 (S19):</b> 잠그기 전에 행을 읽어 처리기의 준비 단계({@link GithubEventHandlers#prepare})를 트랜잭션 밖에서 부른다. push의 빈
+ * 커밋 목록을 GitHub API로 보완하는 일이다 (S19 만들 것 4). GitHub를 기다리는 동안 행 잠금·DB 연결을 잡지 않는다. 준비가 실패하면 처리 실패와
+ * 같이 남긴다 (아래 실패 기록, 사람이 정함 2026-12-20 S19 세션 "처리 실패로 재시도").</li>
  * <li><b>처리:</b> 행을 {@code FOR NO KEY UPDATE SKIP LOCKED}로 잠그고({@link WebhookInboxRepository#claim}) 처리기를 부른 뒤, 같은
  * 트랜잭션에서 PROCESSED·IGNORED로 바꾼다. 처리 결과와 상태가 함께 커밋되거나 함께 롤백된다 (5.3 P2 그림). 다른 워커가 잡고 있거나 처리할
  * 차례가 아니면 건너뛴다.</li>
@@ -38,6 +47,12 @@ import tools.jackson.databind.json.JsonMapper;
  * </ol>
  * 처리 중 서버가 죽으면 처리 트랜잭션이 끝나지 않아 롤백되고 잠금이 풀린다. 행은 처리 전 상태 그대로라 다음 실행이 다시 처리한다. 처리기는
  * 멱등이라 결과는 한 번만 남는다 ({@link com.duskafka.studybot.github.webhook.GithubEventHandler}).
+ *
+ * <p><b>재전송 알아보기 (S19 만들 것 2):</b> 처리 트랜잭션에서 전달 GUID로 누락 복구의 재전송 기록({@link WebhookRedeliveries})을 찾는다.
+ * 처음 요청한 시각 뒤에 받은 행이면 재전송으로 보고, 처리기에 원래 전달 시각을 인정 시각으로 넘기고 복구 표시를 한다 (R3, 출처
+ * {@code RECOVERY}). 재전송은 원래와 같은 GUID로 오고 재전송임을 알리는 헤더가 없어서다. 요청하기 전에 받은 행(원래 전달이 늦게 닿음)은
+ * 재전송이 아니다. 어느 쪽이든 기록을 RECEIVED로 바꿔 더 요청하지 않게 하고, 재전송을 처음 RECEIVED로 바꾼 처리만 커밋 뒤 '메운 수'로 센다.
+ * 처리 지연 지표는 지금처럼 받은 시각 기준이다.
  *
  * <p><b>DEAD 알림:</b> 행이 DEAD가 되면 커밋한 뒤 ERROR 로그 한 줄과 지표 {@code studybot.webhook.inbox.dead}를 남긴다 (사람이 정함
  * 2026-12-18 S18 세션 "오류 로그 + 지표". 운영 채널 알림은 S24). 관리자 재처리로 DEAD 행이 또 실패하면 이미 알린 행이라 다시 알리지 않는다.
@@ -59,6 +74,10 @@ public class InboxProcessor {
 	/** 처리를 기다리던 행의 원본이 이미 지워져 DEAD로 둘 때의 오류 내용. */
 	static final String PAYLOAD_PURGED_ERROR = "원본(payload)을 이미 지워(받은 지 14일, R16) 처리할 수 없어요";
 
+	/** 관리자가 다시 처리할 수 있는 상태. */
+	private static final Set<WebhookInboxStatus> REPROCESSABLE = Set.of(WebhookInboxStatus.FAILED,
+			WebhookInboxStatus.DEAD);
+
 	private final WebhookInboxRepository inboxRepository;
 
 	private final GithubEventHandlers handlers;
@@ -67,6 +86,8 @@ public class InboxProcessor {
 
 	private final InboxMetrics metrics;
 
+	private final WebhookRedeliveries redeliveries;
+
 	private final JsonMapper jsonMapper;
 
 	private final Clock clock;
@@ -74,11 +95,13 @@ public class InboxProcessor {
 	private final TransactionTemplate newTransaction;
 
 	InboxProcessor(WebhookInboxRepository inboxRepository, GithubEventHandlers handlers, InboxRetryPolicy retryPolicy,
-			InboxMetrics metrics, JsonMapper jsonMapper, Clock clock, PlatformTransactionManager transactionManager) {
+			InboxMetrics metrics, WebhookRedeliveries redeliveries, JsonMapper jsonMapper, Clock clock,
+			PlatformTransactionManager transactionManager) {
 		this.inboxRepository = inboxRepository;
 		this.handlers = handlers;
 		this.retryPolicy = retryPolicy;
 		this.metrics = metrics;
+		this.redeliveries = redeliveries;
 		this.jsonMapper = jsonMapper;
 		this.clock = clock;
 		this.newTransaction = new TransactionTemplate(transactionManager);
@@ -90,10 +113,25 @@ public class InboxProcessor {
 	 * 죽는 것과 같음) 롤백하고 그대로 던진다.
 	 */
 	public InboxOutcome process(long inboxId) {
+		Prepared prepared;
+		try {
+			prepared = prepare(inboxId, this::isDue);
+		}
+		catch (RuntimeException ex) {
+			log.error("처리할 수신함 행을 가져오지 못했어요. 다음 실행에서 다시 해요: inbox={}", inboxId, ex);
+			return InboxOutcome.UNRECORDED;
+		}
+		if (prepared instanceof Prepared.Failed failed) {
+			log.error("웹훅 처리 준비에 실패했어요: delivery={}, event={}, inbox={}, attempt={}", failed.claim().deliveryId(),
+					failed.claim().eventType(), inboxId, failed.claim().attempts() + 1, failed.cause());
+			return recordFailure(failed.claim(), failed.cause(), false).outcome();
+		}
+		@Nullable JsonNode supplement = prepared instanceof Prepared.Ready ready ? ready.supplement() : null;
 		AtomicReference<@Nullable Claim> claimed = new AtomicReference<>();
 		Processed processed;
 		try {
-			processed = Objects.requireNonNull(this.newTransaction.execute(status -> processClaimed(inboxId, claimed)));
+			processed = Objects
+				.requireNonNull(this.newTransaction.execute(status -> processClaimed(inboxId, supplement, claimed)));
 		}
 		catch (RuntimeException ex) {
 			Claim claim = claimed.get();
@@ -114,12 +152,52 @@ public class InboxProcessor {
 			case Processed.Done done -> {
 				this.metrics.processed(done.claim().eventType(), done.result(),
 						Duration.between(done.claim().receivedAt(), done.processedAt()));
+				countRecovered(done.claim(), done.recovered());
 				yield done.result() == HandlingResult.PROCESSED ? InboxOutcome.PROCESSED : InboxOutcome.IGNORED;
 			}
 		};
 	}
 
-	private Processed processClaimed(long inboxId, AtomicReference<@Nullable Claim> claimed) {
+	/**
+	 * 잠그기 전에 행을 읽어 처리기의 준비 단계를 트랜잭션 밖에서 부른다 (머리말 '준비'). 행이 없거나, 고른 상태가 아니거나, 원본을 지웠거나, 받지
+	 * 않는 이벤트면 준비하지 않는다. 그런 행은 잠근 뒤 원래 규칙대로 건너뛰거나 거절하거나 실패로 남는다.
+	 *
+	 * @throws RuntimeException 행을 읽지 못함 (DB 장애)
+	 */
+	private Prepared prepare(long inboxId, Predicate<WebhookInbox> eligible) {
+		PreRead preRead = this.newTransaction.execute(status -> {
+			Optional<WebhookInbox> found = this.inboxRepository.findById(inboxId);
+			if (found.isEmpty() || !eligible.test(found.get())) {
+				return null;
+			}
+			WebhookInbox inbox = found.get();
+			Optional<GithubEvent> event = GithubEvent.fromHeader(inbox.getEventType());
+			Optional<String> payloadJson = this.inboxRepository.findPayload(inboxId);
+			if (event.isEmpty() || payloadJson.isEmpty()) {
+				return null;
+			}
+			return new PreRead(Claim.of(inbox), new GithubWebhookEvent(inbox.getId(), inbox.getDeliveryId(),
+					event.get(), this.jsonMapper.readTree(payloadJson.get()), inbox.getReceivedAt()));
+		});
+		if (preRead == null) {
+			return new Prepared.Skipped();
+		}
+		try {
+			return new Prepared.Ready(this.handlers.prepare(preRead.event()));
+		}
+		catch (RuntimeException ex) {
+			return new Prepared.Failed(preRead.claim(), ex);
+		}
+	}
+
+	/** 워커가 처리할 차례인 행인지 ({@link WebhookInboxRepository#claim}의 조건과 같다). */
+	private boolean isDue(WebhookInbox inbox) {
+		return inbox.getStatus() == WebhookInboxStatus.RECEIVED || (inbox.getStatus() == WebhookInboxStatus.FAILED
+				&& inbox.getNextAttemptAt() != null && !inbox.getNextAttemptAt().isAfter(this.clock.instant()));
+	}
+
+	private Processed processClaimed(long inboxId, @Nullable JsonNode supplement,
+			AtomicReference<@Nullable Claim> claimed) {
 		if (this.inboxRepository.claim(inboxId, this.clock.instant()).isEmpty()) {
 			return new Processed.Skipped();
 		}
@@ -132,10 +210,10 @@ public class InboxProcessor {
 			inbox.markDead(PAYLOAD_PURGED_ERROR);
 			return new Processed.Dead(claim);
 		}
-		HandlingResult result = handle(inbox, payloadJson.get());
+		Handled handled = handle(inbox, payloadJson.get(), supplement);
 		Instant processedAt = this.clock.instant();
-		markFinished(reload(inboxId), result, processedAt);
-		return new Processed.Done(claim, result, processedAt);
+		markFinished(reload(inboxId), handled.result(), processedAt);
+		return new Processed.Done(claim, handled.result(), processedAt, handled.recovered());
 	}
 
 	/**
@@ -158,28 +236,29 @@ public class InboxProcessor {
 	 * R16)
 	 */
 	public ReprocessOutcome reprocess(long inboxId) {
+		Prepared prepared = prepare(inboxId, inbox -> REPROCESSABLE.contains(inbox.getStatus()));
+		if (prepared instanceof Prepared.Failed failed) {
+			return reprocessFailed(inboxId, failed.claim(), failed.cause());
+		}
+		@Nullable JsonNode supplement = prepared instanceof Prepared.Ready ready ? ready.supplement() : null;
 		AtomicReference<@Nullable Claim> claimed = new AtomicReference<>();
 		Reprocessed reprocessed;
 		try {
-			reprocessed = Objects.requireNonNull(this.newTransaction.execute(status -> reprocessLocked(inboxId, claimed)));
+			reprocessed = Objects
+				.requireNonNull(this.newTransaction.execute(status -> reprocessLocked(inboxId, supplement, claimed)));
 		}
 		catch (RuntimeException ex) {
 			Claim claim = claimed.get();
 			if (claim == null) {
 				throw ex;
 			}
-			log.error("웹훅을 다시 처리하다 실패했어요: inbox={}, delivery={}, event={}", inboxId, claim.deliveryId(),
-					claim.eventType(), ex);
-			if (recordFailure(claim, ex, claim.status() == WebhookInboxStatus.DEAD) == Recorded.UNRECORDED) {
-				// 지난 시도 횟수·오류를 이번 결과처럼 돌려주지 않는다. 기록 트랜잭션이 실패하면 오류로 알리던 S15와 같다
-				throw new IllegalStateException("다시 처리한 실패를 수신함에 남기지 못했어요: inbox=" + inboxId, ex);
-			}
-			return Objects.requireNonNull(this.newTransaction.execute(status -> outcomeOf(this.inboxRepository
-				.findById(inboxId)
-				.orElseThrow(() -> new IllegalStateException("수신함 행이 없어요: " + inboxId)))));
+			return reprocessFailed(inboxId, claim, ex);
 		}
 		return switch (reprocessed) {
-			case Reprocessed.Done done -> done.outcome();
+			case Reprocessed.Done done -> {
+				countRecovered(done.claim(), done.recovered());
+				yield done.outcome();
+			}
 			case Reprocessed.Missing missing -> throw new NotFoundException("수신함 행을 찾을 수 없어요.");
 			case Reprocessed.NotRetryable notRetryable -> throw new ConflictException(INBOX_NOT_FAILED,
 					"실패한(FAILED)·더 시도하지 않는(DEAD) 행만 다시 처리할 수 있어요. 지금 상태: " + notRetryable.status());
@@ -188,7 +267,21 @@ public class InboxProcessor {
 		};
 	}
 
-	private Reprocessed reprocessLocked(long inboxId, AtomicReference<@Nullable Claim> claimed) {
+	/** 다시 처리하다(준비 포함) 실패했다. 실패를 남기고 남긴 뒤의 행을 돌려준다. */
+	private ReprocessOutcome reprocessFailed(long inboxId, Claim claim, RuntimeException ex) {
+		log.error("웹훅을 다시 처리하다 실패했어요: inbox={}, delivery={}, event={}", inboxId, claim.deliveryId(),
+				claim.eventType(), ex);
+		if (recordFailure(claim, ex, claim.status() == WebhookInboxStatus.DEAD) == Recorded.UNRECORDED) {
+			// 지난 시도 횟수·오류를 이번 결과처럼 돌려주지 않는다. 기록 트랜잭션이 실패하면 오류로 알리던 S15와 같다
+			throw new IllegalStateException("다시 처리한 실패를 수신함에 남기지 못했어요: inbox=" + inboxId, ex);
+		}
+		return Objects.requireNonNull(this.newTransaction.execute(status -> outcomeOf(this.inboxRepository
+			.findById(inboxId)
+			.orElseThrow(() -> new IllegalStateException("수신함 행이 없어요: " + inboxId)))));
+	}
+
+	private Reprocessed reprocessLocked(long inboxId, @Nullable JsonNode supplement,
+			AtomicReference<@Nullable Claim> claimed) {
 		Optional<WebhookInbox> found = this.inboxRepository.findForUpdate(inboxId);
 		if (found.isEmpty()) {
 			return new Reprocessed.Missing();
@@ -201,12 +294,13 @@ public class InboxProcessor {
 		if (payloadJson.isEmpty()) {
 			return new Reprocessed.Purged();
 		}
-		claimed.set(Claim.of(inbox));
-		HandlingResult result = handle(inbox, payloadJson.get());
+		Claim claim = Claim.of(inbox);
+		claimed.set(claim);
+		Handled handled = handle(inbox, payloadJson.get(), supplement);
 		WebhookInbox finished = reload(inboxId);
-		markFinished(finished, result, this.clock.instant());
-		log.info("웹훅을 다시 처리했어요: inbox={}, event={}, result={}", inboxId, finished.getEventType(), result);
-		return new Reprocessed.Done(outcomeOf(finished));
+		markFinished(finished, handled.result(), this.clock.instant());
+		log.info("웹훅을 다시 처리했어요: inbox={}, event={}, result={}", inboxId, finished.getEventType(), handled.result());
+		return new Reprocessed.Done(outcomeOf(finished), claim, handled.recovered());
 	}
 
 	/**
@@ -218,11 +312,50 @@ public class InboxProcessor {
 			.orElseThrow(() -> new IllegalStateException("잠근 수신함 행이 없어요: " + inboxId));
 	}
 
-	private HandlingResult handle(WebhookInbox inbox, String payloadJson) {
-		GithubEvent event = GithubEvent.fromHeader(inbox.getEventType())
+	/**
+	 * 처리기를 부른다. 누락 복구가 요청한 재전송이면 원래 전달 시각과 복구 표시를 넘기고, 재전송 기록을 RECEIVED로 바꾼다 (머리말 '재전송
+	 * 알아보기').
+	 */
+	private Handled handle(WebhookInbox inbox, String payloadJson, @Nullable JsonNode supplement) {
+		GithubEvent githubEvent = GithubEvent.fromHeader(inbox.getEventType())
 			.orElseThrow(() -> new IllegalStateException("처리기가 없는 이벤트예요: " + inbox.getEventType()));
-		return this.handlers.handle(new GithubWebhookEvent(inbox.getId(), inbox.getDeliveryId(), event,
-				this.jsonMapper.readTree(payloadJson), inbox.getReceivedAt()));
+		long inboxId = inbox.getId();
+		Instant receivedAt = inbox.getReceivedAt();
+		GithubWebhookEvent event = new GithubWebhookEvent(inboxId, inbox.getDeliveryId(), githubEvent,
+				this.jsonMapper.readTree(payloadJson), receivedAt)
+			.withSupplement(supplement);
+		Optional<Redelivery> redelivery = inbox.getSource() == WebhookSource.GITHUB
+				? this.redeliveries.findByGuid(inbox.getDeliveryId()) : Optional.empty();
+		boolean recovered = redelivery.filter(found -> isRedelivered(found, inbox)).isPresent();
+		if (recovered) {
+			event = event.recoveredFrom(redelivery.get().originalDeliveredAt());
+		}
+		HandlingResult result = this.handlers.handle(event);
+		boolean newlyReceived = redelivery.isPresent()
+				&& this.redeliveries.markReceived(redelivery.get().id(), inboxId, this.clock.instant());
+		if (recovered) {
+			log.info("누락 복구로 다시 온 웹훅을 원래 전달 시각으로 처리했어요: inbox={}, delivery={}, event={}, deliveredAt={}",
+					inboxId, inbox.getDeliveryId(), inbox.getEventType(), redelivery.get().originalDeliveredAt());
+		}
+		return new Handled(result, recovered && newlyReceived);
+	}
+
+	/**
+	 * 재전송을 요청한 뒤에 받은 행인지. 원래 전달 시각은 받은 시각보다 앞이어야 한다 (인정 시각이 받은 시각보다 늦어지지 않게). 이벤트가 다르면
+	 * 같은 GUID여도 재전송이 아니다.
+	 */
+	private static boolean isRedelivered(Redelivery redelivery, WebhookInbox inbox) {
+		Instant firstRequestedAt = redelivery.firstRequestedAt();
+		return firstRequestedAt != null && !firstRequestedAt.isAfter(inbox.getReceivedAt())
+				&& redelivery.originalDeliveredAt().isBefore(inbox.getReceivedAt())
+				&& redelivery.eventType().equals(inbox.getEventType());
+	}
+
+	/** '메운 수' 지표: 재전송을 처음 RECEIVED로 바꾼 처리가 커밋된 뒤 센다. */
+	private void countRecovered(Claim claim, boolean recovered) {
+		if (recovered) {
+			this.metrics.recovered(claim.eventType());
+		}
 	}
 
 	private static void markFinished(WebhookInbox inbox, HandlingResult result, Instant processedAt) {
@@ -284,6 +417,31 @@ public class InboxProcessor {
 	public record ReprocessOutcome(long inboxId, WebhookInboxStatus status, int attempts, @Nullable String lastError) {
 	}
 
+	/** 처리기의 결과와, 재전송을 처음 RECEIVED로 바꿨는지. */
+	private record Handled(HandlingResult result, boolean recovered) {
+	}
+
+	/** 준비하려고 잠그지 않고 읽은 행과 처리기에 넘길 이벤트. */
+	private record PreRead(Claim claim, GithubWebhookEvent event) {
+	}
+
+	/** 트랜잭션 밖 준비의 결과. */
+	private sealed interface Prepared {
+
+		/** 준비하지 않았다 (머리말). */
+		record Skipped() implements Prepared {
+		}
+
+		/** 준비했다. 처리기가 덧붙일 값이 없으면 {@code null}이다. */
+		record Ready(@Nullable JsonNode supplement) implements Prepared {
+		}
+
+		/** 준비가 실패했다. 읽었을 때의 행으로 실패를 남긴다. */
+		record Failed(Claim claim, RuntimeException cause) implements Prepared {
+		}
+
+	}
+
 	/** 처리하려고 잠갔을 때의 행. 실패를 남길 때 그사이 바뀌지 않았는지 이것으로 본다. */
 	private record Claim(long inboxId, String deliveryId, String eventType, Instant receivedAt,
 			WebhookInboxStatus status, int attempts) {
@@ -304,7 +462,7 @@ public class InboxProcessor {
 		record Dead(Claim claim) implements Processed {
 		}
 
-		record Done(Claim claim, HandlingResult result, Instant processedAt) implements Processed {
+		record Done(Claim claim, HandlingResult result, Instant processedAt, boolean recovered) implements Processed {
 		}
 
 	}
@@ -330,7 +488,7 @@ public class InboxProcessor {
 	/** 잠근 행을 본 결과. 거절은 트랜잭션 밖에서 예외로 바꾼다(처리기의 실패와 섞이지 않게). */
 	private sealed interface Reprocessed {
 
-		record Done(ReprocessOutcome outcome) implements Reprocessed {
+		record Done(ReprocessOutcome outcome, Claim claim, boolean recovered) implements Reprocessed {
 		}
 
 		record Missing() implements Reprocessed {

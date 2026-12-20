@@ -101,6 +101,11 @@ studybot:
       # 대기·FAILED·DEAD 행 수 지표(studybot.webhook.inbox.rows)를 매분 30초에 센다.
       metrics-cron: "30 * * * * *"
       backoff-base: 30s
+    # 웹훅 누락 복구 (S19, processes 5.14). github.recovery.WebhookRecoverySchedule
+    # 15분마다(매시 4·19·34·49분, 정각을 피함) 앱 웹훅 전달 목록에서 받지 못한 전달을 찾아 GitHub에 재전송을 요청한다.
+    # 서버가 여러 대여도 ShedLock으로 한 번만 돈다. "-"면 끈다(Spring 비활성 cron).
+    recovery:
+      cron: "0 4/15 * * * *"
 
 # 판정 배치 (S12, processes 5.10). judgment.JudgmentSchedule
 # 5분마다 돈다. 서버가 여러 대여도 ShedLock으로 한 번만 돈다 (common.scheduling.SchedulingConfiguration).

@@ -7,7 +7,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
 
 /**
  * 이벤트 종류 → 처리기 (S06 만들 것 5). 처리기는 스프링 빈으로 모은다.
@@ -49,6 +51,18 @@ public class GithubEventHandlers {
 
 	Optional<GithubEventHandler> find(GithubEvent event) {
 		return Optional.ofNullable(byEvent.get(event));
+	}
+
+	/**
+	 * 이벤트에 맞는 처리기의 트랜잭션 밖 준비를 부른다 ({@link GithubEventHandler#prepare}, S19). 수신함 워커와 관리자 재처리가 행을 잠그기
+	 * 전에 부른다.
+	 *
+	 * @return {@link #handle}의 이벤트에 붙일 값. 없으면 {@code null}
+	 */
+	public @Nullable JsonNode prepare(GithubWebhookEvent event) {
+		return find(event.event())
+			.orElseThrow(() -> new IllegalStateException("처리기가 없는 이벤트예요: " + event.event().headerValue()))
+			.prepare(event);
 	}
 
 	/**

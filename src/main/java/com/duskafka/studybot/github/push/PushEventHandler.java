@@ -23,10 +23,11 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * {@code push} 웹훅 처리기 (5.3 'push 처리 순서', S08 만들 것 1). GitHub API를 부르지 않는다 (10초 응답 제한 [S33]).
+ * {@code push} 웹훅 처리기 (5.3 'push 처리 순서', S08 만들 것 1). 처리({@link #handle})에서는 GitHub API를 부르지 않는다.
  *
  * <ol>
  * <li>ref를 지운 push면 IGNORED.</li>
@@ -37,8 +38,14 @@ import tools.jackson.databind.json.JsonMapper;
  * (README만 고침, 다시 받은 push) 처리한 것이라 PROCESSED다.</li>
  * </ol>
  *
- * 커밋 목록이 비었는데 {@code before}와 {@code after}가 다르면 목록이 잘렸을 수 있다. compare API로 보완하는 건 P2라 지금은 경고
- * 로그만 남긴다 (S08 '만들지 않을 것'). 로그에는 전달 ID·수신함 ID·레포 ID·건수만 남기고 경로·메시지는 남기지 않는다.
+ * <p><b>빈 커밋 목록 보완 (S19 만들 것 4):</b> 커밋 목록이 비었는데 {@code before}와 {@code after}가 다르면 목록이 잘렸을 수 있다. 워커가
+ * 처리 트랜잭션 밖에서 부르는 준비 단계({@link #prepare})가 GitHub API로 커밋을 받아 이벤트에 붙이고({@link PushCommitSupplement}),
+ * 처리는 그 커밋을 payload의 커밋과 같은 규칙으로 넣는다. 수신(10초 응답 제한 [S33])과는 상관없다. 레포는 payload의
+ * {@code repository.full_name}(없으면 연결 레포에 남은 이름)으로 부른다. {@code before}가 0으로 채운 SHA(브랜치를 새로 만듦)면 비교할 기준이
+ * 없어 보완하지 않는다 (PR 판단 기록).
+ *
+ * <p>인정 시각은 이벤트의 인정 시각이다. 보통은 받은 시각이고, 누락 복구가 요청한 재전송이면 원래 전달 시각과 출처 {@code RECOVERY}다 (R3,
+ * S19 만들 것 2). 로그에는 전달 ID·수신함 ID·레포 ID·건수만 남기고 경로·메시지는 남기지 않는다.
  */
 @Slf4j
 @Component
@@ -46,6 +53,8 @@ import tools.jackson.databind.json.JsonMapper;
 class PushEventHandler implements GithubEventHandler {
 
 	private static final String BRANCH_REF_PREFIX = "refs/heads/";
+
+	private static final String ZERO_SHA = "0".repeat(40);
 
 	private final JsonMapper jsonMapper;
 
@@ -55,9 +64,36 @@ class PushEventHandler implements GithubEventHandler {
 
 	private final UserDirectory userDirectory;
 
+	private final PushCommitSupplement commitSupplement;
+
 	@Override
 	public GithubEvent event() {
 		return GithubEvent.PUSH;
+	}
+
+	/**
+	 * 커밋 목록이 빈 push를 보완한다 (머리말). 보완할 push가 아니거나 GitHub가 거절하면 {@code null}이다. 일시 장애는 던진다 (처리 실패로 다시
+	 * 시도).
+	 */
+	@Override
+	public @Nullable JsonNode prepare(GithubWebhookEvent event) {
+		PushPayload payload = read(event);
+		String before = payload.before();
+		String after = payload.after();
+		if (Boolean.TRUE.equals(payload.deleted()) || (payload.commits() != null && !payload.commits().isEmpty())
+				|| before == null || after == null || before.equals(after) || ZERO_SHA.equals(before)
+				|| ZERO_SHA.equals(after)) {
+			return null;
+		}
+		long repoId = repoId(payload);
+		Optional<LinkedRepository> found = linkedRepositories.findActiveByRepoId(repoId);
+		if (found.isEmpty() || !(BRANCH_REF_PREFIX + found.get().getDefaultBranch()).equals(payload.ref())) {
+			return null;
+		}
+		LinkedRepository repo = found.get();
+		String fullName = Objects.requireNonNull(payload.repository()).fullName();
+		return commitSupplement.supplement(event, repo.getInstallationId(), repoId,
+				fullName != null && !fullName.isBlank() ? fullName : repo.getFullName(), before, after);
 	}
 
 	@Override
@@ -81,16 +117,23 @@ class PushEventHandler implements GithubEventHandler {
 			log.info("탈퇴한 사용자의 push라 무시해요: inbox={}, repo={}", event.inboxId(), repoId);
 			return HandlingResult.IGNORED;
 		}
-		List<GithubCommit> commits = commits(payload);
-		if (commits.isEmpty() && !Objects.equals(payload.before(), payload.after())) {
-			log.warn("push의 커밋 목록이 비었는데 before와 after가 달라요. compare API 보완은 P2예요: delivery={}, inbox={}, repo={}",
-					event.deliveryId(), event.inboxId(), repoId);
-		}
+		List<GithubCommit> commits = commits(event.supplement() != null ? supplemented(event.supplement())
+				: payload.commits());
 		RecordedSolves recorded = solveRecorder.record(new GithubPush(repo.getUserId(), repoId, event.inboxId(),
-				event.receivedAt(), repo.getPathPrefix(), commits));
-		log.info("push를 풀이 기록으로 남겼어요: inbox={}, repo={}, commits={}, confirmed={}, pending={}", event.inboxId(),
-				repoId, commits.size(), recorded.confirmed(), recorded.pending());
+				event.recognizedAt(), repo.getPathPrefix(), commits, event.recovered()));
+		log.info("push를 풀이 기록으로 남겼어요: inbox={}, repo={}, commits={}, confirmed={}, pending={}, recovered={}",
+				event.inboxId(), repoId, commits.size(), recorded.confirmed(), recorded.pending(), event.recovered());
 		return HandlingResult.PROCESSED;
+	}
+
+	/** 준비 단계가 붙인 커밋 ({@link PushCommitSupplement}가 만든 payload {@code commits[]} 모양). */
+	private List<PushPayload.Commit> supplemented(JsonNode supplement) {
+		try {
+			return List.of(jsonMapper.treeToValue(supplement, PushPayload.Commit[].class));
+		}
+		catch (JacksonException ex) {
+			throw new WebhookHandlingException("보완한 커밋 목록의 모양이 예상과 달라요");
+		}
 	}
 
 	private PushPayload read(GithubWebhookEvent event) {
@@ -110,12 +153,12 @@ class PushEventHandler implements GithubEventHandler {
 		return payload.repository().id();
 	}
 
-	private static List<GithubCommit> commits(PushPayload payload) {
-		if (payload.commits() == null) {
+	private static List<GithubCommit> commits(@Nullable List<PushPayload.Commit> values) {
+		if (values == null) {
 			return List.of();
 		}
-		List<GithubCommit> commits = new ArrayList<>(payload.commits().size());
-		for (PushPayload.Commit commit : payload.commits()) {
+		List<GithubCommit> commits = new ArrayList<>(values.size());
+		for (PushPayload.Commit commit : values) {
 			if (commit == null || commit.id() == null || commit.id().isBlank()) {
 				throw new WebhookHandlingException("push 웹훅의 커밋에 id가 없어요");
 			}
