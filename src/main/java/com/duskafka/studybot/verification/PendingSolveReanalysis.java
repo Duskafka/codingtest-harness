@@ -127,8 +127,9 @@ public class PendingSolveReanalysis {
 		}
 		assign(id, record, first);
 		for (IdentifiedProblem other : parsed.problems().subList(1, parsed.problems().size())) {
-			Optional<Long> inserted = this.solveRecords.insertGithubIfAbsent(record.getUserId(),
-					other.ref().platform().name(), other.ref().problemNo(), other.title(), record.getReceivedAt(),
+			// 원래 기록의 출처(GITHUB·RECOVERY)를 그대로 둔다 (S19)
+			Optional<Long> inserted = this.solveRecords.insertGithubIfAbsent(record.getSource().name(),
+					record.getUserId(), other.ref().platform().name(), other.ref().problemNo(), other.title(), record.getReceivedAt(),
 					record.getCommitSha(), record.getRepoId(), record.getInboxId(), other.rawPath(), currentVersion,
 					SolveStatus.CONFIRMED.name());
 			inserted.ifPresent(insertedId -> assign(insertedId, record, other));

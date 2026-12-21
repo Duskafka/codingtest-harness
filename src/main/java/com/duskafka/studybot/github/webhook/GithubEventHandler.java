@@ -1,5 +1,8 @@
 package com.duskafka.studybot.github.webhook;
 
+import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
+
 /**
  * GitHub 웹훅 이벤트 한 종류의 처리기. installation·installation_repositories는 S07, push는 S08이 구현한다.
  * 스프링 빈으로 두면 수신기가 이벤트 종류로 찾아 부른다. 이벤트 하나에 처리기는 꼭 하나다 (없거나 둘이면 앱이 뜨지 않는다).
@@ -24,5 +27,18 @@ public interface GithubEventHandler {
 
 	/** 웹훅 하나를 처리한다. 위 '지킬 것'을 따른다. */
 	HandlingResult handle(GithubWebhookEvent event);
+
+	/**
+	 * 처리하기 전, 트랜잭션 밖의 준비 (S19). 처리기 안에서 하지 않는 느린 외부 호출(GitHub API)을 여기서 한다. 수신함 워커와 관리자 재처리가
+	 * 수신함 행을 잠그기 전에 부르고, 돌려준 값을 {@link GithubWebhookEvent#supplement()}로 {@link #handle}에 넘긴다. 행을 잠그기 전이라
+	 * 같은 행에 두 번 불릴 수 있다 (읽기만 하게 만든다).
+	 *
+	 * <p>예외를 던지면 그 행의 처리 실패로 남는다 (워커면 FAILED와 다음 시도 시각). 기본은 할 일이 없다.
+	 *
+	 * @return {@link #handle}에 넘길 값. 없으면 {@code null}
+	 */
+	default @Nullable JsonNode prepare(GithubWebhookEvent event) {
+		return null;
+	}
 
 }

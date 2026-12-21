@@ -1,6 +1,7 @@
 package com.duskafka.studybot.github.push;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -20,8 +21,12 @@ import org.jspecify.annotations.Nullable;
 record PushPayload(@Nullable String ref, @Nullable Boolean deleted, @Nullable String before, @Nullable String after,
 		@Nullable Repository repository, @Nullable List<Commit> commits) {
 
+	/**
+	 * @param id 레포 ID
+	 * @param fullName {@code owner/name}. push할 때의 이름이라 연결 레포에 남은 이름보다 새롭다 (빈 커밋 목록 보완, S19)
+	 */
 	@JsonIgnoreProperties(ignoreUnknown = true)
-	record Repository(@Nullable Long id) {
+	record Repository(@Nullable Long id, @JsonProperty("full_name") @Nullable String fullName) {
 	}
 
 	/**

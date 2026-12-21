@@ -35,7 +35,7 @@
 | [S16](S16-frontend.md) | 프론트엔드 (PWA) | P1 | S10, S11, S14 | OD-10 | H-06 | 완료 |
 | [S17](S17-deploy-artifacts.md) | 배포 산출물 | P1 | S01 | — | H-07, H-08 | 완료 |
 | [S18](S18-inbox-worker.md) | inbox 워커와 DEAD | P2 | S08, S15 | — | — | 완료 |
-| [S19](S19-recovery.md) | 누락 복구 | P2 | S07, S18 | — | H-02 (실제 재전송 확인만) | 대기 |
+| [S19](S19-recovery.md) | 누락 복구 | P2 | S07, S18 | — | H-02 (실제 재전송 확인만) | 완료 |
 | [S20](S20-ledger.md) | 원장 | P2 | S12, S15, S16, S18 | — | — | 대기 |
 | [S21](S21-settlement-weekly-card.md) | 정산 스냅샷과 주간 정산 카드 | P2 | S14, S20 | — | H-14 (배포 뒤, 완료를 막지 않음) | 대기 |
 | [S22](S22-appeal.md) | 이의 | P2 | S11, S19, S20 | OD-12 (확정 2026-12-17) | — | 대기 |

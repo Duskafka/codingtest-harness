@@ -54,12 +54,14 @@ class PushWebhookIntegrationTest extends WebhookTestSupport {
 
 	private long linkId;
 
+	private long installationId;
+
 	@BeforeEach
 	void setUpLinkedRepository() {
 		pushHandler.passThrough();
 		rows = new GithubConnectionRows(jdbc);
 		user = rows.newUser("pusher", clock.instant());
-		long installationId = rows.insertLinkedInstallation(user, clock.instant());
+		installationId = rows.insertLinkedInstallation(user, clock.instant());
 		repoId = GithubConnectionRows.newRepoId();
 		linkId = rows.insertLink(user, installationId, repoId, user.login() + "/algorithm", "ACTIVE", clock.instant());
 	}
@@ -381,16 +383,26 @@ class PushWebhookIntegrationTest extends WebhookTestSupport {
 
 	// --- 그 밖의 모양 ---
 
+	/**
+	 * S08에서는 경고 로그만 남겼다(compare API 보완은 P2). S19가 compare API로 보완하게 되어 기대를 바꿨다 (사람이 승인함, 2026-12-20 S19
+	 * 세션 "지금 승인: 고치기"). 비교 결과에 커밋이 없으면 풀이 기록 없이 PROCESSED이고, 보완한 결과를 로그로 남긴다.
+	 */
 	@Test
-	@DisplayName("S08: 커밋 목록이 비었는데 before와 after가 다르면 경고 로그만 남긴다 (compare API 보완은 P2)")
-	void emptyCommitListWithMovedHeadIsLogged(CapturedOutput output) {
+	@DisplayName("S08·S19: 커밋 목록이 비었는데 before와 after가 다르면 compare API로 보완한다 (받은 커밋이 없으면 풀이 기록 없이 PROCESSED)")
+	void emptyCommitListWithMovedHeadIsSupplemented(CapturedOutput output) {
+		String before = PushPayloads.newSha();
+		String after = PushPayloads.newSha();
+		GithubApiStub.stubInstallationToken(installationId, clock.instant().plus(Duration.ofHours(1)));
+		GithubApiStub.stubCompare(PushPayloads.FULL_NAME, before, after, 0, List.of());
 		String delivery = newDeliveryId();
 
-		sendSigned("push", delivery, PushPayloads.withoutCommits(repoId, PushPayloads.MAIN));
+		sendSigned("push", delivery, PushPayloads.withoutCommits(repoId, PushPayloads.MAIN, before, after));
 
 		assertThat(onlyInboxRow(delivery).status()).isEqualTo("PROCESSED");
 		assertThat(solves()).isEmpty();
-		assertThat(output.getOut()).contains("WARN").contains("delivery=" + delivery);
+		assertThat(GithubApiStub.compareRequests()).filteredOn(request -> request.getUrl().contains(before + "..." + after))
+			.hasSize(1);
+		assertThat(output.getOut()).contains("빈 커밋 목록을 compare로 보완했어요").contains("delivery=" + delivery);
 	}
 
 	@Test
