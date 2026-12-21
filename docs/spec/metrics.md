@@ -46,7 +46,7 @@ ORDER BY n.study_day;
 | 지표                                | 계산 방법                               | 관련  |
 |-------------------------------------|-----------------------------------------|-------|
 | 웹훅 처리 지연 p95                  | 반영 시각 − 수신 시각. 워커가 처리한 행만 재요 (관리자 재처리는 사람이 누른 시각이라 빼요. S18 PR #101 스펙 변경 제안 8, 사람이 반영을 정함 2026-12-20) | 6장 ① |
-| 웹훅 누락 복구 건수                 | 복구 작업으로 메운 이벤트 수 (= 누락률) | 6장 ① |
+| 웹훅 누락 복구 건수                 | 복구 작업으로 메운 이벤트 수 (= 누락률). 메운 수 `studybot.webhook.recovery.recovered{event}`는 복구 작업이 요청한 뒤 다시 온 전달을 처리(워커나 관리자 재처리)해 재전송 기록을 처음 `RECEIVED`로 바꾼 수예요. 함께 내는 지표: 실행 수 `studybot.webhook.recovery.runs{result=ok\|list_failed}`, 재전송 요청 수 `studybot.webhook.recovery.requests{result=accepted\|failed}`, 그만둔 수 `studybot.webhook.recovery.gave_up`, 빈 커밋 목록 보완 `studybot.webhook.push.commits_supplemented{result=supplemented\|rejected}`(`rejected`는 거절돼 보완하지 못했거나 커밋을 하나라도 뺀 push, 5.3 '주의할 것'). 사람이 정함 2026-12-20 S19 세션 "요청 수 + 메운 수", PR #103 스펙 변경 제안 4 | 6장 ①, 5.14 |
 | inbox 실패·DEAD 건수                | 상태별 건수                             | 5.3   |
 | 식별 실패율                         | 확인 대기 ÷ GitHub 풀이                 | 5.4   |
 | 판정 배치 소요 시간, 따라잡은 날 수 | 실행당 측정                             | 5.10  |

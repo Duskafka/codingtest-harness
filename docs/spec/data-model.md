@@ -94,6 +94,8 @@ erDiagram
 | `study_channels`                              | P1   | study_id, discord_webhook_url_enc, discord_enabled, discord_last_error, discord_revision, updated_at                                                                                                             | 웹훅 URL은 앱 수준에서 암호화해 저장 (9.6). 아래 '디스코드 채널 테이블'           |
 | `spring_session`, `spring_session_attributes` | P1   | Spring Session JDBC 기본 스키마                                                                                                                                                                                   | D22                                                                            |
 | `shedlock`                                    | P1   | name, lock_until, locked_at, locked_by                                                                                                                                                                            | 스케줄러 중복 실행 방지                                                        |
+| `webhook_redeliveries`                        | P2   | id, delivery_guid, event_type, github_delivery_id, original_delivered_at, status(PENDING/REQUESTED/RECEIVED/GAVE_UP), request_count, first_requested_at, last_requested_at, last_error, received_inbox_id, created_at, updated_at | **delivery_guid UNIQUE**. 누락 복구(5.14)가 재전송을 요청할 전달 하나가 한 행. 아래 '웹훅 누락 복구 테이블' |
+| `webhook_recovery_checkpoint`                 | P2   | id, checked_until, updated_at                                                                                                                                                                                     | 한 행만 (`id = 1` CHECK). 누락 복구가 전달 목록을 어디까지 봤는지. 아래 '웹훅 누락 복구 테이블' |
 | `appeals`                                     | P2   | id, study_id, type(JUDGMENT/SELF_REPORT_OBJECTION), member_day_id, self_report_id, requested_by, reason, evidence_url, status, decided_by, decided_at                                                             | 대상별 OPEN 이의는 1개 (부분 UNIQUE)                                           |
 | `penalty_ledger`                              | P2   | id, study_id, season_id, user_id, entry_type(CHARGE/REVERSAL/PAYMENT/DEPOSIT/REFUND), amount, member_day_id, appeal_id, memo, created_by, created_at, idempotency_key                                             | **idempotency_key UNIQUE**. 추가만 가능 (UPDATE·DELETE 권한도 회수)            |
 | `settlements`                                 | P2   | id, study_id, period_type(WEEK/SEASON), period_start, period_end, snapshot(JSONB), created_at                                                                                                                     | (study_id, period_type, period_start) UNIQUE                                   |
@@ -192,6 +194,31 @@ erDiagram
         - `evidence_url`은 `http`·`https`로 시작하고 공백이 없음 (security.md 9.7)
         - `memo`는 500자까지
         - `decided_by`와 `decided_at`은 함께 있거나 함께 비어 있음
+
+**웹훅 누락 복구 테이블 (S19)**
+
+재전송은 원래와 같은 전달 GUID(`X-GitHub-Delivery`)로 오고 재전송임을 알리는 헤더가 없어요. 그래서 누락 복구 작업(5.14)이 요청한 전달을 GUID마다 남기고, inbox 워커가 처리할 때 GUID로 찾아 원래 전달 시각으로 인정해요 (R3). 개인정보는 없어요(GUID, 이벤트 이름, 시각, GitHub 전달 ID만). 사람이 정함 2026-12-20 S19 세션 "새 테이블 둘", PR #103 스펙 변경 제안 1 (V14).
+
+- `webhook_redeliveries`
+    - 복구 작업이 본 실패 전달 하나(GUID 하나)가 한 행이에요.
+    - `status`
+        - `PENDING`: 재전송을 요청할 차례예요. 아직 요청하지 않았거나, 요청이나 다시 온 전달이 실패해 다시 요청할 차례예요.
+        - `REQUESTED`: 재전송을 요청했고 GitHub가 받아들였어요(202). 다시 오기를 기다려요.
+        - `RECEIVED`: 다시 온 전달을 inbox 워커가 처리했어요. 또는 복구 작업이 그 GUID의 inbox 행이 처리를 마친 것(`PROCESSED`·`IGNORED`)을 봤어요. inbox 행이 `DEAD`면 관리자가 다시 처리할 때 바뀌어요.
+        - `GAVE_UP`: 3번 요청해도 메우지 못했거나 원래 전달이 3일을 넘겨 더 요청하지 않아요.
+    - `github_delivery_id`는 재전송 요청(`POST /app/hook/deliveries/{id}/attempts`)에 쓰는 GitHub의 전달 ID(숫자)예요. GUID와 달라요.
+    - `original_delivered_at`은 전달 목록에 남은 원래 전달 시각이에요. 재전송으로 받은 풀이의 인정 시각이에요 (R3).
+    - `first_requested_at`은 처음 요청한 시각이에요. 워커는 이 시각 뒤에 받은 inbox 행만 재전송으로 봐요 (5.14 처리 순서 1).
+    - `received_inbox_id`는 `RECEIVED`로 바꾼 inbox 행이에요(FK).
+    - CHECK
+        - `delivery_guid`·`event_type`은 빈 문자열이 아니에요.
+        - `status`는 위 네 가지예요.
+        - `request_count`는 0~3이에요 (GUID당 3번까지, 사람이 정함 2026-12-20 S19 세션 "GUID당 3번까지").
+        - 요청한 적이 있으면(`request_count > 0`) `first_requested_at`·`last_requested_at`이 둘 다 있고, 없으면 둘 다 비어 있어요. `REQUESTED`는 요청한 뒤라 `request_count > 0`이에요.
+        - `received_inbox_id`는 `RECEIVED`일 때만, 그리고 늘 있어요.
+- `webhook_recovery_checkpoint`
+    - 복구 작업이 전달 목록을 어디까지 봤는지예요. 한 행만 있어요 (`id = 1` CHECK).
+    - 다음 실행은 `checked_until` 5분 앞부터 봐요 (늦게 목록에 오른 전달을 놓치지 않게. 요청은 GUID 기록으로 한 번만이라 겹쳐 봐도 돼요). 행이 없으면(처음) 재전송할 수 있는 최대 범위인 3일 앞부터 봐요 (사람이 정함 2026-12-20 S19 세션 "처음 3일, 이후 5분 겹침").
 
 **인덱스 (먼저 만들 것)**
 
