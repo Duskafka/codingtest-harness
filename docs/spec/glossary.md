@@ -35,6 +35,7 @@
 | 원장 기록 | `LedgerEntry` | 종류: `CHARGE`, `REVERSAL`, `PAYMENT`, `DEPOSIT`, `REFUND` (P2) |
 | 정산 | `Settlement` | 기간: `WEEK`, `SEASON` (P2) |
 | 웹훅 수신함 | `WebhookInbox` | 출처: `GITHUB`, `DISCORD`, `KAKAO`. 상태: `RECEIVED`, `PROCESSED`, `IGNORED`, `FAILED`, `DEAD` |
+| 웹훅 재전송 기록 상태 | `RedeliveryStatus` | 누락 복구(5.14)의 `webhook_redeliveries` 상태: `PENDING`(요청할 차례), `REQUESTED`(요청함), `RECEIVED`(처리를 마침), `GAVE_UP`(그만둠). `RECEIVED`는 `WebhookInbox`의 `RECEIVED`(처리 대기)와 뜻이 달라요 (S19, P2) |
 | GitHub 설치 | `GithubInstallation` | `installationId`. 상태: `ACTIVE`, `SUSPENDED`, `DELETED`. 코드 표기는 S04·S06의 `Github*`에 맞춰요 |
 | 연결 레포 | `LinkedRepository` | 이름이 아니라 `repoId`로 추적. 상태: `ACTIVE`, `SUSPENDED`(설치 정지 동안), `INACTIVE` |
 | 알림 | `Notification` | 종류와 `dedupeKey`는 5.8 표. 상태: `PENDING`, `SENDING`, `SENT`, `FAILED`, `SKIPPED`, `EXPIRED` |
@@ -62,4 +63,4 @@
 | D1~D24 | 확정 결정 | `docs/decisions/README.md` |
 | OD-01~ | 열린 결정 | `docs/decisions/README.md` |
 | H-00~ | 사람 할 일 | `docs/steps/README.md` |
-| [S4]~[S61] | 출처 | `references.md` |
+| [S4]~[S64] | 출처 | `references.md` |

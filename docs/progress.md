@@ -2,6 +2,16 @@
 
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
+## 2026-12-21 S19 PR #103 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
+- 한 일: #103 스펙 변경 제안 1~8 반영. data-model 4.3에 `webhook_redeliveries`·`webhook_recovery_checkpoint` 행과 '웹훅 누락 복구 테이블' 절(V14 주석대로 상태 뜻·CHECK), 5.14 처리 순서 1 세부(볼 범위, 고르기, GUID당 3번·`GAVE_UP`, 워커가 재전송을 알아보는 규칙, 손 재전송, inbox에 있는 GUID)와 그림의 볼 범위, 5.3 '`commits` 목록은 잘릴 수 있어요' 세부(준비 단계, 조건, 250개·3000개, 거절과 일시 장애, 준비·처리 연결 대조)와 P2 그림의 준비 단계, metrics 10.2 지표 이름, external-systems GitHub 줄(App JWT, 같은 GUID, compare·커밋 조회), R3 '복구 작업이 요청한 뒤에 받은 재전송', S19 수용 기준 10, infra 9.9·S24 만들 것 3·수용 기준·읽을 문서에 `GAVE_UP` 운영 채널 알림. R3를 좁힌 데 맞춰 5.14·5.3·5.17·data-model의 '재전송으로 받은 풀이' 문구도 '복구 작업이 요청한 뒤에 받은 재전송'으로, references에 [S62]~[S64](같은 GUID, 전달 헤더, 커밋 API)와 glossary 번호 범위. 전체 기록이 16개가 되어 가장 오래된 전체 기록(#82)을 #103 브랜치와 같은 한 줄로 줄임
+- 상태: 문서만 바꿈(빌드 확인 안 함, CI가 돎). 바꾼 Mermaid 그림 2개 parse·render 통과. spec-reviewer 1차 '수정 필요' 중간 2개(남은 넓은 재전송 문구, `first_requested_at` '같거나 뒤')와 낮은 지적(목록 최신순은 #103 추측이라 뺌, 헤더 근거를 문서로 확인해 [S63], 수용 기준 10 '다만')은 고치고, glossary 상태 줄은 PR 열린 질문으로(아래처럼 정함). 2차 '수정 필요' 낮음 1개(glossary 번호 범위)도 고침. #103이 병합되어(`beff559`, 2026-12-22 KST) master를 이 브랜치에 merge하고 겹침(S19 수용 기준은 #103의 체크 표시와 이 PR의 문구를 함께, 이 파일 맨 위)을 풀었어요. 전체 기록이 다시 16개가 되어 가장 오래된 전체 기록(#84)을 한 줄로 줄임
+- 리뷰 반영 (CodeRabbit Minor 7개): 5개는 `ca3dd57`에서 고침(S19 만들 것 2·4와 수용 기준 2·9·10의 범위, data-model `REQUESTED` 저장 순서와 확인 지점 설명). 나머지 2개는 열린 질문 2·3으로 올려 아래처럼 정함
+- 사람이 정한 것 (2026-12-22 KST, 지시 "열림 질문 선택지와 장단점을 비교해서 가져오면 내가 선택할게" 뒤 선택창, 모두 Recommended): 1 "용어집에 한 줄 더하기"(glossary `RedeliveryStatus`), 2 "S24에서 정하기"(배포 전에 이미 `GAVE_UP`·`DEAD`가 된 것도 알릴지, S24 '판단 기록이 필요한 곳'), 3 "한 줄 적기"(5.14 '늦게 닿은 원래 전달' 한계). 남은 열린 질문 없음
+- 사람이 정한 것 (2026-12-21, 지시 "Open docs PR"): 직전에 제가 물은 "After PR #103 merges, should I open a docs PR for spec change proposals 1–8?"에 단추로 답하셨어요. 제안 1~8 모두 반영. 브랜치는 #102 선례대로 `docs/s19-recovery-spec-changes`(에이전트가 고름)
+- 다음: 이 PR 병합(사람) → 새 세션에서 S20 원장
+- 막힌 것: 없음
+- PR: #114
+
 ## 2026-12-20 S19 누락 복구 (세션 1/1, S19 완료)
 - 한 일: 15분마다(ShedLock `webhook-recovery`) 앱 웹훅 전달 목록을 App JWT로 읽어 받지 못한 전달을 재전송 요청(처음 3일·이후 확인 지점 5분 앞부터, GUID당 3번, 수신함에 있는 GUID는 요청 안 함, 다시 오지 않으면 3일 뒤 GAVE_UP·경고). V14 재전송 기록·확인 지점 테이블. 워커가 GUID로 기록을 찾아 작업이 요청한 뒤 받은 행이면 원래 전달 시각·`RECOVERY`로 처리(판정된 날은 S18 `LATE_SOLVE`). 빈 `commits` push는 워커가 잠그기 전 준비 단계(`GithubEventHandler#prepare`)에서 compare + 커밋별 조회로 보완(일시 장애는 처리 실패로 재시도, 영구 거절은 보완 없이 + 경고). 지표 recovery.runs·requests·recovered·gave_up, push.commits_supplemented. GitHub API 흉내(전달 목록 쪽 나누기·재전송·compare·커밋 조회), webhook-replay 런북. S08 빈 커밋 목록 테스트 기대값 변경(승인됨)
 - 상태: 빌드 통과(1103개, master 1069개). 새 테스트는 구현 전 실패 확인(24개). 새 테스트·워커 테스트 되풀이 통과. spec-reviewer '수정 필요' 꼭 고침 2개(런북이 손 재전송을 코드와 반대로 안내, 수용 기준 10 '다른 API' 테스트)는 고침, REQUESTED가 남는 길도 고침, 나머지는 PR 판단 기록·스펙 변경 제안 1~7로
@@ -140,12 +150,7 @@
 - PR: #85
 
 ## 2026-12-12 S16 후속: 철회한 수동 인증을 낸 직후 안내와 목록이 함께 보기 (fix PR, 단계 진행 아님)
-- 한 일: PR #82 CodeRabbit 지적 2개를 고침. 화면 7에서 철회에 성공한 수동 인증 id를 페이지 상태로 올려 낸 직후 안내와 아래 목록이 함께 봄(한쪽에서 철회하면 다른 쪽도 철회한 것으로 보여 같은 인증에 DELETE를 다시 보내지 않음). 철회(204) 뒤 내 풀이 다시 받기가 실패해도 그 줄은 서버 철회 결과처럼 '인증에 쓰지 않음'·'철회함'이고 철회 버튼이 없음. 다른 탭에서 철회한 것은 다시 받은 목록으로만 앎
-- 상태: 빌드 통과(1022개, 백엔드 코드는 그대로). 프론트 테스트 190개(새 5개, 구현 전 4개 실패, 회귀 1개는 처음부터 통과)·lint·typecheck·build 통과. Playwright로 세 장면 12개 확인. 기존 테스트 기대값은 그대로. spec-reviewer '통과', 고려 1개(안내 철회 실패 뒤 목록 철회면 실패 안내 숨김)·참고 2개 반영
-- 사람이 정한 것 (2026-12-12, 지시 "기다리지 않아도 돼. 내가 #82 리뷰를 확인하고 병합했어. 다음 작업을 시작하자" 뒤 세션 선택지, 모두 Recommended): #82 CodeRabbit 지적 2개 "작은 fix PR로 고치기"(고친 뒤 #82 스레드 두 곳에 PR 링크로 답하고 해결), 제안 1 "docs PR로 반영"(PR #83), 묶음 5 "새 세션에서"
-- 다음: 이 PR 병합(사람, #83은 병합됨. master를 merge해 progress.md 맨 위 충돌을 풂) → 새 세션에서 S16 묶음 5 설정(9)·알림 설정(10)·디스코드 상태 GET + T19. 화면 10 '테스트 알림'은 스펙에 API가 없어 계획 때 먼저 여쭤봄 → PWA·알림 권한, 카카오 공유(H-06)
-- 막힌 것: 없음. 참고: 워커가 바뀐 뒤 dockerd가 "delete /var/run/docker.pid: process with PID 428 is still running"으로 뜨지 않으면, 그 PID가 없는 것을 확인하고 pid 파일만 지운 뒤 `CLAUDE_CODE_REMOTE=true bash scripts/cloud-session-setup.sh`
-- PR: #84
+- 요약: PR #82 CodeRabbit 지적 2개를 고침(화면 7에서 철회에 성공한 id를 페이지 상태로 올려 낸 직후 안내와 목록이 함께 보고 DELETE를 다시 보내지 않음, 철회 뒤 다시 받기가 실패해도 그 줄은 '인증에 쓰지 않음'·'철회함'). 빌드 1022개·프론트 190개 통과. 사람이 정함: 2026-12-12 지시 "기다리지 않아도 돼. 내가 #82 리뷰를 확인하고 병합했어. 다음 작업을 시작하자" 뒤 세션 선택지(모두 Recommended): "작은 fix PR로 고치기", "docs PR로 반영"(PR #83), "새 세션에서". 참고: dockerd가 옛 pid 파일 때문에 뜨지 않으면 그 PID가 없는 것을 확인하고 `/var/run/docker.pid`만 지운 뒤 `CLAUDE_CODE_REMOTE=true bash scripts/cloud-session-setup.sh`. PR: #84
 
 ## 2026-12-12 S16 PR #82 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
 - 요약: PR #82 제안 1을 api.md 4.4 '내 스터디 목록'에 반영(한 줄 `timezone`은 스터디 시간대, 화면 2 마감 `24:00` 표기에 씀). 문서만. 사람이 정함 2026-12-12 지시 "기다리지 않아도 돼. 내가 #82 리뷰를 확인하고 병합했어. 다음 작업을 시작하자" 뒤 세션 선택지(모두 Recommended): 제안 1 docs PR, CodeRabbit 지적 2개 fix PR, 묶음 5 새 세션. PR #83
