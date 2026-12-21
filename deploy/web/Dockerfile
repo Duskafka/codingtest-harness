@@ -21,7 +21,7 @@
 #   (사람이 정함, 2026-12-16 S16 "저장소 변수", H-06). 없으면 빈 값이고 화면은 카카오톡 공유를 숨기고 '공유 문구 복사'만 보인다.
 #   비밀값은 넣지 않는다. 카카오 Admin 키·REST API 키는 비밀이라 넣지 않는다.
 
-FROM node:22.23.5-alpine3.25@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694 AS build
+FROM node:26.15.1-alpine3.25@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build
 WORKDIR /frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --ignore-scripts
