@@ -68,6 +68,11 @@
 - **[S40]** GitHub Docs, *List repository activities* — push 활동과
   시각: <https://docs.github.com/en/rest/repos/repos#list-repository-activities>
 - **[S41]** BaekjoonHub: <https://github.com/BaekjoonHub/BaekjoonHub>
+- **[S62]** GitHub Docs, *Automatically redelivering failed deliveries for a GitHub App webhook* — 같은 전달의 재전송은 GUID가 같음 (예시 스크립트 주석
+  "The GUID is constant across redeliveries of the same delivery", S19에서 확인): <https://docs.github.com/en/webhooks/using-webhooks/automatically-redelivering-failed-deliveries-for-a-github-app-webhook>
+- **[S63]** GitHub Docs, *Webhook events and payloads* — 전달 헤더 목록 (재전송임을 알리는 헤더는 없음, S19 docs PR에서
+  확인): <https://docs.github.com/en/webhooks/webhook-events-and-payloads#delivery-headers>
+- **[S64]** GitHub Docs, *REST API endpoints for commits* — 두 커밋 비교(compare), 커밋 하나 조회(파일은 쪽으로 나뉘고 3000개까지): <https://docs.github.com/en/rest/commits/commits>
 
 **인프라·보안·비용**
 

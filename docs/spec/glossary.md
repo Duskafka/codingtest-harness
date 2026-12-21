@@ -62,4 +62,4 @@
 | D1~D24 | 확정 결정 | `docs/decisions/README.md` |
 | OD-01~ | 열린 결정 | `docs/decisions/README.md` |
 | H-00~ | 사람 할 일 | `docs/steps/README.md` |
-| [S4]~[S61] | 출처 | `references.md` |
+| [S4]~[S64] | 출처 | `references.md` |

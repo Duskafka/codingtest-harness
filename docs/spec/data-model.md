@@ -197,7 +197,7 @@ erDiagram
 
 **웹훅 누락 복구 테이블 (S19)**
 
-재전송은 원래와 같은 전달 GUID(`X-GitHub-Delivery`)로 오고 재전송임을 알리는 헤더가 없어요. 그래서 누락 복구 작업(5.14)이 요청한 전달을 GUID마다 남기고, inbox 워커가 처리할 때 GUID로 찾아 원래 전달 시각으로 인정해요 (R3). 개인정보는 없어요(GUID, 이벤트 이름, 시각, GitHub 전달 ID만). 사람이 정함 2026-12-20 S19 세션 "새 테이블 둘", PR #103 스펙 변경 제안 1 (V14).
+재전송은 원래와 같은 전달 GUID(`X-GitHub-Delivery`)로 오고 재전송임을 알리는 헤더가 없어요 [S62][S63]. 그래서 누락 복구 작업(5.14)이 요청한 전달을 GUID마다 남기고, inbox 워커가 처리할 때 GUID로 찾아 원래 전달 시각으로 인정해요 (R3). 개인정보는 없어요(GUID, 이벤트 이름, 시각, GitHub 전달 ID만). 사람이 정함 2026-12-20 S19 세션 "새 테이블 둘", PR #103 스펙 변경 제안 1 (V14).
 
 - `webhook_redeliveries`
     - 복구 작업이 본 실패 전달 하나(GUID 하나)가 한 행이에요.
@@ -207,8 +207,8 @@ erDiagram
         - `RECEIVED`: 다시 온 전달을 inbox 워커가 처리했어요. 또는 복구 작업이 그 GUID의 inbox 행이 처리를 마친 것(`PROCESSED`·`IGNORED`)을 봤어요. inbox 행이 `DEAD`면 관리자가 다시 처리할 때 바뀌어요.
         - `GAVE_UP`: 3번 요청해도 메우지 못했거나 원래 전달이 3일을 넘겨 더 요청하지 않아요.
     - `github_delivery_id`는 재전송 요청(`POST /app/hook/deliveries/{id}/attempts`)에 쓰는 GitHub의 전달 ID(숫자)예요. GUID와 달라요.
-    - `original_delivered_at`은 전달 목록에 남은 원래 전달 시각이에요. 재전송으로 받은 풀이의 인정 시각이에요 (R3).
-    - `first_requested_at`은 처음 요청한 시각이에요. 워커는 이 시각 뒤에 받은 inbox 행만 재전송으로 봐요 (5.14 처리 순서 1).
+    - `original_delivered_at`은 전달 목록에 남은 원래 전달 시각이에요. 복구 작업이 요청한 뒤에 받은 재전송 풀이의 인정 시각이에요 (R3).
+    - `first_requested_at`은 처음 요청한 시각이에요. 워커는 이 시각과 같거나 그 뒤에 받은 inbox 행만 재전송으로 봐요 (5.14 처리 순서 1).
     - `received_inbox_id`는 `RECEIVED`로 바꾼 inbox 행이에요(FK).
     - CHECK
         - `delivery_guid`·`event_type`은 빈 문자열이 아니에요.
