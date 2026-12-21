@@ -18,7 +18,11 @@ final class PushPayloads {
 	/** 샘플 커밋의 작성자 이메일 (가짜 값). 풀이 기록에 남지 않는지 볼 때 쓴다. */
 	static final String AUTHOR_EMAIL = "tester@example.com";
 
-	private static final String ZERO_SHA = "0".repeat(40);
+	/** 샘플의 {@code repository.full_name}. 빈 커밋 목록을 보완할 때 이 이름으로 GitHub API를 부른다 (S19). */
+	static final String FULL_NAME = "studybot-tester/algorithm";
+
+	/** 브랜치를 새로 만들거나 지운 push의 before·after 자리 값. */
+	static final String ZERO_SHA = "0".repeat(40);
 
 	private static final JsonMapper JSON = JsonMapper.builder().build();
 
@@ -60,6 +64,11 @@ final class PushPayloads {
 	/** 커밋 목록이 빈 push. before와 after가 다르다 (목록이 잘렸을 때의 모양, 5.3 '주의할 것'). */
 	static byte[] withoutCommits(long repoId, String ref) {
 		return build(repoId, ref, false, newSha(), newSha(), List.of());
+	}
+
+	/** 커밋 목록이 빈 push. before와 after를 정한다 (S19 compare 보완 흉내와 맞출 때). */
+	static byte[] withoutCommits(long repoId, String ref, String before, String after) {
+		return build(repoId, ref, false, before, after, List.of());
 	}
 
 	/** {@code repository}가 없는 push (모양이 틀린 본문). */

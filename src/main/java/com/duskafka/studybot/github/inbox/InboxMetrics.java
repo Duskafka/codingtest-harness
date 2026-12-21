@@ -26,6 +26,8 @@ import org.springframework.stereotype.Component;
  * <li>{@value #DEAD}{@code {event}}: DEAD가 된 수. DEAD 알림이다 (운영 채널 알림은 S24).</li>
  * <li>{@value #ROWS}{@code {status}}: 대기(RECEIVED)·FAILED·DEAD 행 수. 1분마다 DB에서 센다 ({@link #refreshRowCounts},
  * {@link InboxSchedule}).</li>
+ * <li>{@value #RECOVERED}{@code {event}}: 누락 복구가 재전송을 요청해 받아 처리한 전달 수 (S19 만들 것 5, metrics.md 10.2 '웹훅 누락 복구
+ * 건수', 5.14 누락률). 재전송 기록을 처음 RECEIVED로 바꾼 처리만 센다. 복구 작업 쪽 지표는 {@code github.recovery.RecoveryMetrics}.</li>
  * </ul>
  */
 @Component
@@ -40,6 +42,8 @@ public class InboxMetrics {
 	static final String DEAD = "studybot.webhook.inbox.dead";
 
 	static final String ROWS = "studybot.webhook.inbox.rows";
+
+	static final String RECOVERED = "studybot.webhook.recovery.recovered";
 
 	private static final List<WebhookInboxStatus> COUNTED = List.of(WebhookInboxStatus.RECEIVED,
 			WebhookInboxStatus.FAILED, WebhookInboxStatus.DEAD);
@@ -81,6 +85,14 @@ public class InboxMetrics {
 
 	void dead(String event) {
 		Counter.builder(DEAD).tag("event", event).register(this.registry).increment();
+	}
+
+	void recovered(String event) {
+		Counter.builder(RECOVERED)
+			.description("누락 복구가 재전송을 요청해 받아 처리한 웹훅 전달 수")
+			.tag("event", event)
+			.register(this.registry)
+			.increment();
 	}
 
 	/** 대기·FAILED·DEAD 행 수를 DB에서 다시 센다. */

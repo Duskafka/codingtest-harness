@@ -14,6 +14,10 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 수신함의 push 원본에서 커밋 하나를 찾는다 (확인 대기 다시 분석, S15, {@link CommitContents}). 메시지와 경로는 push 처리 때와 같은 방법으로
  * 꺼낸다(더한 파일 다음 고친 파일, 지운 파일은 뺌, {@link PushEventHandler}). 원본을 이미 지웠거나(14일, R16) 모양이 다르면 빈 값이다.
+ *
+ * <p>커밋 목록이 빈 push를 GitHub에서 보완한 커밋({@link PushCommitSupplement}, S19)은 원본에 없어 빈 값이다. 그러면 다시 분석은 풀이에
+ * 저장된 경로 하나로 한다. 지금 파서(버전 1)는 그래도 결과가 같다. 파서가 커밋 메시지나 다른 경로를 쓰게 바뀌면, 보완 결과를 수신함에 남겨
+ * 여기서 읽을지 그때 정한다 (사람이 정함 2026-12-21, PR #103 열린 질문 3 "(a)").
  */
 @Slf4j
 @Component

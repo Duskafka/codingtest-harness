@@ -23,6 +23,7 @@ import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.datasource.DelegatingDataSource;
+import tools.jackson.databind.JsonNode;
 
 /**
  * 웹훅 통합 테스트용 빈. 웹훅 테스트 클래스는 모두 이 설정 하나만 더해서 Spring 컨텍스트를 함께 쓴다.
@@ -30,7 +31,8 @@ import org.springframework.jdbc.datasource.DelegatingDataSource;
  * <ul>
  * <li>{@link RecordingPushHandler}: 앱의 push 처리기(S08)를 감싸는 테스트 처리기. 불린 횟수와 받은 값을 남기고, 테스트가 정한 대로
  * 결과를 돌려주거나 예외를 던진다. 기본은 실제 처리기를 부르지 않고 PROCESSED다 (S06 테스트가 수신기만 보게).
- * S08 테스트는 {@link RecordingPushHandler#passThrough()}로 실제 처리기를 부른다.</li>
+ * S08 테스트는 {@link RecordingPushHandler#passThrough()}로 실제 처리기를 부른다. 처리 전 준비(S19 빈 커밋 목록 보완)도
+ * {@code passThrough()}일 때만 실제 처리기에 넘긴다.</li>
  * <li>{@link RecordingStudyDayAssignment}: 앱의 배정 연결 지점(S08 만들 것 6)을 감싸서 불린 값을 남기고, 정하면 예외를 던진다.</li>
  * <li>{@link DatabaseOutage}: 앱의 DataSource를 감싸서, 켜면 새 DB 연결을 얻지 못하게 한다 (DB 장애 흉내).</li>
  * </ul>
@@ -63,6 +65,8 @@ public class WebhookTestConfiguration {
 
 		private volatile Function<GithubWebhookEvent, HandlingResult> behavior = event -> HandlingResult.PROCESSED;
 
+		private volatile boolean prepareWithReal;
+
 		private volatile @Nullable GithubEventHandler real;
 
 		@Override
@@ -77,6 +81,11 @@ public class WebhookTestConfiguration {
 					@Override
 					public GithubEvent event() {
 						return GithubEvent.PUSH;
+					}
+
+					@Override
+					public @Nullable JsonNode prepare(GithubWebhookEvent event) {
+						return prepareWithReal ? handler.prepare(event) : null;
 					}
 
 					@Override
@@ -107,14 +116,16 @@ public class WebhookTestConfiguration {
 			return handler.handle(event);
 		}
 
-		/** 이후 push는 앱의 실제 처리기가 처리한다. */
+		/** 이후 push는 앱의 실제 처리기가 준비하고 처리한다. */
 		public void passThrough() {
 			this.behavior = this::delegate;
+			this.prepareWithReal = true;
 		}
 
 		public void reset() {
 			calls.clear();
 			behavior = event -> HandlingResult.PROCESSED;
+			prepareWithReal = false;
 		}
 
 	}
