@@ -201,7 +201,7 @@ erDiagram
 
 - `webhook_redeliveries`
     - 복구 작업이 본 실패 전달 하나(GUID 하나)가 한 행이에요.
-    - `status`
+    - `status` (glossary `RedeliveryStatus`)
         - `PENDING`: 재전송을 요청할 차례예요. 아직 요청하지 않았거나, 요청이나 다시 온 전달이 실패해 다시 요청할 차례예요.
         - `REQUESTED`: 재전송을 요청했어요. 복구 작업은 요청 수를 올리고 이 상태로 먼저 커밋한 뒤 GitHub에 요청하고, 요청이 실패하면 `PENDING`(3번째면 `GAVE_UP`)으로 돌려요. 그래서 보통은 GitHub가 받아들인(202) 뒤 다시 오기를 기다리는 상태예요. 커밋한 뒤 요청하기 전에 서버가 죽으면 받아들여지지 않은 채 남고, 원래 전달이 3일을 넘기고 마지막 요청에서 1시간이 지나면 `GAVE_UP`이 돼요 (겹친 실행이 같은 전달을 두 번 요청하지 않게, S19 수용 기준 7, PR #103 판단 5).
         - `RECEIVED`: 다시 온 전달을 inbox 워커가 처리했어요. 또는 복구 작업이 그 GUID의 inbox 행이 처리를 마친 것(`PROCESSED`·`IGNORED`)을 봤어요. inbox 행이 `DEAD`면 관리자가 다시 처리할 때 바뀌어요.
