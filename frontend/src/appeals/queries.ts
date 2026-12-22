@@ -48,12 +48,17 @@ export function useAppealDay(studyId: number, date: string | null) {
   });
 }
 
-/** 이의 신청 (POST …/appeals). */
-export function useFileAppeal(studyId: number) {
+/**
+ * 이의 신청 (POST …/appeals).
+ *
+ * @param onFiled 신청하면 부른다. `mutate`에 넘긴 콜백은 다시 받는 사이 폼이 사라지면 불리지 않아 여기로 받는다
+ */
+export function useFileAppeal(studyId: number, onFiled: () => void) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (body: FileAppealRequest) =>
       unwrap(await api.POST('/api/studies/{studyId}/appeals', { params: { path: { studyId } }, body })),
+    onSuccess: onFiled,
     // 거절돼도(그새 판정이 고쳐짐, 이미 열린 이의가 있음) 지금 상태를 다시 받는다
     onSettled: () =>
       Promise.all([
@@ -63,8 +68,12 @@ export function useFileAppeal(studyId: number) {
   });
 }
 
-/** 이의 결정 (POST …/appeals/{aid}/decision, 방장). 판정·원장·카드가 바뀔 수 있어 스터디의 조회를 모두 다시 불러온다. */
-export function useDecideAppeal(studyId: number, appealId: number) {
+/**
+ * 이의 결정 (POST …/appeals/{aid}/decision, 방장). 판정·원장·카드가 바뀔 수 있어 스터디의 조회를 모두 다시 불러온다.
+ *
+ * @param onDecided 결정하면 부른다. 목록을 다시 받으면 결정 칸이 사라져 `mutate`에 넘긴 콜백은 불리지 않는다
+ */
+export function useDecideAppeal(studyId: number, appealId: number, onDecided: (decision: Decision) => void) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (decision: Decision) =>
@@ -74,6 +83,9 @@ export function useDecideAppeal(studyId: number, appealId: number) {
           body: { decision },
         }),
       ),
+    onSuccess: (_, decision) => {
+      onDecided(decision);
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['studies'] }),
   });
 }

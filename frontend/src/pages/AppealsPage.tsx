@@ -90,6 +90,10 @@ function Appeals() {
 function AppealsView({ study }: { study: Study }) {
   // 신청하면 대상이 비워지고, 결정하면 그 줄이 목록 아래로 옮겨 간다. 끝난 일의 안내는 줄이 아니라 화면 위에 둔다
   const [done, setDone] = useState<string | null>(null);
+  // 그날 상세에서 대상을 골라 왔으면 신청 칸이 먼저, 알림이나 이의함 링크로 왔으면 목록이 먼저다
+  const filing = useSearchParams()[0].has('day');
+  const list = <AppealList key="list" study={study} onDone={setDone} />;
+  const form = <FileSection key="file" study={study} onDone={setDone} />;
   return (
     <>
       <p className="muted">판정이 틀렸거나 수동 인증이 이상하면 신청해요. 방장이 7일 안에 결정하고, 결정하지 않으면 자동으로 기각돼요.</p>
@@ -98,8 +102,7 @@ function AppealsView({ study }: { study: Study }) {
           {done}
         </p>
       ) : null}
-      <AppealList study={study} onDone={setDone} />
-      <FileSection study={study} onDone={setDone} />
+      {filing ? [form, list] : [list, form]}
     </>
   );
 }
@@ -290,7 +293,9 @@ function effectText(type: Appeal['type'], decision: Decision): string {
 
 function Decide({ appeal, studyId, onDone }: { appeal: Appeal; studyId: number; onDone: (message: string) => void }) {
   const [picked, setPicked] = useState<Decision | null>(null);
-  const decide = useDecideAppeal(studyId, appeal.id);
+  const decide = useDecideAppeal(studyId, appeal.id, (decision) => {
+    onDone(`${DECISION_TEXT[decision].done} (${appealTitle(appeal)})`);
+  });
   const buttons: Decision[] = ['ACCEPTED', 'REJECTED'];
   return (
     <div className="correction">
@@ -319,11 +324,7 @@ function Decide({ appeal, studyId, onDone }: { appeal: Appeal; studyId: number; 
               className="button button-primary"
               disabled={decide.isPending}
               onClick={() => {
-                decide.mutate(picked, {
-                  onSuccess: () => {
-                    onDone(`${DECISION_TEXT[picked].done} (${appealTitle(appeal)})`);
-                  },
-                });
+                decide.mutate(picked);
               }}
             >
               {DECISION_TEXT[picked].confirm}
@@ -499,7 +500,11 @@ function AppealForm({
   const [reason, setReason] = useState('');
   const [evidenceUrl, setEvidenceUrl] = useState('');
   const [invalid, setInvalid] = useState<string | null>(null);
-  const file = useFileAppeal(studyId);
+  const file = useFileAppeal(studyId, () => {
+    setReason('');
+    setEvidenceUrl('');
+    onFiled();
+  });
   const onSubmit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     const chosen = target();
@@ -519,16 +524,7 @@ function AppealForm({
       return;
     }
     setInvalid(null);
-    file.mutate(
-      { ...chosen, reason: why, ...(link === '' ? {} : { evidenceUrl: link }) },
-      {
-        onSuccess: () => {
-          setReason('');
-          setEvidenceUrl('');
-          onFiled();
-        },
-      },
-    );
+    file.mutate({ ...chosen, reason: why, ...(link === '' ? {} : { evidenceUrl: link }) });
   };
   return (
     <form className="form" onSubmit={onSubmit} noValidate>
@@ -567,7 +563,7 @@ function AppealForm({
         </p>
       ) : null}
       {file.isError ? (
-        <ErrorNotice error={file.error} fallback="신청됐는지 확인하지 못했어요. 위 목록에 없으면 다시 눌러 주세요." />
+        <ErrorNotice error={file.error} fallback="신청됐는지 확인하지 못했어요. 이의 목록에 없으면 다시 눌러 주세요." />
       ) : null}
       <div className="actions">
         <button type="submit" className="button button-primary" disabled={file.isPending}>

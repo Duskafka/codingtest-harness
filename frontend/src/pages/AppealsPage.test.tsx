@@ -205,6 +205,33 @@ describe('이의함 (화면 12, /studies/{id}/appeals, 사람이 정함 2026-12-
     expect(await sent(fake.requests, 'POST')[0]?.json()).toEqual({ decision: 'REJECTED' });
   });
 
+  it('S22: 결정한 이의의 결정 칸이 다시 받기가 끝나기 전에 사라져도 안내가 뜬다 (Chromium에서 발견)', async () => {
+    let decided = false;
+    const rejected = objection(1, { status: 'REJECTED', decidedAt: '2026-12-12T03:00:00Z' });
+    installFakeApi(
+      appealsApi([], ownerStudy, {
+        [LIST]: () => json(appealPage([decided ? rejected : objection(1)])),
+        'GET /api/studies/1': async () => {
+          if (decided) {
+            await new Promise((resolve) => setTimeout(resolve, 200));
+          }
+          return json(ownerStudy);
+        },
+        'POST /api/studies/1/appeals/1/decision': () => {
+          decided = true;
+          return json(rejected);
+        },
+      }),
+    );
+    renderRoute(PATH);
+
+    const row = within(await firstRow());
+    fireEvent.click(row.getByRole('button', { name: '기각' }));
+    fireEvent.click(row.getByRole('button', { name: '기각하기' }));
+
+    expect((await screen.findByRole('status')).textContent).toContain('이의를 기각했어요.');
+  });
+
   it('S22: 그사이 끝난 이의의 결정이 거절되면 까닭을 보여 주고 목록을 다시 불러온다 (T22의 진 쪽)', async () => {
     const fake = installFakeApi(
       appealsApi([appeal(2)], ownerStudy, {
@@ -356,6 +383,8 @@ describe('이의 신청 (S22 만들 것 2·10)', () => {
 
     const filing = await form();
     expect(await filing.findByText('octo-friend · 12월 11일 백준 1000 A+B')).toBeTruthy();
+    // 대상을 골라 왔으면 신청 칸이 목록보다 먼저다
+    expect(screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent)).toEqual(['이의 신청', '이의 목록']);
     expect(filing.getByText('12월 15일 오전 12:35까지 반대할 수 있어요.')).toBeTruthy();
     expect(filing.getByRole('link', { name: '수동 인증의 증거' }).getAttribute('href')).toBe('https://example.com/submit/1');
     fireEvent.change(filing.getByLabelText('사유'), { target: { value: '제출 기록이 안 보여요' } });
