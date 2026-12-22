@@ -78,7 +78,7 @@ docker run --rm -v "$DUMP:/r.dump:ro" postgres:17 sh -c '
 
 ### 4. 원장 권한 다시 회수 (연습·운영 공통)
 
-앱 계정은 원장(`penalty_ledger`)을 고치거나 지울 수 없어야 해요 (infra.md 9.4, S20). 평소에는 마이그레이션 V15가 권한을 회수하는데, 복원하면 테이블이 새로 만들어져 기본 권한(UPDATE·DELETE 포함)이 다시 붙고 V15는 다시 돌지 않아요. 그래서 **앱을 띄우기 전에** 마이그레이션 계정으로 한 번 더 회수해요. 여러 번 돌려도 돼요.
+앱 계정은 원장(`penalty_ledger`)을 고치거나 지울 수 없어야 해요 (infra.md 9.4, S20). 계정 삭제가 메모를 지울 때 쓰는 메모 열의 UPDATE만 예외예요. 평소에는 마이그레이션 V15가 권한을 회수하는데, 복원하면 테이블이 새로 만들어져 기본 권한(UPDATE·DELETE 포함)이 다시 붙고 V15는 다시 돌지 않아요. 그래서 **앱을 띄우기 전에** 마이그레이션 계정으로 한 번 더 회수해요. 여러 번 돌려도 돼요.
 
 ```bash
 docker run --rm -v "$REPO/deploy/db:/db:ro" postgres:17 \
@@ -118,10 +118,12 @@ sudo systemctl start studybot-deploy.timer
   -- 마이그레이션 계정이 아닌 계정이 소유한 객체
   select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
   where n.nspname = 'studybot' and pg_get_userbyid(c.relowner) <> 'studybot_migrator';
-  -- 앱 계정이 원장을 고치거나 지울 수 있는 권한 (0이 아니면 4번을 안 한 거예요)
-  select count(*) from pg_tables t, unnest(array['UPDATE','DELETE']) p
-  where t.schemaname = 'studybot' and t.tablename = 'penalty_ledger'
-    and has_table_privilege('studybot_app', format('%I.%I', t.schemaname, t.tablename), p);
+  -- 앱 계정의 원장 권한 가운데 어긋난 것: 메모 열의 UPDATE만 있어야 해요 (0이 아니면 4번을 안 한 거예요)
+  select (select count(*) from pg_attribute a
+          where a.attrelid = to_regclass('studybot.penalty_ledger') and a.attnum > 0 and not a.attisdropped
+            and has_column_privilege('studybot_app', a.attrelid, a.attnum, 'UPDATE') <> (a.attname = 'memo'))
+       + (select count(*) from pg_tables t where t.schemaname = 'studybot' and t.tablename = 'penalty_ledger'
+            and has_table_privilege('studybot_app', format('%I.%I', t.schemaname, t.tablename), 'DELETE'));
   -- 앱 계정의 쓰기(원장의 UPDATE·DELETE는 뺌)·시퀀스 사용, 백업 계정의 조회 가운데 빠진 권한
   select (select count(*) from pg_tables t, unnest(array['SELECT','INSERT','UPDATE','DELETE']) p
           where t.schemaname = 'studybot' and not (t.tablename = 'penalty_ledger' and p in ('UPDATE','DELETE'))

@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -72,6 +73,41 @@ class LedgerAccountDeletionIntegrationTest {
 		assertThat(deleted.get("avatarUrl").isNull()).isTrue();
 		assertThat(deleted.get("active").asBoolean()).isFalse();
 		assertThat(deleted.get("amountOwed").asLong()).isEqualTo(600);
+	}
+
+	@Test
+	@DisplayName("T30: 계정을 삭제하면 그 사람의 줄에 방장이 쓴 메모만 지운다. 금액·잔액·다른 멤버의 메모는 그대로고, 음수 정정은 고정 문구로 바꾼다")
+	void t30MemosAboutTheDeletedUserAreErased() {
+		clock.setInstant(NOW);
+		LedgerRows ledger = new LedgerRows(jdbc);
+		TestApi api = new TestApi(mvc, jdbc);
+		LedgerStudy study = ledger.study("s20-t30-memo", "FINE", 1000);
+		LedgerStudy other = ledger.study("s20-t30-memo-2", "FINE", 1000);
+		pay(api, study, study.memberId(), 5000, "김멤버 계좌 이체");
+		pay(api, study, study.memberId(), -5000, "김멤버 아님, 잘못 적음");
+		pay(api, study, study.memberId(), 700, null);
+		pay(api, study, study.ownerId(), 300, "방장 납부");
+		pay(api, other, other.memberId(), 900, "다른 스터디 메모");
+		List<Entry> before = ledger.entries(study.studyId());
+		List<Entry> otherBefore = ledger.entries(other.studyId());
+		JsonNode balancesBefore = balance(api, study, study.memberId()).get("amountOwed");
+
+		assertThat(api.delete(study.memberId(), "/api/me")).hasStatus(HttpStatus.OK);
+
+		List<Entry> after = ledger.entries(study.studyId());
+		assertThat(after).extracting(Entry::memo).containsExactly(null, "계정 삭제로 지운 메모", null, "방장 납부");
+		assertThat(after).usingRecursiveComparison().ignoringFields("memo").isEqualTo(before);
+		assertThat(ledger.entries(other.studyId())).isEqualTo(otherBefore);
+		assertThat(balance(api, study, study.memberId()).get("amountOwed")).isEqualTo(balancesBefore);
+	}
+
+	private static void pay(TestApi api, LedgerStudy study, long userId, int amount, @Nullable String memo) {
+		MvcTestResult paid = api.postJsonWithHeader(study.ownerId(), "Idempotency-Key", UUID.randomUUID().toString(),
+				"/api/studies/{id}/ledger/entries", "{\"userId\": " + userId + ", \"seasonId\": " + study.seasonId()
+						+ ", \"entryType\": \"PAYMENT\", \"amount\": " + amount
+						+ (memo == null ? "" : ", \"memo\": \"" + memo + "\"") + "}",
+				study.studyId());
+		assertThat(paid).hasStatus(HttpStatus.CREATED);
 	}
 
 	private static JsonNode balance(TestApi api, LedgerStudy study, long userId) {

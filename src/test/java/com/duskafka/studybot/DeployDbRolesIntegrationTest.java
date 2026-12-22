@@ -135,7 +135,7 @@ class DeployDbRolesIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("S20: 앱 계정으로 원장 줄을 넣고 읽을 수 있지만, 고치거나 지우거나 비우면 DB가 거절한다")
+	@DisplayName("S20: 앱 계정으로 원장 줄을 넣고 읽을 수 있지만, 고치거나 지우거나 비우면 DB가 거절한다. 메모 열만 바꿀 수 있다 (계정 삭제)")
 	void appRoleCannotChangeLedgerEntries() throws SQLException {
 		String key = "s20-app-role";
 		execute(MIGRATOR, MIGRATOR_PASSWORD, """
@@ -163,6 +163,10 @@ class DeployDbRolesIntegrationTest {
 			execute(APP, APP_PASSWORD, "select count(*) from studybot.penalty_ledger");
 
 			assertInsufficientPrivilege(APP, APP_PASSWORD, "update studybot.penalty_ledger set amount = 1");
+			assertInsufficientPrivilege(APP, APP_PASSWORD, "update studybot.penalty_ledger set memo = null, user_id = user_id");
+			assertThat(strings(ledgerPrivilegeGapsQuery())).containsExactly("0");
+			// 계정 삭제가 당사자 줄의 메모를 지운다 (사람이 정함 2026-12-22 S20 세션 "메모 칸만 지우기").
+			execute(APP, APP_PASSWORD, "update studybot.penalty_ledger set memo = null where idempotency_key = '" + key + "'");
 			assertInsufficientPrivilege(APP, APP_PASSWORD, "delete from studybot.penalty_ledger");
 			assertInsufficientPrivilege(APP, APP_PASSWORD, "truncate studybot.penalty_ledger");
 		}
@@ -270,6 +274,7 @@ class DeployDbRolesIntegrationTest {
 			}
 			assertThat(psqlValue(RESTORE_DATABASE, ledgerMutationPrivilegesQuery())).as("원장에 남은 UPDATE·DELETE 권한")
 				.isEqualTo("0");
+			assertThat(psqlValue(RESTORE_DATABASE, ledgerPrivilegeGapsQuery())).as("메모 열의 UPDATE만 남는다").isEqualTo("0");
 			assertThat(psqlValue(RESTORE_DATABASE, privilegeGapsQuery())).as("복원한 DB의 권한 빈틈 (원장의 UPDATE·DELETE는 뺌)")
 				.isEqualTo("0");
 		}
@@ -315,7 +320,16 @@ class DeployDbRolesIntegrationTest {
 		return result.getStdout().strip();
 	}
 
-	/** 앱 계정이 원장에 가진 UPDATE·DELETE 권한의 수. 0이어야 한다 (infra.md 9.4). 복구 런북의 확인 쿼리와 같다. */
+	/** 앱 계정의 원장 권한 가운데 어긋난 것의 수: DELETE가 있거나, 메모가 아닌 열을 고칠 수 있거나, 메모 열을 고칠 수 없음. 복구 런북의 확인 쿼리와 같다. */
+	private static String ledgerPrivilegeGapsQuery() {
+		return "select (select count(*) from pg_attribute a where a.attrelid = to_regclass('studybot." + LEDGER + "')"
+				+ " and a.attnum > 0 and not a.attisdropped and has_column_privilege('" + APP
+				+ "', a.attrelid, a.attnum, 'UPDATE') <> (a.attname = 'memo'))"
+				+ " + (select count(*) from pg_tables t where t.schemaname = 'studybot' and t.tablename = '" + LEDGER
+				+ "' and has_table_privilege('" + APP + "', format('%I.%I', t.schemaname, t.tablename), 'DELETE'))";
+	}
+
+	/** 앱 계정이 원장 테이블 전체에 가진 UPDATE·DELETE 권한의 수. 0이어야 한다 (infra.md 9.4). */
 	private static String ledgerMutationPrivilegesQuery() {
 		return "select count(*) from unnest(array['UPDATE','DELETE']) p where has_table_privilege('" + APP
 				+ "', 'studybot." + LEDGER + "', p)";

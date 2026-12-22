@@ -16,7 +16,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * 원장 한 줄 (data-model.md 4.3 {@code penalty_ledger}, R10, S20). 읽기 전용이다: 추가만 하는 원장이라 고치거나 지우는 길을 두지 않는다
- * (5.11). 새 줄은 {@link LedgerEntryRepository#insertIfAbsent}로만 넣는다.
+ * (5.11). 새 줄은 {@link LedgerEntryRepository#insertIfAbsent}로만 넣는다. 계정 삭제가 당사자 줄의 메모를 지우는 것만 예외다
+ * ({@link LedgerEntryRepository#eraseMemosAbout}).
  */
 @Entity
 @Immutable

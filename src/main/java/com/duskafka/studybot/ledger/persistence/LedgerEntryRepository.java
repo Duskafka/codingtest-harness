@@ -15,7 +15,7 @@ import org.springframework.data.repository.query.Param;
 
 /**
  * 원장 저장소. 추가와 조회만 있다 (S20 만들 것 1, 5.11 '수정·삭제 메서드를 아예 만들지 않음'). {@code JpaRepository}는 삭제·저장 메서드를 함께
- * 주기 때문에 상속하지 않는다.
+ * 주기 때문에 상속하지 않는다. 예외는 계정 삭제가 부르는 {@link #eraseMemosAbout} 하나다. 메모 열만 바꾸고, DB 권한도 그 열만 연다.
  */
 public interface LedgerEntryRepository extends Repository<LedgerEntry, Long> {
 
@@ -37,6 +37,20 @@ public interface LedgerEntryRepository extends Repository<LedgerEntry, Long> {
 			@Param("entryType") String entryType, @Param("amount") int amount,
 			@Param("memberDayId") @Nullable Long memberDayId, @Param("memo") @Nullable String memo,
 			@Param("createdBy") @Nullable Long createdBy, @Param("createdAt") Instant createdAt, @Param("key") String key);
+
+	/**
+	 * 한 사람의 모든 원장 줄에서 메모를 지운다 (계정 삭제, 사람이 정함 2026-12-22 S20 세션 "메모 칸만 지우기"). 금액을 비롯한 다른 열은 바꾸지
+	 * 않는다. 음수 정정은 메모가 있어야 해서(V15 CHECK) {@code erased}로 바꾼다.
+	 *
+	 * @return 메모를 지운 줄 수
+	 */
+	@Modifying
+	@Query(value = """
+			update studybot.penalty_ledger
+			set memo = case when amount < 0 then :erased end
+			where user_id = :userId and memo is not null
+			""", nativeQuery = true)
+	int eraseMemosAbout(@Param("userId") long userId, @Param("erased") String erased);
 
 	Optional<LedgerEntry> findByIdempotencyKey(String idempotencyKey);
 
