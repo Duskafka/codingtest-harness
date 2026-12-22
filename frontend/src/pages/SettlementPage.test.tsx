@@ -169,6 +169,43 @@ describe('정산 (화면 11, /studies/{id}/settlement, 사람이 정함 2026-12-
     expect(again).not.toBe(first);
   });
 
+  it('S20: 서버가 이미 기록한 줄이라고 답하면(200) 새로 기록했다고 하지 않고, 다음에는 새 키로 보낸다 (5.11 두 번 눌림)', async () => {
+    let attempt = 0;
+    const fake = installFakeApi(
+      settlementApi(undefined, ownerStudy, {
+        [RECORD]: () => {
+          attempt += 1;
+          if (attempt === 1) {
+            throw new TypeError('Failed to fetch');
+          }
+          return json(payment, attempt === 2 ? 200 : 201);
+        },
+      }),
+    );
+    renderRoute(PATH);
+    const form = await openForm();
+    const send = () => {
+      fill(form, { 멤버: '8', '금액 (원)': '1500' });
+      fireEvent.click(form.getByRole('button', { name: '기록하기' }));
+    };
+
+    send();
+    await form.findByRole('alert');
+    send();
+    const replayed = (await form.findByRole('status')).textContent;
+    expect(replayed).toContain('이미 기록돼 있어요');
+    expect(replayed).toContain('새로 주고받은 돈이면');
+    expect(replayed).not.toContain('기록했어요');
+
+    send();
+    await waitFor(() => {
+      expect(form.getByRole('status').textContent).toContain('기록했어요');
+    });
+    const keys = posts(fake.requests).map((request) => request.headers.get('Idempotency-Key'));
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+
   it.each([
     ['', '금액을 1원 이상의 정수로'],
     ['0', '금액을 1원 이상의 정수로'],

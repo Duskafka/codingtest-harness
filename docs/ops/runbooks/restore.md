@@ -39,7 +39,7 @@ docker run --rm --network restore-practice -e PGPASSWORD=practice -v "$REPO/depl
   -c "ALTER ROLE studybot_backup PASSWORD 'practice'"
 ```
 
-그다음은 아래 '3. 복원'을 `--network restore-practice`를 더하고 접속 주소 `postgresql://studybot_migrator:practice@restore-db/postgres`로 해요.
+그다음은 아래 '3. 복원'과 '4. 원장 권한 다시 회수'를 `docker run`에 `--network restore-practice`를 더하고 접속 주소 `postgresql://studybot_migrator:practice@restore-db/postgres`로 해요.
 
 ### 2-b. 운영: 앱을 멈추고 스키마 비우기
 
@@ -85,7 +85,7 @@ docker run --rm -v "$REPO/deploy/db:/db:ro" postgres:17 \
   psql "<접속 주소, user=studybot_migrator…>" -v ON_ERROR_STOP=1 -f /db/ledger-revoke.sql
 ```
 
-`원장 테이블이 없어요`라는 NOTICE가 나오면 V15보다 오래된 백업이에요. 더 할 일은 없어요. 앱이 뜰 때 V15가 테이블을 만들며 회수해요.
+`원장 테이블이 없어요`라는 NOTICE가 나오면 V15보다 오래된 백업이에요. 여기서 회수할 것은 없어요. 앱이 뜰 때 V15가 테이블을 만들며 회수해요. 다만 그 테이블은 비어 있으니 5번 뒤 원장 백필을 꼭 해요.
 
 ### 5. 운영: 앱 다시 띄우기
 
@@ -96,6 +96,8 @@ sudo systemctl start studybot-deploy.timer
 ```
 
 백업이 지금 코드보다 오래된 마이그레이션 버전이면 앱이 뜰 때 Flyway가 마이그레이션 계정으로 나머지를 적용해요. 2-b의 3번에서 Supabase에 더한 IP는 지워요. 평문 덤프(`$DUMP`)도 지워요.
+
+앱이 뜨면 `deploy/README.md` 'S20 배포 뒤 한 번: 원장 백필'을 다시 해요(백필과 확인 쿼리). S20 배포 전이나 백필 전에 만든 백업에는 실패의 벌금이 원장에 없어서, 빼먹으면 잔액이 틀리게 나와요. 이미 있는 줄은 다시 넣지 않으니 어느 백업이든 돌려도 돼요.
 
 ## 확인 방법
 

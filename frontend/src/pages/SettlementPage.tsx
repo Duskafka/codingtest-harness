@@ -103,7 +103,7 @@ function SettlementView({ study }: { study: Study }) {
           <Balances balances={ledger.data.balances} seasons={ledger.data.seasons} />
           {study.myRole === 'OWNER' ? (
             <RecordSection
-              studyId={study.id}
+              study={study}
               seasons={ledger.data.seasons}
               currentSeasonId={ledger.data.currentSeasonId}
               balances={ledger.data.balances}
@@ -192,12 +192,12 @@ function seasonBreakdown(seq: number | undefined, season: Balance['seasons'][num
 
 /** 방장의 기록 (S20 만들 것 4). 기록할 수 있는 기수가 없으면 두지 않는다. */
 function RecordSection({
-  studyId,
+  study,
   seasons,
   currentSeasonId,
   balances,
 }: {
-  studyId: number;
+  study: Study;
   seasons: Season[];
   currentSeasonId: number | undefined;
   balances: Balance[];
@@ -212,18 +212,18 @@ function RecordSection({
     <section className="stack" aria-labelledby="record-heading">
       <h2 id="record-heading">주고받은 돈 기록</h2>
       <p className="muted">실제로 돈을 주고받은 뒤에 적어요. 적은 줄은 고치거나 지울 수 없고, 잘못 적으면 그 줄에서 바로잡아요.</p>
-      <RecordForm studyId={studyId} seasons={choices} initial={initial} balances={balances} />
+      <RecordForm study={study} seasons={choices} initial={initial} balances={balances} />
     </section>
   );
 }
 
 function RecordForm({
-  studyId,
+  study,
   seasons,
   initial,
   balances,
 }: {
-  studyId: number;
+  study: Study;
   seasons: Season[];
   initial: Season;
   balances: Balance[];
@@ -234,7 +234,7 @@ function RecordForm({
   const [amount, setAmount] = useState('');
   const [memo, setMemo] = useState('');
   const [invalid, setInvalid] = useState<string | null>(null);
-  const record = useRecordEntry(studyId);
+  const record = useRecordEntry(study.id);
 
   const season = seasons.find((candidate) => String(candidate.id) === seasonId) ?? initial;
   const types = RECORDABLE[season.penaltyType];
@@ -358,7 +358,7 @@ function RecordForm({
       <RecordError error={record.error} />
       {record.isSuccess && invalid === null ? (
         <p className="notice notice-good" role="status">
-          {`${record.data.login} · ${ENTRY_LABEL[record.data.entryType]} ${formatWon(record.data.amount)}을 기록했어요.`}
+          {recordedText(record.data, study.timezone)}
         </p>
       ) : null}
       <div className="actions">
@@ -376,6 +376,14 @@ function RecordError({ error }: { error: unknown }) {
     return null;
   }
   return <ErrorNotice error={isRejected(error) ? error : undefined} fallback={RECORD_FALLBACK} />;
+}
+
+/** 새로 기록했는지, 앞서 보낸 요청으로 이미 기록돼 있던 줄인지(서버가 200으로 답함) 가려 말한다. */
+function recordedText({ entry, replayed }: { entry: LedgerEntry; replayed: boolean }, timezone: string): string {
+  const what = `${entry.login} · ${ENTRY_LABEL[entry.entryType]} ${formatWon(entry.amount)}`;
+  return replayed
+    ? `${what}은 ${formatInstant(entry.createdAt, timezone)}에 이미 기록돼 있어요. 새로 주고받은 돈이면 한 번 더 기록해 주세요.`
+    : `${what}을 기록했어요.`;
 }
 
 /** "1,500"이나 "1500"을 1500으로. 1 이상의 정수가 아니면 null이다. */

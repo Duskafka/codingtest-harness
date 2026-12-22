@@ -45,7 +45,8 @@ export function useLedger(studyId: number, userId: number | null = null) {
  * 원장에 한 줄을 기록한다 (POST /api/studies/{id}/ledger/entries).
  *
  * 보낼 내용마다 Idempotency-Key를 하나 만들어, 성공했다는 답을 받을 때까지 같은 내용은 같은 키로 보낸다. 서버가 기록했는데 답만 못 받은
- * 경우에도 다시 누르면 줄이 늘지 않는다 (5.11). 성공하면 키를 버려서, 같은 금액의 다음 납부는 새 기록이 된다.
+ * 경우에도 다시 누르면 줄이 늘지 않는다 (5.11). 성공하면 키를 버려서, 같은 금액의 다음 납부는 새 기록이 된다. 답을 못 받은 뒤 다시 누르지 않고
+ * 같은 내용의 다음 납부를 적으면 옛 키로 나가 서버가 이미 있던 줄을 준다(200). 그때는 {@code replayed}로 알려 화면이 새로 기록했다고 하지 않는다.
  */
 export function useRecordEntry(studyId: number) {
   const queryClient = useQueryClient();
@@ -56,14 +57,13 @@ export function useRecordEntry(studyId: number) {
       const content = JSON.stringify(body);
       const key = keys.current.get(content) ?? browser.randomUuid();
       keys.current.set(content, key);
-      const entry = unwrap(
-        await api.POST('/api/studies/{studyId}/ledger/entries', {
-          params: { path: { studyId }, header: { 'Idempotency-Key': key } },
-          body,
-        }),
-      );
+      const result = await api.POST('/api/studies/{studyId}/ledger/entries', {
+        params: { path: { studyId }, header: { 'Idempotency-Key': key } },
+        body,
+      });
+      const entry = unwrap(result);
       keys.current.delete(content);
-      return entry;
+      return { entry, replayed: result.response.status === 200 };
     },
     onSuccess: refresh,
     onError: (error) => {
