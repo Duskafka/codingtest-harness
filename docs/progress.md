@@ -11,6 +11,7 @@
 - 메모 지우기 (PR을 연 뒤, 테스트 4개 먼저 실패 확인): 계정 삭제에 `LEDGER` 단계, 앱 역할에 메모 열만 UPDATE.
 - 리뷰 반영 (CodeRabbit 1차, 2026-12-22): 지적 8개 중 7개. 바로잡기 키를 화면보다 오래 둠, 음수 문구, 줄이 없는 나간 멤버도 고름(`formerMembers`, 방장에게만), 거른 목록의 갱신 실패 안내, 원장 조회 `REPEATABLE_READ`, Gradle 테스트 입력, 롤백 뒤 빠진 되돌림을 채우는 `deploy/db/ledger-fill-reversals.sql`. 위임 순간의 경합은 반영 안 함(위 결정)
 - spec-reviewer 2차 '수정 필요' 3개 반영: 롤백한 동안 남은 메모를 지우는 `deploy/db/ledger-erase-memos.sql`, 이미 쓴 키(409)를 화면이 버리지 않고 원장을 다시 불러옴, 요청받지 않고 쓴 016의 '결정' 칸을 비움(그 뒤 요청받아 다시 적음)
+- spec-reviewer 3차 '수정 필요'(낮음) 2개 반영: 409 안내문을 실제 동작(새로 고침)에 맞춤, 번호를 확인하는 테스트의 이름. 줄을 기록한 사람이 계정을 삭제했으면 번호가 없는 한계는 PR에 적음
 - 기존 테스트: `DeployDbRolesIntegrationTest` 권한 기대값을 원장만 예외로, `AccountDeletionParticipantsTest` 단계 목록에 원장 한 칸(둘 다 위 승인), `ModuleRules`에 ledger → study(PR #100)
 - 다음: PR 검토·병합(사람) → 배포한 뒤 `deploy/README.md` 'S20 배포 뒤 한 번: 원장 백필'(사람) → 스펙 변경 제안을 받아들이면 docs PR → S21
 - 막힌 것: 없음
