@@ -225,12 +225,13 @@ erDiagram
 - `penalty_ledger`
     - 잔액은 저장하지 않아요. 조회할 때 줄의 합으로 계산해요 (R12, 결정 제안서 016). `idempotency_key`의 모양은 5.11 표예요.
     - `member_day_id`는 벌금·되돌림이 나온 멤버 일이에요(FK). 방장 기록은 비어 있어요.
+    - 벌금 방식이 '없음'이 아니면 0원 규칙의 실패에도 0원 CHARGE를 남겨요. 실패마다 CHARGE가 하나예요 (PR #115 판단 기록 11, 계획 승인 2026-12-22).
     - `created_by`는 방장 기록을 적은 사람이에요(FK). 판정·자동 정정·백필처럼 서비스가 남긴 줄은 비어 있어요.
     - `appeal_id`는 이의 정정(S22)이 채워요. `appeals`를 만드는 S22에서 FK를 걸어요.
     - `memo`는 방장이 쓴 자유 글이에요. `user_id`의 계정을 삭제하면 지워요. 음수 정정은 메모가 있어야 해서 비우는 대신 `계정 삭제로 지운 메모`로 바꿔요 (5.16).
     - CHECK
         - `entry_type`은 위 다섯 가지예요. `idempotency_key`는 빈 문자열이 아니에요.
-        - `CHARGE`·`REVERSAL`은 `member_day_id`가 있고 금액이 음수가 아니에요. 0원 벌금 규칙이면 0원 CHARGE가 남아요.
+        - `CHARGE`·`REVERSAL`은 `member_day_id`가 있고 금액이 음수가 아니에요.
         - `PAYMENT`·`DEPOSIT`·`REFUND`는 `created_by`가 있고 `member_day_id`가 비어 있고 금액이 0이 아니에요. 음수면 `memo`가 있어요.
 
 **인덱스 (먼저 만들 것)**

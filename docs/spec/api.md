@@ -149,7 +149,7 @@
     - 조회: 멤버만이에요. 멤버가 아니면 404예요. 모든 멤버가 모두의 잔액, 줄, 메모, 기록한 사람을 봐요 (사람이 정함 2026-12-21 "모든 멤버가 모두 봄"). `userId`는 잔액과 줄을 그 사람 것만으로 거르고, 이 스터디의 멤버였던 적이 없는 사람이면 404예요. `page`는 0부터(기본 0), `size`는 기본 20·최대 50이고 범위 밖이면 400이에요.
     - 조회 응답은 200과 `{studyId, currentSeasonId, seasons[], balances[], formerMembers[], entries}`예요. 페이지로 나누는 것은 `entries`뿐이에요.
         - `seasons[]`: `{id, seq, startDay, endDay, status, penaltyType, started}`, 번호 순서예요. `started`가 참인 기수에만 기록할 수 있어요. `currentSeasonId`는 지금 기수이고, 1기 전이면 1기예요.
-        - `balances[]`: `{userId, login, avatarUrl, active, deleted, amountOwed, amountRefundable, seasons[]}`. 지금 멤버와, 나갔지만 원장 줄이 있는 사람이에요. 페이지와 상관없이 모든 줄의 합이에요.
+        - `balances[]`: `{userId, login, avatarUrl, active, deleted, amountOwed, amountRefundable, seasons[]}`. 지금 멤버와, 나갔지만 원장 줄이 있는 사람이에요. `userId`로 거르면 그 사람 하나이고, 나갔고 원장 줄이 없는 사람이어도 나와요. 페이지와 상관없이 모든 줄의 합이에요.
             - `active`는 지금 멤버인지, `deleted`는 계정을 삭제했는지예요. 화면은 `deleted`인 사람을 "탈퇴한 사용자 #42"처럼 사용자 번호로 구별하고, 그 사람의 기록에 메모를 적을 때 개인정보를 적지 말라고 알려요. 막지는 않아요 (사람이 정함 2026-12-22 "번호 붙이기", "화면에 주의 문구").
             - `amountOwed`는 벌금 방식 기수들의 낼 돈, `amountRefundable`은 보증금 방식 기수들의 돌려받을 돈이에요 (R12). 음수도 그대로 줘요. 그 방식으로 시작한 기수가 없으면 `null`이에요.
             - 안의 `seasons[]`는 원장 줄이 있는 기수마다 `{seasonId, charged, reversed, paid, deposited, refunded, balance}`예요. 벌금 방식이 `NONE`인 기수의 `balance`는 `null`이에요.

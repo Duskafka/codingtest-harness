@@ -4,11 +4,11 @@
 
 ## 2026-12-22 S20 PR #115 스펙 변경 제안 1~8 반영 (docs PR, 단계 진행 아님)
 - 한 일: #115 스펙 변경 제안 1~8 반영. api.md 4.4 '원장'(조회·기록 모양, 201·200, `code` 세 개, 한도, 모두가 봄)과 `POST /admin/ledger/backfill`, 5.11 키 표의 `LATE_SOLVE:{CHARGE 줄 ID}`와 '방장 기록', R12 기수마다 계산·따로 합하기, 5.17 'P2 (S20)', product 2.6 `/studies/{id}/settlement`, data-model '원장 테이블'(CHECK, `member_day_id` 인덱스), infra 9.4 메모 열만 UPDATE·복원 뒤 다시 회수, 9.8·5.16·R10의 메모 지우기 예외와 한계. 결정 대장에 확정된 016과 ADR-007 줄
-- 상태: 문서만 바꿈(빌드 확인 안 함, CI가 돎). 새 문장은 master의 코드(`LedgerController`, `LedgerEntryService`, `LedgerQueryService`, `LedgerBackfill`, V15)와 대조함. 바꾼 Mermaid 그림 2개 parse·render 통과
+- 상태: 문서만 바꿈(빌드 확인 안 함, CI가 돎). 새 문장은 master의 코드(`LedgerController`, `LedgerEntryService`, `LedgerQueryService`, `LedgerBackfill`, V15)와 대조함. 바꾼 Mermaid 그림 2개 parse·render 통과. spec-reviewer '수정 필요' 낮음 7개(근거를 잘못 붙인 곳 둘, `userId`로 거른 `balances`, CHECK가 아닌 줄, 5장 색인, S20 단계 문서의 옛 문장, PR 번호) 모두 반영
 - 사람이 정한 것 (2026-12-22, 지시 "스펙 변경 제안 반영하는 문서 PR 만들어줘"): 직전에 제가 물은 "스펙 변경 제안 1~8번을 받아들여, 제가 `docs/` 브랜치에서 문서 전용 PR을 만들까요?"의 답. 9(백업 뒤 삭제한 계정이 복원하면 되살아남)는 막는 방법을 정하지 않아 넣지 않고 PR 열린 질문으로
 - 다음: 이 PR 검토·병합(사람), S20 배포 뒤 원장 백필(사람, `deploy/README.md`) → 새 세션에서 S21
 - 막힌 것: 없음
-- PR: #(번호)
+- PR: #116
 
 ## 2026-12-22 S20 원장 (세션 1/1, S20 완료)
 - 한 일: V15 `penalty_ledger`(추가만, 멱등 키 UNIQUE, 앱 역할의 UPDATE·DELETE 회수). 판정 실패와 같은 트랜잭션에서 CHARGE, 늦은 풀이 정정에서 REVERSAL(키 `LATE_SOLVE:{CHARGE 줄 ID}`), 관리자 백필 `POST /admin/ledger/backfill`, 원장 조회·방장 기록 API, 화면 11 `/studies/{id}/settlement`, 복원 뒤 회수 `deploy/db/ledger-revoke.sql`과 런북, 결정 제안서 016(ADR-007)
