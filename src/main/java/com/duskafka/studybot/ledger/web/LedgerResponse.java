@@ -36,7 +36,7 @@ record LedgerResponse(long studyId, long currentSeasonId, List<LedgerSeason> sea
 				view.balances().stream().map(LedgerBalance::from).toList(),
 				view.formerMembers()
 					.stream()
-					.map(member -> new LedgerFormerMember(member.userId(), member.login()))
+					.map(member -> new LedgerFormerMember(member.userId(), member.login(), member.deleted()))
 					.toList(),
 				new PagedModel<>(view.lines().map(LedgerEntryResponse::from)));
 	}
@@ -46,8 +46,9 @@ record LedgerResponse(long studyId, long currentSeasonId, List<LedgerSeason> sea
 	 *
 	 * @param userId 사용자 ID
 	 * @param login GitHub 로그인 이름. 탈퇴한 사용자는 익명화한 값이다
+	 * @param deleted 계정을 삭제했는지. 화면이 번호로 구별하고 메모에 개인정보를 적지 말라고 알린다
 	 */
-	record LedgerFormerMember(long userId, String login) {
+	record LedgerFormerMember(long userId, String login, boolean deleted) {
 
 	}
 
@@ -79,17 +80,18 @@ record LedgerResponse(long studyId, long currentSeasonId, List<LedgerSeason> sea
 	 * @param login GitHub 로그인 이름. 탈퇴한 사용자는 익명화한 값이다
 	 * @param avatarUrl 아바타 주소. 없으면 {@code null}
 	 * @param active 지금 멤버인지
+	 * @param deleted 계정을 삭제했는지
 	 * @param amountOwed 벌금 방식 기수들의 낼 돈(원). 음수면 더 낸 것이다. 시작한 벌금 방식 기수가 없으면 {@code null}
 	 * @param amountRefundable 보증금 방식 기수들의 돌려받을 돈(원). 음수면 그만큼 모자란 것이다. 시작한 보증금 방식 기수가 없으면
 	 * {@code null}
 	 * @param seasons 원장 줄이 있는 기수마다의 합
 	 */
 	record LedgerBalance(long userId, String login, @Nullable String avatarUrl, boolean active,
-			@Nullable Long amountOwed, @Nullable Long amountRefundable, List<LedgerSeasonBalance> seasons) {
+			boolean deleted, @Nullable Long amountOwed, @Nullable Long amountRefundable, List<LedgerSeasonBalance> seasons) {
 
 		static LedgerBalance from(MemberBalance balance) {
 			return new LedgerBalance(balance.userId(), balance.login(), balance.avatarUrl(), balance.active(),
-					balance.amountOwed(), balance.amountRefundable(),
+					balance.deleted(), balance.amountOwed(), balance.amountRefundable(),
 					balance.seasons().stream().map(LedgerSeasonBalance::from).toList());
 		}
 

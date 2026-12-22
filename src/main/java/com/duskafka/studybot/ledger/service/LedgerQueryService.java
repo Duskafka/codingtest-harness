@@ -82,7 +82,7 @@ public class LedgerQueryService {
 				.map(StudyMemberHistory::userId)
 				.toList())
 			.stream()
-			.map(profile -> new FormerMember(profile.userId(), profile.login()))
+			.map(profile -> new FormerMember(profile.userId(), profile.login(), profile.deleted()))
 			.toList();
 	}
 
@@ -106,7 +106,7 @@ public class LedgerQueryService {
 			if (profile == null) {
 				throw new IllegalStateException("멤버십의 사용자가 없어요: " + member.userId());
 			}
-			return MemberBalance.of(member.userId(), profile.login(), profile.avatarUrl(), member.active(), startedTypes,
+			return MemberBalance.of(profile, member.active(), startedTypes,
 					seasonBalances(seasons, sums.getOrDefault(member.userId(), List.of())));
 		}).toList();
 	}

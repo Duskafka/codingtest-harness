@@ -12,7 +12,7 @@ type Study = Schemas['StudyDetailResponse'];
 type Season = Schemas['LedgerSeason'];
 type Balance = Schemas['LedgerBalance'];
 /** 고를 수 있는 멤버. */
-type MemberChoice = Pick<Balance, 'userId' | 'login' | 'active'>;
+type MemberChoice = Pick<Balance, 'userId' | 'login' | 'active' | 'deleted'>;
 type EntryType = LedgerEntry['entryType'];
 type OwnerEntryType = LedgerEntryRequest['entryType'];
 
@@ -146,7 +146,7 @@ function Balances({ balances, seasons }: { balances: Balance[]; seasons: Season[
               )}
               <div className="member-main">
                 <div className="member-head">
-                  <span className="member-login">{balance.login}</span>
+                  <span className="member-login">{nameOf(balance)}</span>
                   {balance.active ? null : <span className="badge badge-quiet">나간 멤버</span>}
                 </div>
                 <BalanceAmounts balance={balance} />
@@ -247,9 +247,11 @@ function RecordForm({
   // 기수를 바꿔 고른 종류가 맞지 않게 되면 그 기수의 첫 종류로 돌아간다
   const entryType = types.find((type) => type === typePick) ?? types[0];
 
+  const picked = members.find((candidate) => String(candidate.userId) === userId);
+
   const onSubmit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const member = members.find((candidate) => String(candidate.userId) === userId);
+    const member = picked;
     const won = parseAmount(amount);
     const note = memo.trim();
     record.reset();
@@ -354,6 +356,7 @@ function RecordForm({
             }}
           />
           <p className="hint">스터디 멤버 모두에게 보여요.</p>
+          {picked?.deleted === true ? <DeletedMemoWarning /> : null}
         </div>
       </fieldset>
       {invalid !== null ? (
@@ -364,7 +367,7 @@ function RecordForm({
       <RecordError error={record.error} />
       {record.isSuccess && invalid === null ? (
         <p className="notice notice-good" role="status">
-          {recordedText(record.data, study.timezone)}
+          {recordedText(record.data, study.timezone, members)}
         </p>
       ) : null}
       <div className="actions">
@@ -385,8 +388,12 @@ function RecordError({ error }: { error: unknown }) {
 }
 
 /** 새로 기록했는지, 앞서 보낸 요청으로 이미 기록돼 있던 줄인지(서버가 200으로 답함) 가려 말한다. */
-function recordedText({ entry, replayed }: { entry: LedgerEntry; replayed: boolean }, timezone: string): string {
-  const what = `${entry.login} · ${ENTRY_LABEL[entry.entryType]} ${formatWon(entry.amount)}`;
+function recordedText(
+  { entry, replayed }: { entry: LedgerEntry; replayed: boolean },
+  timezone: string,
+  members: MemberChoice[],
+): string {
+  const what = `${nameOf(subjectOf(entry, members))} · ${ENTRY_LABEL[entry.entryType]} ${formatWon(entry.amount)}`;
   return replayed
     ? `${what}은 ${formatInstant(entry.createdAt, timezone)}에 이미 기록돼 있어요. 새로 주고받은 돈이면 한 번 더 기록해 주세요.`
     : `${what}을 기록했어요.`;
@@ -402,10 +409,27 @@ function parseAmount(text: string): number | null {
   return won > 0 ? won : null;
 }
 
+type Named = Pick<MemberChoice, 'userId' | 'login' | 'deleted'>;
+
+/** 화면에 보이는 이름. 계정을 삭제하면 이름이 모두 같아서 사용자 번호로 구별한다 (사람이 정함 2026-12-22 "번호 붙이기"). */
+function nameOf({ userId, login, deleted }: Named): string {
+  return deleted ? `${login} #${String(userId)}` : login;
+}
+
+/** 원장 줄의 당사자. 줄에는 계정을 삭제했는지가 없어 멤버 목록에서 찾는다. */
+function subjectOf({ userId, login }: LedgerEntry, members: MemberChoice[]): Named {
+  return { userId, login, deleted: members.some((member) => member.userId === userId && member.deleted) };
+}
+
+/** 삭제할 때 메모를 지우지만 그 뒤에 적은 메모는 남는다. 막지 않고 알린다 (사람이 정함 2026-12-22 "화면에 주의 문구"). */
+function DeletedMemoWarning() {
+  return <p className="hint">계정을 삭제한 사람이에요. 이름 같은 개인정보는 적지 마세요.</p>;
+}
+
 function MemberOptions({ members }: { members: MemberChoice[] }) {
   return members.map((member) => (
     <option key={member.userId} value={String(member.userId)}>
-      {member.active ? member.login : `${member.login} (나간 멤버)`}
+      {member.active ? nameOf(member) : `${nameOf(member)} (나간 멤버)`}
     </option>
   ));
 }
@@ -454,7 +478,7 @@ function Entries({ study, balances }: { study: Study; balances: Balance[] }) {
       ) : (
         <ul className="commit-list" aria-labelledby="entries-heading">
           {ledger.data.entries.map((entry) => (
-            <EntryRow key={entry.id} entry={entry} study={study} />
+            <EntryRow key={entry.id} entry={entry} subject={subjectOf(entry, balances)} study={study} />
           ))}
         </ul>
       )}
@@ -481,11 +505,11 @@ function Entries({ study, balances }: { study: Study; balances: Balance[] }) {
   );
 }
 
-function EntryRow({ entry, study }: { entry: LedgerEntry; study: Study }) {
+function EntryRow({ entry, subject, study }: { entry: LedgerEntry; subject: Named; study: Study }) {
   return (
     <li className="commit">
       <div className="commit-head">
-        <span className="commit-title">{`${entry.login} · ${ENTRY_LABEL[entry.entryType]}`}</span>
+        <span className="commit-title">{`${nameOf(subject)} · ${ENTRY_LABEL[entry.entryType]}`}</span>
         <span className="ledger-amount">{formatWon(entry.amount)}</span>
       </div>
       <p className="solve-meta">
@@ -496,7 +520,7 @@ function EntryRow({ entry, study }: { entry: LedgerEntry; study: Study }) {
         <span className="hint">{formatInstant(entry.createdAt, study.timezone)}</span>
       </p>
       {entry.memo != null ? <p>{entry.memo}</p> : null}
-      {study.myRole === 'OWNER' && isOwnerEntry(entry) ? <CorrectEntry entry={entry} studyId={study.id} /> : null}
+      {study.myRole === 'OWNER' && isOwnerEntry(entry) ? <CorrectEntry entry={entry} subject={subject} studyId={study.id} /> : null}
     </li>
   );
 }
@@ -512,7 +536,7 @@ function isOwnerEntry(entry: LedgerEntry): entry is OwnerEntry {
  * 잘못 적은 줄 바로잡기: 같은 종류의 반대 금액을 한 줄 더 적는다 (R10 '반대 기록으로 바로잡음', 사람이 정함 2026-12-21 "음수는 정정으로 받음").
  * 메모에 이유를 적어야 한다. 맞는 금액은 위의 폼으로 새로 적는다.
  */
-function CorrectEntry({ entry, studyId }: { entry: OwnerEntry; studyId: number }) {
+function CorrectEntry({ entry, subject, studyId }: { entry: OwnerEntry; subject: Named; studyId: number }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [invalid, setInvalid] = useState(false);
@@ -567,6 +591,7 @@ function CorrectEntry({ entry, studyId }: { entry: OwnerEntry; studyId: number }
             setReason(event.target.value);
           }}
         />
+        {subject.deleted ? <DeletedMemoWarning /> : null}
       </div>
       {invalid ? (
         <p className="notice-inline" role="alert">

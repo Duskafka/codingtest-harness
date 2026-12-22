@@ -430,9 +430,68 @@ describe('정산 (화면 11, /studies/{id}/settlement, 사람이 정함 2026-12-
     expect(second).toBe(first);
   });
 
+  it('S20: 계정을 삭제한 사람은 어디서나 번호를 붙여 구별하고, 메모를 적는 곳마다 개인정보를 적지 말라고 알린다. 나가기만 한 멤버는 그대로다 (사람이 정함 2026-12-22)', async () => {
+    const gone = '탈퇴한 사용자';
+    const warning = '계정을 삭제한 사람이에요. 이름 같은 개인정보는 적지 마세요.';
+    const paid = { ...payment, userId: 42, login: gone };
+    const body = ledger({
+      balances: [
+        ledgerBalance(42, gone, { active: false, deleted: true }),
+        ledgerBalance(43, gone, { active: false, deleted: true }),
+        ledgerBalance(8, 'octo-friend', { active: false }),
+      ],
+      formerMembers: [
+        { userId: 44, login: gone, deleted: true },
+        { userId: 9, login: 'octo-left', deleted: false },
+      ],
+      entries: [
+        { ...paid, id: 21 },
+        { ...paid, id: 22, userId: 43 },
+        { ...payment, id: 23 },
+      ],
+    });
+    installFakeApi(settlementApi(body, ownerStudy, { [RECORD]: () => json({ ...paid, id: 24, amount: 700 }, 201) }));
+    renderRoute(PATH);
+    const form = await openForm();
+
+    const names = within(screen.getByRole('region', { name: '잔액' }))
+      .getAllByRole('listitem')
+      .map((item) => item.querySelector('.member-login')?.textContent);
+    expect(names).toEqual(['탈퇴한 사용자 #42', '탈퇴한 사용자 #43', 'octo-friend']);
+    const optionsOf = (label: string) =>
+      [...screen.getByLabelText<HTMLSelectElement>(label).options].slice(1).map((option) => option.textContent);
+    const inLedger = ['탈퇴한 사용자 #42 (나간 멤버)', '탈퇴한 사용자 #43 (나간 멤버)', 'octo-friend (나간 멤버)'];
+    expect(optionsOf('멤버')).toEqual([...inLedger, '탈퇴한 사용자 #44 (나간 멤버)', 'octo-left (나간 멤버)']);
+    expect(optionsOf('누구의 기록')).toEqual(inLedger);
+    const rows = within(screen.getByRole('list', { name: '원장 기록' })).getAllByRole('listitem');
+    expect(rows.map((row) => row.querySelector('.commit-title')?.textContent)).toEqual([
+      '탈퇴한 사용자 #42 · 납부',
+      '탈퇴한 사용자 #43 · 납부',
+      'octo-friend · 납부',
+    ]);
+
+    expect(screen.queryByText(warning)).toBeNull();
+    for (const [userId, shown] of [['9', false], ['44', true], ['8', false], ['42', true]] as const) {
+      fill(form, { 멤버: userId });
+      expect(form.queryByText(warning) !== null).toBe(shown);
+    }
+    fill(form, { '금액 (원)': '700' });
+    fireEvent.click(form.getByRole('button', { name: '기록하기' }));
+    expect((await form.findByRole('status')).textContent).toContain('탈퇴한 사용자 #42 · 납부 700원을 기록했어요');
+
+    for (const [index, shown] of [[1, true], [2, false]] as const) {
+      const item = rows.at(index);
+      if (item === undefined) {
+        throw new Error(`원장 줄이 없어요: ${String(index)}`);
+      }
+      fireEvent.click(within(item).getByRole('button', { name: '바로잡기' }));
+      expect(within(item).queryByText(warning) !== null).toBe(shown);
+    }
+  });
+
   it('S20: 원장 줄이 없는 나간 멤버도 방장이 골라 기록할 수 있다. 잔액에는 보이지 않는다', async () => {
     const fake = installFakeApi(
-      settlementApi(ledger({ balances, entries, formerMembers: [{ userId: 9, login: 'octo-left' }] }), ownerStudy, {
+      settlementApi(ledger({ balances, entries, formerMembers: [{ userId: 9, login: 'octo-left', deleted: false }] }), ownerStudy, {
         [RECORD]: () => json({ ...payment, userId: 9, login: 'octo-left' }, 201),
       }),
     );

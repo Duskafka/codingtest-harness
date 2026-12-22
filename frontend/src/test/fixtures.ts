@@ -272,6 +272,7 @@ export function ledgerBalance(userId: number, login: string, overrides: Partial<
     login,
     avatarUrl: null,
     active: true,
+    deleted: false,
     amountOwed: 0,
     amountRefundable: null,
     seasons: [],

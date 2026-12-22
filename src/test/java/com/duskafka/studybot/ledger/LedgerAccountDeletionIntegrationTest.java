@@ -9,6 +9,7 @@ import com.duskafka.studybot.TestApi;
 import com.duskafka.studybot.judgment.DailyJudgmentBatch;
 import com.duskafka.studybot.ledger.LedgerRows.Entry;
 import com.duskafka.studybot.ledger.LedgerRows.LedgerStudy;
+import com.duskafka.studybot.progress.StudyDayRows;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,7 +17,9 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -103,6 +106,42 @@ class LedgerAccountDeletionIntegrationTest {
 		assertThat(after).usingRecursiveComparison().ignoringFields("memo").isEqualTo(before);
 		assertThat(ledger.entries(other.studyId())).isEqualTo(otherBefore);
 		assertThat(balance(api, study, study.memberId()).get("amountOwed")).isEqualTo(balancesBefore);
+	}
+
+	@Test
+	@DisplayName("S20: 계정을 삭제한 사람은 잔액과 나간 멤버 목록에서 deleted가 참이고, 나가기만 한 멤버와 지금 멤버는 거짓이다")
+	void deletedAccountsAreMarked() {
+		clock.setInstant(NOW);
+		LedgerRows ledger = new LedgerRows(jdbc);
+		StudyDayRows rows = new StudyDayRows(jdbc);
+		TestApi api = new TestApi(mvc, jdbc);
+		LedgerStudy study = ledger.study("s20-deleted", "FINE", 1000);
+		long left = rows.newUser("s20-deleted-left");
+		long silentLeft = rows.newUser("s20-deleted-silent-left");
+		long silentDeleted = rows.newUser("s20-deleted-silent");
+		for (long userId : List.of(left, silentLeft, silentDeleted)) {
+			rows.join(study.studyId(), userId, LocalDate.of(2026, 11, 1));
+		}
+		pay(api, study, study.memberId(), 500, null);
+		pay(api, study, left, 500, null);
+		for (long userId : List.of(left, silentLeft)) {
+			assertThat(api.delete(userId, "/api/studies/{id}/members/me", study.studyId())).hasStatus2xxSuccessful();
+		}
+		for (long userId : List.of(study.memberId(), silentDeleted)) {
+			assertThat(api.delete(userId, "/api/me")).hasStatus(HttpStatus.OK);
+		}
+
+		JsonNode body = TestApi.json(api.get(study.ownerId(), "/api/studies/{id}/ledger", study.studyId()));
+
+		assertThat(deletedById(body.get("balances")))
+			.containsExactlyInAnyOrderEntriesOf(Map.of(study.ownerId(), false, study.memberId(), true, left, false));
+		assertThat(deletedById(body.get("formerMembers")))
+			.containsExactlyInAnyOrderEntriesOf(Map.of(silentLeft, false, silentDeleted, true));
+	}
+
+	private static Map<Long, Boolean> deletedById(JsonNode members) {
+		return members.valueStream()
+			.collect(Collectors.toMap(row -> row.get("userId").asLong(), row -> row.get("deleted").asBoolean()));
 	}
 
 	@Test

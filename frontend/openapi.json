@@ -1555,6 +1555,9 @@
           "avatarUrl" : {
             "type" : [ "string", "null" ]
           },
+          "deleted" : {
+            "type" : "boolean"
+          },
           "login" : {
             "type" : "string"
           },
@@ -1569,7 +1572,7 @@
             "format" : "int64"
           }
         },
-        "required" : [ "active", "login", "seasons", "userId" ]
+        "required" : [ "active", "deleted", "login", "seasons", "userId" ]
       },
       "LedgerEntryRequest" : {
         "type" : "object",
@@ -1651,6 +1654,9 @@
       "LedgerFormerMember" : {
         "type" : "object",
         "properties" : {
+          "deleted" : {
+            "type" : "boolean"
+          },
           "login" : {
             "type" : "string"
           },
@@ -1659,7 +1665,7 @@
             "format" : "int64"
           }
         },
-        "required" : [ "login", "userId" ]
+        "required" : [ "deleted", "login", "userId" ]
       },
       "LedgerResponse" : {
         "type" : "object",
