@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { ApiError, type Schemas } from '../api/client';
 import { ErrorNotice } from '../components/Notice';
 
@@ -65,13 +66,30 @@ export const JUDGED_DAY_NOTICE = '이미 판정이 끝난 날이라 풀이를 �
 /**
  * 풀이를 더하는 요청(확인 대기 지정, 수동 인증 제출)의 실패 안내. STUDY_DAY_JUDGED는 서버 문장이 바뀌어도 이의 안내가 남게
  * code로 갈라 화면 문장을 보여 주고, 나머지는 서버 detail을 보여 준다 (api.md 4.4: detail은 바뀔 수 있고 구분은 code로).
+ *
+ * @param appeal 이의를 신청하러 갈 곳 (S22 만들 것 10). 이의가 없는 혼자 쓰기 스터디면 null이다 (R15)
  */
-export function SolveErrorNotice({ error, fallback }: { error: unknown; fallback: string }) {
+export function SolveErrorNotice({
+  error,
+  fallback,
+  appeal,
+}: {
+  error: unknown;
+  fallback: string;
+  appeal: { to: string; label: string } | null;
+}) {
   if (error instanceof ApiError && error.code === 'STUDY_DAY_JUDGED') {
     return (
-      <p className="notice notice-error" role="alert">
-        {JUDGED_DAY_NOTICE}
-      </p>
+      <>
+        <p className="notice notice-error" role="alert">
+          {JUDGED_DAY_NOTICE}
+        </p>
+        {appeal !== null ? (
+          <p>
+            <Link to={appeal.to}>{appeal.label}</Link>
+          </p>
+        ) : null}
+      </>
     );
   }
   return <ErrorNotice error={error} fallback={fallback} />;

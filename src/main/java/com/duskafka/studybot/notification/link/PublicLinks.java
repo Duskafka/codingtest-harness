@@ -62,6 +62,11 @@ public class PublicLinks {
 		return "/studies/" + studyId + "/settlement";
 	}
 
+	/** 이의함 화면 경로 (같은 출처, 웹 푸시 payload, S22). */
+	public static String appealsPath(long studyId) {
+		return "/studies/" + studyId + "/appeals";
+	}
+
 	/** 스터디 설정 화면 경로 (같은 출처, 웹 푸시 payload). */
 	public static String settingsPath(long studyId) {
 		return "/studies/" + studyId + "/settings";

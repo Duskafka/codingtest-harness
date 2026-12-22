@@ -61,6 +61,18 @@ public interface UserRepository extends JpaRepository<User, Long> {
 			nativeQuery = true)
 	Optional<Long> holdActive(@Param("id") long id);
 
+	/** 여러 사용자를 {@link #holdActive}처럼 ID 순서로 잡는다 (S22). */
+	@Query(value = """
+			select id from studybot.users where id in (:ids) and deleted_at is null order by id for key share
+			""", nativeQuery = true)
+	List<Long> holdAllActive(@Param("ids") Collection<Long> ids);
+
+	/** {@link #holdActive}와 같지만 계정 삭제가 그 행을 잠그고 있으면 기다리지 않고 빈 값이다 (S22). */
+	@Query(value = """
+			select id from studybot.users where id = :id and deleted_at is null for key share skip locked
+			""", nativeQuery = true)
+	Optional<Long> tryHoldActive(@Param("id") long id);
+
 	/**
 	 * 사용자를 익명화한다 (5.16): GitHub ID와 프로필 사진을 지우고, 이름을 익명 값으로, 삭제 시각을 채운다. {@code github_id}가 비면
 	 * {@code deleted_at}이 있어야 해서(CHECK) 한 문장으로 한다. 이미 탈퇴했으면 바꾸지 않는다.

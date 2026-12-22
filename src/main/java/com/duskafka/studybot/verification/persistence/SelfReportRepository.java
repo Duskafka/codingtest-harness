@@ -1,7 +1,9 @@
 package com.duskafka.studybot.verification.persistence;
 
+import com.duskafka.studybot.verification.ObjectedSelfReport;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -28,6 +30,38 @@ public interface SelfReportRepository extends JpaRepository<SelfReport, Long> {
 			for update
 			""", nativeQuery = true)
 	Optional<String> lockStatus(@Param("id") long id, @Param("studyId") long studyId, @Param("userId") long userId);
+
+	/** 이 스터디의 수동 인증 (이의, S22). 다른 스터디의 것이거나 없으면 빈 값이다 (T19). 잠그지 않는다. */
+	@Query("""
+			select new com.duskafka.studybot.verification.ObjectedSelfReport(r.id, r.userId, r.studyDay, r.platform,
+				r.problemNo, r.evidenceUrl, r.memo)
+			from SelfReport r where r.id = :id and r.studyId = :studyId
+			""")
+	Optional<ObjectedSelfReport> findObjected(@Param("id") long id, @Param("studyId") long studyId);
+
+	/** 이의함에 보여 줄 수동 인증들 (S22). 쿼리 한 번이다. 없는 ID는 빠진다. */
+	@Query("""
+			select new com.duskafka.studybot.verification.ObjectedSelfReport(r.id, r.userId, r.studyDay, r.platform,
+				r.problemNo, r.evidenceUrl, r.memo)
+			from SelfReport r where r.id in :ids
+			""")
+	List<ObjectedSelfReport> findObjected(@Param("ids") Collection<Long> ids);
+
+	/** 수동 인증을 잠그고 상태를 읽는다 (이의, S22). 계정 삭제로 지워졌으면 빈 값이다. */
+	@Query(value = "select status from studybot.self_reports where id = :id for update", nativeQuery = true)
+	Optional<String> lockStatus(@Param("id") long id);
+
+	/**
+	 * 인정된 수동 인증을 이의로 거부한다 (R7, 3.4, S22). 인정 상태가 아니면 바꾸지 않는다.
+	 *
+	 * @return 바뀐 행 수
+	 */
+	@Modifying
+	@Query(value = """
+			update studybot.self_reports set status = 'REJECTED', decided_by = :decidedBy, decided_at = :decidedAt
+			where id = :id and status = 'ACCEPTED'
+			""", nativeQuery = true)
+	int reject(@Param("id") long id, @Param("decidedBy") long decidedBy, @Param("decidedAt") Instant decidedAt);
 
 	/** 철회에 필요한 값. 잠근 뒤에 읽는다. */
 	@Query("""

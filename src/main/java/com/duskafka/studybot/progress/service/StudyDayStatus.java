@@ -3,6 +3,7 @@ package com.duskafka.studybot.progress.service;
 import com.duskafka.studybot.progress.JudgmentResult;
 import com.duskafka.studybot.progress.MemberDayProgress;
 import com.duskafka.studybot.progress.MemberDayStatus;
+import com.duskafka.studybot.progress.SolveDetail.SelfReportEvidence;
 import com.duskafka.studybot.study.MembershipRole;
 import com.duskafka.studybot.study.StudyDayContext;
 import java.time.Instant;
@@ -42,6 +43,7 @@ public record StudyDayStatus(StudyDayContext day, List<MemberStatus> members, Li
 	 * @param exemptionUsed 그날 면제권을 썼는지 (목표를 채워도 표시, 5.7)
 	 * @param solvedCount 그날 센 문제 수
 	 * @param result 판정 결과. 판정 전이면 {@code null}
+	 * @param judgedAt 판정 시각. 판정 전이면 {@code null} (이의 신청 기한, S22)
 	 * @param exemptionsRemaining 그날이 속한 기수에 남은 면제권 (지금 기준). 기수 밖이면 {@code null} (S11 만들 것 6)
 	 * @param selfReportRatio 그날이 속한 기수에 센 풀이 중 수동 인증의 비율 (0~1). 보는 사람이 방장일 때만 있다. 기수 밖이거나 센 풀이가
 	 * 없으면 {@code null} (S11 만들 것 4, 사람이 정함 2026-11-26 "이번 기수")
@@ -52,6 +54,7 @@ public record StudyDayStatus(StudyDayContext day, List<MemberStatus> members, Li
 	 */
 	public record MemberStatus(long userId, String login, @Nullable String avatarUrl, MembershipRole role,
 			MemberDayProgress progress, boolean exemptionUsed, int solvedCount, @Nullable JudgmentResult result,
+			@Nullable Instant judgedAt,
 			@Nullable Integer exemptionsRemaining, @Nullable Double selfReportRatio, @Nullable Integer failCount,
 			@Nullable Integer fineTotal, boolean active) {
 
@@ -67,9 +70,10 @@ public record StudyDayStatus(StudyDayContext day, List<MemberStatus> members, Li
 	 * @param title 문제 제목. 모르면 {@code null}
 	 * @param source 출처 이름 ({@code GITHUB}, {@code SELF_REPORT}, {@code RECOVERY})
 	 * @param receivedAt 인정 시각
+	 * @param selfReport 이 풀이를 만든 수동 인증. 수동 인증이 아니면 {@code null} (S22)
 	 */
 	public record RecentSolve(long userId, String login, String platform, String problemNo, @Nullable String title, String source,
-			Instant receivedAt) {
+			Instant receivedAt, @Nullable SelfReportEvidence selfReport) {
 
 	}
 

@@ -45,6 +45,10 @@ studybot:
   # 정산하지 않게 한다.
   settlement:
     cron: "-"
+  # 이의 자동 기각 스케줄을 끈다 (S22). 테스트는 appeal.expiry.AppealExpiryBatch를 직접 부른다.
+  appeal:
+    expiry:
+      cron: "-"
   # 알림 생성·발송 스케줄을 끈다 (S13). 테스트는 notification.reminder.ReminderGenerator와 notification.dispatch.NotificationDispatcher를
   # 직접 부른다. 공유 DB에 쌓인 다른 테스트의 스터디·알림을 저절로 건드리지 않게 한다.
   notification:

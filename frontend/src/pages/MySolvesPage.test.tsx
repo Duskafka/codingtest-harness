@@ -704,6 +704,27 @@ describe('목록에서 수동 인증 철회 (화면 7, api.md 4.4 내 풀이 sel
     expect(within(withdrawn).queryByRole('button', { name: '철회' })).toBeNull();
   });
 
+  it('S22: 반대가 인정돼 빠진 수동 인증은 까닭을 보여 주고 철회가 없다', async () => {
+    installFakeApi(
+      withdrawApi([
+        mySolve(8, {
+          source: 'SELF_REPORT',
+          status: 'IGNORED',
+          problemNo: '2557',
+          title: null,
+          selfReport: { id: 32, studyId: 1, studyDay: '2026-12-11', status: 'REJECTED' },
+        }),
+      ]),
+    );
+
+    renderRoute('/solves');
+
+    await screen.findByText('백준 2557');
+    const rejected = solveRow('백준 2557');
+    expect(within(rejected).getByRole('link', { name: '반대가 인정돼 세지 않음' }).getAttribute('href')).toBe('/studies/1/appeals');
+    expect(within(rejected).queryByRole('button', { name: '철회' })).toBeNull();
+  });
+
   it('S16: 철회를 보내는 동안에는 철회 버튼을 끈다', async () => {
     installFakeApi({ ...withdrawApi([reported]), [DELETE_PATH]: () => new Promise<Response>(() => undefined) });
 
@@ -943,6 +964,26 @@ describe('판정된 날의 이의 안내 (api.md 4.4 STUDY_DAY_JUDGED)', () => {
     fireEvent.click(within(form).getByRole('button', { name: '수동 인증 내기' }));
 
     expect(await within(form).findByText(JUDGED_NOTICE)).toBeTruthy();
+  });
+
+  it('S22: 판정된 날에 낸 수동 인증이 거절되면 그날이 채워진 이의함으로 갈 수 있다. 혼자 쓰기 스터디면 링크가 없다 (R15)', async () => {
+    const judged = { 'POST /api/studies/1/self-reports': () => problem(409, '판정된 날이에요.', 'STUDY_DAY_JUDGED') };
+    const submit = async () => {
+      const form = await screen.findByRole('region', { name: '수동 인증' });
+      await within(form).findByLabelText('오늘 (12월 12일)');
+      fireEvent.change(within(form).getByLabelText('문제 번호'), { target: { value: '1000' } });
+      fireEvent.click(within(form).getByRole('button', { name: '수동 인증 내기' }));
+      await within(form).findByText(JUDGED_NOTICE);
+      return within(form);
+    };
+    installFakeApi({ ...solvesApi([]), ...judged });
+    const group = renderRoute('/solves');
+    expect((await submit()).getByRole('link', { name: '이의함에서 신청하기' }).getAttribute('href')).toBe('/studies/1/appeals?day=2026-12-12');
+    group.unmount();
+
+    installFakeApi({ ...solvesApi([], [{ ...morning, mode: 'SOLO' }]), ...judged });
+    renderRoute('/solves');
+    expect((await submit()).queryByRole('link', { name: '이의함에서 신청하기' })).toBeNull();
   });
 });
 

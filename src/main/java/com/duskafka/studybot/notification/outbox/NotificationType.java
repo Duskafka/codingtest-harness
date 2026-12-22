@@ -2,7 +2,7 @@ package com.duskafka.studybot.notification.outbox;
 
 /**
  * 알림 종류 (5.8 '알림 종류' 표, glossary {@code Notification}). S13이 세 종류, S14가 디스코드 현황·결과 알림·디스코드 꺼짐 알림을 더했다
- * (V12). S21이 주간 정산을 더했다 (V16). P2·P3 종류는 그 단계가 CHECK와 함께 새 마이그레이션으로 더한다.
+ * (V12). S21이 주간 정산(V16), S22가 이의(V18)를 더했다. P2·P3 종류는 그 단계가 CHECK와 함께 새 마이그레이션으로 더한다.
  */
 public enum NotificationType {
 
@@ -28,6 +28,9 @@ public enum NotificationType {
 	DISCORD_DISABLED,
 
 	/** 주간 정산: 새 주간 정산을 디스코드 채널로 게시하거나, 디스코드가 없으면 방장에게 공유를 권하는 웹 푸시로 (S21, V16). */
-	WEEKLY_SETTLEMENT
+	WEEKLY_SETTLEMENT,
+
+	/** 이의: 신청하면 방장에게, 결정되거나 자동으로 닫히면 신청자에게 (S22, V18). */
+	APPEAL
 
 }

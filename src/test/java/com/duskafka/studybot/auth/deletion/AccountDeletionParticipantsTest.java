@@ -19,7 +19,8 @@ class AccountDeletionParticipantsTest {
 
 	@Test
 	// S20에서 원장(메모 지우기) 한 칸을 더했다. 사람이 승인함 (2026-12-22 S20 세션 "한 칸 추가 승인").
-	@DisplayName("S15·S20: 참여자를 단계 순서(멤버십 → 스터디 일 → 풀이 → 알림 → 원장 → GitHub)로 줄 세운다")
+	// S22에서 이의(사유 지우기, 열린 이의 닫기) 한 칸을 더했다. 사람이 승인함 (2026-12-22 S22 세션 "한 칸 추가 승인").
+	@DisplayName("S15·S20·S22: 참여자를 단계 순서(멤버십 → 이의 → 스터디 일 → 풀이 → 알림 → 원장 → GitHub)로 줄 세운다")
 	void ordersByPhase() {
 		List<AccountDeletionParticipant> shuffled = new ArrayList<>();
 		for (AccountDeletionPhase phase : AccountDeletionPhase.values()) {
@@ -29,7 +30,7 @@ class AccountDeletionParticipantsTest {
 		List<AccountDeletionParticipant> ordered = AccountDeletionParticipants.ordered(shuffled);
 
 		assertThat(ordered).extracting(AccountDeletionParticipant::phase)
-			.containsExactly(AccountDeletionPhase.MEMBERSHIPS, AccountDeletionPhase.STUDY_DAYS,
+			.containsExactly(AccountDeletionPhase.MEMBERSHIPS, AccountDeletionPhase.APPEALS, AccountDeletionPhase.STUDY_DAYS,
 					AccountDeletionPhase.SOLVES, AccountDeletionPhase.NOTIFICATIONS, AccountDeletionPhase.LEDGER,
 					AccountDeletionPhase.GITHUB);
 	}

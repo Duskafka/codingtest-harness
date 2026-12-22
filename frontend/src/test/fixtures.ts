@@ -406,3 +406,47 @@ export function settlementPage(
     },
   } satisfies Schemas['SettlementListResponse'];
 }
+
+/** 이의에 나오는 사람 (GET …/appeals). */
+export function appealPerson(userId: number, login: string, overrides: Partial<Schemas['AppealPerson']> = {}) {
+  return { userId, login, avatarUrl: null, deleted: false, ...overrides } satisfies Schemas['AppealPerson'];
+}
+
+/** 이의 하나. 기본은 octo-friend가 낸 2026-12-11의 판정 정정이고 결정을 기다린다. 방장은 나다. */
+export function appeal(id: number, overrides: Partial<Schemas['AppealResponse']> = {}) {
+  return {
+    id,
+    type: 'JUDGMENT',
+    status: 'OPEN',
+    studyDay: '2026-12-11',
+    applicant: appealPerson(8, 'octo-friend'),
+    target: appealPerson(8, 'octo-friend'),
+    selfReport: null,
+    reason: '마감 전에 올렸어요',
+    evidenceUrl: null,
+    ownerRelated: false,
+    createdAt: '2026-12-12T01:00:00Z',
+    decideBy: '2026-12-19T01:00:00Z',
+    decidedBy: null,
+    decidedAt: null,
+    resultBefore: null,
+    resultAfter: null,
+    replaced: false,
+    ...overrides,
+  } satisfies Schemas['AppealResponse'];
+}
+
+/** 수동 인증 반대. 기본은 octo-friend가 octo-target의 백준 1000번 수동 인증에 반대한 것이다. */
+export function objection(id: number, overrides: Partial<Schemas['AppealResponse']> = {}) {
+  return appeal(id, {
+    type: 'SELF_REPORT_OBJECTION',
+    target: appealPerson(9, 'octo-target'),
+    selfReport: { id: 5, platform: 'BOJ', problemNo: '1000', evidenceUrl: null },
+    reason: '제출 기록이 안 보여요',
+    ...overrides,
+  });
+}
+
+export function appealPage(content: Schemas['AppealResponse'][], page = 0, totalPages = 1): Schemas['PagedModelAppealResponse'] {
+  return { content, page: { size: 20, number: page, totalElements: content.length, totalPages } };
+}

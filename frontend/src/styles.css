@@ -1183,3 +1183,39 @@ h1 {
 .settlement-item .member-list {
   margin-top: 8px;
 }
+
+/* 이의함 (화면 12) */
+.appeals h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.appeal p {
+  margin: 0;
+}
+
+.appeal-reason {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.appeal-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.received-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.received-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}

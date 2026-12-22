@@ -88,6 +88,19 @@ public class StudyDays {
 				rule.getFineAmount(), season, members);
 	}
 
+	/**
+	 * 스터디 일 하루의 시각만 돌려준다 (이의, S22). 그날 멤버였는지, 지금도 멤버인지와 상관없이 쓴다. 쿼리는 스터디와 규칙 버전 한 번씩이다.
+	 */
+	@Transactional(readOnly = true)
+	public StudyDayTimes timesOf(long studyId, LocalDate studyDay) {
+		Study study = this.studyRepository.findById(studyId)
+			.orElseThrow(() -> new NotFoundException(StudyAccess.NOT_FOUND_DETAIL));
+		RuleVersionCalendar calendar = StudyTimeline
+			.calendar(this.ruleRepository.findByStudyIdOrderByEffectiveFromAsc(studyId), study.zoneId());
+		return new StudyDayTimes(calendar.startOf(studyDay), calendar.graceEndOf(studyDay),
+				calendar.startOf(studyDay.plusDays(2)));
+	}
+
 	private static MemberStudy.@Nullable SeasonPeriod seasonOn(List<Season> seasons, LocalDate day) {
 		return seasons.stream()
 			.filter(season -> season.contains(day))

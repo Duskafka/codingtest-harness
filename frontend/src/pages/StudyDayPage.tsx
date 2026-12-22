@@ -1,7 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { api, ApiError, unwrap, type Schemas } from '../api/client';
+import { appealsPath, filingDeadline, isPast } from '../appeals/appealText';
+import { useCorrectionDeadline } from '../appeals/queries';
 import { useMe } from '../auth/useMe';
+import { browser } from '../browser';
+import { ExternalLink } from '../components/ExternalLink';
 import { ErrorNotice, Loading, StaleNotice } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
 import { problemTitle } from '../solves/solveText';
@@ -15,6 +19,7 @@ import { myStudiesQueryKey } from './MyStudiesPage';
 type Study = Schemas['StudyDetailResponse'];
 type Day = Schemas['StudyDayStatusResponse'];
 type Member = Schemas['MemberResponse'];
+type Solve = Schemas['RecentSolveResponse'];
 type Kind = 'today' | 'day';
 
 const TITLES: Record<Kind, string> = { today: '오늘 현황', day: '그날 상세' };
@@ -115,6 +120,7 @@ function StudyDayView({
       <p className="study-links">
         <Link to={`/studies/${String(study.id)}`}>스터디 정보</Link>
         <Link to={`/studies/${String(study.id)}/settlement`}>정산</Link>
+        {study.mode === 'GROUP' ? <Link to={appealsPath(study.id)}>이의함</Link> : null}
         {study.myRole === 'OWNER' ? <Link to={`/studies/${String(study.id)}/settings`}>스터디 설정</Link> : null}
       </p>
       {stale ? (
@@ -130,6 +136,7 @@ function StudyDayView({
         <p className="notice">쉬는 날이에요. 이날은 아무도 실패로 판정하지 않아요.</p>
       ) : null}
       <p className="day-summary">{`완료 ${String(done)}명 · 남음 ${String(remaining)}명 · 면제 ${String(exempt)}명`}</p>
+      {study.mode === 'GROUP' && mine?.result === 'FAIL' ? <MyFailure study={study} day={day} mine={mine} /> : null}
       {day.today && mine !== undefined ? <MyToday study={study} day={day} mine={mine} stale={stale} /> : null}
       <section className="stack" aria-labelledby="members-heading">
         <h2 id="members-heading">멤버</h2>
@@ -139,7 +146,7 @@ function StudyDayView({
           ))}
         </ul>
       </section>
-      <RecentSolves day={day} timeZone={study.timezone} />
+      <RecentSolves study={study} day={day} meId={meId} />
       <DayNav studyId={study.id} firstStudyDay={study.firstStudyDay} day={day} />
     </section>
   );
@@ -317,8 +324,47 @@ function Exemption({
   );
 }
 
-/** 그날 센 풀이 중 최근 것 (서버가 50개까지, 수신 시각이 늦은 것부터). */
-function RecentSolves({ day, timeZone }: { day: Day; timeZone: string }) {
+/** 내가 실패한 날: 판정이 틀렸을 때 이의를 신청할 길과 기한 (R11, S22 만들 것 10). 기한이 지나면 보이지 않는다. */
+function MyFailure({ study, day, mine }: { study: Study; day: Day; mine: Member }) {
+  const { deadline, unknown } = useCorrectionDeadline(study.id, day, mine.userId);
+  if (unknown) {
+    return (
+      <p className="notice">
+        내 판정은 실패예요. 이의 신청 기한을 확인하지 못했어요. 판정이 틀렸다면{' '}
+        <Link to={appealsPath(study.id, { day: day.studyDay })}>이의함에서 신청</Link>해 보세요.
+      </p>
+    );
+  }
+  if (deadline === null || isPast(deadline, browser.now())) {
+    return null;
+  }
+  return (
+    <p className="notice">
+      {`내 판정은 실패예요. 판정이 틀렸다면 ${formatInstant(deadline, study.timezone)}까지 `}
+      <Link to={appealsPath(study.id, { day: day.studyDay })}>이의를 신청</Link>할 수 있어요.
+    </p>
+  );
+}
+
+/**
+ * 다른 멤버의 수동 인증에 반대하는 링크 (R7). 판정 전에도, 판정하고 3일까지도 낼 수 있다.
+ * 혼자 쓰기 스터디와 내 수동 인증에는 두지 않는다 (R15, 4.5 권한 표).
+ */
+function ObjectLink({ study, day, solve, meId }: { study: Study; day: Day; solve: Solve; meId: number | undefined }) {
+  const deadline = filingDeadline(day.members.find((member) => member.userId === solve.userId)?.judgedAt);
+  if (
+    solve.selfReport == null ||
+    study.mode !== 'GROUP' ||
+    solve.userId === meId ||
+    (deadline !== null && isPast(deadline, browser.now()))
+  ) {
+    return null;
+  }
+  return <Link to={appealsPath(study.id, { day: day.studyDay, reportId: solve.selfReport.id })}>반대하기</Link>;
+}
+
+/** 그날 센 풀이 중 최근 것 (서버가 50개까지, 수신 시각이 늦은 것부터). 수동 인증은 증거 링크를 모든 멤버가 본다 (사람이 정함 2026-12-22). */
+function RecentSolves({ study, day, meId }: { study: Study; day: Day; meId: number | undefined }) {
   return (
     <section className="stack" aria-labelledby="recent-heading">
       <h2 id="recent-heading">최근 풀이</h2>
@@ -331,7 +377,9 @@ function RecentSolves({ day, timeZone }: { day: Day; timeZone: string }) {
               <span className="solve-feed-title">{problemTitle(solve.platform, solve.problemNo, solve.title)}</span>
               {solve.source === 'SELF_REPORT' ? <span className="badge badge-quiet">수동 인증</span> : null}
               <span className="solve-feed-who">{solve.login}</span>
-              <span className="hint">{formatInstant(solve.receivedAt, timeZone)}</span>
+              <span className="hint">{formatInstant(solve.receivedAt, study.timezone)}</span>
+              {solve.selfReport?.evidenceUrl != null ? <ExternalLink href={solve.selfReport.evidenceUrl}>증거 링크</ExternalLink> : null}
+              <ObjectLink study={study} day={day} solve={solve} meId={meId} />
             </li>
           ))}
         </ul>

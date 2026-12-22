@@ -1,5 +1,6 @@
 import type { RouteObject } from 'react-router';
 import { RootLayout } from './components/RootLayout';
+import { AppealsPage } from './pages/AppealsPage';
 import { CreateStudyPage } from './pages/CreateStudyPage';
 import { GithubConnectPage } from './pages/GithubConnectPage';
 import { HomePage } from './pages/HomePage';
@@ -39,6 +40,8 @@ export const routes: RouteObject[] = [
       { path: 'studies/:studyId/days/:date', element: <StudyDayPage kind="day" /> },
       // 정산 (화면 11). 경로는 사람이 정함 2026-12-21
       { path: 'studies/:studyId/settlement', element: <SettlementPage /> },
+      // 이의함 (화면 12, 이의 알림의 경로). 경로는 사람이 정함 2026-12-22
+      { path: 'studies/:studyId/appeals', element: <AppealsPage /> },
       // 스터디 설정 (화면 9, 디스코드 꺼짐 알림의 경로)
       { path: 'studies/:studyId/settings', element: <StudySettingsPage /> },
       { path: '*', element: <NotFoundPage /> },

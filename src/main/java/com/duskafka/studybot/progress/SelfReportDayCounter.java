@@ -11,6 +11,9 @@ import com.duskafka.studybot.study.MemberStudies;
 import com.duskafka.studybot.study.MemberStudy;
 import com.duskafka.studybot.study.MemberStudyRules;
 import com.duskafka.studybot.study.SelfReportMode;
+import com.duskafka.studybot.study.StudyDayTimes;
+import com.duskafka.studybot.study.StudyDays;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.List;
@@ -81,6 +84,8 @@ class SelfReportDayCounter implements SelfReportCounting {
 
 	private final MemberStudies memberStudies;
 
+	private final StudyDays studyDays;
+
 	private final MemberDayRepository memberDays;
 
 	private final StudyDaySolveRepository studyDaySolves;
@@ -149,6 +154,27 @@ class SelfReportDayCounter implements SelfReportCounting {
 		}
 	}
 
+	@Override
+	@Transactional(propagation = Propagation.MANDATORY)
+	public UncountedSelfReport uncountRejected(long studyId, long userId, LocalDate studyDay, long solveRecordId) {
+		StudyDayTimes times = this.studyDays.timesOf(studyId, studyDay);
+		LockedMemberDay row = lockOrThrow(studyId, userId, studyDay);
+		int lockedVersion = this.memberDays.findVersion(row.getId()).orElseThrow();
+		CountedSolveRow counted = this.studyDaySolves.findCounted(studyId, userId, studyDay, solveRecordId).orElse(null);
+		if (counted == null) {
+			return new UncountedSelfReport(false, lockedVersion);
+		}
+		Long replacement = firstUncounted(studyId, counted, times.startsAt(), times.graceEndsAt());
+		if (replacement != null) {
+			this.studyDaySolves.replaceSolve(studyId, userId, studyDay, solveRecordId, replacement);
+		}
+		else {
+			this.studyDaySolves.deleteSolve(studyId, userId, studyDay, solveRecordId);
+		}
+		this.memberDays.recountSolved(row.getId());
+		return new UncountedSelfReport(replacement != null, lockedVersion);
+	}
+
 	/**
 	 * 같은 문제의 풀이(수동 인증 아님)를 다음 날 유예 안({@code [startOf(day+1), graceEndOf(day))})에 받았는지 (사람이 정함, 2026-11-26 "그런
 	 * push가 있으면 철회를 막음"). 그 push는 R4로 그날에 왔다가 R5로 빠졌거나(목표가 남았을 때), 다음 날로 셌다(목표를 채웠을 때). 어느 쪽이든
@@ -167,8 +193,14 @@ class SelfReportDayCounter implements SelfReportCounting {
 	 * 빠진 것이다. 유예로 전날에 갔어야 할 드문 경우도 그날로 둔다. 없으면 {@code null}.
 	 */
 	private @Nullable Long replacementFor(MemberStudy study, long studyId, LocalDate studyDay, CountedSolveRow counted) {
+		return firstUncounted(studyId, counted, study.calendar().startOf(studyDay),
+				study.calendar().startOf(studyDay.plusDays(1)));
+	}
+
+	/** 시각 범위({@code [from, to)}) 안에 받은 같은 문제의 풀이 중 수동 인증이 아니고 이 스터디에서 아직 세지 않은 첫 번째. 없으면 {@code null}. */
+	private @Nullable Long firstUncounted(long studyId, CountedSolveRow counted, Instant from, Instant to) {
 		List<Long> candidates = this.solveRecordDetails.countableSolveIds(counted.userId(), counted.platform(),
-				counted.problemNo(), study.calendar().startOf(studyDay), study.calendar().startOf(studyDay.plusDays(1)));
+				counted.problemNo(), from, to);
 		if (candidates.isEmpty()) {
 			return null;
 		}
