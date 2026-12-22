@@ -1,5 +1,6 @@
 package com.duskafka.studybot.judgment;
 
+import com.duskafka.studybot.ledger.PenaltyLedger;
 import com.duskafka.studybot.progress.JudgedDayState;
 import com.duskafka.studybot.progress.JudgmentResult;
 import com.duskafka.studybot.progress.LateSolveDay;
@@ -24,6 +25,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * 판정된 날을 세지 않으니 결과만 고치면 된다 (R8). 쉬는 날은 풀어도 {@code EXEMPT_REST} 그대로다.</li>
  * <li>판정 시각은 그대로 두고 결과를 정한 곳을 {@code LATE_SOLVE}로 남긴다 (사람이 정함, 2026-12-18 S18 세션).</li>
  * <li>정정을 알리지 않는다 (사람이 정함, 2026-12-18 S18 세션 "S18에서는 알리지 않음").</li>
+ * <li>실패가 성공이 되면 그날의 CHARGE를 같은 금액의 REVERSAL로 되돌린다. 같은 트랜잭션이라 판정과 원장이 어긋나지 않는다. 되돌릴 CHARGE가
+ * 없으면(벌금 방식 없음, 면제였던 날) 원장은 그대로다 (R10, S20 만들 것 10).</li>
  * <li>정정은 커밋된 뒤 지표 {@code studybot.judgment.corrected{source,from,to}}로 센다 (10.1 판정 정정률).</li>
  * </ul>
  */
@@ -36,6 +39,8 @@ class LateSolveRejudger implements LateSolveRejudgment {
 	static final String CORRECTED_METRIC = "studybot.judgment.corrected";
 
 	private final MemberDayJudgments memberDays;
+
+	private final PenaltyLedger ledger;
 
 	private final MeterRegistry meterRegistry;
 
@@ -53,6 +58,9 @@ class LateSolveRejudger implements LateSolveRejudgment {
 			throw new IllegalStateException("잠근 멤버 일의 판정 결과를 고치지 못했어요: " + day.memberDayId());
 		}
 		JudgmentResult from = state.result();
+		if (from == JudgmentResult.FAIL && corrected == JudgmentResult.SUCCESS) {
+			this.ledger.reverseForLateSolve(day.memberDayId());
+		}
 		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
 			@Override
 			public void afterCommit() {

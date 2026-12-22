@@ -95,6 +95,34 @@ public interface MemberDayRepository extends JpaRepository<MemberDay, Long> {
 			@Param("resultSource") String resultSource);
 
 	/**
+	 * 한 곳이 실패로 정한 멤버 일을 ID 순서로 읽는다 (P1 기간 원장 백필, S20). 판정에 쓴 규칙과 기수가 남은 행만이다 (판정이 늘 채운다). 잠그지
+	 * 않는다.
+	 */
+	@Query(value = """
+			select id as "id", study_id as "studyId", user_id as "userId", season_id as "seasonId", rule_id as "ruleId"
+			from studybot.member_days
+			where result = 'FAIL' and result_source = :resultSource and season_id is not null and rule_id is not null
+				and id > :afterId
+			order by id
+			limit :limit
+			""", nativeQuery = true)
+	List<FailedDay> findFailures(@Param("resultSource") String resultSource, @Param("afterId") long afterId,
+			@Param("limit") int limit);
+
+	/** 멤버 일 행을 잠그고 아직 그곳이 정한 실패인지 본다 (S20 백필). 행이 없으면 빈 값이다. */
+	@Query(value = """
+			select coalesce(result = 'FAIL' and result_source = :resultSource, false)
+			from studybot.member_days
+			where id = :id
+			for update
+			""", nativeQuery = true)
+	Optional<Boolean> lockFailure(@Param("id") long id, @Param("resultSource") String resultSource);
+
+	/** 멤버 일들의 스터디 일 (원장 줄이 가리키는 날, S20). */
+	@Query("select m.id as id, m.studyDay as studyDay from MemberDay m where m.id in :ids")
+	List<MemberDayDate> findStudyDays(@Param("ids") Collection<Long> ids);
+
+	/**
 	 * 센 수를 그 날의 {@code study_day_solves} 행 수로 다시 센다 (S09 만들 것 4). 낙관적 잠금 값도 올린다. 행을 잠근 뒤에 부른다.
 	 *
 	 * @return 고친 행 수
@@ -211,6 +239,30 @@ public interface MemberDayRepository extends JpaRepository<MemberDay, Long> {
 			""", nativeQuery = true)
 	List<UserCount> countFailuresByUser(@Param("studyId") long studyId, @Param("fromDay") LocalDate fromDay,
 			@Param("toDay") LocalDate toDay);
+
+	/** 실패로 판정된 멤버 일 ({@link #findFailures}). */
+	interface FailedDay {
+
+		long getId();
+
+		long getStudyId();
+
+		long getUserId();
+
+		long getSeasonId();
+
+		long getRuleId();
+
+	}
+
+	/** 멤버 일의 스터디 일 ({@link #findStudyDays}). */
+	interface MemberDayDate {
+
+		long getId();
+
+		LocalDate getStudyDay();
+
+	}
 
 	/** 사용자마다 센 수. */
 	interface UserCount {

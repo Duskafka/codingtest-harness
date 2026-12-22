@@ -30,6 +30,26 @@ public interface MembershipRepository extends JpaRepository<Membership, Long> {
 	@Query("select m.userId from Membership m where m.studyId = :studyId and m.leftAt is null order by m.id")
 	List<Long> findActiveUserIds(@Param("studyId") long studyId);
 
+	/** 스터디의 멤버였던 적이 있는 사람마다 한 줄. 지금 멤버가 먼저, 그다음 처음 멤버십 ID 순서 (원장, S20). */
+	@Query(value = """
+			select user_id as "userId", bool_or(left_at is null) as "active"
+			from studybot.memberships
+			where study_id = :studyId
+			group by user_id
+			order by bool_or(left_at is null) desc, min(id)
+			""", nativeQuery = true)
+	List<MemberEver> findMembersEver(@Param("studyId") long studyId);
+
+	/** 스터디의 멤버였던 적이 있는 사람. */
+	interface MemberEver {
+
+		long getUserId();
+
+		/** 지금 멤버인지. */
+		boolean getActive();
+
+	}
+
 	/** 스터디의 탈퇴하지 않은 멤버 수 (정원 검사, 5.1). */
 	long countByStudyIdAndLeftAtIsNull(long studyId);
 

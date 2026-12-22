@@ -43,7 +43,8 @@ final class ModuleRules {
 			Map.entry("progress", Set.of("study", "common", "auth")),
 			// judgment → study: 4.2에 더한 화살표 (사람이 정함 2026-11-25, PR #22, 알려진 충돌 11번). S12 판정 배치가 쓴다
 			Map.entry("judgment", Set.of("progress", "study", "ledger", "common", "auth")),
-			Map.entry("ledger", Set.of("common", "auth")),
+			// ledger → study: 4.2에 더한 화살표 (사람이 정함 2026-12-17, PR #100). S20 원장 API의 멤버·방장 확인과 잔액의 벌금 방식이 쓴다
+			Map.entry("ledger", Set.of("study", "common", "auth")),
 			Map.entry("appeal", Set.of("judgment", "common", "auth")),
 			Map.entry("notification", Set.of("progress", "study", "common", "auth")),
 			Map.entry("discord", Set.of("progress", "notification", "common", "auth")));
