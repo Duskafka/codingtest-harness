@@ -9,7 +9,7 @@
 - 기존 테스트: `DeployDbRolesIntegrationTest` 권한 기대값을 원장만 예외로(위 승인), `ModuleRules`에 ledger → study(PR #100)
 - 다음: PR 검토·병합(사람) → 배포한 뒤 `deploy/README.md` 'S20 배포 뒤 한 번: 원장 백필'(사람) → 결정 016과 스펙 변경 제안을 받아들이면 docs PR → S21
 - 막힌 것: 없음. PR 열린 질문 1(계정을 삭제한 사람에 대한 원장 메모)은 사람이 정해야 함
-- PR: #
+- PR: #115
 
 ## 2026-12-21 S19 PR #103 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
 - 한 일: #103 스펙 변경 제안 1~8 반영. data-model 4.3에 `webhook_redeliveries`·`webhook_recovery_checkpoint` 행과 '웹훅 누락 복구 테이블' 절(V14 주석대로 상태 뜻·CHECK), 5.14 처리 순서 1 세부(볼 범위, 고르기, GUID당 3번·`GAVE_UP`, 워커가 재전송을 알아보는 규칙, 손 재전송, inbox에 있는 GUID)와 그림의 볼 범위, 5.3 '`commits` 목록은 잘릴 수 있어요' 세부(준비 단계, 조건, 250개·3000개, 거절과 일시 장애, 준비·처리 연결 대조)와 P2 그림의 준비 단계, metrics 10.2 지표 이름, external-systems GitHub 줄(App JWT, 같은 GUID, compare·커밋 조회), R3 '복구 작업이 요청한 뒤에 받은 재전송', S19 수용 기준 10, infra 9.9·S24 만들 것 3·수용 기준·읽을 문서에 `GAVE_UP` 운영 채널 알림. R3를 좁힌 데 맞춰 5.14·5.3·5.17·data-model의 '재전송으로 받은 풀이' 문구도 '복구 작업이 요청한 뒤에 받은 재전송'으로, references에 [S62]~[S64](같은 GUID, 전달 헤더, 커밋 API)와 glossary 번호 범위. 전체 기록이 16개가 되어 가장 오래된 전체 기록(#82)을 #103 브랜치와 같은 한 줄로 줄임
