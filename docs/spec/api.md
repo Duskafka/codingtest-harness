@@ -141,7 +141,7 @@
     - 200과 `{type, studyId, studyDay, periodStart, periodEnd, title, summary, notice, url, text, counts: {done, remaining, exempt}}`예요.
         - `today`는 `periodStart`·`periodEnd`가 `null`이고, `weekly`는 `studyDay`·`counts`가 `null`이에요. `periodStart`·`periodEnd`는 그 주의 월요일과 일요일이에요.
         - `notice`는 "서비스는 돈을 받거나 보내지 않아요"예요. `weekly`에는 늘 있고, `today`에는 벌금 금액을 넣었을 때만 있어요. 없으면 `null`이에요.
-        - `title`·`summary`·`text`는 5.9 '카드 예시' 문구예요. `text`는 '텍스트 복사'용이고 제목, 요약, `notice`(있을 때), 링크를 한 줄씩 써요.
+        - `title`·`summary`·`text`는 5.9 '카드 예시'·'벌금 금액을 켰을 때'·'주간 정산 카드'의 문구예요. `text`는 '텍스트 복사'용이고 제목, 요약, `notice`(있을 때), 링크를 한 줄씩 써요.
         - `url`은 오늘 현황 화면(`weekly`는 정산 화면)의 절대 주소예요(운영 도메인, 9.6 `STUDYBOT_PUBLIC_BASE_URL`).
         - `counts`는 판정 대상인 멤버를 상태별로 센 수예요. 지금 탈퇴한 멤버는 빼요 (사람이 정함, 2026-11-28).
         - 벌금 금액은 넣지 않아요 (사람이 정함, 2026-11-28). P2에서 규칙 항목 '공유 카드 벌금 금액 표시'(R1)를 켠 스터디만 넣어요 (사람이 정함 2026-12-17, PR #100). 넣는 문구는 5.9예요.
@@ -168,7 +168,7 @@
 - **정산 (`GET /api/studies/{id}/settlements?period=&page=&size=`, 5.11, S21):** S21 PR #117에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함 2026-12-22, PR #117 스펙 변경 제안 1).
     - 멤버만이에요. 멤버가 아니면 404예요. 원장처럼 모든 멤버가 모두의 금액을 봐요. `period`는 `WEEK`나 `SEASON`이고, 없거나 다르면 400이에요. `page`는 0부터(기본 0), `size`는 기본 20·최대 50이고 범위 밖이면 400이에요.
     - 200과 `{studyId, period, settlements}`예요. `settlements`는 Spring `PagedModel`이고, `content[]`는 최근 것부터 `{periodStart, periodEnd, createdAt, previousPeriodStart, seasonSeq, members[]}`예요. 값의 뜻은 data-model '정산 테이블'과 같아요.
-        - `members[]`: `{userId, login, active, deleted, amountOwed, amountRefundable, change}`. 만든 때의 멤버와, 그때 나가 있었지만 원장 줄이 있는 사람이에요. 음수도 그대로 줘요.
+        - `members[]`: `{userId, login, active, deleted, amountOwed, amountRefundable, change}`. 만든 때의 멤버와, 그때 나가 있었지만 원장 줄(기수 정산은 그 기수의 줄)이 있는 사람이에요. 음수도 그대로 줘요.
         - 금액은 저장한 스냅샷 그대로이고, `login`·`active`·`deleted`는 조회하는 때의 값이에요.
         - `change`는 `{owed, refundable, charged, reversed, paid, deposited, refunded}`이고 줄었으면 음수예요. 기수 정산은 `null`이에요.
         - 스냅샷의 기수마다의 합(`seasons[]`)은 응답에 넣지 않아요.

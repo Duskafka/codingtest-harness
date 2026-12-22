@@ -56,9 +56,9 @@
 
 - **단계와 순서:** `AccountDeletionPhase`는 `MEMBERSHIPS`(study) → `STUDY_DAYS`(progress) → `SOLVES`(verification) → `NOTIFICATIONS`(notification) → `GITHUB`(github)예요. 기동할 때 단계마다 참여자가 정확히 하나인지 확인해요 (`GithubEventHandlers.requireAllEvents`와 같은 방식).
 - **잠금:** 서비스는 처음에 사용자 행을 네이티브 `FOR UPDATE`로 잠가요. Hibernate의 `PESSIMISTIC_WRITE`는 PostgreSQL에서 `FOR NO KEY UPDATE`라서 `FOR KEY SHARE`와 부딪히지 않아요.
-    - 이 사용자의 데이터를 새로 남기는 쓰기는 먼저 같은 사용자 행을 `FOR KEY SHARE`(+ `deleted_at IS NULL`)로 확인해요 (`UserDirectory#holdActive`·`requireActive`). 삭제와 겹치면 삭제가 끝난 뒤 멈추거나(push 무시, 설치 잇지 않음, 위임 400, 나머지 401), 먼저 커밋돼 삭제가 함께 지워요.
+    - 이 사용자의 데이터를 새로 남기는 쓰기는 먼저 같은 사용자 행을 `FOR KEY SHARE`(+ `deleted_at IS NULL`)로 확인해요 (`UserDirectory#holdActive`·`requireActive`). 삭제와 겹치면 삭제가 끝난 뒤 멈추거나(push 무시, 설치 잇지 않음, 위임 400, 주간 정산은 아래, 나머지 401), 먼저 커밋돼 삭제가 함께 지워요.
     - 대상 경로: push 처리, 설치 연결(created 웹훅·로그인 뒤 잇기), 방장 위임(새 방장), 초대 수락, 수동 인증, 푸시 구독 등록, 레포 연결, 스터디 만들기 (S15 후속 PR #40에서 넓힘, CodeRabbit PR #39 리뷰 3·5, PR #39 열린 질문 6), 주간 정산(방장, S21).
-    - 주간 정산: 방장에게 보내는 알림 행의 FK가 방장의 사용자 행을 잡아요. 그래서 정산을 만들 때 방장의 사용자 행을 스터디 행보다 먼저 잡아요 (`SettlementWeeks#lockDue`). 그사이 방장이 바뀌었으면 이번에는 만들지 않고 다음 실행이 만들어요 (S21 PR #117 스펙 변경 제안 8, 사람이 스펙 반영을 정함 2026-12-22).
+    - 주간 정산: 방장에게 보내는 알림 행의 FK가 방장의 사용자 행을 잡아요. 그래서 정산을 만들 때 방장의 사용자 행을 스터디 행보다 먼저 잡아요 (`SettlementWeeks#lockDue`). 그사이 방장이 바뀌었으면 이번에는 만들지 않고 다음 실행이 만들어요. 방장의 계정 삭제가 먼저 끝나 스터디가 닫혔으면(`CLOSED`) 만들지 않아요 (S21 PR #117 스펙 변경 제안 8, 사람이 스펙 반영을 정함 2026-12-22).
     - 앞선 쓰기로 방장이 된 경우: 위임이 삭제보다 먼저 커밋되면 새 방장은 옛 방장(멤버로 남음)이 있는 스터디의 방장이 돼요. 그 뒤 도는 계정 삭제는 study 단계의 방장 확인에서 409로 거절돼 전체가 되돌아가고, 앞서 커밋된 위임은 남아요. 먼저 커밋된 스터디 만들기는 만든 사람 혼자인 스터디라, '결정'의 혼자 남은 방장 예외대로 그 스터디에서도 탈퇴하고(스터디는 `CLOSED`) 삭제돼요 (CodeRabbit PR #40 리뷰, 예외는 S15 후속 코드 PR에서 구현).
     - 순서 원칙: 위 대상 경로는 사용자 행을 다른 행(스터디·설치·멤버 일)보다 먼저 잡아요. 계정 삭제와 순서가 같아 교착하지 않아요. 위임처럼 거절할 때는 권한 확인 뒤에 거절해요(T19).
     - 알려진 예외: 면제권 사용(멤버십 `FOR UPDATE` → 멤버 일 INSERT의 FK가 사용자 행)은 아직 이 순서를 따르지 않아, 같은 사람이 면제권을 쓰는 순간 자기 계정을 지우면 교착할 수 있어요 (PR #40 '그 밖에 발견한 것').

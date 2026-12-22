@@ -3,9 +3,9 @@
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
 ## 2026-12-22 S21 PR #117 스펙 변경 제안 1~8 반영 (docs PR, 단계 진행 아님)
-- 한 일: #117 스펙 변경 제안 1~8 반영. api.md 4.4 '정산'과 공유 카드 `weekly`(`periodStart`·`periodEnd`·`notice`, 404 `WEEKLY_SETTLEMENT_NOT_FOUND`), 규칙 항목 `showFineAmount`, data-model '정산 테이블'(스냅샷 JSON)과 `show_fine_amount`, 5.8 `WEEKLY_SETTLEMENT`(받는 곳·키·만료·방장 대신 푸시), 5.9 '벌금 금액을 켰을 때'·'주간 정산 카드', 5.11 '정산 스냅샷', R1, architecture 4.2 예외(기수 스냅샷은 확정과 같은 트랜잭션), 결정 011 '잠금'에 주간 정산. 제안 밖으로 `processes/README.md`의 5.8·5.9 줄에 S21
-- 상태: 문서만 바꿈(빌드 확인 안 함, CI가 돎). 새 문장은 master의 코드(V16·V17, `SettlementSnapshot`, `SettlementWeeks`, `WeeklySettlementWriter`, `Cards`, `ShareCards`, `DiscordSender`, `StudySeasons`)와 대조함. Mermaid 그림은 바꾸지 않음
-- 사람이 정한 것 (2026-12-22, 지시 "정할 것들 선택지와 장단점 비교해서 가져오면 내가 선택할게" 뒤 선택창): 스펙 변경 제안 "병합 뒤 8개 모두". 같은 날 승인한 계획에 이 브랜치의 push와 PR 열기가 들어 있음
+- 한 일: #117 스펙 변경 제안 1~8 반영. api.md 4.4 '정산'과 공유 카드 `weekly`(`periodStart`·`periodEnd`·`notice`, 404 `WEEKLY_SETTLEMENT_NOT_FOUND`), 규칙 항목 `showFineAmount`, data-model '정산 테이블'(스냅샷 JSON)과 `show_fine_amount`, 5.8 `WEEKLY_SETTLEMENT`(받는 곳·키·만료·방장 대신 푸시), 5.9 '벌금 금액을 켰을 때'·'주간 정산 카드', 5.11 '정산 스냅샷', R1, architecture 4.2 예외(기수 스냅샷은 확정과 같은 트랜잭션), 결정 011 '잠금'에 주간 정산. 제안 밖으로 `processes/README.md`의 5.8·5.9 줄에 S21, 5.9 '지금 탈퇴한 멤버' 문장의 '카드'를 '현황 카드'로(주간 카드는 따로 적음)
+- 상태: 문서만 바꿈(빌드 확인 안 함, CI가 돎). 새 문장은 master의 코드(V16·V17, `SettlementSnapshot`, `SettlementWeeks`, `WeeklySettlementWriter`, `Cards`, `ShareCards`, `DiscordSender`, `StudySeasons`)와 대조함. Mermaid 그림은 바꾸지 않음. spec-reviewer '수정 필요'(중간 1, 낮음 10) 모두 반영: 제안에 없던 '활성 스터디만 만듦'은 빼고 PR 열린 질문으로, 나머지는 문구와 근거
+- 사람이 정한 것 (2026-12-22, 지시 "정할 것들 선택지와 장단점 비교해서 가져오면 내가 선택할게" 뒤 선택창): 스펙 변경 제안 "병합 뒤 8개 모두". push와 PR 열기는 같은 날 승인하신 계획의 "이 계획을 승인하시면 이 브랜치의 push와 PR 열기까지 허락하신 것으로 볼게요"
 - 다음: 이 PR 검토·병합(사람), S21 배포 뒤 H-14(사람) → 새 세션에서 S22
 - 막힌 것: 없음
 - PR: (열면 적음)
@@ -160,13 +160,7 @@
 - PR: #94
 
 ## 2026-12-13 S16 후속: 현황 멤버의 active와 방장 넘기기 후보 (fix PR, 단계 진행 아님)
-- 한 일: 오늘 현황·그날 상세 `members[]`에 `active`(날과 상관없이 지금 멤버인지, api.md 4.4)를 내보냄. 오늘은 `RosterMember.active` 그대로(쿼리 더하지 않음), 지난 날은 `StudyAccess.activeMemberIds`(`findActiveUserIds`) 한 번. 마감 전 알림·디스코드 카드가 쓰는 `RosterMember.active`의 뜻은 그대로. `openapi.json` 갱신. 화면 9 멤버 목록과 넘길 사람을 `active`로 거름. 400이면 그때 캐시에 있던 명단이 그대로인 동안만 그 사람을 빼고, 명단을 새로 받으면 `active`가 정함(다시 가입하면 다시 보임, #85 CodeRabbit 지적. 같은 내용이면 structural sharing으로 참조가 같아 계속 뺌)
-- 상태: 빌드 통과(1030개, 새 3개는 구현 전 실패 확인). 프론트 테스트 262개(새 4개, 구현 전 실패 확인)·lint·typecheck·build 통과, 넘기기 테스트 10번 되풀이 통과. 기존 테스트 기대값은 그대로(`dayMember` 기본값에 `active: true`만 더함). Playwright 6개 확인(나간 멤버 숨김, 400 → 나감 → 다시 가입, 휴대폰·어두운 모드). spec-reviewer '수정 필요'(PR 본문 주장, 다시 받기 전에 다시 가입하면 계속 숨는 경합) → 제외 목록을 그때 명단에 묶는 방식으로 바꾸고 테스트를 더함 → 2차 '수정 필요'(PR 본문만: 400 뒤 다시 받기 전에 같은 날 다시 가입하고 다른 변화가 없으면 내용이 같아 계속 숨음) → PR '남는 경우'에 적고 테스트 이름을 '내용이 바뀐 명단'으로 좁힘. 코드는 기존 400 테스트 기대값과 부딪혀 그대로 둠(PR '꼭 봐 주세요')
-- 리뷰 반영 (CodeRabbit 1개, 사람 지시 "리뷰 완료됐어 반영해봐" 2026-12-13 뒤 계획 승인, 테스트 먼저): 400 제외를 명단 참조 대신 오늘 현황의 성공한 받기 횟수(`dataUpdateCount`, `useSyncExternalStore`로 쿼리 캐시에서 읽음)에 묶음. 400 뒤 받기가 한 번이라도 성공하면 `active`가 정해, 같은 날 다시 가입하고 다른 변화가 없어도 다시 보임. 받기가 실패하면 계속 뺌. 이 PR의 4번째 테스트를 같은 내용으로 넓힘(리뷰 전 구현에서 실패 확인), 가드 테스트 1개 더함(다시 받기 실패면 계속 뺌, 전에도 통과). 기존 400 테스트는 단언을 그대로 두고 다시 받는 응답에서 나간 그 사람만 `active` 거짓으로 바꿈(새 계약대로의 '이미 나갔음', PR 판단 기록 '꼭 봐 주세요'). 프론트 263개·lint·typecheck·build, 넘기기 10번 되풀이, `./gradlew build` 통과, Playwright 7개(같은 내용으로 다시 가입) 확인. spec-reviewer 3차 '수정 필요'(PR 본문 문구 두 곳, 답글 없음) → 고침. 스레드에 반영 커밋을 들어 답함(줄이 바뀌어 CodeRabbit 쪽에서 이미 해결됨)
-- 사람이 정한 것 (2026-12-13, 지시 "다음 단계 진행해" 뒤 계획 승인): 인계 기록의 '다음'대로 이 fix PR. 제외 목록 처리는 승인한 계획(다시 받은 명단이 나갔다고 알려 준 뒤 `active`를 따름)에서 spec-reviewer 지적으로 바꿈(에이전트 판단, PR 판단 기록). 따르는 스펙은 #85 제안 1 "(가) active 필드", #86 열린 질문 1 "(나) 늘 지금 멤버인지"
-- 다음: PR 검토·병합(사람) → 새 세션 S16 묶음 6: 화면 10 알림 설정(푸시 허용, iOS 홈 화면 안내, 기기 안 테스트 알림) + 서비스 워커·매니페스트·아이콘·알림 권한(만들 것 3·4, `check-dist.mjs` 허용 목록, `sw.js`·`index.html` 캐시 안 함 수용 기준) → 카카오 공유(H-06)
-- 막힌 것: 없음. 참고: 워커가 바뀐 뒤 dockerd가 "failed to save containerd pid to disk: process with PID 460 is still running"이나 "timeout waiting for containerd to start"(로그에 'containerd is still running pid=…')로 뜨지 않으면, 그 PID가 없는 것을 확인하고 `/var/run/docker/containerd/containerd.pid`만 지운 뒤 `CLAUDE_CODE_REMOTE=true bash scripts/cloud-session-setup.sh`
-- PR: #88
+- 요약: 오늘 현황·그날 상세 `members[]`에 `active`(지금 멤버인지, api.md 4.4)를 내보내고, 화면 9 멤버 목록과 방장 넘기기 후보가 이 값을 따름. 넘기기가 400이면 그 사람을 후보에서 빼고, 명단을 다시 받는 데 성공하면 `active`가 정함(CodeRabbit 지적 반영). 빌드 1030개·프론트 262개 통과. 사람이 정함: 2026-12-13 지시 "다음 단계 진행해" 뒤 계획 승인, 지시 "리뷰 완료됐어 반영해봐". PR #88
 
 ## 2026-12-13 S16 PR #86 열린 질문 결정 반영 (docs PR, 단계 진행 아님)
 - 요약: PR #86이 열린 질문 두 개를 정하지 않은 채 병합돼, 사람이 정한 것을 반영(api.md 4.4 '현황 멤버가 지금 멤버인지'를 그날 상세까지 넓힘, 규칙 변경의 `rule` ID 유지는 적지 않음). 문서만. 사람이 정함: 2026-12-13 지시 "열린 질문을 안 정래버렸어. 선택지와 장단점읗 비교해서 가져오면 내가 선택할게" 뒤 세션 선택지(모두 Recommended): 1 "(나) 늘 지금 멤버인지", 2 "(가) 적지 않음". PR #87
