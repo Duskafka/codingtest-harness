@@ -65,13 +65,14 @@ final class StudyResponses {
 	 */
 	record RuleResponse(long id, LocalDate effectiveFrom, int dailyGoal, @JsonFormat(pattern = "HH:mm") LocalTime dayBoundary,
 			int graceMinutes, List<DayOfWeek> restDays, PenaltyType penaltyType, int fineAmount,
-			int exemptionsPerSeason, int reminderOffsetMinutes, SelfReportMode selfReportMode, int seasonLengthDays) {
+			int exemptionsPerSeason, int reminderOffsetMinutes, SelfReportMode selfReportMode, int seasonLengthDays,
+			boolean showFineAmount) {
 
 		static RuleResponse from(StudyRule rule) {
 			return new RuleResponse(rule.getId(), rule.getEffectiveFrom(), rule.getDailyGoal(), rule.getDayBoundary(),
 					rule.getGraceMinutes(), List.copyOf(rule.restDays()), rule.getPenaltyType(), rule.getFineAmount(),
 					rule.getExemptionsPerSeason(), rule.getReminderOffsetMinutes(), rule.getSelfReportMode(),
-					rule.getSeasonLengthDays());
+					rule.getSeasonLengthDays(), rule.isShowFineAmount());
 		}
 
 	}

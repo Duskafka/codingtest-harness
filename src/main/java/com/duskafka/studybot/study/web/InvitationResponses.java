@@ -67,12 +67,13 @@ final class InvitationResponses {
 	/** 규칙 요약. 알림 시각(reminderOffsetMinutes)과 적용 시작일은 뺐다. */
 	record RulePreview(int dailyGoal, @JsonFormat(pattern = "HH:mm") LocalTime dayBoundary, int graceMinutes,
 			List<DayOfWeek> restDays, PenaltyType penaltyType, int fineAmount, int exemptionsPerSeason,
-			SelfReportMode selfReportMode, int seasonLengthDays) {
+			SelfReportMode selfReportMode, int seasonLengthDays, boolean showFineAmount) {
 
 		static RulePreview from(StudyRule rule) {
 			return new RulePreview(rule.getDailyGoal(), rule.getDayBoundary(), rule.getGraceMinutes(),
 					List.copyOf(rule.restDays()), rule.getPenaltyType(), rule.getFineAmount(),
-					rule.getExemptionsPerSeason(), rule.getSelfReportMode(), rule.getSeasonLengthDays());
+					rule.getExemptionsPerSeason(), rule.getSelfReportMode(), rule.getSeasonLengthDays(),
+					rule.isShowFineAmount());
 		}
 
 	}
