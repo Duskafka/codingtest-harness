@@ -231,6 +231,26 @@ class LedgerChargeIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("S20: 확정 전에 성공으로 정정된 날은 그 뒤 기수의 정산이 확정됐어도 배포 문서의 SQL이 벌금을 되돌린다")
+	void missedReversalsAreFilledAfterTheSeasonSettled() throws IOException {
+		LedgerStudy study = ledger.study("s20-rollback-settled", "FINE", 1300);
+		judgeNov20(study);
+		Entry charge = ledger.entries(study.studyId(), study.memberId()).getFirst();
+		jdbc.sql("update studybot.member_days set result = 'SUCCESS', result_source = 'LATE_SOLVE' where id = :id")
+			.param("id", charge.memberDayId())
+			.update();
+		jdbc.sql("update studybot.seasons set status = 'CLOSED', settling_started_at = :at where id = :id")
+			.param("at", Timestamp.from(JUDGE_NOV_20))
+			.param("id", study.seasonId())
+			.update();
+
+		jdbc.sql(Files.readString(Path.of("deploy", "db", "ledger-fill-reversals.sql"))).update();
+
+		assertThat(ledger.entries(study.studyId(), study.memberId())).extracting(Entry::type, Entry::amount)
+			.containsExactly(tuple("CHARGE", 1300), tuple("REVERSAL", 1300));
+	}
+
+	@Test
 	@DisplayName("S20: 늦게 처리한 풀이로 실패가 성공이 되면 그 CHARGE와 같은 금액의 REVERSAL이 하나 생기고, 다시 처리해도 늘지 않는다")
 	void lateSolveReversesTheCharge() {
 		LedgerStudy study = ledger.study("s20-reversal", "FINE", 1300);

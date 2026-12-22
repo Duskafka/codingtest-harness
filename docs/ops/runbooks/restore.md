@@ -68,7 +68,7 @@ docker run --rm --network restore-practice -e PGPASSWORD=practice -v "$REPO/depl
 스키마 항목은 `schema.sql`이 이미 만들었으니 목록에서 빼고, **마이그레이션 계정으로** 복원해요. 그래야 테이블 소유자가 운영과 같고 앱·백업 계정 권한이 기본 권한으로 붙어요.
 
 ```bash
-docker run --rm -v "$DUMP:/r.dump:ro" postgres:17 sh -c '
+docker run --rm -it -v "$DUMP:/r.dump:ro" postgres:17 sh -c '
   pg_restore --list /r.dump | grep -v " SCHEMA - studybot " > /tmp/restore.list &&
   pg_restore --use-list=/tmp/restore.list --no-owner --no-privileges --exit-on-error \
     -d "<접속 주소, user=studybot_migrator…>" /r.dump'
@@ -81,11 +81,18 @@ docker run --rm -v "$DUMP:/r.dump:ro" postgres:17 sh -c '
 앱 계정은 원장(`penalty_ledger`)을 고치거나 지울 수 없어야 해요 (infra.md 9.4, S20). 계정 삭제가 메모를 지울 때 쓰는 메모 열의 UPDATE만 예외예요. 평소에는 마이그레이션 V15가 권한을 회수하는데, 복원하면 테이블이 새로 만들어져 기본 권한(UPDATE·DELETE 포함)이 다시 붙고 V15는 다시 돌지 않아요. 그래서 **앱을 띄우기 전에** 마이그레이션 계정으로 한 번 더 회수해요. 여러 번 돌려도 돼요.
 
 ```bash
-docker run --rm -v "$REPO/deploy/db:/db:ro" postgres:17 \
+docker run --rm -it -v "$REPO/deploy/db:/db:ro" postgres:17 \
   psql "<접속 주소, user=studybot_migrator…>" -v ON_ERROR_STOP=1 -f /db/ledger-revoke.sql
 ```
 
-`원장 테이블이 없어요`라는 NOTICE가 나오면 V15보다 오래된 백업이에요. 여기서 회수할 것은 없어요. 앱이 뜰 때 V15가 테이블을 만들며 회수해요. 다만 그 테이블은 비어 있으니 5번 뒤 원장 백필을 꼭 해요.
+`원장 테이블이 없어요`라는 NOTICE가 나오면 V15보다 오래된 백업이에요. 여기서 회수할 것은 없어요. 앱이 뜰 때 V15가 테이블을 만들며 회수해요. 다만 그 테이블은 비어 있으니 5번 뒤 원장 백필을 꼭 해요. 아래 메모 지우기는 건너뛰어요.
+
+이어서 **앱을 띄우기 전에** 계정을 삭제한 사람의 원장 메모를 지워요. S20 이전 버전으로 롤백한 동안 삭제한 계정은 메모가 남아 있고, 그때 만든 백업을 복원하면 다시 멤버에게 보여요. 어느 백업인지 모르면 그냥 돌려요. 여러 번 돌려도 돼요.
+
+```bash
+docker run --rm -it -v "$REPO/deploy/db:/db:ro" postgres:17 \
+  psql "<접속 주소, user=studybot_migrator…>" -v ON_ERROR_STOP=1 -f /db/ledger-erase-memos.sql
+```
 
 ### 5. 운영: 앱 다시 띄우기
 

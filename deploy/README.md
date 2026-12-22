@@ -201,18 +201,22 @@ S20(원장)을 배포하기 전의 실패는 원장에 없어요. 배포가 성�
 
 백업을 복원한 뒤에도 이 절을 다시 해요. S20 배포 전이나 백필 전에 만든 백업에는 실패의 벌금이 없어요 (`docs/ops/runbooks/restore.md` 5번).
 
-S20 이전 버전으로 롤백했다가 다시 올렸어도 이 절을 다시 해요. 옛 버전은 원장을 모르니, 그동안의 실패는 백필이 옮겨요. 그동안 늦게 처리한 풀이로 성공이 된 날은 벌금이 되돌려지지 않아 `charge_without_fail`에 남아요. 그때는 마이그레이션 계정으로 빠진 되돌림을 채우고 확인 쿼리를 다시 봐요. 여러 번 돌려도 한 번만 되돌려요. 그래도 0이 아니면 개발자에게 알려요.
+S20 이전 버전으로 롤백했다가 다시 올렸어도 이 절을 다시 해요. 옛 버전은 원장을 모르니, 그동안의 실패는 백필이 옮겨요. 그동안 늦게 처리한 풀이로 성공이 된 날은 벌금이 되돌려지지 않아 `charge_without_fail`에 남아요. 그때는 마이그레이션 계정으로 빠진 되돌림을 채우고 확인 쿼리를 다시 봐요. 여러 번 돌려도 한 번만 되돌려요. 그래도 0이 아니면 개발자에게 알려요. 서버에서 돌리고, 비밀번호는 psql이 물어봐요. 두 SQL 파일이 서버에 없으면 위 '서버 파일 바꾸기'대로 레포부터 받아요.
 
 ```bash
-docker run --rm -v "$REPO/deploy/db:/db:ro" postgres:17 \
-  psql "<접속 주소, user=studybot_migrator…>" -v ON_ERROR_STOP=1 -f /db/ledger-fill-reversals.sql
+sudo docker run --rm -it -v /opt/studybot/repo/deploy/db:/db:ro \
+  -v /etc/studybot/secrets/supabase-ca.crt:/ca.crt:ro postgres:17 \
+  psql "host=<Session pooler 호스트> port=5432 dbname=postgres user=studybot_migrator.<프로젝트 ref> sslmode=verify-full sslrootcert=/ca.crt" \
+  -v ON_ERROR_STOP=1 -f /db/ledger-fill-reversals.sql
 ```
 
-옛 버전은 계정을 삭제할 때 원장 메모도 지우지 않아요. 롤백했다가 다시 올렸으면 확인 쿼리의 값과 상관없이 한 번 돌려요. 여러 번 돌려도 돼요.
+옛 버전은 계정을 삭제할 때 원장 메모도 지우지 않아요. 확인 쿼리의 값과 상관없이, 다시 올리기 직전에 한 번 돌려 남은 메모가 화면에 보이지 않게 하고, 올린 뒤 한 번 더 돌려요(그 사이에 삭제한 계정). 여러 번 돌려도 돼요.
 
 ```bash
-docker run --rm -v "$REPO/deploy/db:/db:ro" postgres:17 \
-  psql "<접속 주소, user=studybot_migrator…>" -v ON_ERROR_STOP=1 -f /db/ledger-erase-memos.sql
+sudo docker run --rm -it -v /opt/studybot/repo/deploy/db:/db:ro \
+  -v /etc/studybot/secrets/supabase-ca.crt:/ca.crt:ro postgres:17 \
+  psql "host=<Session pooler 호스트> port=5432 dbname=postgres user=studybot_migrator.<프로젝트 ref> sslmode=verify-full sslrootcert=/ca.crt" \
+  -v ON_ERROR_STOP=1 -f /db/ledger-erase-memos.sql
 ```
 
 ## 수동 롤백

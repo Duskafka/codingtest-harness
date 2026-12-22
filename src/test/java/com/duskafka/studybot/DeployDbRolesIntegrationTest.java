@@ -71,7 +71,9 @@ class DeployDbRolesIntegrationTest {
 		.withCopyFileToContainer(MountableFile.forHostPath(Path.of("deploy", "db", "roles.sql")), "/deploy-db/roles.sql")
 		.withCopyFileToContainer(MountableFile.forHostPath(Path.of("deploy", "db", "schema.sql")), "/deploy-db/schema.sql")
 		.withCopyFileToContainer(MountableFile.forHostPath(Path.of("deploy", "db", "ledger-revoke.sql")),
-				"/deploy-db/ledger-revoke.sql");
+				"/deploy-db/ledger-revoke.sql")
+		.withCopyFileToContainer(MountableFile.forHostPath(Path.of("deploy", "db", "ledger-erase-memos.sql")),
+				"/deploy-db/ledger-erase-memos.sql");
 
 	private static ConfigurableApplicationContext application;
 
@@ -272,6 +274,10 @@ class DeployDbRolesIntegrationTest {
 						"ON_ERROR_STOP=1", "-f", "/deploy-db/ledger-revoke.sql");
 				assertThat(revoke.getExitCode()).as("ledger-revoke.sql: %s", revoke.getStderr()).isZero();
 			}
+			// 이어서 계정을 삭제한 사람의 메모를 지운다. 무엇을 지우는지는 LedgerAccountDeletionIntegrationTest가 본다.
+			ExecResult erase = POSTGRES.execInContainer("psql", "-U", MIGRATOR, "-d", RESTORE_DATABASE, "-v",
+					"ON_ERROR_STOP=1", "-f", "/deploy-db/ledger-erase-memos.sql");
+			assertThat(erase.getExitCode()).as("ledger-erase-memos.sql: %s", erase.getStderr()).isZero();
 			assertThat(psqlValue(RESTORE_DATABASE, ledgerMutationPrivilegesQuery())).as("원장에 남은 UPDATE·DELETE 권한")
 				.isEqualTo("0");
 			assertThat(psqlValue(RESTORE_DATABASE, ledgerPrivilegeGapsQuery())).as("메모 열의 UPDATE만 남는다").isEqualTo("0");

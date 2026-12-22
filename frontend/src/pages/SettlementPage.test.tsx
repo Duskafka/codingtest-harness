@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from '../api/client';
 import {
@@ -402,6 +402,50 @@ describe('정산 (화면 11, /studies/{id}/settlement, 사람이 정함 2026-12-
     expect(other).not.toBe(lost);
   });
 
+  it('S20: 화면을 옮긴 사이 늦게 온 앞 요청의 답은, 같은 내용으로 새로 보낸 요청의 키를 지우지 않는다 (CodeRabbit 2차)', async () => {
+    const answers: { resolve: (response: Response) => void; reject: (error: Error) => void }[] = [];
+    const fake = installFakeApi(
+      settlementApi(undefined, ownerStudy, {
+        [RECORD]: () =>
+          new Promise<Response>((resolve, reject) => {
+            answers.push({ resolve, reject });
+          }),
+      }),
+    );
+    const { router } = renderRoute(PATH);
+    const send = async (count: number) => {
+      const form = await openForm();
+      fill(form, { 멤버: '8', '금액 (원)': '1500' });
+      fireEvent.click(form.getByRole('button', { name: '기록하기' }));
+      await waitFor(() => {
+        expect(answers).toHaveLength(count);
+      });
+      return form;
+    };
+
+    await send(1);
+    await act(() => router.navigate('/studies/1'));
+    expect(screen.queryByRole('region', { name: '주고받은 돈 기록' })).toBeNull();
+    await act(() => router.navigate(PATH));
+    const form = await send(2);
+    answers[1]?.resolve(json(payment, 200));
+    await form.findByRole('status');
+
+    await send(3);
+    await act(async () => {
+      answers[0]?.resolve(json(payment, 201));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    answers[2]?.reject(new TypeError('Failed to fetch'));
+    await form.findByRole('alert');
+    await send(4);
+
+    const [late, retried, next, nextRetried] = posts(fake.requests).map((request) => request.headers.get('Idempotency-Key'));
+    expect(retried).toBe(late);
+    expect(next).not.toBe(late);
+    expect(nextRetried).toBe(next);
+  });
+
   it('S20: 이미 다른 내용으로 기록된 키라고 거절되면(409) 이유를 보여 주고 원장을 다시 불러온다. 다시 눌러도 같은 키라 줄이 늘지 않는다', async () => {
     // 답을 못 받은 사이 당사자가 계정을 삭제해 메모가 지워지면, 이미 기록된 줄인데도 서버가 내용이 다르다고 본다
     let recorded = false;
@@ -487,6 +531,34 @@ describe('정산 (화면 11, /studies/{id}/settlement, 사람이 정함 2026-12-
       fireEvent.click(within(item).getByRole('button', { name: '바로잡기' }));
       expect(within(item).queryByText(warning) !== null).toBe(shown);
     }
+  });
+
+  it('S20: 원장을 연 뒤 계정을 삭제한 사람으로 거르면, 거른 답에만 있는 삭제 여부로도 번호와 주의 문구를 보여 준다 (CodeRabbit 2차)', async () => {
+    const gone = '탈퇴한 사용자';
+    installFakeApi({
+      ...settlementApi(),
+      [LEDGER]: (request: Request) =>
+        new URL(request.url).searchParams.get('userId') === '8'
+          ? json(
+              ledger({
+                balances: [ledgerBalance(8, gone, { active: false, deleted: true })],
+                entries: [{ ...payment, login: gone, memo: null }],
+              }),
+            )
+          : json(ledger({ balances, entries })),
+    });
+    renderRoute(PATH);
+    await screen.findByRole('list', { name: '원장 기록' });
+
+    fireEvent.change(screen.getByLabelText('누구의 기록'), { target: { value: '8' } });
+
+    const title = await screen.findByText('탈퇴한 사용자 #8 · 납부');
+    const row = title.closest('li');
+    if (row === null) {
+      throw new Error('원장 줄이 없어요');
+    }
+    fireEvent.click(within(row).getByRole('button', { name: '바로잡기' }));
+    expect(within(row).getByText('계정을 삭제한 사람이에요. 이름 같은 개인정보는 적지 마세요.')).toBeTruthy();
   });
 
   it('S20: 원장 줄이 없는 나간 멤버도 방장이 골라 기록할 수 있다. 잔액에는 보이지 않는다', async () => {

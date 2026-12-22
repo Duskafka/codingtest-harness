@@ -478,7 +478,8 @@ function Entries({ study, balances }: { study: Study; balances: Balance[] }) {
       ) : (
         <ul className="commit-list" aria-labelledby="entries-heading">
           {ledger.data.entries.map((entry) => (
-            <EntryRow key={entry.id} entry={entry} subject={subjectOf(entry, balances)} study={study} />
+            // 거른 답은 위의 잔액보다 나중에 받은 것일 수 있어 삭제 여부는 둘 다에서 찾는다
+            <EntryRow key={entry.id} entry={entry} subject={subjectOf(entry, [...balances, ...ledger.data.balances])} study={study} />
           ))}
         </ul>
       )}

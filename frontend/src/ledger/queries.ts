@@ -86,7 +86,10 @@ export function useRecordEntry(studyId: number, correctedEntryId: number | null 
         body,
       });
       const entry = unwrap(result);
-      keys.delete(content);
+      // 화면을 옮긴 사이 늦게 온 답일 수 있다. 그동안 같은 내용으로 새로 보낸 기록의 키는 지우지 않는다.
+      if (keys.get(content) === key) {
+        keys.delete(content);
+      }
       return { entry, replayed: result.response.status === 200 };
     },
     onSuccess: refresh,
