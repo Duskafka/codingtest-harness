@@ -9,7 +9,7 @@
 - 기존 테스트: 승인된 백엔드 3개. 승인받지 않은 것은 PR에서 요청(프론트 `StudySettingsPage.test.tsx`의 규칙 요청에 새 필수 항목 한 줄, `SeasonRolloverIntegrationTest`의 생성자 인자)
 - 다음: PR 검토·병합(사람, 꼭 봐 주세요: 열·JSON·API 모양, 문구) → 스펙 변경 제안을 받아들이면 docs PR → S22. S20 원장 백필은 S21을 배포하기 전에(백필 전에 만든 정산은 금액이 덜 나옴), 배포 뒤 H-14
 - 막힌 것: 없음 (실제 카카오톡·디스코드 게시 확인은 H-05·H-06 방식으로 사람이)
-- PR: (아래 커밋에서 채움)
+- PR: #117
 
 ## 2026-12-22 S20 PR #115 스펙 변경 제안 1~8 반영 (docs PR, 단계 진행 아님)
 - 한 일: #115 스펙 변경 제안 1~8 반영. api.md 4.4 '원장'(조회·기록 모양, 201·200, `code` 세 개, 한도, 모두가 봄)과 `POST /admin/ledger/backfill`, 5.11 키 표의 `LATE_SOLVE:{CHARGE 줄 ID}`와 '방장 기록', R12 기수마다 계산·따로 합하기, 5.17 'P2 (S20)', product 2.6 `/studies/{id}/settlement`, data-model '원장 테이블'(CHECK, `member_day_id` 인덱스), infra 9.4 메모 열만 UPDATE·복원 뒤 다시 회수, 9.8·5.16·R10의 메모 지우기 예외와 한계. 결정 대장에 확정된 016과 ADR-007 줄
