@@ -17,8 +17,8 @@
 | 5.5 | [스터디 일 배정](5.05-study-day-assignment.md) | P1 | S09 |
 | 5.6 | [수동 인증](5.06-self-report.md) | P1 | S11 |
 | 5.7 | [면제권](5.07-exemption.md) | P1 | S11 |
-| 5.8 | [마감 전 알림](5.08-deadline-reminder.md) | P1 | S13(알림 기반·웹 푸시), S14(디스코드) |
-| 5.9 | [현황 공유: 카카오톡 공유와 디스코드](5.09-share-kakao-discord.md) | P1 | S14(API·디스코드), S16(카카오 SDK 화면) |
+| 5.8 | [마감 전 알림](5.08-deadline-reminder.md) | P1 | S13(알림 기반·웹 푸시), S14(디스코드), S21(주간 정산, P2) |
+| 5.9 | [현황 공유: 카카오톡 공유와 디스코드](5.09-share-kakao-discord.md) | P1 | S14(API·디스코드), S16(카카오 SDK 화면), S21(주간 카드·벌금 금액, P2) |
 | 5.10 | [일일 판정 배치](5.10-daily-judgment.md) | P1 | S12 |
 | 5.11 | [정산과 원장](5.11-ledger-settlement.md) | P2 | S20(원장), S21(정산) |
 | 5.12 | [이의 처리](5.12-appeal.md) | P2 | S22 |

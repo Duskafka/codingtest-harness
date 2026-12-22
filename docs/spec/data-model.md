@@ -78,7 +78,7 @@ erDiagram
 |-----------------------------------------------|------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|
 | `users`                                       | P1   | id, github_id, github_login, avatar_url, created_at, deleted_at                                                                                                                                                   | github_id UNIQUE, 탈퇴 전 필수 (CHECK). 탈퇴 시 익명화(`github_login` = '탈퇴한 사용자', `github_id`·`avatar_url` NULL)·deleted_at 채움을 한 문장으로 (5.16) |
 | `studies`                                     | P1   | id, name, mode(GROUP/SOLO), owner_id, timezone, status(ACTIVE/CLOSED), last_judged_day, last_reminded_day, created_at                                                                                             | 판정 배치(5.10)와 알림 생성(5.8)의 진행 지점. 판정 배치·알림 생성은 `ACTIVE`만 다룸. `CLOSED`는 마지막 활성 멤버가 계정 삭제로 나간 스터디이고(남은 날은 판정하지 않음), `owner_id`는 익명화된 사용자 행을 가리킬 수 있음 (5.16, 사람이 정함 2026-11-29). P2: 방장의 닫기 예약이 끝난 스터디도 `CLOSED` (R14). 닫히는 스터디 일을 담는 열이 필요하고 이름은 S23에서 정함. 닫기 예약으로 닫힌 스터디도 정산 중인 기수의 72시간 확정은 계속함 (R13·R14, 사람이 정함 2026-12-17, PR #100) |
-| `study_rules`                                 | P1   | id, study_id, effective_from, daily_goal, day_boundary, grace_minutes, rest_days, penalty_type, fine_amount, deposit_amount, exemptions_per_season, reminder_offset_minutes, self_report_mode, season_length_days | (study_id, effective_from) UNIQUE. 규칙 버전 (R2). P2: '공유 카드 벌금 금액 표시'(R1) 열이 더해지고 이름은 S21에서 정함 (사람이 정함 2026-12-17, PR #100) |
+| `study_rules`                                 | P1   | id, study_id, effective_from, daily_goal, day_boundary, grace_minutes, rest_days, penalty_type, fine_amount, deposit_amount, exemptions_per_season, reminder_offset_minutes, self_report_mode, season_length_days, show_fine_amount | (study_id, effective_from) UNIQUE. 규칙 버전 (R2). P2: `show_fine_amount`는 '공유 카드 벌금 금액 표시'(R1), 기본 false (항목은 사람이 정함 2026-12-17, PR #100. 열 이름은 S21 V17, PR #117 스펙 변경 제안 2) |
 | `seasons`                                     | P1   | id, study_id, seq, start_day, end_day, status, settling_started_at                                                                                                                                                | (study_id, seq) UNIQUE. 다음 기수 행은 이번 기수가 시작될 때 예정으로 만듦 (5.13). `settling_started_at`은 정산 중이 된 시각이고 정산 중·종료일 때는 늘 있고 그 밖에는 비어 있음(CHECK). + 72시간이 지나면 종료 (S12, V10) |
 | `memberships`                                 | P1   | id, study_id, user_id, role(OWNER/MEMBER), joined_at, judged_from, left_at                                                                                                                                        | `(study_id, user_id) WHERE left_at IS NULL` 부분 UNIQUE → 탈퇴 후 재가입 가능. P2: 방장이 내보낸 멤버는 재가입 불가(R14)라 내보냈다는 표시가 필요하고 열 이름은 S23에서 정함 (사람이 정함 2026-12-17, PR #100)  |
 | `invitations`                                 | P1   | id, study_id, token_hash, expires_at, max_uses, used_count, revoked_at, created_by                                                                                                                                | token_hash UNIQUE. 토큰 원문은 저장하지 않음                                   |
@@ -98,7 +98,7 @@ erDiagram
 | `webhook_recovery_checkpoint`                 | P2   | id, checked_until, updated_at                                                                                                                                                                                     | 한 행만 (`id = 1` CHECK). 누락 복구가 전달 목록을 어디까지 봤는지. 아래 '웹훅 누락 복구 테이블' |
 | `appeals`                                     | P2   | id, study_id, type(JUDGMENT/SELF_REPORT_OBJECTION), member_day_id, self_report_id, requested_by, reason, evidence_url, status, decided_by, decided_at                                                             | 대상별 OPEN 이의는 1개 (부분 UNIQUE)                                           |
 | `penalty_ledger`                              | P2   | id, study_id, season_id, user_id, entry_type(CHARGE/REVERSAL/PAYMENT/DEPOSIT/REFUND), amount, member_day_id, appeal_id, memo, created_by, created_at, idempotency_key                                             | **idempotency_key UNIQUE**. 추가만 가능 (UPDATE·DELETE 권한도 회수, 계정 삭제가 지우는 `memo` 열만 예외). 아래 '원장 테이블' |
-| `settlements`                                 | P2   | id, study_id, period_type(WEEK/SEASON), period_start, period_end, snapshot(JSONB), created_at                                                                                                                     | (study_id, period_type, period_start) UNIQUE                                   |
+| `settlements`                                 | P2   | id, study_id, period_type(WEEK/SEASON), period_start, period_end, snapshot(JSONB), created_at                                                                                                                     | **(study_id, period_type, period_start) UNIQUE** → 같은 기간의 정산은 하나. 아래 '정산 테이블' |
 | `discord_links`                               | P3   | user_id, discord_user_id, linked_at                                                                                                                                                                               | discord_user_id UNIQUE                                                         |
 
 **GitHub 연결 테이블 (S07)**
@@ -143,19 +143,19 @@ erDiagram
     - `solve_record_id`는 그날에 센 풀이 기록이에요(FK).
     - 플랫폼·번호는 풀이 기록의 값을 그대로 옮겨요. 플랫폼 CHECK는 두지 않아요(풀이 기록 쪽에 있음).
 
-**알림 테이블 (S13, S14)**
+**알림 테이블 (S13, S14, S21)**
 
 - `notifications`
     - outbox예요. 생성(스케줄러·규칙 변경)과 발송(발송기)을 나눠요 (5.8). `dedupe_key` UNIQUE라 같은 알림을 두 번 만들지 않아요. 키 형식은 5.8 '알림 종류' 표예요.
     - `payload`는 웹 푸시로 보낼 JSON 그대로 `{type, title, body, url}`이에요. `title`은 스터디 이름, `url`은 누르면 열 화면 경로예요. 사람 이름·로그인명 같은 개인정보는 넣지 않아요 (5.8 '주의할 것', 9.8).
-    - 디스코드 행(`channel = 'DISCORD'`)의 `payload`도 같은 모양의 요약(이름 없음)이에요. 디스코드로 보내는 임베드(멤버 이름 포함)는 발송기가 보낼 때 DB에서 만들어요. 그래서 디스코드 행의 `payload`는 실제로 보낸 내용과 같지 않아요 (S14). 꺼진 채널의 결과 알림을 방장 웹 푸시로 대신 보낼 때는 이 `payload`를 그대로 써요.
+    - 디스코드 행(`channel = 'DISCORD'`)의 `payload`도 같은 모양의 요약(이름 없음)이에요. 디스코드로 보내는 임베드(멤버 이름 포함)는 발송기가 보낼 때 DB에서 만들어요. 그래서 디스코드 행의 `payload`는 실제로 보낸 내용과 같지 않아요 (S14). 꺼진 채널의 결과 알림과 주간 정산을 방장 웹 푸시로 대신 보낼 때는 이 `payload`를 그대로 써요.
     - `created_at`은 만든 시각이에요. 지표(알림 전환율)와 장애 분석에 써요.
     - 만든 지(`created_at`) 90일이 지난 행은 정리 작업이 지워요 (ShedLock, S15 후속, 사람이 정함 2026-11-29, 9.8).
     - 받는 사람이 탈퇴해도 행은 바로 지우지 않고 90일 규칙을 따라요. `user_id`는 익명화된 사용자 행을 가리켜요. 보내지 않은 알림은 발송 직전 다시 확인에서 건너뛰어요 (S15, 사람이 정함 2026-11-29, 9.8).
     - `locked_until`은 발송기가 행을 가져갈 때 정한 잠금 만료 시각(마이크로초로 자름)이에요. 이 값이 발송기 한 번의 소유 표시라, 결과(SENT·FAILED·SKIPPED·EXPIRED·재시도)는 상태가 `SENDING`이고 이 값이 가져갈 때와 같을 때만 남겨요. 잠금이 만료돼 다른 발송기가 다시 가져갔으면 남기지 않아요.
-    - `RULE_CHANGED`·`DISCORD_DISABLED`는 특정 날의 알림이 아니라 `study_day`가 비어 있어요.
+    - `RULE_CHANGED`·`DISCORD_DISABLED`는 특정 날의 알림이 아니라 `study_day`가 비어 있어요. `WEEKLY_SETTLEMENT`에는 그 주의 월요일이 들어가요 (S21).
     - CHECK
-        - `type`은 S13의 `REMINDER`·`SHARE_PROMPT`·`RULE_CHANGED`와 S14의 `DISCORD_STATUS`·`DAILY_RESULT`·`DISCORD_DISABLED`예요 (V11, V12). 다른 종류는 그 종류를 만드는 단계가 새 마이그레이션으로 더해요.
+        - `type`은 S13의 `REMINDER`·`SHARE_PROMPT`·`RULE_CHANGED`와 S14의 `DISCORD_STATUS`·`DAILY_RESULT`·`DISCORD_DISABLED`, S21의 `WEEKLY_SETTLEMENT`예요 (V11, V12, V16). 다른 종류는 그 종류를 만드는 단계가 새 마이그레이션으로 더해요.
         - `channel`은 `WEB_PUSH`·`DISCORD`예요 (V12). 다른 채널도 그 단계가 더해요.
         - `status`는 glossary `Notification`의 여섯 가지예요.
         - `locked_until`은 `SENDING`일 때만, 그리고 늘 있어요. `sent_at`은 `SENT`일 때만, 그리고 늘 있어요.
@@ -233,6 +233,28 @@ erDiagram
         - `entry_type`은 위 다섯 가지예요. `idempotency_key`는 빈 문자열이 아니에요.
         - `CHARGE`·`REVERSAL`은 `member_day_id`가 있고 금액이 음수가 아니에요.
         - `PAYMENT`·`DEPOSIT`·`REFUND`는 `created_by`가 있고 `member_day_id`가 비어 있고 금액이 0이 아니에요. 음수면 `memo`가 있어요.
+
+**정산 테이블 (S21)**
+
+- `settlements`
+    - 만든 시점의 원장을 계산해 고정한 값이에요. 한번 넣은 행은 고치지 않고, 이후의 정정·납부는 다음 정산에 나와요 (5.11).
+    - `period_start`·`period_end`는 첫 스터디 일과 마지막 스터디 일(포함)이에요. `WEEK`은 월요일과 일요일, `SEASON`은 기수의 시작일과 끝 날짜예요.
+    - `snapshot`의 모양 (사람이 정함 2026-12-22 S21 세션 "기수별 합까지 저장", PR #117 스펙 변경 제안 2):
+
+      ```
+      {version, previousPeriodStart, seasonSeq,
+       members: [{userId, amountOwed, amountRefundable,
+                  change: {owed, refundable, charged, reversed, paid, deposited, refunded},
+                  seasons: [{seasonId, seq, penaltyType, charged, reversed, paid, deposited, refunded, balance}]}]}
+      ```
+
+        - `version`은 모양의 번호이고 지금은 1이에요. 저장한 행은 고치지 않으니, 모양을 바꾸면 번호를 올리고 옛 모양도 읽을 수 있어야 해요.
+        - `previousPeriodStart`는 변동을 셀 때 견준 앞 주간 정산의 시작일이에요. 첫 주간 정산과 기수 정산은 `null`이에요. `seasonSeq`는 기수 정산의 기수 번호이고, 주간 정산은 `null`이에요.
+        - `amountOwed`·`amountRefundable`은 원장 조회의 `balances[]`(api.md 4.4 '원장')와 같은 계산이에요. 기수 정산은 그 기수만 세요.
+        - `change`는 앞 주간 정산 뒤의 변동이에요. 첫 주간 정산은 처음부터의 합이고, 기수 정산은 `null`이에요. 안의 `owed`·`refundable`은 잔액이 `null`이면 `null`이에요.
+        - `seasons[]`는 원장 줄이 있는 기수마다의 합이에요. 나중에 금액이 어디서 왔는지 확인할 때 써요.
+        - 이름은 넣지 않아요. 보여 줄 때 `users`에서 찾아서, 계정을 삭제하면 지난 정산에서도 익명이 돼요 (5.16, 9.8).
+    - CHECK: `period_type`은 위 두 가지, `period_end >= period_start`
 
 **인덱스 (먼저 만들 것)**
 

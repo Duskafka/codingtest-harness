@@ -40,7 +40,7 @@
 | `POST /api/studies/{id}/self-reports/{rid}/reject` | 수동 인증 거부 ('승인 필요' 모드)     | 방장      | 미정 |
 | `POST /api/studies/{id}/exemptions`              | 면제권 사용                              | 멤버      | P1   |
 | `DELETE /api/studies/{id}/exemptions/{studyDay}` | 면제권 취소                              | 본인      | P1   |
-| `GET /api/studies/{id}/share-card?type=today`    | 공유 카드 내용                           | 멤버      | P1   |
+| `GET /api/studies/{id}/share-card?type=`         | 공유 카드 내용 (`today`, P2부터 `weekly`) | 멤버      | P1   |
 | `GET /api/push/vapid-public-key`                 | 웹 푸시 공개키                           | 공개      | P1   |
 | `POST /api/me/push-subscriptions`                | 푸시 구독 등록                           | 로그인    | P1   |
 | `GET /api/me/push-subscriptions?page=&size=`     | 내 푸시 구독(기기) 목록                  | 로그인    | P1   |
@@ -58,7 +58,7 @@
 | `POST /api/studies/{id}/appeals/{aid}/decision`  | 이의 결정                                | 방장      | P2   |
 | `GET /api/studies/{id}/ledger?userId=&page=&size=` | 원장 조회                              | 멤버      | P2   |
 | `POST /api/studies/{id}/ledger/entries`          | 납부·보증금·환급 기록                    | 방장      | P2   |
-| `GET /api/studies/{id}/settlements?period=`      | 주간·기수 정산                           | 멤버      | P2   |
+| `GET /api/studies/{id}/settlements?period=&page=&size=` | 주간·기수 정산                    | 멤버      | P2   |
 | `POST /api/studies/{id}/seasons/next/confirm`    | 다음 기수 이어가기 응답                  | 멤버      | P3   |
 | `GET /api/studies/{id}/stats`                    | 스트릭·통계                              | 멤버      | P3   |
 | `POST /webhooks/discord`                         | 디스코드 명령 수신                       | 서명      | P3   |
@@ -67,7 +67,7 @@
 
 - 오류 응답은 `application/problem+json`(RFC 9457) 형식으로 통일해요. Spring의 `ProblemDetail`을 써요.
     - 화면이 갈라 처리해야 하는 오류에는 확장 속성 `code`(대문자 스네이크)를 둬요. `detail` 문장은 바뀔 수 있어도 `code`는 바꾸지 않아요. 구분은 `type` URI가 아니라 `code`로 하고, `type`은 `about:blank` 그대로예요 (사람이 정함, 2026-11-26 S10 PR #26).
-    - 지금 있는 값 (`DISCORD_UNAVAILABLE`만 503, 나머지는 409):
+    - 지금 있는 값 (`DISCORD_UNAVAILABLE`은 503, `WEEKLY_SETTLEMENT_NOT_FOUND`는 404, 나머지는 409):
         - `STUDY_DAY_JUDGED`: 판정된 날에 풀이를 더하려 함. 확인 대기 지정(`PATCH /api/me/solves/{id}`, R6. 유예 안에 받았고 R4의 전날 후보인 전날이 실패로 판정된 경우 포함)과 수동 인증 제출. 화면은 이때만 이의 안내를 보여 줘요
         - `SOLVE_NOT_PENDING`: 확인 대기가 아님 / `PROBLEM_ALREADY_IN_COMMIT`: 같은 커밋에 그 문제가 이미 있음 (확인 대기 지정)
         - `SELF_REPORT_DAILY_LIMIT`: 하루 6건째 / `SELF_REPORT_APPROVAL_UNSUPPORTED`: '승인 필요' 스터디 / `PROBLEM_ALREADY_COUNTED`: 그날 이미 센 문제 / `PREVIOUS_DAY_NOT_OPEN`: 유예 중 전날에 R4가 보내지 않음(판정 대상 아님, 쉬는 날, 면제권 씀, 목표 채움), 오늘로 내야 함 (수동 인증 제출, R7)
@@ -77,7 +77,8 @@
         - `DISCORD_NOT_REGISTERED`: 테스트 게시인데 등록하지 않았거나 꺼짐 / `DISCORD_WEBHOOK_GONE`: 디스코드가 404·401·403을 줘서 껐음, 다시 등록해야 함 / `DISCORD_WEBHOOK_REJECTED`: 그 밖의 4xx, 끄지 않고 마지막 오류만 남김 (테스트 게시)
         - 503 `DISCORD_UNAVAILABLE`: 디스코드가 429·5xx를 주거나 연결하지 못함, 잠시 뒤 다시 (테스트 게시)
         - `IDEMPOTENCY_KEY_REUSED`: 같은 `Idempotency-Key`로 이미 다른 내용을 기록함 / `SEASON_NOT_STARTED`: 아직 시작하지 않은 기수 / `PENALTY_TYPE_MISMATCH`: 그 기수의 벌금 방식에 맞지 않는 종류 (원장 기록, 5.11)
-    - S11의 값과 응답 모양은 S11 PR #29에서 정했어요 (`code` 이름은 에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-26). 디스코드·공유 카드의 값은 S14 PR #37에서 정했어요 (같은 방식, 2026-11-28). 원장의 값은 S20 PR #115에서 정했어요 (같은 방식, 2026-12-22).
+        - 404 `WEEKLY_SETTLEMENT_NOT_FOUND`: 주간 정산이 아직 없음 (주간 공유 카드)
+    - S11의 값과 응답 모양은 S11 PR #29에서 정했어요 (`code` 이름은 에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-26). 디스코드·공유 카드의 값은 S14 PR #37에서 정했어요 (같은 방식, 2026-11-28). 원장의 값은 S20 PR #115에서, 주간 공유 카드의 값은 S21 PR #117에서 정했어요 (같은 방식, 2026-12-22).
 - springdoc-openapi로 명세를 자동 생성하고, 이 명세로 프론트의 API 클라이언트를 만들어요 (7장). 사람이 정함, 2026-12-01 S16 PR #44 스펙 변경 제안 2:
     - 명세는 `frontend/openapi.json`으로 커밋해요. `OpenApiIntegrationTest`가 지금 명세와 비교해서 다르면 빌드가 실패해요. API를 바꾼 PR은 이 파일도 갱신해요 (`./gradlew test --tests 'com.duskafka.studybot.OpenApiIntegrationTest' -PupdateOpenApi=true`).
     - 요청·응답 record의 구성 요소는 jspecify `@Nullable`이 없으면 required, `@Nullable`만 있으면 null을 허용하는 선택 항목으로 명세에 적혀요 (`common.openapi`). 응답에서 null이 될 수 있는 값은 `@Nullable`을 붙여야 프론트 타입이 맞아요.
@@ -105,7 +106,8 @@
     - `members[]`의 `failCount`: 그날이 속한 기수에 실패로 판정된 날 수(지금까지)예요. `fineTotal`은 `failCount × fineAmount`예요. 보증금 환급 방식도 같은 계산이고 보증금에서 깎일 금액이에요. 벌금 방식이 `NONE`이거나 그날이 기수 밖이면 둘 다 `null`이에요.
 - **스터디 상세 (`GET /api/studies/{id}`):** `firstStudyDay`는 스터디를 만든 시각이 속한 스터디 일이에요. 그날 상세(`/days/{date}`)는 이날 전을 400으로 막아서, 화면은 이날에 전날 링크를 두지 않아요. 기수 시작일과 다를 수 있으니 하한은 기수 시작일이 아니라 이 값이에요 (사람이 정함, 2026-12-12 S16 PR #80 스펙 변경 제안 3).
 - **규칙 변경과 규칙 버전 (`PUT /api/studies/{id}/rules`, 스터디 상세, 초대 미리보기):** S05(PR #21)에서 정한 응답 모양 가운데 프론트가 꼭 알아야 하는 규칙 버전 부분이에요. 나머지 응답 모양은 머리말대로 단계 PR의 판단 기록에 있어요.
-    - 본문은 그 값을 채울 때 출발한 규칙 버전의 ID(`basedOnRuleId`, 필수)와 규칙 열 항목 전체(R1 표)예요. 바꿀 항목만 보내지 않아요. 빠지거나 범위 밖이면 400이에요.
+    - 본문은 그 값을 채울 때 출발한 규칙 버전의 ID(`basedOnRuleId`, 필수)와 규칙 열한 항목 전체(R1 표)예요. 바꿀 항목만 보내지 않아요. 빠지거나 범위 밖이면 400이에요.
+    - '공유 카드 벌금 금액 표시'(R1)는 `showFineAmount`(참이면 켬)예요. 규칙을 바꿀 때는 다른 항목처럼 필수예요 (사람이 정함 2026-12-22 S21 세션 "필수로 두고 둘 다 고침"). 스터디를 만들 때(`POST /api/studies`)는 선택이고, 빠지면 끔이에요. 스터디 상세와 초대 미리보기의 규칙에도 있어요. 초대 미리보기에 두는 까닭은 가입하려는 사람이 자기 금액이 단톡방에 나갈 수 있는지 미리 알게 하려는 거예요 (사람이 정함 2026-12-22 S21 세션 "보여 주기", PR #117 스펙 변경 제안 1).
     - `basedOnRuleId`가 마지막 버전(예정된 변경이 있으면 마지막 예정 버전)이 아니면 409예요. 화면이 현재 규칙으로 채워 보내 예정된 변경을 모르고 지우거나, 다른 탭·새 방장이 바꾼 규칙을 덮어쓰는 일을 막아요. 예정 버전은 바꿀 때마다 새 ID가 돼서, 409를 받으면 다시 불러와야 해요.
     - 1기 시작 전에 하루 기준 시각을 앞당겨 1기 첫날이 이미 시작된 것이 되면 409예요 (R2).
     - 1기 시작 전 변경은 바꾼 항목 모두 1기 시작일부터예요(R2). 1기 시작일 버전을 새 ID의 버전으로 바꿔 응답의 `rule`로 돌려주고 `upcomingRules[]`는 비어요 (사람이 정함, 2026-12-13 S16 PR #85 스펙 변경 제안 3).
@@ -134,13 +136,15 @@
         - 등록하면 켜지고 마지막 오류가 지워져요.
     - 테스트 게시 `POST …/test`: 한 번 바로 보내고 결과를 알려 줘요.
         - 꺼져 있으면 409 `DISCORD_NOT_REGISTERED`, 404·401·403이면 끄고 409 `DISCORD_WEBHOOK_GONE`, 그 밖의 4xx는 409 `DISCORD_WEBHOOK_REJECTED`, 429·5xx·연결 실패는 503 `DISCORD_UNAVAILABLE`이에요.
-- **공유 카드 (`GET /api/studies/{id}/share-card?type=today`, 5.9, S14):** S14 PR #37에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-28).
-    - 멤버만이에요. 멤버가 아니면 404예요. 혼자 쓰기 스터디는 409 `SOLO_STUDY_NO_SHARING`이에요. `type`은 `today`만 받고, 없거나 다르면 400이에요(권한을 먼저 봄). 주간 카드는 P2예요.
-    - 200과 `{type, studyId, studyDay, title, summary, url, text, counts: {done, remaining, exempt}}`예요.
-        - `title`·`summary`·`text`는 5.9 '카드 예시' 문구예요. `text`는 '텍스트 복사'용 세 줄이에요.
-        - `url`은 오늘 현황 화면의 절대 주소예요(운영 도메인, 9.6 `STUDYBOT_PUBLIC_BASE_URL`).
+- **공유 카드 (`GET /api/studies/{id}/share-card?type=`, 5.9, S14, S21):** S14 PR #37에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-28). `weekly`와 `notice`는 S21 PR #117에서 정했어요 (같은 방식, 2026-12-22, PR #117 스펙 변경 제안 1).
+    - 멤버만이에요. 멤버가 아니면 404예요. 혼자 쓰기 스터디는 409 `SOLO_STUDY_NO_SHARING`이에요. `type`은 `today`와 `weekly`(P2, 가장 최근 주간 정산)를 받고, 없거나 다르면 400이에요(권한을 먼저 봄). 주간 정산이 아직 없으면 `weekly`는 404 `WEEKLY_SETTLEMENT_NOT_FOUND`예요.
+    - 200과 `{type, studyId, studyDay, periodStart, periodEnd, title, summary, notice, url, text, counts: {done, remaining, exempt}}`예요.
+        - `today`는 `periodStart`·`periodEnd`가 `null`이고, `weekly`는 `studyDay`·`counts`가 `null`이에요. `periodStart`·`periodEnd`는 그 주의 월요일과 일요일이에요.
+        - `notice`는 "서비스는 돈을 받거나 보내지 않아요"예요. `weekly`에는 늘 있고, `today`에는 벌금 금액을 넣었을 때만 있어요. 없으면 `null`이에요.
+        - `title`·`summary`·`text`는 5.9 '카드 예시'·'벌금 금액을 켰을 때'·'주간 정산 카드'의 문구예요. `text`는 '텍스트 복사'용이고 제목, 요약, `notice`(있을 때), 링크를 한 줄씩 써요.
+        - `url`은 오늘 현황 화면(`weekly`는 정산 화면)의 절대 주소예요(운영 도메인, 9.6 `STUDYBOT_PUBLIC_BASE_URL`).
         - `counts`는 판정 대상인 멤버를 상태별로 센 수예요. 지금 탈퇴한 멤버는 빼요 (사람이 정함, 2026-11-28).
-        - 벌금 금액은 넣지 않아요 (사람이 정함, 2026-11-28). P2에서 규칙 항목 '공유 카드 벌금 금액 표시'(R1)를 켠 스터디만 넣어요 (사람이 정함 2026-12-17, PR #100).
+        - 벌금 금액은 넣지 않아요 (사람이 정함, 2026-11-28). P2에서 규칙 항목 '공유 카드 벌금 금액 표시'(R1)를 켠 스터디만 넣어요 (사람이 정함 2026-12-17, PR #100). 넣는 문구는 5.9예요.
 
 - **탈퇴 (`DELETE /api/me`, 5.16, S15):** S15 PR #39에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-29, PR #39 스펙 변경 제안 4).
     - 200과 커밋 뒤 한 일의 결과예요: `{"githubApp": {"result": "REMOVED" | "NOT_INSTALLED" | "MANUAL_REMOVAL_NEEDED", "manualRemovalUrl": string | null}}`. GitHub App 설치 삭제가 실패하면 `MANUAL_REMOVAL_NEEDED`와 GitHub 설정의 설치 목록 주소를 줘요. 응답은 세션 쿠키와 `XSRF-TOKEN` 쿠키를 `Max-Age=0`으로 지워요 (로그아웃과 같음).
@@ -161,6 +165,13 @@
         - 이 스터디에 없는 기수나 멤버였던 적이 없는 사람은 404예요. 나간 사람과 계정을 삭제한 사람의 줄은 기록할 수 있어요.
         - 새로 기록하면 201과 새 줄(위 `content[]` 한 줄과 같은 모양)이에요. 같은 키로 같은 내용을 다시 보내면 줄을 더 넣지 않고 200과 처음 줄을 줘요. 내용이 다르면 409 `IDEMPOTENCY_KEY_REUSED`예요.
         - 시작하지 않은 기수면 409 `SEASON_NOT_STARTED`, 기수의 벌금 방식에 맞지 않는 종류면 409 `PENALTY_TYPE_MISMATCH`예요. 규칙은 5.11 '방장 기록'이에요.
+- **정산 (`GET /api/studies/{id}/settlements?period=&page=&size=`, 5.11, S21):** S21 PR #117에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함 2026-12-22, PR #117 스펙 변경 제안 1).
+    - 멤버만이에요. 멤버가 아니면 404예요. 원장처럼 모든 멤버가 모두의 금액을 봐요. `period`는 `WEEK`나 `SEASON`이고, 없거나 다르면 400이에요. `page`는 0부터(기본 0), `size`는 기본 20·최대 50이고 범위 밖이면 400이에요.
+    - 200과 `{studyId, period, settlements}`예요. `settlements`는 Spring `PagedModel`이고, `content[]`는 최근 것부터 `{periodStart, periodEnd, createdAt, previousPeriodStart, seasonSeq, members[]}`예요. 값의 뜻은 data-model '정산 테이블'과 같아요.
+        - `members[]`: `{userId, login, active, deleted, amountOwed, amountRefundable, change}`. 만든 때의 멤버와, 그때 나가 있었지만 원장 줄(기수 정산은 그 기수의 줄)이 있는 사람이에요. 음수도 그대로 줘요.
+        - 금액은 저장한 스냅샷 그대로이고, `login`·`active`·`deleted`는 조회하는 때의 값이에요.
+        - `change`는 `{owed, refundable, charged, reversed, paid, deposited, refunded}`이고 줄었으면 음수예요. 기수 정산은 `null`이에요.
+        - 스냅샷의 기수마다의 합(`seasons[]`)은 응답에 넣지 않아요.
 - **관리자 도구 (`/admin/**`, 5.17, S15):** 로그인하지 않았으면 401, 허용 목록에 없으면 403이에요. 상태를 바꾸는 요청은 다른 요청처럼 CSRF 토큰이 필요해요 (결정 012). 아래 요청·응답은 S15 PR #39에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함 2026-11-29).
     - 다시 처리: `{inboxId, status, attempts, lastError}`. 없는 행 404, 실패한 행이 아니면 409 `INBOX_NOT_FAILED`, 원본을 지웠으면(14일) 409 `INBOX_PAYLOAD_PURGED`.
         - P2 (S18): 대상은 `FAILED`·`DEAD` 행이고, 같은 요청 안에서 처리해요. 응답은 처리한 결과라 `status`에 `DEAD`가 나올 수 있어요. 409 `INBOX_NOT_FAILED`의 뜻은 '`FAILED`·`DEAD`가 아님'이고 이름은 그대로예요 (같은 요청에서 처리는 사람이 정함 2026-12-18 S18 세션 "같은 요청에서 처리". 응답 모양은 PR #101 판단 기록 1, 사람이 스펙 반영을 정함 2026-12-20). 처리 세부는 5.17 P2예요.
