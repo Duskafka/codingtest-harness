@@ -151,23 +151,28 @@ public interface AppealRepository extends Repository<Appeal, Long> {
 			""")
 	List<AppealRow> findOverdue(@Param("createdBy") Instant createdBy, @Param("afterId") long afterId, Limit limit);
 
-	/** 이 사람이 신청자나 대상인 열린 이의의 ID를 잠그고 읽는다, ID 순서 (계정 삭제). */
+	/**
+	 * 이 사람이 신청자나 대상인 이의를 끝난 것까지 모두 잠그고 ID를 읽는다, ID 순서 (계정 삭제). 서로의 수동 인증에 반대했던 두 사람이 동시에
+	 * 계정을 삭제하면 같은 두 행을 고친다. 고치는 순서대로 잠그면 엇갈려서, 먼저 한 순서로 모두 잡는다 (결정 제안서 017).
+	 */
 	@Query(value = """
 			select id from studybot.appeals
-			where status = 'OPEN' and (requested_by = :userId or target_user_id = :userId)
+			where requested_by = :userId or target_user_id = :userId
 			order by id
 			for update
 			""", nativeQuery = true)
-	List<Long> lockOpenAbout(@Param("userId") long userId);
+	List<Long> lockAllAbout(@Param("userId") long userId);
 
-	/** 이의들, ID 순서. */
+	/** 그 가운데 열린 이의들, ID 순서. */
 	@Query("""
 			select new com.duskafka.studybot.appeal.persistence.AppealRow(a.id, a.studyId, a.type, a.selfReportId,
 				a.memberDayId, a.requestedBy, a.targetUserId, a.reason, a.evidenceUrl, a.status, a.ownerRelated,
 				a.resultBefore, a.resultAfter, a.replaced, a.createdAt, a.decidedBy, a.decidedAt)
-			from Appeal a where a.id in :ids order by a.id
+			from Appeal a
+			where a.id in :ids and a.status = com.duskafka.studybot.appeal.persistence.AppealStatus.OPEN
+			order by a.id
 			""")
-	List<AppealRow> findRows(@Param("ids") List<Long> ids);
+	List<AppealRow> findOpenRows(@Param("ids") List<Long> ids);
 
 	/** 이 사람이 낸 이의에서 사유와 증거 링크를 지운다 (계정 삭제, 9.8). 열린 이의를 닫은 뒤에 부르고, 그때 비운 행은 다시 고치지 않는다. */
 	@Modifying

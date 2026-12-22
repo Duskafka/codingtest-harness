@@ -147,6 +147,47 @@ class AppealConcurrencyIntegrationTest extends AppealTestSupport {
 		assertThat(appeal(appealId).selfReportId()).isNull();
 	}
 
+	@Test
+	@DisplayName("S22: 서로의 수동 인증에 반대했던 두 사람이 스터디를 나간 뒤 동시에 계정을 삭제해도, 끝난 이의 때문에 교착하지 않는다")
+	void mutualObjectorsDeleteTheirAccountsTogether() throws Exception {
+		LedgerStudy study = study("s22-mutual", "FINE");
+		long other = addMember(study, "s22-mutual-o");
+		long byMember = filedId(object(study.memberId(), study.studyId(), selfReport(study.studyId(), other, "1000")));
+		long byOther = filedId(object(other, study.studyId(), selfReport(study.studyId(), study.memberId(), "1001")));
+		for (long appealId : List.of(byMember, byOther)) {
+			assertThat(decide(study.ownerId(), study.studyId(), appealId, "REJECTED")).hasStatus(HttpStatus.OK);
+		}
+		// 지금 멤버면 계정 삭제가 스터디 행에서 한 줄로 서서, 둘 다 나간 경우만 이의 행에서 만난다
+		for (long userId : List.of(study.memberId(), other)) {
+			assertThat(api.delete(userId, "/api/studies/{id}/members/me", study.studyId())).hasStatus2xxSuccessful();
+		}
+		CountDownLatch locked = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		Future<?> holder = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+			jdbc.sql("select id from studybot.appeals where study_id = :id for update")
+				.param("id", study.studyId())
+				.query(Long.class)
+				.list();
+			locked.countDown();
+			awaitLatch(release);
+		}));
+		assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+
+		Future<MvcTestResult> first = executor.submit(() -> api.delete(study.memberId(), "/api/me"));
+		Future<MvcTestResult> second = executor.submit(() -> api.delete(other, "/api/me"));
+		await().atMost(Duration.ofSeconds(10)).until(() -> new LockWaiters(jdbc).on("studybot.appeals") == 2);
+		release.countDown();
+		holder.get(10, TimeUnit.SECONDS);
+
+		assertThat(statuses(List.of(first.get(30, TimeUnit.SECONDS), second.get(30, TimeUnit.SECONDS))))
+			.containsExactly(200, 200);
+		for (long appealId : List.of(byMember, byOther)) {
+			assertThat(appeal(appealId).status()).isEqualTo("REJECTED");
+			assertThat(appeal(appealId).reason()).isNull();
+			assertThat(appeal(appealId).selfReportId()).isNull();
+		}
+	}
+
 	@RepeatedTest(3)
 	@DisplayName("S22: 자동 기각과 신청자의 계정 삭제가 겹쳐도 교착하지 않고 이의는 EXPIRED 하나로 끝난다")
 	void expiryAndAccountDeletionDoNotDeadlock() throws Exception {
