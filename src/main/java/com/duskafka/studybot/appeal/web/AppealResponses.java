@@ -94,7 +94,7 @@ final class AppealResponses {
 	 *
 	 * @param appeal 목록과 같은 값
 	 * @param selfReportMemo 반대할 수동 인증의 메모. 없으면 {@code null}. 그날 상세에는 없고 이 이의를 볼 수 있는 사람만 본다
-	 * @param receivedSolves {@code JUDGMENT}면 신청자가 그날과 다음 날에 GitHub으로 보낸 풀이, 받은 순서로 50개까지 (복구 근거). 반대면 비어 있다
+	 * @param receivedSolves {@code JUDGMENT}면 신청자가 그날과 다음 날에 GitHub으로 보낸 풀이, 늦게 받은 50개까지를 받은 순서로 (복구 근거). 반대면 비어 있다
 	 */
 	record AppealDetailResponse(AppealResponse appeal, @Nullable String selfReportMemo,
 			List<AppealReceivedSolve> receivedSolves) {

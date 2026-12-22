@@ -29,7 +29,10 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class SelfReportObjections {
 
-	/** 이의 화면에 보여 줄 받은 풀이의 최대 수. 이틀치라 보통 몇 개다. 레포를 통째로 옮긴 날처럼 아주 많을 때만 자른다. */
+	/**
+	 * 이의 화면에 보여 줄 받은 풀이의 최대 수. 이틀치라 보통 몇 개다. 레포를 통째로 옮긴 날처럼 아주 많을 때만 늦게 받은 것을 남기고 자른다. 마감
+	 * 무렵과 그 뒤에 온 풀이가 판단할 근거다.
+	 */
 	static final int RECEIVED_LIMIT = 50;
 
 	private final SelfReportRepository selfReports;
@@ -90,12 +93,13 @@ public class SelfReportObjections {
 	}
 
 	/**
-	 * 이 사람이 시각 범위({@code [from, to)}) 안에 GitHub으로 보낸 풀이 (이의 화면의 복구 근거, 만들 것 9). 받은 순서로
-	 * {@value #RECEIVED_LIMIT}개까지다. 수동 인증은 뺀다.
+	 * 이 사람이 시각 범위({@code [from, to)}) 안에 GitHub으로 보낸 풀이 (이의 화면의 복구 근거, 만들 것 9). 늦게 받은
+	 * {@value #RECEIVED_LIMIT}개까지를 받은 순서로 돌려준다. 수동 인증은 뺀다.
 	 */
 	@Transactional(readOnly = true)
 	public List<ReceivedSolve> receivedSolves(long userId, Instant from, Instant to) {
 		return this.solveRecords.findReceived(userId, from, to, Limit.of(RECEIVED_LIMIT))
+			.reversed()
 			.stream()
 			.map(row -> new ReceivedSolve(row.source().name(), row.platform(), row.problemNo(), row.title(),
 					row.receivedAt()))

@@ -191,6 +191,24 @@ class AppealInboxIntegrationTest extends AppealTestSupport {
 	}
 
 	@Test
+	@DisplayName("S22: 받은 풀이가 50개를 넘으면 늦게 받은 50개를 받은 순서로 보여 준다. 마감 무렵에 온 풀이가 판단할 근거다")
+	void latestReceivedSolvesAreKept() {
+		LedgerStudy study = study("s22-evidence-many", "FINE");
+		judge(study);
+		for (int i = 0; i < 50; i++) {
+			rows.pendingSolve(study.memberId(), seoul(DAY, 9, 0).plusSeconds(i), "path/Main" + i + ".java");
+		}
+		push(study.memberId(), "1002", seoul(DAY.plusDays(1), 0, 45));
+		long appealId = filedId(fileJudgment(study.memberId(), study.studyId(), DAY));
+
+		JsonNode solves = ok(detail(study.ownerId(), study.studyId(), appealId)).get("receivedSolves");
+
+		assertThat(solves.size()).isEqualTo(50);
+		assertThat(solves.get(0).get("receivedAt").asString()).isEqualTo(seoul(DAY, 9, 0).plusSeconds(1).toString());
+		assertThat(solves.get(49).get("problemNo").asString()).isEqualTo("1002");
+	}
+
+	@Test
 	@DisplayName("S22: 그날 상세의 수동 인증 풀이에는 ID와 증거 링크가 있어 다른 멤버가 반대할 수 있다. 메모는 없다. GitHub 풀이에는 없다")
 	void dayDetailShowsTheSelfReportToMembers() {
 		LedgerStudy study = study("s22-day", "FINE");

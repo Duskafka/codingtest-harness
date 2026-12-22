@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type SyntheticEvent } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { ApiError, api, unwrap, type Schemas } from '../api/client';
 import { appealsPath } from '../appeals/appealText';
 import { useMe } from '../auth/useMe';
@@ -574,6 +574,9 @@ function SolveList({
               <span className="badge badge-quiet">{SOURCE_LABELS[solve.source]}</span>
               <span className="hint">{formatInstant(solve.receivedAt)}</span>
               {solve.selfReport?.status === 'WITHDRAWN' ? <span className="hint">철회함</span> : null}
+              {solve.selfReport?.status === 'REJECTED' ? (
+                <Link to={appealsPath(solve.selfReport.studyId)}>반대가 인정돼 세지 않음</Link>
+              ) : null}
             </p>
             {solve.status === 'PENDING_IDENTIFICATION' ? <IdentifyForm solve={solve} /> : null}
             {solve.selfReport?.status === 'ACCEPTED' ? (

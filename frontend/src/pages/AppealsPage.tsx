@@ -245,7 +245,7 @@ function EvidenceDetail({ appeal, study }: { appeal: Appeal; study: Study }) {
   }
   return (
     <>
-      <p className="hint">신청자가 그날과 다음 날에 GitHub으로 보낸 풀이예요. 시각은 GitHub에서 처음 받은 때예요.</p>
+      <p className="hint">신청자가 그날과 다음 날에 GitHub으로 보낸 풀이예요. 시각은 GitHub에서 처음 받은 때예요. 50개를 넘으면 늦게 받은 것만 보여요.</p>
       <ul className="received-list" aria-label="받은 풀이">
         {solves.map((solve, index) => (
           <li key={index}>

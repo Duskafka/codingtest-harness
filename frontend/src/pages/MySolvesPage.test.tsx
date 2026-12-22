@@ -704,6 +704,27 @@ describe('목록에서 수동 인증 철회 (화면 7, api.md 4.4 내 풀이 sel
     expect(within(withdrawn).queryByRole('button', { name: '철회' })).toBeNull();
   });
 
+  it('S22: 반대가 인정돼 빠진 수동 인증은 까닭을 보여 주고 철회가 없다. 반대당한 사람에게는 알림이 가지 않는다', async () => {
+    installFakeApi(
+      withdrawApi([
+        mySolve(8, {
+          source: 'SELF_REPORT',
+          status: 'IGNORED',
+          problemNo: '2557',
+          title: null,
+          selfReport: { id: 32, studyId: 1, studyDay: '2026-12-11', status: 'REJECTED' },
+        }),
+      ]),
+    );
+
+    renderRoute('/solves');
+
+    await screen.findByText('백준 2557');
+    const rejected = solveRow('백준 2557');
+    expect(within(rejected).getByRole('link', { name: '반대가 인정돼 세지 않음' }).getAttribute('href')).toBe('/studies/1/appeals');
+    expect(within(rejected).queryByRole('button', { name: '철회' })).toBeNull();
+  });
+
   it('S16: 철회를 보내는 동안에는 철회 버튼을 끈다', async () => {
     installFakeApi({ ...withdrawApi([reported]), [DELETE_PATH]: () => new Promise<Response>(() => undefined) });
 

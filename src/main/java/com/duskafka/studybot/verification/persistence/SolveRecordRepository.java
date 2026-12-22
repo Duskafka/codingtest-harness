@@ -135,7 +135,7 @@ public interface SolveRecordRepository extends JpaRepository<SolveRecord, Long> 
 
 	/**
 	 * 이 사용자의 연결 레포에서 시각 범위 안에 받은 풀이 기록 (이의 화면의 복구 근거, S22). 문제를 식별했거나 확인 대기인 GitHub·누락 복구 기록만이다.
-	 * 받은 시각, ID 순서로 {@code limit}개까지. 인덱스 {@code solve_records_user_received_idx}를 쓴다.
+	 * 늦게 받은 것부터 {@code limit}개까지. 인덱스 {@code solve_records_user_received_idx}를 쓴다.
 	 */
 	@Query("""
 			select new com.duskafka.studybot.verification.persistence.ReceivedSolveRow(s.source, s.platform, s.problemNo, s.title,
@@ -144,7 +144,7 @@ public interface SolveRecordRepository extends JpaRepository<SolveRecord, Long> 
 			where s.userId = :userId and s.receivedAt >= :from and s.receivedAt < :to
 				and s.source <> com.duskafka.studybot.verification.persistence.SolveSource.SELF_REPORT
 				and s.status <> com.duskafka.studybot.verification.persistence.SolveStatus.IGNORED
-			order by s.receivedAt, s.id
+			order by s.receivedAt desc, s.id desc
 			""")
 	List<ReceivedSolveRow> findReceived(@Param("userId") long userId, @Param("from") Instant from, @Param("to") Instant to,
 			Limit limit);
