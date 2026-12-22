@@ -47,7 +47,7 @@ recordSolve(user, problem, receivedAt, source):    -- push·누락 복구. 수�
         if insert study_day_solves(plan.study, user, day, problem) on conflict do nothing:
             member_days.solvedCount = count(study_day_solves where study, user, day)
             if correcting:
-                rejudge(target)                    -- judgment가 구현한 LateSolveRejudgment, 같은 트랜잭션 (결정 015). R9로 다시 판정해 결과가 바뀌면 result_source = LATE_SOLVE, judged_at 그대로, version + 1
+                rejudge(target)                    -- judgment가 구현한 LateSolveRejudgment, 같은 트랜잭션 (결정 015). 이미 SUCCESS면 그대로 둠 (R4). 아니면 R9로 다시 판정해 결과가 바뀌면 result_source = LATE_SOLVE, judged_at 그대로, version + 1
 ```
 
 `assignStudyDay`의 늦은 풀이 줄과 `recordSolve`의 정정 경로는 S18 PR #101 구현(`StudyDayAssigner`, `AssignmentPlan#decide`)대로예요 (R4 '늦게 처리된 풀이' 사람이 정함 2026-12-17·18·20, 의사코드 반영은 사람이 정함 2026-12-20 PR #102 CodeRabbit 리뷰 뒤 세션 선택지 "Add it here").

@@ -107,7 +107,7 @@
 - **현황 멤버가 지금 멤버인지 (`/today`, `/days/{date}`):** `members[]`의 `active`는 날과 상관없이 지금 이 스터디의 멤버인지예요. `members[]`는 그날 멤버였던 사람이라 그날 나간 사람(R14 나간 날까지 판정)이나 그 뒤에 나간 사람도 남는데, 그 사람은 거짓이에요. 나갔다가 다시 가입했으면 참이에요. 방장 넘기기(화면 9)의 후보는 오늘 현황에서 `active`가 참인 멤버 중 방장 자신을 뺀 사람이에요 (사람이 정함, 2026-12-13 S16 PR #85 스펙 변경 제안 1 "(가) active 필드". 그날 상세는 2026-12-13 PR #86 열린 질문 1 "(나) 늘 지금 멤버인지").
 - **현황의 이의에 쓰는 값 (`/today`, `/days/{date}`, S22):** S22 PR #119에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함 2026-12-22, PR #119 스펙 변경 제안 1).
     - `members[]`의 `judgedAt`: 처음 판정한 시각이고 판정 전이면 `null`이에요. 정정해도 그대로예요. 수동 인증에 반대할 수 있는 기한(R11)을 화면이 이 값으로 세요. 내 판정의 정정 기한은 아래 '이의'의 기한 조회를 써요.
-    - 풀이마다 `selfReport`: 수동 인증이면 `{id, evidenceUrl}`이고 아니면 `null`이에요. `id`는 반대할 때 `selfReportId`로 보내요. 증거 링크는 모든 멤버에게 보여요. 메모는 이의 상세에만 있어요 (사람이 정함 2026-12-22 S22 세션 "증거 링크만 멤버에게", R7).
+    - `recentSolves[]`의 `selfReport`: 수동 인증이면 `{id, evidenceUrl}`이고 아니면 `null`이에요. `id`는 반대할 때 `selfReportId`로 보내요. 증거 링크는 모든 멤버에게 보여요. 메모는 이의 상세에만 있어요 (사람이 정함 2026-12-22 S22 세션 "증거 링크만 멤버에게", R7).
 - **현황의 정산 표시 (`/today`, `/days/{date}`, S12):** P1 '미인증 횟수 × 금액 표시'(2.3)예요. 모든 멤버에게 멤버마다 보여요 (사람이 정함, 2026-11-27 S12, 알려진 충돌 9번).
     - 최상위 `penaltyType`: 그날 규칙의 벌금 방식(`NONE`·`FINE`·`DEPOSIT_REFUND`)이에요. 한 기수 안에서는 같아요 (R2).
     - 최상위 `fineAmount`: 실패 한 번의 금액(원)이에요. `NONE`이면 `null`이에요.
@@ -189,13 +189,14 @@
         - 한 줄: `{id, type, status, studyDay, applicant, target, selfReport, reason, evidenceUrl, ownerRelated, createdAt, decideBy, decidedBy, decidedAt, resultBefore, resultAfter, replaced}`
             - `applicant`·`target`·`decidedBy`는 `{userId, login, avatarUrl, deleted}`예요. `target`은 판정이 바뀔 수 있는 멤버이고, 판정 정정이면 신청자와 같아요. `decidedBy`는 열려 있거나 결정 없이 닫혔으면 `null`이에요.
             - `selfReport`는 반대할 수동 인증 `{id, platform, problemNo, evidenceUrl}`이에요. 판정 정정이거나 대상 멤버가 계정을 삭제했으면 `null`이에요.
-            - `ownerRelated`는 '방장 본인 건'인지예요. `decideBy`는 결정 기한(신청 + 168시간)이에요. `decidedAt`은 결정하거나 닫힌 시각이에요.
+            - `reason`은 신청자가 계정을 삭제했으면 `null`이에요. `evidenceUrl`은 그때나 내지 않았으면 `null`이에요.
+            - `ownerRelated`는 '방장 본인 건'인지예요. `decideBy`는 결정 기한(신청 + 168시간)이에요. `decidedAt`은 결정하거나 닫힌 시각이고, 열려 있으면 `null`이에요.
             - `resultBefore`·`resultAfter`·`replaced`의 뜻은 data-model '이의 테이블'과 같아요.
     - 상세: `{appeal, selfReportMemo, receivedSolves[]}`예요. `appeal`은 목록의 한 줄과 같아요. 볼 수 없는 이의는 404예요.
         - `selfReportMemo`는 반대할 수동 인증의 메모예요.
-        - `receivedSolves[]`는 판정 정정일 때 신청자가 그날과 다음 날에 GitHub으로 보낸 풀이 `{source, identified, platform, problemNo, title, receivedAt}`예요. 받은 순서이고, 많으면 늦게 받은 50개만 줘요. 반대면 비어 있어요. `source`가 `RECOVERY`면 누락 복구로 받은 풀이예요 (5.12).
+        - `receivedSolves[]`는 판정 정정일 때 신청자가 그날과 다음 날에 GitHub으로 보낸 풀이 `{source, identified, platform, problemNo, title, receivedAt}`예요. 받은 순서이고, 많으면 늦게 받은 50개만 줘요. 반대면 비어 있어요. `source`가 `RECOVERY`면 누락 복구로 받은 풀이예요 (5.12). `identified`가 거짓이면 확인 대기이고 `platform`·`problemNo`가 `null`이에요.
     - 기한 조회: `{fileBy}`예요. 그날 내 판정의 정정을 신청할 수 있는 끝 시각(R11 '기한의 기준')이고, 지났어도 그대로 줘요. 실패한 날이 아니거나 혼자 쓰기 스터디면 `null`이에요.
-    - 결정: 방장만이에요. 방장이 아닌 멤버는 403이에요. 본문은 `{decision: "ACCEPTED" | "REJECTED"}`이고, 200과 닫힌 이의예요. 볼 수 없거나 없는 이의는 404예요.
+    - 결정: 방장만이에요. 방장이 아닌 멤버는 403이에요. 본문은 `{decision: "ACCEPTED" | "REJECTED"}`이고, 200과 닫힌 이의예요. 이 스터디에 없는 이의는 404예요 (T19).
 - **관리자 도구 (`/admin/**`, 5.17, S15):** 로그인하지 않았으면 401, 허용 목록에 없으면 403이에요. 상태를 바꾸는 요청은 다른 요청처럼 CSRF 토큰이 필요해요 (결정 012). 아래 요청·응답은 S15 PR #39에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함 2026-11-29).
     - 다시 처리: `{inboxId, status, attempts, lastError}`. 없는 행 404, 실패한 행이 아니면 409 `INBOX_NOT_FAILED`, 원본을 지웠으면(14일) 409 `INBOX_PAYLOAD_PURGED`.
         - P2 (S18): 대상은 `FAILED`·`DEAD` 행이고, 같은 요청 안에서 처리해요. 응답은 처리한 결과라 `status`에 `DEAD`가 나올 수 있어요. 409 `INBOX_NOT_FAILED`의 뜻은 '`FAILED`·`DEAD`가 아님'이고 이름은 그대로예요 (같은 요청에서 처리는 사람이 정함 2026-12-18 S18 세션 "같은 요청에서 처리". 응답 모양은 PR #101 판단 기록 1, 사람이 스펙 반영을 정함 2026-12-20). 처리 세부는 5.17 P2예요.

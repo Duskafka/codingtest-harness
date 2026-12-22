@@ -227,7 +227,7 @@ erDiagram
     - `self_report_id`는 반대의 대상이에요. 대상 멤버가 계정을 삭제하면 수동 인증이 지워져서 비워요 (5.16).
     - `target_user_id`는 판정이 바뀔 수 있는 멤버예요. 판정 정정이면 신청자, 반대면 그 수동 인증을 낸 멤버예요.
     - `owner_related`는 '방장 본인 건'인지예요. 열려 있는 동안은 비워 두고 지금 방장으로 계산하고, 닫을 때 그때의 방장으로 정해요 (R11).
-    - `result_before`·`result_after`는 인정한 이의가 그날 판정에 한 일이에요. 같으면 판정은 그대로예요. 기각했거나, 판정 전에 인정했거나, 결정 전에 본인이 철회했으면 비어 있어요. 반대로 실패가 된 날의 정정 신청 기한(R11)은 `result_after`가 `FAIL`이고 `result_before`가 `FAIL`이 아닌 반대의 `decided_at`으로 세요.
+    - `result_before`·`result_after`는 인정한 이의가 그날 판정에 한 일이에요. 같으면 판정은 그대로예요. 기각했거나, 판정 전에 인정했거나, 결정 전에 본인이 철회했으면 비어 있어요. 반대로 실패가 된 날의 정정 신청 기한(R11)은 `result_after`가 `FAIL`이고 `result_before`가 `FAIL`이 아닌 반대의 `decided_at`으로 세요 (PR #119 판단 기록 15).
     - `replaced`는 뺀 수동 인증 대신 같은 문제의 GitHub 풀이를 셌는지예요 (R7).
     - `reason`·`evidence_url`은 신청자의 자유 글이라 신청자가 계정을 삭제하면 지워요 (9.8).
     - 부분 UNIQUE: 열린(`OPEN`) 판정 정정은 `member_day_id`마다, 열린 반대는 `self_report_id`마다 하나예요.
@@ -237,7 +237,7 @@ erDiagram
         - 판정 정정은 `self_report_id`가 비어 있고, 열린 반대에는 늘 있어요.
         - 열린 이의에는 `reason`이 있어요. `reason`은 1~1,000자, `evidence_url`은 `http`·`https`로 시작하고 2,000자까지예요.
         - `decided_at`과 `owner_related`는 닫힌 이의에만, 그리고 늘 있어요. `decided_by`는 `ACCEPTED`·`REJECTED`에만, 그리고 늘 있어요.
-        - `result_before`와 `result_after`는 함께 있거나 함께 비어 있고, `replaced`와 함께 `ACCEPTED`에만 있어요.
+        - `result_before`와 `result_after`는 함께 있거나 함께 비어 있어요. 값이 있거나 `replaced`가 참인 것은 `ACCEPTED`뿐이에요.
 
 **원장 테이블 (S20)**
 
