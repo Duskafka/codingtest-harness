@@ -96,7 +96,7 @@ erDiagram
 | `shedlock`                                    | P1   | name, lock_until, locked_at, locked_by                                                                                                                                                                            | 스케줄러 중복 실행 방지                                                        |
 | `webhook_redeliveries`                        | P2   | id, delivery_guid, event_type, github_delivery_id, original_delivered_at, status(PENDING/REQUESTED/RECEIVED/GAVE_UP), request_count, first_requested_at, last_requested_at, last_error, received_inbox_id, created_at, updated_at | **delivery_guid UNIQUE**. 누락 복구(5.14)가 재전송을 요청할 전달 하나가 한 행. 아래 '웹훅 누락 복구 테이블' |
 | `webhook_recovery_checkpoint`                 | P2   | id, checked_until, updated_at                                                                                                                                                                                     | 한 행만 (`id = 1` CHECK). 누락 복구가 전달 목록을 어디까지 봤는지. 아래 '웹훅 누락 복구 테이블' |
-| `appeals`                                     | P2   | id, study_id, type(JUDGMENT/SELF_REPORT_OBJECTION), member_day_id, self_report_id, requested_by, reason, evidence_url, status, decided_by, decided_at                                                             | 대상별 OPEN 이의는 1개 (부분 UNIQUE)                                           |
+| `appeals`                                     | P2   | id, study_id, type(JUDGMENT/SELF_REPORT_OBJECTION), self_report_id, member_day_id, requested_by, target_user_id, reason, evidence_url, status, owner_related, result_before, result_after, replaced, created_at, decided_by, decided_at | 대상별 OPEN 이의는 1개 (부분 UNIQUE). 아래 '이의 테이블' |
 | `penalty_ledger`                              | P2   | id, study_id, season_id, user_id, entry_type(CHARGE/REVERSAL/PAYMENT/DEPOSIT/REFUND), amount, member_day_id, appeal_id, memo, created_by, created_at, idempotency_key                                             | **idempotency_key UNIQUE**. 추가만 가능 (UPDATE·DELETE 권한도 회수, 계정 삭제가 지우는 `memo` 열만 예외). 아래 '원장 테이블' |
 | `settlements`                                 | P2   | id, study_id, period_type(WEEK/SEASON), period_start, period_end, snapshot(JSONB), created_at                                                                                                                     | **(study_id, period_type, period_start) UNIQUE** → 같은 기간의 정산은 하나. 아래 '정산 테이블' |
 | `discord_links`                               | P3   | user_id, discord_user_id, linked_at                                                                                                                                                                               | discord_user_id UNIQUE                                                         |
@@ -134,16 +134,16 @@ erDiagram
     - `season_id`는 그날을 담은 기수 행이에요. 기수 밖인 날(1기 시작 전 등)은 비어 있고(FK, NULL 허용), 그날은 판정하지 않아요 (R9, OD-07). 그날을 담은 기수 행이 생기기 전에 만든 행(5.13 '알려진 한계')은 비어 있을 수 있어요. 판정하는 행은 판정할 때 그날의 기수 행으로 채워요 (S12).
     - R9로 판정하지 않는 날(1기 시작 전 같은 기수 밖인 날 등)에도 풀이가 오면 그날 행에 기록해요. 결과는 남기지 않아요.
     - `result`·`result_source`·`judged_at`·`rule_id`는 판정(S12)이 채워요. `rule_id`는 판정에 쓴 규칙 버전이에요(FK, NULL 허용). 1기 시작 전 규칙 변경은 첫 버전을 지우고 다시 만들어서, 판정하지 않는 날의 행에는 채우지 않아요.
-    - `judged_at`은 처음 판정한 시각이에요. 늦게 처리된 풀이의 자동 정정(R4, `LATE_SOLVE`)으로 결과를 고쳐도 그대로예요 (사람이 정함 2026-12-18 S18 세션 "LATE_SOLVE, judged_at 그대로", PR #101 스펙 변경 제안 6). R4는 이 값과 받은 시각으로 '그 사이 판정이 있었는지'를 가려요.
+    - `judged_at`은 처음 판정한 시각이에요. 늦게 처리된 풀이의 자동 정정(R4, `LATE_SOLVE`)이나 이의(R11, `APPEAL`)로 결과를 고쳐도 그대로예요 (자동 정정은 사람이 정함 2026-12-18 S18 세션 "LATE_SOLVE, judged_at 그대로", PR #101 스펙 변경 제안 6). 이의 신청 기한도 이 값으로 세요 (R11). R4는 이 값과 받은 시각으로 '그 사이 판정이 있었는지'를 가려요.
     - CHECK
         - `result`는 glossary `JudgmentResult` 값(`SUCCESS`, `FAIL`, `EXEMPT_REST`, `EXEMPT_TICKET`)이거나 비어 있어요(미판정).
         - `solved_count >= 0`
-        - `result_source`는 CHECK가 없어요. 판정 배치는 `BATCH`를 남겨요 (S12). 관리자 다시 판정도 같은 판정 규칙을 써서 `BATCH`예요 (S15, 사람이 정함 2026-11-29). 늦게 처리된 풀이의 자동 정정(R4)은 `LATE_SOLVE`예요 (S18, 사람이 정함 2026-12-18).
+        - `result_source`는 CHECK가 없어요. 판정 배치는 `BATCH`를 남겨요 (S12). 관리자 다시 판정도 같은 판정 규칙을 써서 `BATCH`예요 (S15, 사람이 정함 2026-11-29). 늦게 처리된 풀이의 자동 정정(R4)은 `LATE_SOLVE`예요 (S18, 사람이 정함 2026-12-18). 이의의 정정은 `APPEAL`이에요 (S22, pseudocode '이의 결정').
 - `study_day_solves`
     - `solve_record_id`는 그날에 센 풀이 기록이에요(FK).
     - 플랫폼·번호는 풀이 기록의 값을 그대로 옮겨요. 플랫폼 CHECK는 두지 않아요(풀이 기록 쪽에 있음).
 
-**알림 테이블 (S13, S14, S21)**
+**알림 테이블 (S13, S14, S21, S22)**
 
 - `notifications`
     - outbox예요. 생성(스케줄러·규칙 변경)과 발송(발송기)을 나눠요 (5.8). `dedupe_key` UNIQUE라 같은 알림을 두 번 만들지 않아요. 키 형식은 5.8 '알림 종류' 표예요.
@@ -153,9 +153,9 @@ erDiagram
     - 만든 지(`created_at`) 90일이 지난 행은 정리 작업이 지워요 (ShedLock, S15 후속, 사람이 정함 2026-11-29, 9.8).
     - 받는 사람이 탈퇴해도 행은 바로 지우지 않고 90일 규칙을 따라요. `user_id`는 익명화된 사용자 행을 가리켜요. 보내지 않은 알림은 발송 직전 다시 확인에서 건너뛰어요 (S15, 사람이 정함 2026-11-29, 9.8).
     - `locked_until`은 발송기가 행을 가져갈 때 정한 잠금 만료 시각(마이크로초로 자름)이에요. 이 값이 발송기 한 번의 소유 표시라, 결과(SENT·FAILED·SKIPPED·EXPIRED·재시도)는 상태가 `SENDING`이고 이 값이 가져갈 때와 같을 때만 남겨요. 잠금이 만료돼 다른 발송기가 다시 가져갔으면 남기지 않아요.
-    - `RULE_CHANGED`·`DISCORD_DISABLED`는 특정 날의 알림이 아니라 `study_day`가 비어 있어요. `WEEKLY_SETTLEMENT`에는 그 주의 월요일이 들어가요 (S21).
+    - `RULE_CHANGED`·`DISCORD_DISABLED`·`APPEAL`은 특정 날의 알림이 아니라 `study_day`가 비어 있어요. `WEEKLY_SETTLEMENT`에는 그 주의 월요일이 들어가요 (S21).
     - CHECK
-        - `type`은 S13의 `REMINDER`·`SHARE_PROMPT`·`RULE_CHANGED`와 S14의 `DISCORD_STATUS`·`DAILY_RESULT`·`DISCORD_DISABLED`, S21의 `WEEKLY_SETTLEMENT`예요 (V11, V12, V16). 다른 종류는 그 종류를 만드는 단계가 새 마이그레이션으로 더해요.
+        - `type`은 S13의 `REMINDER`·`SHARE_PROMPT`·`RULE_CHANGED`와 S14의 `DISCORD_STATUS`·`DAILY_RESULT`·`DISCORD_DISABLED`, S21의 `WEEKLY_SETTLEMENT`, S22의 `APPEAL`이에요 (V11, V12, V16, V18). 다른 종류는 그 종류를 만드는 단계가 새 마이그레이션으로 더해요.
         - `channel`은 `WEB_PUSH`·`DISCORD`예요 (V12). 다른 채널도 그 단계가 더해요.
         - `status`는 glossary `Notification`의 여섯 가지예요.
         - `locked_until`은 `SENDING`일 때만, 그리고 늘 있어요. `sent_at`은 `SENT`일 때만, 그리고 늘 있어요.
@@ -220,6 +220,25 @@ erDiagram
     - 복구 작업이 전달 목록을 어디까지 봤는지예요. 한 행만 있어요 (`id = 1` CHECK).
     - 다음 실행은 `checked_until` 5분 앞부터 봐요 (늦게 목록에 오른 전달을 놓치지 않게. 같은 GUID는 기록 한 행으로 다루고 요청 수·상태를 조건부로 바꿔서, 겹쳐 봐도 요청이 늘지 않아요. 다시 요청은 위 GUID당 3번 규칙대로예요). 행이 없으면(처음) 재전송할 수 있는 최대 범위인 3일 앞부터 봐요 (사람이 정함 2026-12-20 S19 세션 "처음 3일, 이후 5분 겹침").
 
+**이의 테이블 (S22)**
+
+- `appeals` (V18, 결정 제안서 017, PR #119 스펙 변경 제안 7)
+    - `member_day_id`는 두 종류 모두 채워요. 수동 인증도 그날에 센 것이라 멤버 일이 늘 있어요. 스터디 일은 이 행에서 읽어요.
+    - `self_report_id`는 반대의 대상이에요. 대상 멤버가 계정을 삭제하면 수동 인증이 지워져서 비워요 (5.16).
+    - `target_user_id`는 판정이 바뀔 수 있는 멤버예요. 판정 정정이면 신청자, 반대면 그 수동 인증을 낸 멤버예요.
+    - `owner_related`는 '방장 본인 건'인지예요. 열려 있는 동안은 비워 두고 지금 방장으로 계산하고, 닫을 때 그때의 방장으로 정해요 (R11).
+    - `result_before`·`result_after`는 인정한 이의가 그날 판정에 한 일이에요. 같으면 판정은 그대로예요. 기각했거나, 판정 전에 인정했거나, 결정 전에 본인이 철회했으면 비어 있어요. 반대로 실패가 된 날의 정정 신청 기한(R11)은 `result_after`가 `FAIL`이고 `result_before`가 `FAIL`이 아닌 반대의 `decided_at`으로 세요.
+    - `replaced`는 뺀 수동 인증 대신 같은 문제의 GitHub 풀이를 셌는지예요 (R7).
+    - `reason`·`evidence_url`은 신청자의 자유 글이라 신청자가 계정을 삭제하면 지워요 (9.8).
+    - 부분 UNIQUE: 열린(`OPEN`) 판정 정정은 `member_day_id`마다, 열린 반대는 `self_report_id`마다 하나예요.
+    - CHECK
+        - `type`과 `status`는 glossary `Appeal`의 값이에요. `result_before`·`result_after`는 glossary `JudgmentResult` 값이에요.
+        - 판정 정정은 신청자와 대상이 같고, 반대는 달라요.
+        - 판정 정정은 `self_report_id`가 비어 있고, 열린 반대에는 늘 있어요.
+        - 열린 이의에는 `reason`이 있어요. `reason`은 1~1,000자, `evidence_url`은 `http`·`https`로 시작하고 2,000자까지예요.
+        - `decided_at`과 `owner_related`는 닫힌 이의에만, 그리고 늘 있어요. `decided_by`는 `ACCEPTED`·`REJECTED`에만, 그리고 늘 있어요.
+        - `result_before`와 `result_after`는 함께 있거나 함께 비어 있고, `replaced`와 함께 `ACCEPTED`에만 있어요.
+
 **원장 테이블 (S20)**
 
 - `penalty_ledger`
@@ -227,7 +246,7 @@ erDiagram
     - `member_day_id`는 벌금·되돌림이 나온 멤버 일이에요(FK). 방장 기록은 비어 있어요.
     - 벌금 방식이 '없음'이 아니면 0원 규칙의 실패에도 0원 CHARGE를 남겨요. 실패마다 CHARGE가 하나예요 (PR #115 판단 기록 11, 계획 승인 2026-12-22).
     - `created_by`는 방장 기록을 적은 사람이에요(FK). 판정·자동 정정·백필처럼 서비스가 남긴 줄은 비어 있어요.
-    - `appeal_id`는 이의 정정(S22)이 채워요. `appeals`를 만드는 S22에서 FK를 걸어요.
+    - `appeal_id`는 이의 정정(S22)이 채워요(FK). 이의 하나가 만드는 줄은 많아야 하나예요.
     - `memo`는 방장이 쓴 자유 글이에요. `user_id`의 계정을 삭제하면 지워요. 음수 정정은 메모가 있어야 해서 비우는 대신 `계정 삭제로 지운 메모`로 바꿔요 (5.16).
     - CHECK
         - `entry_type`은 위 다섯 가지예요. `idempotency_key`는 빈 문자열이 아니에요.
@@ -265,6 +284,7 @@ erDiagram
 - `webhook_inbox (status, next_attempt_at)`, `notifications (status, next_attempt_at)`: 워커 조회
 - `penalty_ledger (study_id, user_id)`: 정산
 - `penalty_ledger (member_day_id) WHERE member_day_id IS NOT NULL`: 판정 정정이 그날의 CHARGE를 찾고, 백필이 이미 옮긴 날을 거름 (S20)
+- `appeals (study_id, id)`: 이의함 / `appeals (created_at) WHERE status = 'OPEN'`: 자동 기각 / `appeals (requested_by)`, `appeals (target_user_id)`, `appeals (self_report_id) WHERE self_report_id IS NOT NULL`: 계정 삭제 (S22)
 - `memberships (user_id)`: 내 스터디 목록
 
 **마이그레이션 원칙**

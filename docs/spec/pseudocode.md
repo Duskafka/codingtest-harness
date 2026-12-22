@@ -202,12 +202,16 @@ decideAppeal(appeal, accept):
         md = member_days by appeal (version 포함)
         if accept and appeal.type == JUDGMENT and md.result == FAIL:
             md.result = SUCCESS, md.resultSource = APPEAL
-            insert ledger(REVERSAL, chargedAmount(md), key = "APPEAL:" + appeal.id)
+            if 되돌릴 CHARGE가 있음:                      -- 벌금 방식 '없음'이나 백필 전이면 없음 (R10)
+                insert ledger(REVERSAL, chargedAmount(md), key = "APPEAL:" + appeal.id)
         if accept and appeal.type == SELF_REPORT_OBJECTION:
-            report.status = REJECTED, md.solvedCount 다시 계산
-            if md.result == SUCCESS and md.solvedCount < goal:
-                md.result = FAIL
-                insert ledger(CHARGE, fine, key = "APPEAL:" + appeal.id)
+            report.status = REJECTED
+            replaced = 같은 문제의 GitHub 풀이가 대신 셈 (R7)
+            md.solvedCount 다시 계산
+            if md.result == SUCCESS and not replaced and md.solvedCount < goal:
+                md.result = 면제권을 쓴 날 ? EXEMPT_TICKET : FAIL, md.resultSource = APPEAL
+                if md.result == FAIL and 그날 규칙의 벌금 방식 != NONE:
+                    insert ledger(CHARGE, fine, key = "APPEAL:" + appeal.id)
         appeal.status = accept ? ACCEPTED : REJECTED
     -- version 충돌이면 예외 → 409 → 다시 시도
 ```

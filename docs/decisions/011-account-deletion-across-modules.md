@@ -54,7 +54,7 @@
 
 세부는 이렇게 해요.
 
-- **단계와 순서:** `AccountDeletionPhase`는 `MEMBERSHIPS`(study) → `STUDY_DAYS`(progress) → `SOLVES`(verification) → `NOTIFICATIONS`(notification) → `GITHUB`(github)예요. 기동할 때 단계마다 참여자가 정확히 하나인지 확인해요 (`GithubEventHandlers.requireAllEvents`와 같은 방식).
+- **단계와 순서:** `AccountDeletionPhase`는 `MEMBERSHIPS`(study) → `APPEALS`(appeal, S22) → `STUDY_DAYS`(progress) → `SOLVES`(verification) → `NOTIFICATIONS`(notification) → `LEDGER`(ledger, S20) → `GITHUB`(github)예요. `APPEALS`가 `SOLVES`보다 먼저인 까닭은 이의가 수동 인증을 가리켜서예요(FK, 결정 017). 두 단계는 뒤에 더했어요 (S20은 결정 016, S22는 PR #119 스펙 변경 제안 8, 사람이 스펙 반영을 정함 2026-12-22). 기동할 때 단계마다 참여자가 정확히 하나인지 확인해요 (`GithubEventHandlers.requireAllEvents`와 같은 방식).
 - **잠금:** 서비스는 처음에 사용자 행을 네이티브 `FOR UPDATE`로 잠가요. Hibernate의 `PESSIMISTIC_WRITE`는 PostgreSQL에서 `FOR NO KEY UPDATE`라서 `FOR KEY SHARE`와 부딪히지 않아요.
     - 이 사용자의 데이터를 새로 남기는 쓰기는 먼저 같은 사용자 행을 `FOR KEY SHARE`(+ `deleted_at IS NULL`)로 확인해요 (`UserDirectory#holdActive`·`requireActive`). 삭제와 겹치면 삭제가 끝난 뒤 멈추거나(push 무시, 설치 잇지 않음, 위임 400, 주간 정산은 아래, 나머지 401), 먼저 커밋돼 삭제가 함께 지워요.
     - 대상 경로: push 처리, 설치 연결(created 웹훅·로그인 뒤 잇기), 방장 위임(새 방장), 초대 수락, 수동 인증, 푸시 구독 등록, 레포 연결, 스터디 만들기 (S15 후속 PR #40에서 넓힘, CodeRabbit PR #39 리뷰 3·5, PR #39 열린 질문 6), 주간 정산(방장, S21).
