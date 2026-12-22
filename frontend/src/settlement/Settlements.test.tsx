@@ -112,6 +112,16 @@ describe('주간·기수 정산 (화면 11, S21)', () => {
     expect(area.getByText(/12월 14일 오전 9:00에 만든 값/).textContent).toContain('다음 주간 정산에 나와요');
   });
 
+  it('S21: 첫 정산의 합이 모두 0원이면 기록이 없다고 하지 않는다. 적었다가 되돌린 기록일 수 있다 (CodeRabbit 리뷰)', async () => {
+    installFakeApi(settlementApi([weeklySettlement({ members: [settlementMember(7, 'octo-member')] })]));
+
+    renderRoute(PATH);
+
+    const list = within(await (await section()).findByRole('list', { name: '12월 7일 ~ 12월 13일 정산' }));
+    expect(list.getByRole('listitem').textContent).toContain('처음부터 합계 0원');
+    expect(list.getByRole('listitem').textContent).not.toContain('기록 없음');
+  });
+
   it('S21: 기수 정산으로 바꾸면 확정된 기수의 금액을 보여 준다', async () => {
     const season = weeklySettlement({
       periodStart: '2026-12-07',

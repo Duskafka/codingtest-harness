@@ -142,7 +142,7 @@ function titleOf({ seasonSeq, periodStart, periodEnd }: Settlement): string {
 function changeText(change: NonNullable<Member['change']>, first: boolean): string {
   const entries = entryParts(change);
   if (first) {
-    return entries.length === 0 ? '아직 원장 기록 없음' : `처음부터 ${entries.join(' · ')}`;
+    return entries.length === 0 ? '처음부터 합계 0원' : `처음부터 ${entries.join(' · ')}`;
   }
   if (entries.length === 0) {
     return '지난 정산 뒤 변동 없음';

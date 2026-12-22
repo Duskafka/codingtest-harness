@@ -234,6 +234,24 @@ docker buildx imagetools create --tag ghcr.io/duskafka/studybot-web:prod ghcr.io
 
 1분 안에 서버가 바꿔요. 그 짝이 전에 실패해 `images.failed.env`에 적혀 있으면 다시 시도하지 않으니 그 파일을 지워요. master에 다음 커밋이 병합되면 CI가 prod를 다시 옮겨요.
 
+### S21 이전 버전으로 롤백할 때
+
+옛 버전은 정산 스냅샷(`settlements`)을 몰라요. 될 수 있으면 롤백하지 않고 고친 버전을 올려요. 롤백했다면 그동안 아래가 빠지고, 다시 올려도 저절로 채워지지 않아요. 원장과 잔액은 S21 때문에 달라지지 않아요 (S20 이전까지 되돌릴 때는 위 'S20 배포 뒤 한 번' 절을 봐요).
+
+- **기수 정산:** 롤백한 동안 확정된 기수는 정산이 없어요. 확정한 때의 금액은 나중에 다시 계산할 수 없어서 채우지 않아요. 화면 11의 '잔액'과 원장 줄로 봐요. 아래 쿼리로 어느 기수인지 봐요(Supabase SQL 편집기, 조회만).
+- **주간 정산:** 롤백한 동안의 주는 만들지 않아요. 다시 올리면 가장 최근 주 하나만 만들고, 빠진 주의 변동은 거기에 합쳐요.
+- **주간 정산 알림:** 롤백할 때 아직 보내지 않은 디스코드 게시는 실패(`UNSUPPORTED_TYPE`)로 끝나거나, 디스코드가 꺼져 있으면 건너뛰어요. 정산은 화면 11에 남아 있으니 방장이 거기서 공유해요.
+
+```sql
+select s.study_id, s.seq, s.start_day, s.end_day
+from studybot.seasons s
+where s.status = 'CLOSED'
+  and s.settling_started_at + interval '72 hours' >= timestamptz '<롤백한 시각, 예: 2027-01-05 09:00+09>'
+  and exists (select 1 from studybot.penalty_ledger l where l.season_id = s.id)
+  and not exists (select 1 from studybot.settlements t
+                  where t.study_id = s.study_id and t.period_type = 'SEASON' and t.period_start = s.start_day);
+```
+
 ## 자주 쓰는 명령
 
 ```bash
