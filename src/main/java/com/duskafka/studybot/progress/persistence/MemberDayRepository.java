@@ -78,8 +78,34 @@ public interface MemberDayRepository extends JpaRepository<MemberDay, Long> {
 			""", nativeQuery = true)
 	Optional<JudgedMemberDay> lockJudged(@Param("id") long id);
 
+	/** 한 사람의 그날 멤버 일 (이의 신청, S22). 잠그지 않는다. */
+	@Query(value = """
+			select id as "id", study_id as "studyId", user_id as "userId", season_id as "seasonId", rule_id as "ruleId",
+				result as "result", judged_at as "judgedAt", solved_count as "solvedCount",
+				(exemption_used_at is not null) as "exemptionUsed", version as "version"
+			from studybot.member_days
+			where study_id = :studyId and user_id = :userId and study_day = :studyDay
+			""", nativeQuery = true)
+	Optional<AppealedMemberDay> findForAppeal(@Param("studyId") long studyId, @Param("userId") long userId,
+			@Param("studyDay") LocalDate studyDay);
+
+	/** 멤버 일의 지금 {@code version} (이의 결정이 잠그기 전에 읽는다, 5.12 '동시 결정'). 잠그지 않는다. */
+	@Query(value = "select version from studybot.member_days where id = :id", nativeQuery = true)
+	Optional<Integer> findVersion(@Param("id") long id);
+
+	/** 이의로 고칠 멤버 일을 잠그고 지금 값을 읽는다 (S22). */
+	@Query(value = """
+			select id as "id", study_id as "studyId", user_id as "userId", season_id as "seasonId", rule_id as "ruleId",
+				result as "result", judged_at as "judgedAt", solved_count as "solvedCount",
+				(exemption_used_at is not null) as "exemptionUsed", version as "version"
+			from studybot.member_days
+			where id = :id
+			for update
+			""", nativeQuery = true)
+	Optional<AppealedMemberDay> lockForAppeal(@Param("id") long id);
+
 	/**
-	 * 판정 결과를 고친다 (늦게 처리한 풀이의 자동 정정, R4·R9, S18). 판정 시각({@code judged_at})·규칙 버전은 그대로 두고 결과를 정한 곳과
+	 * 판정 결과를 고친다 (늦게 처리한 풀이의 자동 정정, R4·R9, S18. 이의, R10, S22). 판정 시각({@code judged_at})·규칙 버전은 그대로 두고 결과를 정한 곳과
 	 * 낙관적 잠금 값을 바꾼다 (사람이 정함, 2026-12-18 S18 세션 "LATE_SOLVE, judged_at 그대로"). 결과가 {@code fromResult}일 때만
 	 * 고친다. 행을 잠근 뒤에 부른다.
 	 *
@@ -143,7 +169,7 @@ public interface MemberDayRepository extends JpaRepository<MemberDay, Long> {
 	 */
 	@Query("""
 			select new com.duskafka.studybot.progress.persistence.MemberDayRow(m.userId, m.solvedCount, m.exemptionUsedAt,
-				m.result)
+				m.result, m.judgedAt)
 			from MemberDay m
 			where m.studyId = :studyId and m.studyDay = :studyDay
 			""")
@@ -294,6 +320,32 @@ public interface MemberDayRepository extends JpaRepository<MemberDay, Long> {
 
 		/** 풀이를 받은 시각보다 뒤에 판정됐는지 ({@code judged_at > received_at}). 판정 전이면 거짓이다. */
 		boolean getJudgedAfterReceipt();
+
+	}
+
+	/** 이의가 보는 멤버 일 ({@link #findForAppeal}, {@link #lockForAppeal}). 판정 전이면 판정 값이 {@code null}이다. */
+	interface AppealedMemberDay {
+
+		long getId();
+
+		long getStudyId();
+
+		long getUserId();
+
+		@Nullable Long getSeasonId();
+
+		@Nullable Long getRuleId();
+
+		/** 판정 결과 ({@code JudgmentResult} 이름). */
+		@Nullable String getResult();
+
+		@Nullable Instant getJudgedAt();
+
+		int getSolvedCount();
+
+		boolean getExemptionUsed();
+
+		int getVersion();
 
 	}
 

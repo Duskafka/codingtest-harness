@@ -39,7 +39,7 @@ public class SelfReportService {
 	/** 인정 상태가 아닌(이미 철회한) 수동 인증을 철회할 때의 409 {@code code}. */
 	public static final String NOT_ACCEPTED_CODE = "SELF_REPORT_NOT_ACCEPTED";
 
-	static final String NOT_ACCEPTED_DETAIL = "이미 철회했거나 인정되지 않은 수동 인증이에요.";
+	public static final String NOT_ACCEPTED_DETAIL = "이미 철회했거나 인정되지 않은 수동 인증이에요.";
 
 	static final String NOT_FOUND_DETAIL = "수동 인증을 찾을 수 없어요.";
 

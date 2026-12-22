@@ -127,6 +127,7 @@ public class StudyDayStatusService {
 		Integer failCount = seasonStats.failCount(member.userId());
 		return new MemberStatus(member.userId(), profile.login(), profile.avatarUrl(), member.role(), progress,
 				exemptionUsed, solvedCount, row == null ? null : row.result(),
+				row == null ? null : row.judgedAt(),
 				seasonStats.exemptionsRemaining(member.userId(), day.exemptionsPerSeason()),
 				seasonStats.selfReportRatio(member.userId()), failCount,
 				failCount == null ? null : failCount * day.fineAmount(), active);
@@ -216,7 +217,7 @@ public class StudyDayStatusService {
 				throw new IllegalStateException("집계의 풀이 기록이 없어요: " + solve.solveRecordId());
 			}
 			return new RecentSolve(solve.userId(), profileOf(profiles, solve.userId()).login(), solve.platform(), solve.problemNo(), detail.title(), detail.source(),
-					detail.receivedAt());
+					detail.receivedAt(), detail.selfReport());
 		}).sorted(Comparator.comparing(RecentSolve::receivedAt).reversed()).toList();
 	}
 

@@ -11,8 +11,9 @@ import org.jspecify.annotations.Nullable;
  * @param solvedCount 센 문제 수
  * @param exemptionUsedAt 면제권을 쓴 시각. 쓰지 않았으면 {@code null}
  * @param result 판정 결과. 미판정이면 {@code null}
+ * @param judgedAt 판정 시각. 미판정이면 {@code null}. 이의 신청 기한을 이 시각부터 센다 (R11, S22)
  */
 public record MemberDayRow(long userId, int solvedCount, @Nullable Instant exemptionUsedAt,
-		@Nullable JudgmentResult result) {
+		@Nullable JudgmentResult result, @Nullable Instant judgedAt) {
 
 }

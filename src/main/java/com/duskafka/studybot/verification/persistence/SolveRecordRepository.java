@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -124,13 +125,29 @@ public interface SolveRecordRepository extends JpaRepository<SolveRecord, Long> 
 			""")
 	Optional<MySolveRow> findRow(@Param("id") long id, @Param("userId") long userId);
 
-	/** 풀이 기록들을 내 풀이 줄로 읽는다 (S10 현황의 최근 풀이, 조회 포트). 쿼리 한 번이다. */
+	/** 풀이 기록들의 화면용 값 (S10 현황의 최근 풀이, 조회 포트). 수동 인증이면 그 ID와 증거 링크도 읽는다 (S22). 쿼리 한 번이다. */
 	@Query("""
-			select new com.duskafka.studybot.verification.persistence.MySolveRow(s.id, s.source, s.status, s.platform,
-				s.problemNo, s.title, s.receivedAt, s.rawPath, r.id, r.studyId, r.studyDay, r.status)
+			select new com.duskafka.studybot.verification.persistence.SolveDetailRow(s.id, s.source, s.title,
+				s.receivedAt, r.id, r.evidenceUrl)
 			from SolveRecord s left join SelfReport r on r.solveRecordId = s.id where s.id in :ids
 			""")
-	List<MySolveRow> findRows(@Param("ids") Collection<Long> ids);
+	List<SolveDetailRow> findDetails(@Param("ids") Collection<Long> ids);
+
+	/**
+	 * 이 사용자의 연결 레포에서 시각 범위 안에 받은 풀이 기록 (이의 화면의 복구 근거, S22). 문제를 식별했거나 확인 대기인 GitHub·누락 복구 기록만이다.
+	 * 받은 시각, ID 순서로 {@code limit}개까지. 인덱스 {@code solve_records_user_received_idx}를 쓴다.
+	 */
+	@Query("""
+			select new com.duskafka.studybot.verification.persistence.ReceivedSolveRow(s.source, s.platform, s.problemNo, s.title,
+				s.receivedAt)
+			from SolveRecord s
+			where s.userId = :userId and s.receivedAt >= :from and s.receivedAt < :to
+				and s.source <> com.duskafka.studybot.verification.persistence.SolveSource.SELF_REPORT
+				and s.status <> com.duskafka.studybot.verification.persistence.SolveStatus.IGNORED
+			order by s.receivedAt, s.id
+			""")
+	List<ReceivedSolveRow> findReceived(@Param("userId") long userId, @Param("from") Instant from, @Param("to") Instant to,
+			Limit limit);
 
 	/**
 	 * 이 사용자의 풀이 기록을 잠그고 상태를 읽는다 ({@code SELECT ... FOR UPDATE}). 남의 기록이거나 없으면 빈 값이다. 같은 확인 대기를 동시에

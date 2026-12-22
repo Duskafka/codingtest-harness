@@ -39,4 +39,18 @@ public interface SelfReportCounting {
 	 */
 	void uncount(long studyId, long userId, LocalDate studyDay, long solveRecordId);
 
+	/**
+	 * 반대가 인정된 수동 인증의 풀이 기록을 그날 집계에서 뺀다 (R7, R11, S22). 철회({@link #uncount})와 다른 점은 셋이다.
+	 *
+	 * <ul>
+	 * <li>판정된 날도 뺀다. 판정과 원장을 고치는 일은 부르는 쪽(이의)이 이어서 한다.</li>
+	 * <li>지금 멤버가 아니어도 뺀다. 나간 멤버의 지난 판정도 이의로 바로잡는다.</li>
+	 * <li>같은 문제의 GitHub 풀이를 그날이나 그날의 유예 안에 받았고 이 스터디에서 아직 세지 않았으면 그 풀이로 바꾼다 (사람이 정함 2026-12-22
+	 * S22 세션 "GitHub 풀이로 대신 셈"). 유예 안에 와서 다음 날로 센 풀이는 옮기지 않는다.</li>
+	 * </ul>
+	 *
+	 * @throws IllegalStateException 그날의 멤버 일이 없음. 인정된 수동 인증은 늘 그날에 센 상태라 있을 수 없다
+	 */
+	UncountedSelfReport uncountRejected(long studyId, long userId, LocalDate studyDay, long solveRecordId);
+
 }

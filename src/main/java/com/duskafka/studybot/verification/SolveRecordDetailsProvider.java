@@ -1,12 +1,15 @@
 package com.duskafka.studybot.verification;
 
 import com.duskafka.studybot.progress.SolveDetail;
+import com.duskafka.studybot.progress.SolveDetail.SelfReportEvidence;
 import com.duskafka.studybot.progress.SolveRecordDetails;
+import com.duskafka.studybot.verification.persistence.SolveDetailRow;
 import com.duskafka.studybot.verification.persistence.SolveRecordRepository;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,10 +29,15 @@ class SolveRecordDetailsProvider implements SolveRecordDetails {
 		if (solveRecordIds.isEmpty()) {
 			return List.of();
 		}
-		return this.solveRecords.findRows(solveRecordIds)
+		return this.solveRecords.findDetails(solveRecordIds)
 			.stream()
-			.map(row -> new SolveDetail(row.id(), row.source().name(), row.title(), row.receivedAt()))
+			.map(row -> new SolveDetail(row.id(), row.source().name(), row.title(), row.receivedAt(), evidenceOf(row)))
 			.toList();
+	}
+
+	private static @Nullable SelfReportEvidence evidenceOf(SolveDetailRow row) {
+		Long selfReportId = row.selfReportId();
+		return selfReportId == null ? null : new SelfReportEvidence(selfReportId, row.evidenceUrl());
 	}
 
 	@Override

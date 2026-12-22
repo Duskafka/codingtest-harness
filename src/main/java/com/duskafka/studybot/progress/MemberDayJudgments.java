@@ -1,6 +1,7 @@
 package com.duskafka.studybot.progress;
 
 import com.duskafka.studybot.progress.persistence.MemberDayRepository;
+import com.duskafka.studybot.progress.persistence.MemberDayRepository.AppealedMemberDay;
 import com.duskafka.studybot.progress.persistence.MemberDayRepository.JudgedMemberDay;
 import com.duskafka.studybot.progress.persistence.MemberDayRepository.LockedMemberDay;
 import java.time.Instant;
@@ -8,6 +9,7 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -34,6 +36,9 @@ public class MemberDayJudgments {
 	 * judged_at 그대로").
 	 */
 	public static final String LATE_SOLVE_SOURCE = "LATE_SOLVE";
+
+	/** 방장이 인정한 이의로 고친 결과의 {@code result_source} 값 (pseudocode '이의 결정', S22). */
+	public static final String APPEAL_SOURCE = "APPEAL";
 
 	private final MemberDayRepository memberDays;
 
@@ -80,6 +85,34 @@ public class MemberDayJudgments {
 				row.getExemptionUsed());
 	}
 
+	/** 한 사람의 그날 멤버 일 (이의 신청, S22). 행이 없으면 빈 값이다. 잠그지 않는다. */
+	@Transactional(readOnly = true)
+	public Optional<AppealedDay> findForAppeal(long studyId, long userId, LocalDate studyDay) {
+		return this.memberDays.findForAppeal(studyId, userId, studyDay).map(MemberDayJudgments::appealedDay);
+	}
+
+	/** 멤버 일의 지금 {@code version}. 이의 결정이 잠그기 전에 읽어 두고, 잠근 뒤의 값과 견준다 (5.12 '동시 결정', S22). */
+	@Transactional(readOnly = true)
+	public int versionOf(long memberDayId) {
+		return this.memberDays.findVersion(memberDayId)
+			.orElseThrow(() -> new IllegalStateException("멤버 일 행이 없어요: " + memberDayId));
+	}
+
+	/** 이의로 고칠 멤버 일을 잠그고 지금 값을 읽는다 (S22). 판정 전이어도 된다 (수동 인증 반대는 판정 전에도 인정한다, R7). */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public AppealedDay lockForAppeal(long memberDayId) {
+		return this.memberDays.lockForAppeal(memberDayId)
+			.map(MemberDayJudgments::appealedDay)
+			.orElseThrow(() -> new IllegalStateException("멤버 일 행이 없어요: " + memberDayId));
+	}
+
+	private static AppealedDay appealedDay(AppealedMemberDay row) {
+		String result = row.getResult();
+		return new AppealedDay(row.getId(), row.getStudyId(), row.getUserId(), row.getSeasonId(), row.getRuleId(),
+				result == null ? null : JudgmentResult.valueOf(result), row.getJudgedAt(), row.getSolvedCount(),
+				row.getExemptionUsed(), row.getVersion());
+	}
+
 	/**
 	 * 판정이 실패로 남긴 멤버 일을 ID 순서로 {@code limit}개까지 읽는다 (P1 기간 원장 백필, S20 만들 것 3). 이의·자동 정정이 정한 결과는 뺀다.
 	 * 잠그지 않으니, 쓰기 전에 {@link #lockBatchFailure}로 다시 확인한다.
@@ -116,10 +149,10 @@ public class MemberDayJudgments {
 	}
 
 	/**
-	 * 판정 결과를 고친다. 판정 시각·규칙 버전은 그대로이고 낙관적 잠금 값이 오른다. 결과가 {@code from}일 때만 고친다. {@link #lockJudged}로
-	 * 잠근 뒤 같은 트랜잭션에서 부른다.
+	 * 판정 결과를 고친다. 판정 시각·규칙 버전은 그대로이고 낙관적 잠금 값이 오른다. 결과가 {@code from}일 때만 고친다. {@link #lockJudged}나
+	 * {@link #lockForAppeal}로 잠근 뒤 같은 트랜잭션에서 부른다.
 	 *
-	 * @param source 고친 곳 ({@link #LATE_SOLVE_SOURCE})
+	 * @param source 고친 곳 ({@link #LATE_SOLVE_SOURCE}, {@link #APPEAL_SOURCE})
 	 * @return 고쳤는지
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
