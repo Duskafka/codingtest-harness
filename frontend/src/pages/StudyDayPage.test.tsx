@@ -1133,6 +1133,22 @@ describe('이의로 가는 길 (S22 만들 것 10)', () => {
     expect(screen.queryByRole('link', { name: '이의함' })).toBeNull();
   });
 
+  it('S22: 반대가 인정돼 실패로 바뀐 날은 처음 판정하고 3일이 지났어도 서버가 준 기한과 신청 링크를 보여 준다 (사람이 정함 2026-12-22)', async () => {
+    at('2026-12-20T03:00:00Z');
+    const fake = installFakeApi({
+      ...dayApi(),
+      [DAY]: pastDay(),
+      'GET /api/studies/1/appeals/filing-period': { fileBy: '2026-12-21T15:35:00Z' },
+    });
+
+    renderRoute(DAY_PATH);
+
+    expect(await screen.findByText(/판정이 틀렸다면 12월 22일 오전 12:35까지/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: '이의를 신청' }).getAttribute('href')).toBe('/studies/1/appeals?day=2026-12-11');
+    const asked = fake.requests.find((request) => request.url.includes('/appeals/filing-period'));
+    expect(new URL(asked?.url ?? '').searchParams.get('studyDay')).toBe('2026-12-11');
+  });
+
   it('S22: 다른 멤버의 수동 인증 줄에 증거 링크와 반대 링크가 있고, 내 것과 GitHub 풀이에는 반대 링크가 없다', async () => {
     at('2026-12-12T03:00:00Z');
     const mine = recentSolve({

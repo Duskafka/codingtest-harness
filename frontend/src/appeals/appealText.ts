@@ -19,9 +19,18 @@ export function appealsPath(studyId: number, target?: { day: string; reportId?: 
   return `${base}?day=${target.day}${target.reportId === undefined ? '' : `&report=${String(target.reportId)}`}`;
 }
 
-/** 신청 기한이 끝나는 시각. 판정하지 않았으면 기한이 없어 null이다. */
+/** 신청 기한이 끝나는 시각. 판정하지 않았으면 기한이 없어 null이다. 반대가 인정돼 실패로 바뀐 날의 정정은 `useCorrectionDeadline`으로 받는다. */
 export function filingDeadline(judgedAt: string | null | undefined): string | null {
   return judgedAt == null ? null : new Date(Date.parse(judgedAt) + FILING_MS).toISOString();
+}
+
+/**
+ * 이 결정으로 내 판정이 실패로 바뀌었으면 정정을 신청할 수 있는 기한이다: 결정 + 72시간 (사람이 정함 2026-12-22 "바뀐 때부터 3일").
+ * 바뀐 것이 없거나 남의 것이면 null이다.
+ */
+export function correctionDeadlineAfter(appeal: Appeal, meId: number | undefined): string | null {
+  const failed = appeal.type === 'SELF_REPORT_OBJECTION' && appeal.resultAfter === 'FAIL' && appeal.resultBefore !== 'FAIL';
+  return failed && appeal.target.userId === meId ? filingDeadline(appeal.decidedAt) : null;
 }
 
 /** 시각이 지났는지. 끝 시각이 되면 지난 것이다 (서버와 같음). */

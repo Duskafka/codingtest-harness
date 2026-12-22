@@ -72,7 +72,8 @@ final class StudyDayResponses {
 	 * @param exemptionUsed 면제권을 썼는지. 목표를 채워 완료여도 참이다 (5.7 "면제권 사용" 표시)
 	 * @param result 판정 결과 ({@code SUCCESS}, {@code FAIL}, {@code EXEMPT_REST}, {@code EXEMPT_TICKET}). 판정 전이면 {@code null}.
 	 * 있으면 화면은 {@code status}보다 이것을 먼저 보여 준다 (이의로 결과가 바뀌면 센 수와 어긋날 수 있다, P2)
-	 * @param judgedAt 처음 판정한 시각. 판정 전이면 {@code null}. 정정해도 그대로다. 이의는 이 시각부터 72시간 안에 신청한다 (R11, S22)
+	 * @param judgedAt 처음 판정한 시각. 판정 전이면 {@code null}. 정정해도 그대로다. 이의는 이 시각부터 72시간 안에 신청한다 (R11,
+	 * S22). 반대가 인정돼 실패로 바뀐 날의 정정 기한은 이의 API가 준다
 	 * @param role 지금 역할. 지난 날 상세에서도 그날의 역할이 아니라 지금(마지막 멤버십의) 역할이다
 	 * @param exemptionsRemaining 그날이 속한 기수에 지금 남은 면제권. 기수 밖이면 {@code null} (S11 만들 것 6)
 	 * @param selfReportRatio 그날이 속한 기수에 센 풀이 중 수동 인증의 비율(0~1). 방장이 볼 때만 있고, 기수 밖이거나 센 풀이가 없으면

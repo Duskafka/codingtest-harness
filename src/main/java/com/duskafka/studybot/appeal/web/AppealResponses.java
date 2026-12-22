@@ -25,6 +25,15 @@ final class AppealResponses {
 	}
 
 	/**
+	 * 그날 내 판정의 정정을 신청할 수 있는 기간.
+	 *
+	 * @param fileBy 신청 기한 (판정 + 72시간. 반대가 인정돼 실패로 바뀐 날은 그 결정 + 72시간). 이 시각부터는 신청할 수 없고, 지났어도 그대로
+	 * 준다. 혼자 쓰기 스터디이거나 실패로 판정된 날이 아니면 {@code null}
+	 */
+	record AppealFilingPeriodResponse(@Nullable Instant fileBy) {
+	}
+
+	/**
 	 * 이의 하나.
 	 *
 	 * @param id 이의 ID

@@ -4,8 +4,10 @@ import static com.duskafka.studybot.progress.StudyDayRows.seoul;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.duskafka.studybot.TestApi;
+import com.duskafka.studybot.ledger.LedgerRows;
 import com.duskafka.studybot.ledger.LedgerRows.LedgerStudy;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CyclicBarrier;
@@ -221,6 +223,85 @@ class AppealFilingIntegrationTest extends AppealTestSupport {
 		assertThat(object(study.memberId(), other.studyId(), otherReport)).hasStatus(HttpStatus.NOT_FOUND);
 		assertThat(object(study.memberId(), study.studyId(), otherReport)).hasStatus(HttpStatus.NOT_FOUND);
 		filedId(object(other.ownerId(), other.studyId(), otherReport));
+	}
+
+	// --- 반대가 인정돼 실패로 바뀐 날 (사람이 정함 2026-12-22 "바뀐 때부터 3일") ---
+
+	@Test
+	@DisplayName("S22: 반대가 인정돼 실패로 바뀐 멤버는 처음 판정하고 3일이 지났어도 바뀐 때부터 72시간 동안 정정을 신청할 수 있다")
+	void targetCanAppealWithin72HoursOfTheAcceptedObjection() {
+		LedgerStudy study = study("s22-again", "FINE");
+		long reportId = selfReport(study.studyId(), study.memberId(), "1000");
+		judge(study);
+		clock.setInstant(JUDGED_AT.plus(Duration.ofHours(71)));
+		long objection = filedId(object(study.ownerId(), study.studyId(), reportId));
+		Instant decidedAt = JUDGED_AT.plus(Duration.ofHours(200));
+		clock.setInstant(decidedAt);
+		ok(decide(study.ownerId(), study.studyId(), objection, "ACCEPTED"));
+
+		assertThat(fileBy(study.memberId(), study.studyId(), DAY)).isEqualTo(decidedAt.plus(Duration.ofHours(72)).toString());
+		clock.setInstant(decidedAt.plus(Duration.ofHours(72)));
+		assertConflict(fileJudgment(study.memberId(), study.studyId(), DAY), "APPEAL_PERIOD_ENDED");
+		clock.setInstant(decidedAt.plus(Duration.ofHours(72)).minusMillis(1));
+		long correction = filedId(fileJudgment(study.memberId(), study.studyId(), DAY));
+
+		ok(decide(study.ownerId(), study.studyId(), correction, "ACCEPTED"));
+		assertThat(day(study.studyId(), study.memberId()).result()).isEqualTo("SUCCESS");
+		assertThat(ledger.entries(study.studyId(), study.memberId())).extracting(LedgerRows.Entry::type)
+			.containsExactly("CHARGE", "REVERSAL");
+		assertBalanceEqualsEntries(study, study.memberId());
+	}
+
+	@Test
+	@DisplayName("S22: 반대가 인정돼도 이미 실패이던 날이면 신청 기한은 처음 판정한 때부터 그대로다")
+	void objectionThatKeepsTheFailureDoesNotExtendThePeriod() {
+		LedgerStudy study = study("s22-again-same", "FINE");
+		setGoal(study, 2);
+		long reportId = selfReport(study.studyId(), study.memberId(), "1000");
+		judge(study);
+		long objection = filedId(object(study.ownerId(), study.studyId(), reportId));
+		clock.setInstant(JUDGED_AT.plus(Duration.ofHours(71)));
+		ok(decide(study.ownerId(), study.studyId(), objection, "ACCEPTED"));
+
+		assertThat(fileBy(study.memberId(), study.studyId(), DAY)).isEqualTo(JUDGED_AT.plus(Duration.ofHours(72)).toString());
+		clock.setInstant(JUDGED_AT.plus(Duration.ofHours(72)));
+		assertConflict(fileJudgment(study.memberId(), study.studyId(), DAY), "APPEAL_PERIOD_ENDED");
+	}
+
+	@Test
+	@DisplayName("S22: 늘어난 기한은 판정이 바뀐 본인의 정정에만 쓴다. 그날의 다른 수동 인증에 반대하는 기한은 처음 판정한 때부터다")
+	void longerPeriodIsOnlyForTheMembersOwnCorrection() {
+		LedgerStudy study = study("s22-again-other", "FINE");
+		setGoal(study, 2);
+		long reportId = selfReport(study.studyId(), study.memberId(), "1000");
+		long another = selfReport(study.studyId(), study.memberId(), "1001");
+		judge(study);
+		long objection = filedId(object(study.ownerId(), study.studyId(), reportId));
+		clock.setInstant(JUDGED_AT.plus(Duration.ofHours(72)));
+		ok(decide(study.ownerId(), study.studyId(), objection, "ACCEPTED"));
+		assertThat(day(study.studyId(), study.memberId()).result()).isEqualTo("FAIL");
+
+		assertConflict(object(study.ownerId(), study.studyId(), another), "APPEAL_PERIOD_ENDED");
+	}
+
+	@Test
+	@DisplayName("S22: 신청 기한 조회는 내가 실패한 날에만 기한을 준다. 성공이거나, 판정 전이거나, 혼자 쓰기면 null이고 멤버가 아니면 404다")
+	void filingPeriodIsOnlyForMyFailedDays() {
+		LedgerStudy study = study("s22-period", "FINE");
+		push(study.ownerId(), "1000", seoul(DAY, 10, 0));
+		assertThat(fileBy(study.memberId(), study.studyId(), DAY)).as("판정 전").isNull();
+		judge(study);
+
+		assertThat(fileBy(study.memberId(), study.studyId(), DAY)).isEqualTo(JUDGED_AT.plus(Duration.ofHours(72)).toString());
+		assertThat(fileBy(study.ownerId(), study.studyId(), DAY)).as("성공").isNull();
+		assertThat(fileBy(study.memberId(), study.studyId(), DAY.plusDays(1))).as("판정하지 않은 날").isNull();
+		assertThat(api.get(rows.newUser("s22-period-out"), "/api/studies/{id}/appeals/filing-period?studyDay={day}",
+				study.studyId(), DAY))
+			.hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(api.get(study.memberId(), "/api/studies/{id}/appeals/filing-period", study.studyId()))
+			.hasStatus(HttpStatus.BAD_REQUEST);
+		jdbc.sql("update studybot.studies set mode = 'SOLO' where id = :id").param("id", study.studyId()).update();
+		assertThat(fileBy(study.memberId(), study.studyId(), DAY)).as("혼자 쓰기").isNull();
 	}
 
 	// --- 입력 ---

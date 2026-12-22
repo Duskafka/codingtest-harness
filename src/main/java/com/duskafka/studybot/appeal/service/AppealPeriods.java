@@ -9,7 +9,7 @@ import java.time.Instant;
  */
 public final class AppealPeriods {
 
-	/** 판정한 뒤 신청할 수 있는 시간: 3일. */
+	/** 판정한 뒤, 또는 반대가 인정돼 실패로 바뀐 뒤 신청할 수 있는 시간: 3일. */
 	static final Duration FILING = Duration.ofHours(72);
 
 	/** 신청한 뒤 방장이 결정할 수 있는 시간: 7일. */
@@ -18,9 +18,13 @@ public final class AppealPeriods {
 	private AppealPeriods() {
 	}
 
-	/** 판정 시각이 이때인 날의 이의를 지금 신청할 수 있는지. */
-	static boolean canFile(Instant judgedAt, Instant now) {
-		return now.isBefore(judgedAt.plus(FILING));
+	/**
+	 * 신청 기한. 이 시각부터는 신청할 수 없다.
+	 *
+	 * @param judgedAt 판정한 시각이나, 반대가 인정돼 실패로 바뀐 시각
+	 */
+	static Instant fileBy(Instant judgedAt) {
+		return judgedAt.plus(FILING);
 	}
 
 	/** 결정 기한. 이 시각부터는 결정할 수 없고 자동 기각된다. */

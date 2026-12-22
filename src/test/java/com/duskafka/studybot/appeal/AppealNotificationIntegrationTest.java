@@ -40,6 +40,55 @@ class AppealNotificationIntegrationTest extends AppealTestSupport {
 	}
 
 	@Test
+	@DisplayName("S22: 반대가 인정되면 대상 멤버에게도 웹 푸시가 한 번 가고, 실패로 바뀌었으면 그렇다고 알린다. 이름·사유는 없다 (사람이 정함 2026-12-22)")
+	void acceptedObjectionNotifiesTheTarget() {
+		LedgerStudy study = study("s22-notify-target", "FINE");
+		long objector = addMember(study, "s22-notify-target-o");
+		long reportId = selfReport(study.studyId(), study.memberId(), "1000");
+		judge(study);
+
+		long appealId = filedId(object(objector, study.studyId(), reportId));
+		assertThat(toTarget(study)).as("신청했을 때는 알리지 않는다").isEmpty();
+		ok(decide(study.ownerId(), study.studyId(), appealId, "ACCEPTED"));
+
+		assertThat(toTarget(study)).singleElement().satisfies(row -> {
+			assertThat(row.channel()).isEqualTo("WEB_PUSH");
+			assertThat(row.dedupeKey()).isEqualTo("APPEAL:" + appealId + ":OBJECTION_ACCEPTED");
+			assertThat(row.payload()).contains("반대가 인정돼 판정이 실패로 바뀌었어요")
+				.contains("/studies/" + study.studyId() + "/appeals")
+				.doesNotContain("증거와 문제 번호가 달라요")
+				.doesNotContain(notifications.loginOf(objector))
+				.doesNotContain(notifications.loginOf(study.memberId()));
+			assertThat(row.expiresAt()).isEqualTo(JUDGED_AT.plus(Duration.ofDays(7)));
+		});
+		assertThat(notifications.ofStudy(study.studyId(), "APPEAL")).extracting(NotificationRow::dedupeKey)
+			.containsExactlyInAnyOrder("APPEAL:" + appealId + ":FILED", "APPEAL:" + appealId + ":DECIDED",
+					"APPEAL:" + appealId + ":OBJECTION_ACCEPTED");
+	}
+
+	@Test
+	@DisplayName("S22: 판정 전에 인정된 반대는 대상 멤버에게 알리되 실패했다고 하지 않는다. 기각된 반대는 알리지 않는다")
+	void targetIsToldOnlyWhatHappened() {
+		LedgerStudy study = study("s22-notify-early", "FINE");
+		long first = selfReport(study.studyId(), study.memberId(), "1000");
+		long second = selfReport(study.studyId(), study.memberId(), "1001");
+
+		ok(decide(study.ownerId(), study.studyId(), filedId(object(study.ownerId(), study.studyId(), first)), "REJECTED"));
+		assertThat(toTarget(study)).isEmpty();
+
+		ok(decide(study.ownerId(), study.studyId(), filedId(object(study.ownerId(), study.studyId(), second)), "ACCEPTED"));
+		assertThat(toTarget(study)).singleElement()
+			.satisfies(row -> assertThat(row.payload()).contains("반대가 인정됐어요").doesNotContain("실패"));
+	}
+
+	private List<NotificationRow> toTarget(LedgerStudy study) {
+		return notifications.ofStudy(study.studyId(), "APPEAL")
+			.stream()
+			.filter(row -> Long.valueOf(study.memberId()).equals(row.userId()))
+			.toList();
+	}
+
+	@Test
 	@DisplayName("S22: 거절된 신청과 결정은 알림을 만들지 않는다 (같은 트랜잭션)")
 	void refusedRequestsDoNotNotify() {
 		LedgerStudy study = study("s22-notify-409", "FINE");

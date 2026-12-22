@@ -48,6 +48,19 @@ public interface AppealRepository extends Repository<Appeal, Long> {
 			""")
 	boolean existsOpenObjection(@Param("selfReportId") long selfReportId);
 
+	/**
+	 * 인정된 반대가 이 사람의 그날 판정을 실패로 바꾼 마지막 시각 (사람이 정함 2026-12-22 S22 세션 "바뀐 때부터 3일"). 이미 실패이던 날의 반대는
+	 * 판정을 바꾸지 않아 세지 않는다. 대상 멤버의 인덱스로 찾는다.
+	 */
+	@Query("""
+			select max(a.decidedAt) from Appeal a
+			where a.targetUserId = :userId and a.memberDayId = :memberDayId
+				and a.type = com.duskafka.studybot.appeal.persistence.AppealType.SELF_REPORT_OBJECTION
+				and a.resultAfter = com.duskafka.studybot.judgment.JudgedOutcome.FAIL
+				and a.resultBefore <> com.duskafka.studybot.judgment.JudgedOutcome.FAIL
+			""")
+	Optional<Instant> findTurnedIntoFailureAt(@Param("userId") long userId, @Param("memberDayId") long memberDayId);
+
 	/** 이 스터디의 이의 하나. 다른 스터디의 것이거나 없으면 빈 값이다 (T19). 잠그지 않는다. */
 	@Query("""
 			select new com.duskafka.studybot.appeal.persistence.AppealRow(a.id, a.studyId, a.type, a.selfReportId,

@@ -19,7 +19,9 @@ import com.duskafka.studybot.verification.ObjectedSelfReport;
 import com.duskafka.studybot.verification.SelfReportObjections;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -41,7 +43,7 @@ public class AppealFilingService {
 
 	static final String SOLO_DETAIL = "혼자 쓰는 스터디에는 이의가 없어요.";
 
-	/** 판정하고 3일이 지났다 (R7, R11). */
+	/** 판정하고 3일이 지났다 (R7, R11). 반대가 인정돼 실패로 바뀐 날의 정정은 바뀐 때부터 센다 (사람이 정함 2026-12-22 "바뀐 때부터 3일"). */
 	public static final String PERIOD_ENDED_CODE = "APPEAL_PERIOD_ENDED";
 
 	static final String PERIOD_ENDED_DETAIL = "판정하고 3일이 지나서 이의를 낼 수 없어요.";
@@ -105,13 +107,36 @@ public class AppealFilingService {
 			.getFirst();
 	}
 
+	/**
+	 * 그날 내 판정의 정정을 신청할 수 있는 기한. 지난 기한도 그대로 준다. 멤버가 아니면 404다.
+	 *
+	 * @return 혼자 쓰기 스터디이거나 실패로 판정된 날이 아니면 빈 값
+	 */
+	@Transactional(readOnly = true)
+	public Optional<Instant> judgmentFileBy(long studyId, long userId, LocalDate studyDay) {
+		this.studyAccess.requireMember(studyId, userId);
+		if (this.studyProfiles.of(studyId).mode() == StudyMode.SOLO) {
+			return Optional.empty();
+		}
+		AppealableDay day = this.judgments.find(studyId, userId, studyDay).orElse(null);
+		if (day == null || day.judgedAt() == null || day.outcome() != JudgedOutcome.FAIL) {
+			return Optional.empty();
+		}
+		return Optional.of(judgmentFileBy(userId, day.memberDayId(), day.judgedAt()));
+	}
+
+	/** 처음 판정한 때부터 3일이고, 반대가 인정돼 실패로 바뀐 날이면 그 결정부터 3일이다. */
+	private Instant judgmentFileBy(long userId, long memberDayId, Instant judgedAt) {
+		return AppealPeriods.fileBy(this.appeals.findTurnedIntoFailureAt(userId, memberDayId).orElse(judgedAt));
+	}
+
 	private long fileJudgment(long studyId, long userId, NewAppeal.Judgment judgment, Instant now) {
 		this.userDirectory.requireActive(userId);
 		AppealableDay day = this.judgments.find(studyId, userId, judgment.studyDay()).orElse(null);
 		if (day == null || day.judgedAt() == null) {
 			throw new ConflictException(NOT_JUDGED_CODE, NOT_JUDGED_DETAIL);
 		}
-		requireInPeriod(day.judgedAt(), now);
+		requireBefore(judgmentFileBy(userId, day.memberDayId(), day.judgedAt()), now);
 		if (day.outcome() != JudgedOutcome.FAIL) {
 			throw new ConflictException(NOT_FAILED_CODE, NOT_FAILED_DETAIL);
 		}
@@ -137,7 +162,7 @@ public class AppealFilingService {
 		AppealableDay day = this.judgments.find(studyId, targetUserId, report.studyDay())
 			.orElseThrow(() -> new IllegalStateException("인정된 수동 인증의 멤버 일이 없어요: " + selfReportId));
 		if (day.judgedAt() != null) {
-			requireInPeriod(day.judgedAt(), now);
+			requireBefore(AppealPeriods.fileBy(day.judgedAt()), now);
 		}
 		if (this.appeals.existsOpenObjection(selfReportId)) {
 			throw new ConflictException(ALREADY_OPEN_CODE, ALREADY_OPEN_DETAIL);
@@ -151,8 +176,8 @@ public class AppealFilingService {
 			.orElseThrow(() -> new NotFoundException(REPORT_NOT_FOUND_DETAIL));
 	}
 
-	private static void requireInPeriod(Instant judgedAt, Instant now) {
-		if (!AppealPeriods.canFile(judgedAt, now)) {
+	private static void requireBefore(Instant fileBy, Instant now) {
+		if (!now.isBefore(fileBy)) {
 			throw new ConflictException(PERIOD_ENDED_CODE, PERIOD_ENDED_DETAIL);
 		}
 	}

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { api, ApiError, unwrap, type Schemas } from '../api/client';
 import { appealsPath, filingDeadline, isPast } from '../appeals/appealText';
+import { useCorrectionDeadline } from '../appeals/queries';
 import { useMe } from '../auth/useMe';
 import { browser } from '../browser';
 import { ExternalLink } from '../components/ExternalLink';
@@ -325,7 +326,7 @@ function Exemption({
 
 /** 내가 실패한 날: 판정이 틀렸을 때 이의를 신청할 길과 기한 (R11, S22 만들 것 10). 기한이 지나면 보이지 않는다. */
 function MyFailure({ study, day, mine }: { study: Study; day: Day; mine: Member }) {
-  const deadline = filingDeadline(mine.judgedAt);
+  const { deadline } = useCorrectionDeadline(study.id, day, mine.userId);
   if (deadline === null || isPast(deadline, browser.now())) {
     return null;
   }

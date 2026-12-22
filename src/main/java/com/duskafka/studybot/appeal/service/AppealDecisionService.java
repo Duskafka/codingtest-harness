@@ -1,6 +1,7 @@
 package com.duskafka.studybot.appeal.service;
 
 import com.duskafka.studybot.appeal.AppealClosed;
+import com.duskafka.studybot.appeal.ObjectionAccepted;
 import com.duskafka.studybot.appeal.persistence.AppealRepository;
 import com.duskafka.studybot.appeal.persistence.AppealRow;
 import com.duskafka.studybot.appeal.persistence.AppealStatus;
@@ -29,8 +30,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 이의 결정 (S22 만들 것 3, R10, R11, 5.12, pseudocode '이의 결정'). 한 트랜잭션에서 판정과 원장을 고치고, 이의를 닫고, 신청자에게 보낼 알림을
- * 남긴다. 방장 본인 건도 방장이 결정한다 (OD-12).
+ * 이의 결정 (S22 만들 것 3, R10, R11, 5.12, pseudocode '이의 결정'). 한 트랜잭션에서 판정과 원장을 고치고, 이의를 닫고, 신청자와 (인정된
+ * 반대면) 대상 멤버에게 보낼 알림을 남긴다. 방장 본인 건도 방장이 결정한다 (OD-12).
  *
  * <p>잠금 순서는 결정 제안서 017이다: 결정자·신청자·대상 멤버의 사용자 행 → 이의 → 수동 인증 → 풀이 기록 → 멤버 일 → 원장. 같은 이의를 동시에
  * 결정하면 이의 행에서 한 줄로 서고, 진 쪽은 이미 닫힌 것을 보고 409로 끝난다 (T22).
@@ -92,6 +93,10 @@ public class AppealDecisionService {
 		}
 		this.events.publishEvent(new AppealClosed(appealId, studyId, study.name(), appeal.requestedBy(),
 				accept ? AppealClosed.Outcome.ACCEPTED : AppealClosed.Outcome.REJECTED, now));
+		if (accept && appeal.type() == AppealType.SELF_REPORT_OBJECTION) {
+			this.events.publishEvent(new ObjectionAccepted(appealId, studyId, study.name(), appeal.targetUserId(),
+					effect.turnedIntoFailure(), now));
+		}
 		return this.views.of(List.of(this.appeals.findRow(appealId, studyId).orElseThrow()), study.ownerUserId())
 			.getFirst();
 	}
@@ -133,6 +138,11 @@ public class AppealDecisionService {
 	private record Effect(@Nullable JudgedOutcome before, @Nullable JudgedOutcome after, boolean replaced) {
 
 		static final Effect NONE = new Effect(null, null, false);
+
+		/** {@link AppealRepository#findTurnedIntoFailureAt}가 닫힌 이의에서 찾는 조건과 같다. */
+		boolean turnedIntoFailure() {
+			return this.after == JudgedOutcome.FAIL && this.before != JudgedOutcome.FAIL;
+		}
 
 	}
 

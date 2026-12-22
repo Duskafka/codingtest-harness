@@ -155,6 +155,13 @@ abstract class AppealTestSupport {
 		return api.get(userId, "/api/studies/{id}/appeals/{aid}", studyId, appealId);
 	}
 
+	/** 그날 내 판정의 정정을 신청할 수 있는 기한 (신청할 수 없으면 null). */
+	protected @Nullable String fileBy(long userId, long studyId, LocalDate day) {
+		JsonNode fileBy = ok(api.get(userId, "/api/studies/{id}/appeals/filing-period?studyDay={day}", studyId, day))
+			.get("fileBy");
+		return fileBy.isNull() ? null : fileBy.asString();
+	}
+
 	/** 201로 끝난 신청의 ID. */
 	protected static long filedId(MvcTestResult result) {
 		assertThat(result).as("이의 신청").hasStatus(HttpStatus.CREATED);

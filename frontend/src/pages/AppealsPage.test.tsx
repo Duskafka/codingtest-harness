@@ -422,6 +422,62 @@ describe('이의 신청 (S22 만들 것 2·10)', () => {
     expect(await screen.findByText('12월 11일의 신청 기한이 12월 15일 오전 12:35에 끝났어요.')).toBeTruthy();
   });
 
+  it('S22: 반대가 인정돼 실패로 바뀐 날이면 신청 칸도 서버가 준 기한을 알린다 (사람이 정함 2026-12-22)', async () => {
+    vi.spyOn(browser, 'now').mockReturnValue(Date.parse('2026-12-20T03:00:00Z'));
+    installFakeApi(
+      appealsApi([], memberStudy, {
+        [DAY]: judgedDay,
+        'GET /api/studies/1/appeals/filing-period': { fileBy: '2026-12-21T15:35:00Z' },
+      }),
+    );
+
+    renderRoute(`${PATH}?day=2026-12-11`);
+
+    expect(await screen.findByText('12월 11일은 실패로 판정됐어요. 12월 22일 오전 12:35까지 신청할 수 있어요.')).toBeTruthy();
+  });
+
+  it('S22: 내 수동 인증에 대한 반대로 실패가 됐으면 그 줄에 신청 기한과 길이 있다. 이미 신청했거나 기한이 지났거나 남의 것이면 없다', async () => {
+    const accepted = (overrides: Partial<Schemas['AppealResponse']> = {}) =>
+      objection(4, {
+        status: 'ACCEPTED',
+        target: appealPerson(me.id, me.githubLogin),
+        decidedBy: appealPerson(8, 'octo-friend'),
+        decidedAt: '2026-12-18T15:35:00Z',
+        resultBefore: 'SUCCESS',
+        resultAfter: 'FAIL',
+        ...overrides,
+      });
+    const mine = appeal(5, { applicant: appealPerson(me.id, me.githubLogin), target: appealPerson(me.id, me.githubLogin) });
+    const link = { name: '이의를 신청' };
+    const now = vi.spyOn(browser, 'now').mockReturnValue(Date.parse('2026-12-20T03:00:00Z'));
+
+    installFakeApi(appealsApi([accepted()], memberStudy));
+    const told = renderRoute(PATH);
+    const row = await firstRow();
+    expect(row.textContent).toContain('판정이 틀렸다면 12월 22일 오전 12:35까지 이의를 신청할 수 있어요.');
+    expect(within(row).getByRole('link', link).getAttribute('href')).toBe('/studies/1/appeals?day=2026-12-11');
+    told.unmount();
+
+    for (const appeals of [
+      [mine, accepted()],
+      [accepted({ target: appealPerson(9, 'octo-target') })],
+      [accepted({ resultBefore: 'FAIL' })],
+      [accepted({ resultAfter: 'EXEMPT_TICKET' })],
+    ]) {
+      installFakeApi(appealsApi(appeals, memberStudy));
+      const page = renderRoute(PATH);
+      await firstRow();
+      expect(screen.queryByRole('link', link)).toBeNull();
+      page.unmount();
+    }
+
+    now.mockReturnValue(Date.parse('2026-12-21T15:35:00Z'));
+    installFakeApi(appealsApi([accepted()], memberStudy));
+    renderRoute(PATH);
+    await firstRow();
+    expect(screen.queryByRole('link', link)).toBeNull();
+  });
+
   it('S22: 날짜나 사유가 없거나 링크가 http(s)가 아니면 보내지 않고 알린다', async () => {
     const fake = installFakeApi(appealsApi([], memberStudy, { [DAY]: judgedDay }));
     renderRoute(PATH);

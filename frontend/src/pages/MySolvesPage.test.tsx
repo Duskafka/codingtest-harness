@@ -704,7 +704,7 @@ describe('목록에서 수동 인증 철회 (화면 7, api.md 4.4 내 풀이 sel
     expect(within(withdrawn).queryByRole('button', { name: '철회' })).toBeNull();
   });
 
-  it('S22: 반대가 인정돼 빠진 수동 인증은 까닭을 보여 주고 철회가 없다. 반대당한 사람에게는 알림이 가지 않는다', async () => {
+  it('S22: 반대가 인정돼 빠진 수동 인증은 까닭을 보여 주고 철회가 없다', async () => {
     installFakeApi(
       withdrawApi([
         mySolve(8, {

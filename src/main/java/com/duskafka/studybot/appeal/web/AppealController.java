@@ -5,15 +5,18 @@ import com.duskafka.studybot.appeal.service.AppealDecisionService;
 import com.duskafka.studybot.appeal.service.AppealFilingService;
 import com.duskafka.studybot.appeal.service.AppealQueryService;
 import com.duskafka.studybot.appeal.web.AppealResponses.AppealDetailResponse;
+import com.duskafka.studybot.appeal.web.AppealResponses.AppealFilingPeriodResponse;
 import com.duskafka.studybot.appeal.web.AppealResponses.AppealResponse;
 import com.duskafka.studybot.appeal.web.DecideAppealRequest.Decision;
 import com.duskafka.studybot.auth.LoginUser;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.web.PagedModel;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -66,6 +69,14 @@ class AppealController {
 			@RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int size) {
 		return new PagedModel<>(
 				this.queryService.list(studyId, loginUser.userId(), status, page, size).map(AppealResponse::from));
+	}
+
+	/** 그날 내 판정의 정정을 신청할 수 있는 기한. 화면이 신청 길과 기한을 보여 줄 때 쓴다. */
+	@GetMapping("/filing-period")
+	AppealFilingPeriodResponse filingPeriod(@AuthenticationPrincipal LoginUser loginUser, @PathVariable long studyId,
+			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate studyDay) {
+		return new AppealFilingPeriodResponse(
+				this.filingService.judgmentFileBy(studyId, loginUser.userId(), studyDay).orElse(null));
 	}
 
 	/** 이의 상세. 볼 수 없는 이의는 404다. */

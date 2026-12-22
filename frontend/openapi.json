@@ -793,6 +793,41 @@
         "tags" : [ "appeal-controller" ]
       }
     },
+    "/api/studies/{studyId}/appeals/filing-period" : {
+      "get" : {
+        "operationId" : "filingPeriod",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "query",
+          "name" : "studyDay",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AppealFilingPeriodResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "appeal-controller" ]
+      }
+    },
     "/api/studies/{studyId}/appeals/{appealId}" : {
       "get" : {
         "operationId" : "detail_1",
@@ -1553,6 +1588,15 @@
           }
         },
         "required" : [ "appeal", "receivedSolves" ]
+      },
+      "AppealFilingPeriodResponse" : {
+        "type" : "object",
+        "properties" : {
+          "fileBy" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          }
+        }
       },
       "AppealPerson" : {
         "type" : "object",

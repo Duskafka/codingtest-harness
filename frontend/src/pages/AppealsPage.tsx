@@ -3,7 +3,9 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import { ApiError, type Schemas } from '../api/client';
 import {
   APPEAL_STATUS,
+  appealsPath,
   appealTitle,
+  correctionDeadlineAfter,
   filingDeadline,
   isPast,
   resultText,
@@ -13,6 +15,7 @@ import {
   useAppealDay,
   useAppealDetail,
   useAppeals,
+  useCorrectionDeadline,
   useDecideAppeal,
   useFileAppeal,
   type Decision,
@@ -31,7 +34,6 @@ import { formatInstant, formatStudyDay, timeZoneNote } from '../studies/ruleText
 import { StudyNotFound } from '../studies/StudyNotFound';
 
 type Study = Schemas['StudyDetailResponse'];
-type Day = Schemas['StudyDayStatusResponse'];
 
 const TITLE = '이의함';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -109,6 +111,7 @@ function AppealsView({ study }: { study: Study }) {
 
 function AppealList({ study, onDone }: { study: Study; onDone: (message: string) => void }) {
   const appeals = useAppeals(study.id);
+  const meId = useMe().data?.id;
   return (
     <section className="stack" aria-labelledby="appeals-heading">
       <h2 id="appeals-heading">이의 목록</h2>
@@ -133,7 +136,7 @@ function AppealList({ study, onDone }: { study: Study; onDone: (message: string)
       ) : (
         <ul className="commit-list" aria-labelledby="appeals-heading">
           {appeals.data.map((appeal) => (
-            <AppealRow key={appeal.id} appeal={appeal} study={study} onDone={onDone} />
+            <AppealRow key={appeal.id} appeal={appeal} study={study} fileBy={fileByAfter(appeal, appeals.data, meId)} onDone={onDone} />
           ))}
         </ul>
       )}
@@ -160,7 +163,27 @@ function AppealList({ study, onDone }: { study: Study; onDone: (message: string)
   );
 }
 
-function AppealRow({ appeal, study, onDone }: { appeal: Appeal; study: Study; onDone: (message: string) => void }) {
+/** 반대가 인정돼 내 판정이 실패로 바뀐 줄이면 정정 신청 기한. 지났거나, 그 뒤에 이미 신청해 기다리거나 인정받았으면 null이다. */
+function fileByAfter(appeal: Appeal, all: Appeal[], meId: number | undefined): string | null {
+  const deadline = correctionDeadlineAfter(appeal, meId);
+  const refiled = all.some(
+    ({ id, type, target, studyDay, status }) =>
+      id > appeal.id && type === 'JUDGMENT' && target.userId === meId && studyDay === appeal.studyDay && (status === 'OPEN' || status === 'ACCEPTED'),
+  );
+  return deadline === null || refiled || isPast(deadline, browser.now()) ? null : deadline;
+}
+
+function AppealRow({
+  appeal,
+  study,
+  fileBy,
+  onDone,
+}: {
+  appeal: Appeal;
+  study: Study;
+  fileBy: string | null;
+  onDone: (message: string) => void;
+}) {
   const { label, tone } = APPEAL_STATUS[appeal.status];
   const at = (instant: string) => formatInstant(instant, study.timezone);
   const result = resultText(appeal);
@@ -195,6 +218,12 @@ function AppealRow({ appeal, study, onDone }: { appeal: Appeal; study: Study; on
               .filter((part) => part !== null)
               .join(' · ')}
           </span>
+        </p>
+      ) : null}
+      {fileBy !== null ? (
+        <p>
+          {`판정이 틀렸다면 ${at(fileBy)}까지 `}
+          <Link to={appealsPath(study.id, { day: appeal.studyDay })}>이의를 신청</Link>할 수 있어요.
         </p>
       ) : null}
       <Evidence appeal={appeal} study={study} />
@@ -377,6 +406,7 @@ function JudgmentForm({ study, initialDay, onFiled }: { study: Study; initialDay
   const meId = useMe().data?.id;
   const picked = DATE.test(studyDay) ? studyDay : null;
   const day = useAppealDay(study.id, picked);
+  const { deadline, loading } = useCorrectionDeadline(study.id, day.data, meId);
   return (
     <>
       <p className="muted">
@@ -402,7 +432,7 @@ function JudgmentForm({ study, initialDay, onFiled }: { study: Study; initialDay
               setStudyDay(event.target.value);
             }}
           />
-          {day.data !== undefined ? <p className="hint">{judgmentHint(day.data, meId, study.timezone)}</p> : null}
+          {day.data !== undefined && !loading ? <p className="hint">{judgmentHint(day.data.studyDay, deadline, study.timezone)}</p> : null}
         </div>
       </AppealForm>
     </>
@@ -414,11 +444,9 @@ const OWNER_AUDIENCE = '방장 본인 건이라 스터디 멤버 모두가 봐�
 const RECEIVED_SOLVES_SHOWN = '내가 그날과 다음 날 GitHub으로 올린 풀이도 함께 보여요.';
 
 /** 고른 날에 신청할 수 있는지와 기한. 거절은 서버가 하고, 화면은 미리 알리기만 한다. */
-function judgmentHint(day: Day, meId: number | undefined, timeZone: string): string {
-  const mine = day.members.find((member) => member.userId === meId);
-  const name = formatStudyDay(day.studyDay);
-  const deadline = filingDeadline(mine?.judgedAt);
-  if (mine?.result !== 'FAIL' || deadline === null) {
+function judgmentHint(studyDay: string, deadline: string | null, timeZone: string): string {
+  const name = formatStudyDay(studyDay);
+  if (deadline === null) {
     return `${name}은 실패로 판정된 날이 아니라서 신청할 수 없어요.`;
   }
   const until = formatInstant(deadline, timeZone);

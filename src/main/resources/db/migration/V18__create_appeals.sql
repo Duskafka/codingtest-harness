@@ -71,7 +71,8 @@ CREATE INDEX appeals_self_report_ix ON studybot.appeals (self_report_id) WHERE s
 ALTER TABLE studybot.penalty_ledger ADD CONSTRAINT penalty_ledger_appeal_id_fk
 	FOREIGN KEY (appeal_id) REFERENCES studybot.appeals (id);
 
--- 알림 종류: S22가 이의(APPEAL)를 더한다. 신청은 방장에게, 결정·자동 기각은 신청자에게 간다 (5.8).
+-- 알림 종류: S22가 이의(APPEAL)를 더한다. 신청은 방장에게, 결정·자동 기각은 신청자에게 간다 (5.8). 인정된 반대는
+-- 대상 멤버에게도 간다 (사람이 정함 2026-12-22 S22 세션 "인정됐을 때만").
 ALTER TABLE studybot.notifications DROP CONSTRAINT notifications_type_ck;
 ALTER TABLE studybot.notifications ADD CONSTRAINT notifications_type_ck
 	CHECK (type IN ('REMINDER', 'SHARE_PROMPT', 'RULE_CHANGED', 'DISCORD_STATUS', 'DAILY_RESULT', 'DISCORD_DISABLED',
