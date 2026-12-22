@@ -234,6 +234,24 @@ docker buildx imagetools create --tag ghcr.io/duskafka/studybot-web:prod ghcr.io
 
 1분 안에 서버가 바꿔요. 그 짝이 전에 실패해 `images.failed.env`에 적혀 있으면 다시 시도하지 않으니 그 파일을 지워요. master에 다음 커밋이 병합되면 CI가 prod를 다시 옮겨요.
 
+### S22 이전 버전으로 롤백할 때
+
+옛 버전은 이의(`appeals`)를 몰라요. 될 수 있으면 롤백하지 않고 고친 버전을 올려요. 이미 정정한 판정과 원장은 롤백해도 남아요. 롤백한 동안에는 아래가 달라요.
+
+- **이의함:** 화면이 없고 새 이의를 받지 않아요. 열린 이의의 7일 기한은 그동안에도 지나서, 다시 올리면 기한이 지난 이의가 자동으로 기각돼요. 3일이 지난 날은 새로 신청할 수 없어요.
+- **이의로 성공이 된 날:** 드물지만 그날에 받은 풀이가 롤백한 동안 늦게 처리되면, 센 수가 목표에 못 미칠 때 다시 실패로 바뀔 수 있어요. 원장은 바뀌지 않아요. 그런 날이 있으면 개발자에게 알려요.
+- **계정 삭제:** 반대를 받은 적이 있는 수동 인증의 주인은 계정을 삭제하지 못해요. 화면에 오류가 나오고 아무것도 지워지지 않아요. 다시 올린 뒤 다시 삭제하면 돼요.
+- **남는 사유:** 그 밖의 사람이 계정을 삭제하면 그 사람이 쓴 이의 사유와 증거 링크가 남아요. 다시 올리기 직전에 앱을 멈추고 아래 SQL을 돌린 다음 prod 태그를 옮겨요. 이미 올렸으면 바로 돌려요. 여러 번 돌려도 돼요.
+
+```bash
+cd /opt/studybot/repo/deploy
+sudo docker compose --env-file /var/lib/studybot/images.env -f compose.yaml stop app
+sudo docker run --rm -it -v /opt/studybot/repo/deploy/db:/db:ro \
+  -v /etc/studybot/secrets/supabase-ca.crt:/ca.crt:ro postgres:17 \
+  psql "host=<Session pooler 호스트> port=5432 dbname=postgres user=studybot_migrator.<프로젝트 ref> sslmode=verify-full sslrootcert=/ca.crt" \
+  -v ON_ERROR_STOP=1 -f /db/appeals-erase-deleted-users.sql
+```
+
 ### S21 이전 버전으로 롤백할 때
 
 옛 버전은 정산 스냅샷(`settlements`)을 몰라요. 될 수 있으면 롤백하지 않고 고친 버전을 올려요. 롤백했다면 그동안 아래가 빠지고, 다시 올려도 저절로 채워지지 않아요. 원장과 잔액은 S21 때문에 달라지지 않아요 (S20 이전까지 되돌릴 때는 위 'S20 배포 뒤 한 번' 절을 봐요).

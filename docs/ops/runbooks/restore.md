@@ -94,6 +94,13 @@ docker run --rm -it -v "$REPO/deploy/db:/db:ro" postgres:17 \
   psql "<접속 주소, user=studybot_migrator…>" -v ON_ERROR_STOP=1 -f /db/ledger-erase-memos.sql
 ```
 
+계정을 삭제한 사람의 이의 사유도 같은 까닭으로 지워요(S22 이전 버전으로 롤백한 동안 만든 백업). `relation "studybot.appeals" does not exist` 오류가 나오면 S22보다 오래된 백업이라 지울 것이 없으니 다음으로 넘어가요.
+
+```bash
+docker run --rm -it -v "$REPO/deploy/db:/db:ro" postgres:17 \
+  psql "<접속 주소, user=studybot_migrator…>" -v ON_ERROR_STOP=1 -f /db/appeals-erase-deleted-users.sql
+```
+
 ### 5. 운영: 앱 다시 띄우기
 
 ```bash

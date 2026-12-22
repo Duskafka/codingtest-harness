@@ -5,6 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.duskafka.studybot.ledger.LedgerRows.Entry;
 import com.duskafka.studybot.ledger.LedgerRows.LedgerStudy;
 import com.duskafka.studybot.notification.NotificationRows.NotificationRow;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -101,6 +105,42 @@ class AppealAccountDeletionIntegrationTest extends AppealTestSupport {
 		JsonNode shown = ok(detail(objector, study.studyId(), open));
 		assertThat(shown.get("appeal").get("selfReport").isNull()).isTrue();
 		assertThat(shown.get("appeal").get("target").get("login").asString()).isEqualTo("탈퇴한 사용자");
+	}
+
+	@Test
+	@DisplayName("S22: S22 이전 버전으로 되돌린 동안 계정을 삭제해 남은 이의는 배포 문서의 SQL이 앱과 같게 닫고 사유를 지운다. 다른 사람의 이의는 그대로다")
+	void appealsLeftByTheOldVersionAreErasedByTheRollbackSql() throws IOException {
+		LedgerStudy study = study("s22-del-rollback", "FINE");
+		long other = addMember(study, "s22-del-rollback-other");
+		long reportId = selfReport(study.studyId(), other, "1000");
+		judge(study);
+		long decided = filedId(fileJudgment(study.memberId(), study.studyId(), DAY));
+		ok(decide(study.ownerId(), study.studyId(), decided, "REJECTED"));
+		long open = filedId(fileJudgment(study.memberId(), study.studyId(), DAY));
+		long untouched = filedId(object(study.ownerId(), study.studyId(), reportId));
+		AppealRow decidedBefore = appeal(decided);
+		AppealRow untouchedBefore = appeal(untouched);
+		// 옛 버전의 계정 삭제는 이의를 모른다.
+		Instant deletedAt = clock.instant().plusSeconds(60);
+		jdbc.sql("""
+				update studybot.users set github_id = null, github_login = '탈퇴한 사용자', avatar_url = null, deleted_at = :at
+				where id = :id
+				""").param("at", Timestamp.from(deletedAt)).param("id", study.memberId()).update();
+
+		String sql = Files.readString(Path.of("deploy", "db", "appeals-erase-deleted-users.sql"));
+		jdbc.sql(sql).update();
+		AppealRow closed = appeal(open);
+		jdbc.sql(sql).update();
+
+		assertThat(closed.status()).isEqualTo("EXPIRED");
+		assertThat(closed.decidedAt()).isEqualTo(deletedAt);
+		assertThat(closed.ownerRelated()).isFalse();
+		assertThat(closed.reason()).isNull();
+		assertThat(closed.evidenceUrl()).isNull();
+		assertThat(appeal(open)).as("다시 돌려도 그대로").isEqualTo(closed);
+		assertThat(appeal(decided)).usingRecursiveComparison().ignoringFields("reason", "evidenceUrl").isEqualTo(decidedBefore);
+		assertThat(appeal(decided).reason()).isNull();
+		assertThat(appeal(untouched)).isEqualTo(untouchedBefore);
 	}
 
 }
