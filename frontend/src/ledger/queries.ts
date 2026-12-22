@@ -46,16 +46,21 @@ export function useLedger(studyId: number, userId: number | null = null) {
   });
 }
 
-/**
- * 아직 성공했다는 답을 받지 못한 기록의 Idempotency-Key. 바로잡기 줄은 목록을 거르거나 화면을 옮기면 사라지므로 컴포넌트가 아니라 앱(QueryClient)이
- * 들고 있는다. 새로 고치면 사라진다.
- */
-const unconfirmedKeys = new WeakMap<QueryClient, Map<string, string>>();
+/** 보낸 기록 하나. 같은 키로 다시 보내도 요청마다 새 객체라, 어느 요청이 마지막인지 객체로 가린다. */
+interface SentEntry {
+  readonly key: string;
+}
 
-function unconfirmedKeysOf(queryClient: QueryClient): Map<string, string> {
-  const keys = unconfirmedKeys.get(queryClient) ?? new Map<string, string>();
-  unconfirmedKeys.set(queryClient, keys);
-  return keys;
+/**
+ * 아직 성공했다는 답을 받지 못한 기록을 내용마다 마지막 것으로 하나씩. 바로잡기 줄은 목록을 거르거나 화면을 옮기면 사라지므로 컴포넌트가 아니라
+ * 앱(QueryClient)이 들고 있는다. 새로 고치면 사라진다.
+ */
+const unconfirmedEntries = new WeakMap<QueryClient, Map<string, SentEntry>>();
+
+function unconfirmedEntriesOf(queryClient: QueryClient): Map<string, SentEntry> {
+  const entries = unconfirmedEntries.get(queryClient) ?? new Map<string, SentEntry>();
+  unconfirmedEntries.set(queryClient, entries);
+  return entries;
 }
 
 /**
@@ -77,18 +82,18 @@ export function useRecordEntry(studyId: number, correctedEntryId: number | null 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ledgerQueryKey(studyId) });
   return useMutation({
     mutationFn: async (body: LedgerEntryRequest) => {
-      const keys = unconfirmedKeysOf(queryClient);
+      const unconfirmed = unconfirmedEntriesOf(queryClient);
       const content = JSON.stringify([studyId, correctedEntryId, body]);
-      const key = keys.get(content) ?? browser.randomUuid();
-      keys.set(content, key);
+      const sent: SentEntry = { key: unconfirmed.get(content)?.key ?? browser.randomUuid() };
+      unconfirmed.set(content, sent);
       const result = await api.POST('/api/studies/{studyId}/ledger/entries', {
-        params: { path: { studyId }, header: { 'Idempotency-Key': key } },
+        params: { path: { studyId }, header: { 'Idempotency-Key': sent.key } },
         body,
       });
       const entry = unwrap(result);
-      // 화면을 옮긴 사이 늦게 온 답일 수 있다. 그동안 같은 내용으로 새로 보낸 기록의 키는 지우지 않는다.
-      if (keys.get(content) === key) {
-        keys.delete(content);
+      // 화면을 옮겨 같은 내용을 또 보냈으면 앞 요청의 답으로는 지우지 않는다. 뒤 요청은 답을 못 받을 수 있고, 그때 같은 키로 다시 보내야 한다.
+      if (unconfirmed.get(content) === sent) {
+        unconfirmed.delete(content);
       }
       return { entry, replayed: result.response.status === 200 };
     },

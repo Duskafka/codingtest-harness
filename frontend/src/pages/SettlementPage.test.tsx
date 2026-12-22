@@ -446,6 +446,48 @@ describe('정산 (화면 11, /studies/{id}/settlement, 사람이 정함 2026-12-
     expect(nextRetried).toBe(next);
   });
 
+  it('S20: 같은 키로 보낸 앞 요청이 먼저 성공해도, 뒤 요청의 답을 못 받으면 같은 키로 다시 보낸다 (CodeRabbit 3차)', async () => {
+    const answers: { resolve: (response: Response) => void; reject: (error: Error) => void }[] = [];
+    const fake = installFakeApi(
+      settlementApi(undefined, ownerStudy, {
+        [RECORD]: () =>
+          new Promise<Response>((resolve, reject) => {
+            answers.push({ resolve, reject });
+          }),
+      }),
+    );
+    const { router } = renderRoute(PATH);
+    const send = async (count: number) => {
+      const form = await openForm();
+      fill(form, { 멤버: '8', '금액 (원)': '1500' });
+      fireEvent.click(form.getByRole('button', { name: '기록하기' }));
+      await waitFor(() => {
+        expect(answers).toHaveLength(count);
+      });
+      return form;
+    };
+
+    await send(1);
+    await act(() => router.navigate('/studies/1'));
+    await act(() => router.navigate(PATH));
+    const form = await send(2);
+    await act(async () => {
+      answers[0]?.resolve(json(payment, 201));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    answers[1]?.reject(new TypeError('Failed to fetch'));
+    await form.findByRole('alert');
+    await send(3);
+    answers[2]?.resolve(json(payment, 200));
+    expect((await form.findByRole('status')).textContent).toContain('이미 기록돼 있어요');
+    await send(4);
+
+    const [first, second, retried, next] = posts(fake.requests).map((request) => request.headers.get('Idempotency-Key'));
+    expect(second).toBe(first);
+    expect(retried).toBe(first);
+    expect(next).not.toBe(first);
+  });
+
   it('S20: 이미 다른 내용으로 기록된 키라고 거절되면(409) 이유를 보여 주고 원장을 다시 불러온다. 다시 눌러도 같은 키라 줄이 늘지 않는다', async () => {
     // 답을 못 받은 사이 당사자가 계정을 삭제해 메모가 지워지면, 이미 기록된 줄인데도 서버가 내용이 다르다고 본다
     let recorded = false;
