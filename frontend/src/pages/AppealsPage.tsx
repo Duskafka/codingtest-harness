@@ -384,7 +384,7 @@ function JudgmentForm({ study, initialDay, onFiled }: { study: Study; initialDay
       </p>
       <AppealForm
         studyId={study.id}
-        audience={study.myRole === 'OWNER' ? OWNER_AUDIENCE : '방장과 나만 봐요.'}
+        audience={`${study.myRole === 'OWNER' ? OWNER_AUDIENCE : '방장과 나만 봐요.'} ${RECEIVED_SOLVES_SHOWN}`}
         submitLabel="이의 신청하기"
         target={() => (picked === null ? '정정할 날을 골라 주세요.' : { type: 'JUDGMENT', studyDay: picked })}
         onFiled={() => {
@@ -410,6 +410,8 @@ function JudgmentForm({ study, initialDay, onFiled }: { study: Study; initialDay
 }
 
 const OWNER_AUDIENCE = '방장 본인 건이라 스터디 멤버 모두가 봐요.';
+/** 판정 정정의 상세에는 신청자가 받은 풀이가 있다. 이 스터디에서 세지 않은 것도 있어서 미리 알린다 (사람이 정함 2026-12-22 "그날 전후에 받은 풀이"). */
+const RECEIVED_SOLVES_SHOWN = '내가 그날과 다음 날 GitHub으로 올린 풀이도 함께 보여요.';
 
 /** 고른 날에 신청할 수 있는지와 기한. 거절은 서버가 하고, 화면은 미리 알리기만 한다. */
 function judgmentHint(day: Day, meId: number | undefined, timeZone: string): string {
@@ -436,9 +438,14 @@ function ObjectionForm({ study, day, reportId, onFiled }: { study: Study; day: s
   }
   const solve = status.data.recentSolves.find((candidate) => candidate.selfReport?.id === reportId);
   if (solve === undefined) {
+    // 서버는 그날 센 풀이 중 최근 것만 준다 (api.md 4.4). 센 수가 더 많으면 목록에서 밀려난 것일 수 있다
+    const partial = status.data.members.reduce((sum, member) => sum + member.solvedCount, 0) > status.data.recentSolves.length;
     return (
       <p>
-        반대할 수동 인증을 찾지 못했어요. 그사이 철회했을 수 있어요.{' '}
+        반대할 수동 인증을 찾지 못했어요.{' '}
+        {partial
+          ? '그날 풀이가 많아 최근 것만 불러와서 빠졌거나, 그사이 철회했을 수 있어요.'
+          : '그사이 철회했을 수 있어요.'}{' '}
         <Link to={`/studies/${String(study.id)}/days/${day}`}>그날 상세로</Link>
       </p>
     );

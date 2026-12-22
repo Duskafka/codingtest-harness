@@ -460,11 +460,21 @@ describe('이의 신청 (S22 만들 것 2·10)', () => {
   it('S22: 누가 이의를 보는지 신청하기 전에 알린다 (사람이 정함 2026-12-22 "당사자와 방장만")', async () => {
     installFakeApi(appealsApi([], memberStudy, { [DAY]: judgedDay }));
     const first = renderRoute(PATH);
-    expect(await (await form()).findByText('방장과 나만 봐요.')).toBeTruthy();
+    expect(await (await form()).findByText('방장과 나만 봐요. 내가 그날과 다음 날 GitHub으로 올린 풀이도 함께 보여요.')).toBeTruthy();
     first.unmount();
 
     installFakeApi(appealsApi([], ownerStudy, { [DAY]: judgedDay }));
     renderRoute(PATH);
-    expect(await (await form()).findByText('방장 본인 건이라 스터디 멤버 모두가 봐요.')).toBeTruthy();
+    expect(await (await form()).findByText('방장 본인 건이라 스터디 멤버 모두가 봐요. 내가 그날과 다음 날 GitHub으로 올린 풀이도 함께 보여요.')).toBeTruthy();
+  });
+
+  it('S22: 최근 풀이 50개에 들지 않아 찾지 못한 수동 인증을 철회했다고만 하지 않는다', async () => {
+    // 센 풀이는 51개인데 목록에는 최근 것만 온다
+    const crowded = studyDayStatus({ ...judgedDay, members: [dayMember(me.id, me.githubLogin, { result: 'SUCCESS', judgedAt: JUDGED_AT, solvedCount: 51 })] });
+    installFakeApi(appealsApi([], ownerStudy, { [DAY]: crowded }));
+
+    renderRoute(`${PATH}?day=2026-12-11&report=99`);
+
+    expect(await (await form()).findByText(/그날 풀이가 많아 최근 것만 불러와서/)).toBeTruthy();
   });
 });
