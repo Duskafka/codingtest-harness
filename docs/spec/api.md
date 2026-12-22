@@ -53,9 +53,10 @@
 | `POST /admin/studies/{id}/days/{date}/rejudge`   | 특정 스터디·날짜 다시 판정 (5.17)        | 관리자    | P1   |
 | `POST /admin/solves/reanalysis`                  | 확인 대기 풀이 다시 분석 (5.4, 5.17)     | 관리자    | P1   |
 | `GET /admin/notifications?status=&type=&studyId=&userId=&page=&size=` | 알림 발송 상태 조회 (5.17) | 관리자 | P1 |
+| `POST /admin/ledger/backfill`                    | P1 기간의 실패를 원장으로 옮기기 (5.11, 5.17) | 관리자 | P2 |
 | `POST /api/studies/{id}/appeals`                 | 이의 신청                                | 멤버      | P2   |
 | `POST /api/studies/{id}/appeals/{aid}/decision`  | 이의 결정                                | 방장      | P2   |
-| `GET /api/studies/{id}/ledger?userId=`           | 원장 조회                                | 멤버      | P2   |
+| `GET /api/studies/{id}/ledger?userId=&page=&size=` | 원장 조회                              | 멤버      | P2   |
 | `POST /api/studies/{id}/ledger/entries`          | 납부·보증금·환급 기록                    | 방장      | P2   |
 | `GET /api/studies/{id}/settlements?period=`      | 주간·기수 정산                           | 멤버      | P2   |
 | `POST /api/studies/{id}/seasons/next/confirm`    | 다음 기수 이어가기 응답                  | 멤버      | P3   |
@@ -75,7 +76,8 @@
         - `SOLO_STUDY_NO_SHARING`: 혼자 쓰기 스터디의 디스코드 등록·테스트 게시·공유 카드 (R15)
         - `DISCORD_NOT_REGISTERED`: 테스트 게시인데 등록하지 않았거나 꺼짐 / `DISCORD_WEBHOOK_GONE`: 디스코드가 404·401·403을 줘서 껐음, 다시 등록해야 함 / `DISCORD_WEBHOOK_REJECTED`: 그 밖의 4xx, 끄지 않고 마지막 오류만 남김 (테스트 게시)
         - 503 `DISCORD_UNAVAILABLE`: 디스코드가 429·5xx를 주거나 연결하지 못함, 잠시 뒤 다시 (테스트 게시)
-    - S11의 값과 응답 모양은 S11 PR #29에서 정했어요 (`code` 이름은 에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-26). 디스코드·공유 카드의 값은 S14 PR #37에서 정했어요 (같은 방식, 2026-11-28).
+        - `IDEMPOTENCY_KEY_REUSED`: 같은 `Idempotency-Key`로 이미 다른 내용을 기록함 / `SEASON_NOT_STARTED`: 아직 시작하지 않은 기수 / `PENALTY_TYPE_MISMATCH`: 그 기수의 벌금 방식에 맞지 않는 종류 (원장 기록, 5.11)
+    - S11의 값과 응답 모양은 S11 PR #29에서 정했어요 (`code` 이름은 에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-26). 디스코드·공유 카드의 값은 S14 PR #37에서 정했어요 (같은 방식, 2026-11-28). 원장의 값은 S20 PR #115에서 정했어요 (같은 방식, 2026-12-22).
 - springdoc-openapi로 명세를 자동 생성하고, 이 명세로 프론트의 API 클라이언트를 만들어요 (7장). 사람이 정함, 2026-12-01 S16 PR #44 스펙 변경 제안 2:
     - 명세는 `frontend/openapi.json`으로 커밋해요. `OpenApiIntegrationTest`가 지금 명세와 비교해서 다르면 빌드가 실패해요. API를 바꾼 PR은 이 파일도 갱신해요 (`./gradlew test --tests 'com.duskafka.studybot.OpenApiIntegrationTest' -PupdateOpenApi=true`).
     - 요청·응답 record의 구성 요소는 jspecify `@Nullable`이 없으면 required, `@Nullable`만 있으면 null을 허용하는 선택 항목으로 명세에 적혀요 (`common.openapi`). 응답에서 null이 될 수 있는 값은 `@Nullable`을 붙여야 프론트 타입이 맞아요.
@@ -143,12 +145,29 @@
 - **탈퇴 (`DELETE /api/me`, 5.16, S15):** S15 PR #39에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-29, PR #39 스펙 변경 제안 4).
     - 200과 커밋 뒤 한 일의 결과예요: `{"githubApp": {"result": "REMOVED" | "NOT_INSTALLED" | "MANUAL_REMOVAL_NEEDED", "manualRemovalUrl": string | null}}`. GitHub App 설치 삭제가 실패하면 `MANUAL_REMOVAL_NEEDED`와 GitHub 설정의 설치 목록 주소를 줘요. 응답은 세션 쿠키와 `XSRF-TOKEN` 쿠키를 `Max-Age=0`으로 지워요 (로그아웃과 같음).
     - 다른 활성 멤버가 있는 스터디의 방장이면 409 `OWNS_STUDY`와 그 스터디들의 `studyIds`예요. 다른 활성 멤버가 없는 스터디의 방장(혼자 쓰기 포함)은 그 스터디에서도 탈퇴해요 (R14, 사람이 정함 2026-11-29).
+- **원장 (`/api/studies/{id}/ledger`, 5.11, S20):** S20 PR #115에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함 2026-12-22, PR #115 스펙 변경 제안 1. S20 세션에서 사람이 고른 것은 따로 적어요).
+    - 조회: 멤버만이에요. 멤버가 아니면 404예요. 모든 멤버가 모두의 잔액, 줄, 메모, 기록한 사람을 봐요 (사람이 정함 2026-12-21 "모든 멤버가 모두 봄"). `userId`는 잔액과 줄을 그 사람 것만으로 거르고, 이 스터디의 멤버였던 적이 없는 사람이면 404예요. `page`는 0부터(기본 0), `size`는 기본 20·최대 50이고 범위 밖이면 400이에요.
+    - 조회 응답은 200과 `{studyId, currentSeasonId, seasons[], balances[], formerMembers[], entries}`예요. 페이지로 나누는 것은 `entries`뿐이에요.
+        - `seasons[]`: `{id, seq, startDay, endDay, status, penaltyType, started}`, 번호 순서예요. `started`가 참인 기수에만 기록할 수 있어요. `currentSeasonId`는 지금 기수이고, 1기 전이면 1기예요.
+        - `balances[]`: `{userId, login, avatarUrl, active, deleted, amountOwed, amountRefundable, seasons[]}`. 지금 멤버와, 나갔지만 원장 줄이 있는 사람이에요. 페이지와 상관없이 모든 줄의 합이에요.
+            - `active`는 지금 멤버인지, `deleted`는 계정을 삭제했는지예요. 화면은 `deleted`인 사람을 "탈퇴한 사용자 #42"처럼 사용자 번호로 구별하고, 그 사람의 기록에 메모를 적을 때 개인정보를 적지 말라고 알려요. 막지는 않아요 (사람이 정함 2026-12-22 "번호 붙이기", "화면에 주의 문구").
+            - `amountOwed`는 벌금 방식 기수들의 낼 돈, `amountRefundable`은 보증금 방식 기수들의 돌려받을 돈이에요 (R12). 음수도 그대로 줘요. 그 방식으로 시작한 기수가 없으면 `null`이에요.
+            - 안의 `seasons[]`는 원장 줄이 있는 기수마다 `{seasonId, charged, reversed, paid, deposited, refunded, balance}`예요. 벌금 방식이 `NONE`인 기수의 `balance`는 `null`이에요.
+        - `formerMembers[]`: `{userId, login, deleted}`. 나갔고 원장 줄이 없는 사람이에요. 방장이 뒤늦게 주고받은 돈을 적을 때 골라요. 방장이 볼 때만 채우고 아니면 비어 있어요.
+        - `entries`: Spring `PagedModel`이에요. `content[]`는 최근 것부터 `{id, userId, login, seasonId, seasonSeq, entryType, amount, studyDay, memo, recordedBy, createdAt}`이에요. `studyDay`는 벌금·되돌림이면 판정한 스터디 일이고 방장 기록이면 `null`, `recordedBy`는 기록한 방장의 로그인명이고 서비스가 남긴 줄이면 `null`이에요.
+    - 기록: 방장만이에요. 멤버가 아니면 404, 방장이 아닌 멤버는 403이에요. 요청 헤더 `Idempotency-Key`(화면이 만든 UUID)가 없거나 UUID 모양이 아니면 400이에요. 본문은 `{userId, seasonId, entryType, amount, memo}`예요.
+        - `entryType`은 `PAYMENT`·`DEPOSIT`·`REFUND`예요. `memo`는 선택이고 200자까지예요.
+        - `amount`는 0이 아닌 원 단위 정수이고 ±10,000,000원까지예요. `1000.5`나 `"1000"`도 400이에요. 음수는 잘못 적은 기록의 정정이라 `memo`가 없으면 400이에요 (사람이 정함 2026-12-21 "0은 거절, 음수는 정정으로 받음").
+        - 이 스터디에 없는 기수나 멤버였던 적이 없는 사람은 404예요. 나간 사람과 계정을 삭제한 사람의 줄은 기록할 수 있어요.
+        - 새로 기록하면 201과 새 줄(위 `content[]` 한 줄과 같은 모양)이에요. 같은 키로 같은 내용을 다시 보내면 줄을 더 넣지 않고 200과 처음 줄을 줘요. 내용이 다르면 409 `IDEMPOTENCY_KEY_REUSED`예요.
+        - 시작하지 않은 기수면 409 `SEASON_NOT_STARTED`, 기수의 벌금 방식에 맞지 않는 종류면 409 `PENALTY_TYPE_MISMATCH`예요. 규칙은 5.11 '방장 기록'이에요.
 - **관리자 도구 (`/admin/**`, 5.17, S15):** 로그인하지 않았으면 401, 허용 목록에 없으면 403이에요. 상태를 바꾸는 요청은 다른 요청처럼 CSRF 토큰이 필요해요 (결정 012). 아래 요청·응답은 S15 PR #39에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함 2026-11-29).
     - 다시 처리: `{inboxId, status, attempts, lastError}`. 없는 행 404, 실패한 행이 아니면 409 `INBOX_NOT_FAILED`, 원본을 지웠으면(14일) 409 `INBOX_PAYLOAD_PURGED`.
         - P2 (S18): 대상은 `FAILED`·`DEAD` 행이고, 같은 요청 안에서 처리해요. 응답은 처리한 결과라 `status`에 `DEAD`가 나올 수 있어요. 409 `INBOX_NOT_FAILED`의 뜻은 '`FAILED`·`DEAD`가 아님'이고 이름은 그대로예요 (같은 요청에서 처리는 사람이 정함 2026-12-18 S18 세션 "같은 요청에서 처리". 응답 모양은 PR #101 판단 기록 1, 사람이 스펙 반영을 정함 2026-12-20). 처리 세부는 5.17 P2예요.
     - 다시 판정: `{studyId, studyDay, judged, alreadyJudged, failed}`. 결과가 있는 멤버 일은 건너뛰어요. 없는 스터디 404, 판정 배치가 아직 오지 않은 날 409 `DAY_NOT_JUDGED_YET`, 날짜 형식(yyyy-MM-dd)이 틀리면 400.
     - 다시 분석: 본문 `{"parserVersionBelow": N}`, 응답 `{parserVersion, examined, identified, unchanged, skipped}`. N이 1보다 작거나 지금 파서 버전보다 크거나 없으면 400.
     - 알림 조회: `{counts: {상태: 수}, items: [...], page, size, totalElements}`. 상태별 수는 상태 거르기만 빼고 세요. 내용(payload)과 중복 방지 키는 담지 않아요. 최근 것부터, size는 1~100.
+    - 원장 백필 (P2, S20): 본문 없이 부르고, 응답은 200과 `{charged, skipped, failed}`예요. 이번에 옮긴 수, 옮기지 않은 수, 옮기다 오류가 난 수예요. 세부는 5.17 'P2 (S20)'이에요 (PR #115 판단 기록 8, 사람이 스펙 반영을 정함 2026-12-22).
 
 ## 4.5 로그인과 권한
 

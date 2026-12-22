@@ -97,7 +97,7 @@ erDiagram
 | `webhook_redeliveries`                        | P2   | id, delivery_guid, event_type, github_delivery_id, original_delivered_at, status(PENDING/REQUESTED/RECEIVED/GAVE_UP), request_count, first_requested_at, last_requested_at, last_error, received_inbox_id, created_at, updated_at | **delivery_guid UNIQUE**. 누락 복구(5.14)가 재전송을 요청할 전달 하나가 한 행. 아래 '웹훅 누락 복구 테이블' |
 | `webhook_recovery_checkpoint`                 | P2   | id, checked_until, updated_at                                                                                                                                                                                     | 한 행만 (`id = 1` CHECK). 누락 복구가 전달 목록을 어디까지 봤는지. 아래 '웹훅 누락 복구 테이블' |
 | `appeals`                                     | P2   | id, study_id, type(JUDGMENT/SELF_REPORT_OBJECTION), member_day_id, self_report_id, requested_by, reason, evidence_url, status, decided_by, decided_at                                                             | 대상별 OPEN 이의는 1개 (부분 UNIQUE)                                           |
-| `penalty_ledger`                              | P2   | id, study_id, season_id, user_id, entry_type(CHARGE/REVERSAL/PAYMENT/DEPOSIT/REFUND), amount, member_day_id, appeal_id, memo, created_by, created_at, idempotency_key                                             | **idempotency_key UNIQUE**. 추가만 가능 (UPDATE·DELETE 권한도 회수)            |
+| `penalty_ledger`                              | P2   | id, study_id, season_id, user_id, entry_type(CHARGE/REVERSAL/PAYMENT/DEPOSIT/REFUND), amount, member_day_id, appeal_id, memo, created_by, created_at, idempotency_key                                             | **idempotency_key UNIQUE**. 추가만 가능 (UPDATE·DELETE 권한도 회수, 계정 삭제가 지우는 `memo` 열만 예외). 아래 '원장 테이블' |
 | `settlements`                                 | P2   | id, study_id, period_type(WEEK/SEASON), period_start, period_end, snapshot(JSONB), created_at                                                                                                                     | (study_id, period_type, period_start) UNIQUE                                   |
 | `discord_links`                               | P3   | user_id, discord_user_id, linked_at                                                                                                                                                                               | discord_user_id UNIQUE                                                         |
 
@@ -220,6 +220,19 @@ erDiagram
     - 복구 작업이 전달 목록을 어디까지 봤는지예요. 한 행만 있어요 (`id = 1` CHECK).
     - 다음 실행은 `checked_until` 5분 앞부터 봐요 (늦게 목록에 오른 전달을 놓치지 않게. 같은 GUID는 기록 한 행으로 다루고 요청 수·상태를 조건부로 바꿔서, 겹쳐 봐도 요청이 늘지 않아요. 다시 요청은 위 GUID당 3번 규칙대로예요). 행이 없으면(처음) 재전송할 수 있는 최대 범위인 3일 앞부터 봐요 (사람이 정함 2026-12-20 S19 세션 "처음 3일, 이후 5분 겹침").
 
+**원장 테이블 (S20)**
+
+- `penalty_ledger`
+    - 잔액은 저장하지 않아요. 조회할 때 줄의 합으로 계산해요 (R12, 결정 제안서 016). `idempotency_key`의 모양은 5.11 표예요.
+    - `member_day_id`는 벌금·되돌림이 나온 멤버 일이에요(FK). 방장 기록은 비어 있어요.
+    - `created_by`는 방장 기록을 적은 사람이에요(FK). 판정·자동 정정·백필처럼 서비스가 남긴 줄은 비어 있어요.
+    - `appeal_id`는 이의 정정(S22)이 채워요. `appeals`를 만드는 S22에서 FK를 걸어요.
+    - `memo`는 방장이 쓴 자유 글이에요. `user_id`의 계정을 삭제하면 지워요. 음수 정정은 메모가 있어야 해서 비우는 대신 `계정 삭제로 지운 메모`로 바꿔요 (5.16).
+    - CHECK
+        - `entry_type`은 위 다섯 가지예요. `idempotency_key`는 빈 문자열이 아니에요.
+        - `CHARGE`·`REVERSAL`은 `member_day_id`가 있고 금액이 음수가 아니에요. 0원 벌금 규칙이면 0원 CHARGE가 남아요.
+        - `PAYMENT`·`DEPOSIT`·`REFUND`는 `created_by`가 있고 `member_day_id`가 비어 있고 금액이 0이 아니에요. 음수면 `memo`가 있어요.
+
 **인덱스 (먼저 만들 것)**
 
 - `member_days (study_id, study_day)`: 오늘 현황, 판정 배치
@@ -228,6 +241,7 @@ erDiagram
 - `solve_records (user_id, received_at)`: 내 풀이
 - `webhook_inbox (status, next_attempt_at)`, `notifications (status, next_attempt_at)`: 워커 조회
 - `penalty_ledger (study_id, user_id)`: 정산
+- `penalty_ledger (member_day_id) WHERE member_day_id IS NOT NULL`: 판정 정정이 그날의 CHARGE를 찾고, 백필이 이미 옮긴 날을 거름 (S20)
 - `memberships (user_id)`: 내 스터디 목록
 
 **마이그레이션 원칙**

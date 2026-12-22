@@ -2,6 +2,14 @@
 
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
+## 2026-12-22 S20 PR #115 스펙 변경 제안 1~8 반영 (docs PR, 단계 진행 아님)
+- 한 일: #115 스펙 변경 제안 1~8 반영. api.md 4.4 '원장'(조회·기록 모양, 201·200, `code` 세 개, 한도, 모두가 봄)과 `POST /admin/ledger/backfill`, 5.11 키 표의 `LATE_SOLVE:{CHARGE 줄 ID}`와 '방장 기록', R12 기수마다 계산·따로 합하기, 5.17 'P2 (S20)', product 2.6 `/studies/{id}/settlement`, data-model '원장 테이블'(CHECK, `member_day_id` 인덱스), infra 9.4 메모 열만 UPDATE·복원 뒤 다시 회수, 9.8·5.16·R10의 메모 지우기 예외와 한계. 결정 대장에 확정된 016과 ADR-007 줄
+- 상태: 문서만 바꿈(빌드 확인 안 함, CI가 돎). 새 문장은 master의 코드(`LedgerController`, `LedgerEntryService`, `LedgerQueryService`, `LedgerBackfill`, V15)와 대조함. 바꾼 Mermaid 그림 2개 parse·render 통과
+- 사람이 정한 것 (2026-12-22, 지시 "스펙 변경 제안 반영하는 문서 PR 만들어줘"): 직전에 제가 물은 "스펙 변경 제안 1~8번을 받아들여, 제가 `docs/` 브랜치에서 문서 전용 PR을 만들까요?"의 답. 9(백업 뒤 삭제한 계정이 복원하면 되살아남)는 막는 방법을 정하지 않아 넣지 않고 PR 열린 질문으로
+- 다음: 이 PR 검토·병합(사람), S20 배포 뒤 원장 백필(사람, `deploy/README.md`) → 새 세션에서 S21
+- 막힌 것: 없음
+- PR: #(번호)
+
 ## 2026-12-22 S20 원장 (세션 1/1, S20 완료)
 - 한 일: V15 `penalty_ledger`(추가만, 멱등 키 UNIQUE, 앱 역할의 UPDATE·DELETE 회수). 판정 실패와 같은 트랜잭션에서 CHARGE, 늦은 풀이 정정에서 REVERSAL(키 `LATE_SOLVE:{CHARGE 줄 ID}`), 관리자 백필 `POST /admin/ledger/backfill`, 원장 조회·방장 기록 API, 화면 11 `/studies/{id}/settlement`, 복원 뒤 회수 `deploy/db/ledger-revoke.sql`과 런북, 결정 제안서 016(ADR-007)
 - 상태: 빌드 통과(1196개, master 1124개), 프론트 398개·lint·typecheck·build 통과. 새 테스트는 구현 전 70개 중 64개 실패 확인. 코드를 일부러 망가뜨린 7가지를 모두 테스트가 잡음(1개는 테스트를 더해 잡음). Chromium으로 화면 11 흐름 확인. spec-reviewer '수정 필요' 5개(복원 뒤 백필 안내, 연습 복원 명령, 메모와 계정 삭제, 잠금 설명, 200 응답 문구) 모두 반영
@@ -150,12 +158,7 @@
 - PR: #87
 
 ## 2026-12-13 S16 PR #85 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
-- 한 일: PR #85 제안 1~3 반영. api.md 4.4 '오늘 현황 멤버가 지금 멤버인지'(`/today` `members[]`의 `active`, 오늘 나간 사람은 거짓, 다시 가입했으면 참, 방장 넘기기 후보는 참인 멤버 중 방장 자신을 뺀 사람), api.md 4.4 '규칙 변경과 규칙 버전'에 1기 시작 전 변경은 1기 시작일 버전을 새 ID로 바꿔 `rule`로 돌려주고 `upcomingRules[]`가 빈다는 것(`StudyRuleService`), product.md 2.6 화면 경로 `/studies/{id}`에 읽기 전용 상세 내용. 전체 기록이 16개가 되어 가장 오래된 전체 기록(2026-12-01 S16 후속, #46)을 한 줄로 줄임
-- 상태: 문서만 바꿈(빌드 확인 안 함). 새 문장은 서버 코드(`StudyRuleService.change`·`changeBeforeFirstSeason`, `StudyDayContext`)와 대조함. spec-reviewer '수정 필요'(`members[]`를 판정 대상이라고 잘못 적음, 사람이 고른 범위를 넘는 `/days/{date}`의 `active` 뜻과 기수 중 `rule` ID 유지·화면이 경로를 아는 법, 후보에서 방장 자신 빼기) → 고르지 않은 둘은 빼고 PR '열린 질문' 1·2로 올림
-- 사람이 정한 것 (2026-12-13, 지시 "다음에는 뭘 해야할까" 뒤 세션 선택지, 모두 Recommended): 다음 작업 "docs PR 먼저", 제안 1 "(가) active 필드", 제안 2·3 둘 다 반영
-- 다음: 이 PR 병합(사람, 열린 질문 1 `/days/{date}`의 `active` 뜻, 2 기수 중 `rule` ID 유지를 스펙에 적을지) → 제안 1 fix PR(`members[]`에 `active`를 내보내고 `openapi.json` 갱신, 화면 9 넘기기 후보를 `active`인 멤버로 거름. 400이면 빼는 처리는 그대로, 테스트 먼저) → 새 세션 S16 묶음 6: 화면 10 알림 설정(푸시 허용, iOS 홈 화면 안내, 기기 안 테스트 알림) + 서비스 워커·매니페스트·아이콘·알림 권한(만들 것 3·4, `check-dist.mjs` 허용 목록, `sw.js`·`index.html` 캐시 안 함 수용 기준) → 카카오 공유(H-06)
-- 막힌 것: 없음
-- PR: #86
+- 요약: PR #85 제안 1~3 반영(현황 `members[]`의 `active`, 1기 시작 전 규칙 변경의 응답, 스터디 상세 화면 경로). 문서만. 사람이 정함: 2026-12-13 지시 "다음에는 뭘 해야할까" 뒤 세션 선택지(모두 Recommended): "docs PR 먼저", 제안 1 "(가) active 필드", 제안 2·3 둘 다 반영. PR #86
 
 ## 2026-12-12 S16 묶음 5: 스터디 설정·스터디 상세·디스코드 상태 조회 (세션 5)
 - 요약: 백엔드 `GET /api/studies/{id}/channels/discord`, 화면 9 `/studies/:id/settings`(이름, 규칙 변경, 초대 링크, 디스코드, 방장 넘기기), `/studies/:id` 읽기 전용 상세와 나가기. 사람이 정함: 2026-12-12 지시 "S16 묶음 5 시작해" 뒤 세션 선택지(모두 Recommended: "9만, 10은 PWA와 다음 PR", "기기 안에서만 띄우기", "읽기 전용 상세 + 나가기", "feat/S16-study-settings"), 리뷰 반영 지시 2026-12-13(CodeRabbit 16개 중 13개). 빌드 1027개·프론트 244개 통과. PR: #85
