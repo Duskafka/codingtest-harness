@@ -9,7 +9,7 @@
 -- 그래서 여러 번 돌려도, 앱이 떠 있는 동안 돌려도 한 번만 되돌린다. src/test/java/com/duskafka/studybot/judgment/LedgerChargeIntegrationTest.java가
 -- 이 파일을 그대로 돌려 확인한다.
 --
--- 그사이 정산이 확정된 기수의 날도 되돌린다. 옛 버전도 확정된 기수의 판정은 정정하지 않으므로(R4), 여기 걸리는 날은 확정되기 전에 이미 성공으로
+-- 그사이 정산이 확정된 기수의 날도 되돌린다 (사람이 정함 2026-12-22 S20 세션 "확정된 기수에도 적용해줘"). 옛 버전도 확정된 기수의 판정은 정정하지 않으므로(R4), 여기 걸리는 날은 확정되기 전에 이미 성공으로
 -- 정정된 날이다. 판정을 새로 고치는 것이 아니라 그때 남았어야 할 줄을 채운다. 빼면 성공한 날의 벌금이 잔액에 계속 남는다.
 INSERT INTO studybot.penalty_ledger (study_id, season_id, user_id, entry_type, amount, member_day_id, created_at, idempotency_key)
 SELECT c.study_id, c.season_id, c.user_id, 'REVERSAL', c.amount, c.member_day_id, now(), 'LATE_SOLVE:' || c.id
