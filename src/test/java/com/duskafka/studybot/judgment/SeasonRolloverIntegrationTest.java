@@ -276,7 +276,7 @@ class SeasonRolloverIntegrationTest {
 		RuleSettings base = RuleSettings.DEFAULTS;
 		return new RuleSettings(base.dailyGoal(), base.dayBoundary(), base.graceMinutes(), base.restDays(),
 				base.penaltyType(), base.fineAmount(), base.exemptionsPerSeason(), base.reminderOffsetMinutes(),
-				base.selfReportMode(), days);
+				base.selfReportMode(), days, base.showFineAmount());
 	}
 
 }

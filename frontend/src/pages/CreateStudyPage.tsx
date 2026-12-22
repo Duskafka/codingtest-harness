@@ -28,6 +28,11 @@ export function CreateStudyPage() {
   );
 }
 
+/** 금액 표시는 켰을 때만 보낸다. 빠지면 서버가 기본값(끔)으로 둔다 (api.md 4.4 '스터디 만들기'). */
+function requestRule({ showFineAmount, ...rule }: RuleValues): Schemas['RuleRequest'] {
+  return showFineAmount ? { ...rule, showFineAmount } : rule;
+}
+
 function CreateStudy() {
   const [name, setName] = useState('');
   const [mode, setMode] = useState<Mode>('GROUP');
@@ -57,7 +62,7 @@ function CreateStudy() {
       return;
     }
     setNameError(false);
-    create.mutate({ name: trimmed, mode, ...(startDate === '' ? {} : { startDate }), rule });
+    create.mutate({ name: trimmed, mode, ...(startDate === '' ? {} : { startDate }), rule: requestRule(rule) });
   };
 
   return (

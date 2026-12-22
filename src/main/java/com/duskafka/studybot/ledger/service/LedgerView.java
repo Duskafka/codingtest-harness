@@ -1,7 +1,6 @@
 package com.duskafka.studybot.ledger.service;
 
 import com.duskafka.studybot.auth.UserProfile;
-import com.duskafka.studybot.study.PenaltyType;
 import com.duskafka.studybot.study.SeasonPenalty;
 import java.util.List;
 import java.util.Objects;
@@ -59,25 +58,9 @@ public record LedgerView(long studyId, List<SeasonPenalty> seasons, List<MemberB
 			seasons = List.copyOf(seasons);
 		}
 
-		/** @param startedTypes 시작한 기수들의 벌금 방식 */
-		static MemberBalance of(UserProfile profile, boolean active, List<PenaltyType> startedTypes,
-				List<SeasonBalance> seasons) {
+		static MemberBalance of(UserProfile profile, boolean active, MemberTotals totals) {
 			return new MemberBalance(profile.userId(), profile.login(), profile.avatarUrl(), active, profile.deleted(),
-					total(PenaltyType.FINE, startedTypes, seasons),
-					total(PenaltyType.DEPOSIT_REFUND, startedTypes, seasons), seasons);
-		}
-
-		private static @Nullable Long total(PenaltyType type, List<PenaltyType> startedTypes,
-				List<SeasonBalance> seasons) {
-			if (!startedTypes.contains(type)) {
-				return null;
-			}
-			return seasons.stream()
-				.filter(season -> season.penaltyType() == type)
-				.map(SeasonBalance::balance)
-				.filter(Objects::nonNull)
-				.mapToLong(Long::longValue)
-				.sum();
+					totals.amountOwed(), totals.amountRefundable(), totals.seasons());
 		}
 
 	}

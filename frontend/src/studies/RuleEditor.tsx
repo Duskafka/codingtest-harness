@@ -1,7 +1,7 @@
 import type { Schemas } from '../api/client';
 import { DAYS_OF_WEEK } from './ruleText';
 
-/** 규칙 열 항목 전체 (R1). 만들기(빠지면 기본값)와 규칙 변경(전체를 보냄)이 같은 값을 다룬다. */
+/** 규칙 열한 항목 전체 (R1과 S21의 금액 표시). 만들기(빠지면 기본값)와 규칙 변경(전체를 보냄)이 같은 값을 다룬다. */
 export type RuleValues = Required<{ [K in keyof Schemas['RuleRequest']]: NonNullable<Schemas['RuleRequest'][K]> }>;
 
 /** 규칙 마법사 기본값 (domain-rules R1 표). 서버도 빠진 항목을 같은 값으로 채운다. */
@@ -16,6 +16,7 @@ export const R1_DEFAULTS: RuleValues = {
   reminderOffsetMinutes: 120,
   selfReportMode: 'IMMEDIATE',
   seasonLengthDays: 28,
+  showFineAmount: false,
 };
 
 /** 스터디 상세의 규칙 버전에서 폼 값만 꺼낸다 (버전 id·적용 시작일 뺌). */
@@ -31,6 +32,7 @@ export function ruleValuesOf(rule: Schemas['RuleResponse']): RuleValues {
     reminderOffsetMinutes: rule.reminderOffsetMinutes,
     selfReportMode: rule.selfReportMode,
     seasonLengthDays: rule.seasonLengthDays,
+    showFineAmount: rule.showFineAmount,
   };
 }
 
@@ -141,6 +143,21 @@ export function RuleEditor({
       {rule.penaltyType === 'NONE' ? null : (
         <NumberField id="fine-amount" label="실패 한 번의 금액(원)" value={rule.fineAmount} min={0} max={10000} onChange={(v) => { update('fineAmount', v); }} />
       )}
+      <div className="field">
+        <div className="choice-row">
+          <label>
+            <input
+              type="checkbox"
+              checked={rule.showFineAmount}
+              onChange={(event) => {
+                update('showFineAmount', event.target.checked);
+              }}
+            />{' '}
+            공유 카드 벌금 금액 표시
+          </label>
+        </div>
+        <p className="hint">켜면 카카오톡·디스코드로 보내는 카드에 벌금과 멤버별 금액이 보여요. 꺼도 이름은 보여요.</p>
+      </div>
       <NumberField id="exemptions" label="기수당 면제권" value={rule.exemptionsPerSeason} min={0} max={10} onChange={(v) => { update('exemptionsPerSeason', v); }} />
       <NumberField
         id="reminder"

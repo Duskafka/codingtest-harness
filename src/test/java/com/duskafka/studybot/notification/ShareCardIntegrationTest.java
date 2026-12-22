@@ -181,9 +181,9 @@ class ShareCardIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("type이 today가 아니거나 없으면 400이다 (주간 카드는 P2)")
+	@DisplayName("type이 today·weekly가 아니거나 없으면 400이다 (weekly는 S21)")
 	void unknownTypeIsBadRequest() {
-		assertThat(api.getWithParams(alice, "/api/studies/" + studyId + "/share-card", "type", "weekly"))
+		assertThat(api.getWithParams(alice, "/api/studies/" + studyId + "/share-card", "type", "monthly"))
 			.hasStatus(HttpStatus.BAD_REQUEST);
 		assertThat(api.get(alice, "/api/studies/{id}/share-card", studyId)).hasStatus(HttpStatus.BAD_REQUEST);
 	}

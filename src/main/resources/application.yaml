@@ -112,6 +112,11 @@ studybot:
 # 판정 시각이 지난 날만 판정하니(R9) 주기는 판정이 얼마나 늦어질 수 있는지만 정한다. "-"면 끈다(Spring 비활성 cron).
   judgment:
     cron: "0 */5 * * * *"
+# 주간 정산 (S21, processes 5.11). ledger.settlement.WeeklySettlementSchedule
+# 5분마다 돌면서 스터디 시간대로 월요일 09:00이 지났고 일요일까지 판정한 스터디의 스냅샷을 만든다. 서버가 여러 대여도 ShedLock으로 한 번만 돈다.
+# "-"면 끈다(Spring 비활성 cron).
+  settlement:
+    cron: "0 */5 * * * *"
 # 마감 전 알림 (S13, processes 5.8). 생성은 1분마다(ShedLock, notification.reminder.ReminderSchedule), 발송은 5초마다
 # (FOR UPDATE SKIP LOCKED라 ShedLock 없음, notification.dispatch.DispatchSchedule). "-"면 끈다.
   notification:

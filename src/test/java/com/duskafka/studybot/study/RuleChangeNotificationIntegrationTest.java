@@ -257,6 +257,7 @@ class RuleChangeNotificationIntegrationTest extends StudyTestSupport {
 		node.put("reminderOffsetMinutes", 120);
 		node.put("selfReportMode", "IMMEDIATE");
 		node.put("seasonLengthDays", 28);
+		node.put("showFineAmount", false);
 		overrides.forEach((key, value) -> node.set(key, JSON.valueToTree(value)));
 		return JSON.writeValueAsString(node);
 	}

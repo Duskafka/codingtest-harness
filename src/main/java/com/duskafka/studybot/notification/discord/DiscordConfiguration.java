@@ -1,9 +1,11 @@
 package com.duskafka.studybot.notification.discord;
 
+import com.duskafka.studybot.ledger.WeeklySettlements;
 import com.duskafka.studybot.notification.link.PublicLinks;
 import com.duskafka.studybot.notification.persistence.StudyChannelRepository;
-import com.duskafka.studybot.notification.result.DailyResultFallback;
+import com.duskafka.studybot.notification.result.OwnerPushFallback;
 import com.duskafka.studybot.progress.StudyDayBoards;
+import com.duskafka.studybot.study.SharedFineAmounts;
 import com.duskafka.studybot.study.StudyProfiles;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -33,8 +35,10 @@ class DiscordConfiguration {
 
 	@Bean
 	DiscordSender discordSender(StudyChannelRepository channels, DiscordChannels discordChannels, DiscordClient client,
-			StudyProfiles studyProfiles, StudyDayBoards boards, PublicLinks links, DailyResultFallback dailyResultFallback) {
-		return new DiscordSender(channels, discordChannels, client, studyProfiles, boards, links, dailyResultFallback);
+			StudyProfiles studyProfiles, StudyDayBoards boards, WeeklySettlements weeklySettlements,
+			SharedFineAmounts sharedFineAmounts, PublicLinks links, OwnerPushFallback ownerPushFallback) {
+		return new DiscordSender(channels, discordChannels, client, studyProfiles, boards, weeklySettlements,
+				sharedFineAmounts, links, ownerPushFallback);
 	}
 
 }

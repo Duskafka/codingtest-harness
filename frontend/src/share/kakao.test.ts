@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { shareCard } from '../test/fixtures';
+import { MONEY_NOTICE, shareCard, weeklyShareCard } from '../test/fixtures';
 
 /** 모듈이 로드 상태를 기억하므로 테스트마다 새로 불러온다. */
 async function freshModule() {
@@ -162,5 +162,45 @@ describe('카카오톡 텍스트 템플릿 (사람이 정함 2026-12-16 "텍스�
     const card = shareCard({ title: 'a'.repeat(100), summary: 'b'.repeat(99) });
 
     expect(kakaoTextTemplate(card).text).toBe(`${'a'.repeat(100)}\n${'b'.repeat(99)}`);
+  });
+});
+
+describe('주간 정산과 벌금 금액이 있는 카드 (S21)', () => {
+  it('S21: 안내 문구가 있으면 셋째 줄로 넣고, 주간 카드는 "정산 보기" 버튼이다', async () => {
+    const { kakaoTextTemplate } = await freshModule();
+    const card = weeklyShareCard();
+
+    expect(kakaoTextTemplate(card)).toEqual({
+      objectType: 'text',
+      text: `${card.title}\n${card.summary}\n${MONEY_NOTICE}`,
+      link: { webUrl: card.url, mobileWebUrl: card.url },
+      buttonTitle: '정산 보기',
+    });
+    expect(kakaoTextTemplate(shareCard({ notice: MONEY_NOTICE })).buttonTitle).toBe('현황 보기');
+  });
+
+  it('S21: 200자를 넘으면 이름 쪽을 줄이고 안내 문구는 남긴다', async () => {
+    const { kakaoTextTemplate } = await freshModule();
+    const names = Array.from({ length: 10 }, (_, i) => `member-with-a-long-login-${String(i)}`);
+    const card = weeklyShareCard({ summary: `낼 돈 있음 12명 (${names.join(', ')} 외 2명)` });
+
+    const { text } = kakaoTextTemplate(card);
+
+    expect(Array.from(text).length).toBeLessThanOrEqual(200);
+    expect(text).toBe(`${card.title}\n낼 돈 있음 12명 (${names.slice(0, 4).join(', ')}…\n${MONEY_NOTICE}`);
+  });
+
+  it('S21: 금액이 든 카드를 줄일 때 금액 가운데서 자르지 않는다. "12,0…"처럼 틀린 금액으로 읽히지 않는다', async () => {
+    const { kakaoTextTemplate } = await freshModule();
+    for (let length = 1; length <= 39; length += 1) {
+      const people = Array.from({ length: 10 }, (_, i) => `${'m'.repeat(length)}${String(i)} 12,000원`);
+      const card = weeklyShareCard({ summary: `낼 돈 120,000원 (${people.join(', ')}) · 돌려받을 돈 45,000원 (jieun 45,000원)` });
+
+      const { text } = kakaoTextTemplate(card);
+
+      expect(Array.from(text).length).toBeLessThanOrEqual(200);
+      const body = text.slice(0, -`\n${MONEY_NOTICE}`.length);
+      expect(body).toMatch(/원\)?…?$/);
+    }
   });
 });

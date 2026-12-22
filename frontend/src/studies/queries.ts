@@ -13,8 +13,11 @@ export const studyDayQueryKey = (studyId: number, day: string) => [...studyQuery
 /** 디스코드 채널 상태 (GET /api/studies/{id}/channels/discord, 방장만). */
 export const discordChannelQueryKey = (studyId: number) => [...studyQueryKey(studyId), 'discord'] as const;
 
-/** 오늘 공유 카드 (GET /api/studies/{id}/share-card?type=today, 방장의 카카오톡 공유가 미리 받음). */
-export const shareCardQueryKey = (studyId: number) => [...studyQueryKey(studyId), 'share-card', 'today'] as const;
+/** 공유 카드의 종류: 오늘 현황(화면 6), 가장 최근 주간 정산(화면 11, S21). */
+export type ShareCardType = 'today' | 'weekly';
+
+/** 공유 카드 (GET /api/studies/{id}/share-card?type=, 방장의 카카오톡 공유가 미리 받음). */
+export const shareCardQueryKey = (studyId: number, type: ShareCardType) => [...studyQueryKey(studyId), 'share-card', type] as const;
 
 /** 주소의 스터디 ID. 양의 정수가 아니면 null이다(조회하지 않고 '찾지 못함'을 보인다). */
 export function parseStudyId(raw: string | undefined): number | null {

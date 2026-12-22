@@ -22,9 +22,10 @@ record RuleRequest(@Nullable @Min(1) @Max(5) Integer dailyGoal,
 		@Nullable PenaltyType penaltyType, @Nullable @Min(0) @Max(10_000) Integer fineAmount,
 		@Nullable @Min(0) @Max(10) Integer exemptionsPerSeason,
 		@Nullable @Min(30) @Max(360) Integer reminderOffsetMinutes, @Nullable SelfReportMode selfReportMode,
-		@Nullable @Min(7) @Max(56) Integer seasonLengthDays) {
+		@Nullable @Min(7) @Max(56) Integer seasonLengthDays, @Nullable Boolean showFineAmount) {
 
-	static final RuleRequest EMPTY = new RuleRequest(null, null, null, null, null, null, null, null, null, null);
+	static final RuleRequest EMPTY = new RuleRequest(null, null, null, null, null, null, null, null, null, null,
+			null);
 
 	RuleSettings toSettings() {
 		RuleSettings d = RuleSettings.DEFAULTS;
@@ -33,7 +34,7 @@ record RuleRequest(@Nullable @Min(1) @Max(5) Integer dailyGoal,
 				or(this.penaltyType, d.penaltyType()), or(this.fineAmount, d.fineAmount()),
 				or(this.exemptionsPerSeason, d.exemptionsPerSeason()),
 				or(this.reminderOffsetMinutes, d.reminderOffsetMinutes()), or(this.selfReportMode, d.selfReportMode()),
-				or(this.seasonLengthDays, d.seasonLengthDays()));
+				or(this.seasonLengthDays, d.seasonLengthDays()), or(this.showFineAmount, d.showFineAmount()));
 	}
 
 	private static <T> T or(@Nullable T value, T defaultValue) {

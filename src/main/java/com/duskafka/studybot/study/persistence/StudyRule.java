@@ -88,13 +88,18 @@ public class StudyRule {
 	@Column(name = "season_length_days", nullable = false)
 	private int seasonLengthDays;
 
+	/** 공유 카드 벌금 금액 표시 (R1, S21). 켜면 공유 카드와 디스코드 게시에 벌금 금액이 들어간다 (5.9). */
+	@Column(name = "show_fine_amount", nullable = false)
+	private boolean showFineAmount;
+
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
 	@Builder
 	private StudyRule(long studyId, LocalDate effectiveFrom, int dailyGoal, LocalTime dayBoundary, int graceMinutes,
 			Set<DayOfWeek> restDays, PenaltyType penaltyType, int fineAmount, int exemptionsPerSeason,
-			int reminderOffsetMinutes, SelfReportMode selfReportMode, int seasonLengthDays, Instant createdAt) {
+			int reminderOffsetMinutes, SelfReportMode selfReportMode, int seasonLengthDays, boolean showFineAmount,
+			Instant createdAt) {
 		this.studyId = studyId;
 		this.effectiveFrom = Objects.requireNonNull(effectiveFrom, "effectiveFrom");
 		this.dailyGoal = dailyGoal;
@@ -107,6 +112,7 @@ public class StudyRule {
 		this.reminderOffsetMinutes = reminderOffsetMinutes;
 		this.selfReportMode = Objects.requireNonNull(selfReportMode, "selfReportMode");
 		this.seasonLengthDays = seasonLengthDays;
+		this.showFineAmount = showFineAmount;
 		this.createdAt = Objects.requireNonNull(createdAt, "createdAt");
 	}
 

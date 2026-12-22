@@ -250,6 +250,7 @@ describe('스터디 설정 (화면 9)', () => {
         reminderOffsetMinutes: 120,
         selfReportMode: 'IMMEDIATE',
         seasonLengthDays: 28,
+        showFineAmount: false,
       });
     });
 

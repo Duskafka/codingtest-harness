@@ -46,7 +46,8 @@ final class ModuleRules {
 			// ledger → study: 4.2에 더한 화살표 (사람이 정함 2026-12-17, PR #100). S20 원장 API의 멤버·방장 확인과 잔액의 벌금 방식이 쓴다
 			Map.entry("ledger", Set.of("study", "common", "auth")),
 			Map.entry("appeal", Set.of("judgment", "common", "auth")),
-			Map.entry("notification", Set.of("progress", "study", "common", "auth")),
+			// notification → ledger: 4.2에 더한 화살표 (사람이 정함 2026-12-17, PR #100). S21 주간 정산 카드가 스냅샷을 읽는다
+			Map.entry("notification", Set.of("progress", "study", "ledger", "common", "auth")),
 			Map.entry("discord", Set.of("progress", "notification", "common", "auth")));
 
 	/** 하위 패키지까지 전부 공개인 모듈. common은 모두가 쓰는 도구 모음이다. */
