@@ -2,6 +2,14 @@
 
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
+## 2026-12-22 S21 PR #117 스펙 변경 제안 1~8 반영 (docs PR, 단계 진행 아님)
+- 한 일: #117 스펙 변경 제안 1~8 반영. api.md 4.4 '정산'과 공유 카드 `weekly`(`periodStart`·`periodEnd`·`notice`, 404 `WEEKLY_SETTLEMENT_NOT_FOUND`), 규칙 항목 `showFineAmount`, data-model '정산 테이블'(스냅샷 JSON)과 `show_fine_amount`, 5.8 `WEEKLY_SETTLEMENT`(받는 곳·키·만료·방장 대신 푸시), 5.9 '벌금 금액을 켰을 때'·'주간 정산 카드', 5.11 '정산 스냅샷', R1, architecture 4.2 예외(기수 스냅샷은 확정과 같은 트랜잭션), 결정 011 '잠금'에 주간 정산. 제안 밖으로 `processes/README.md`의 5.8·5.9 줄에 S21
+- 상태: 문서만 바꿈(빌드 확인 안 함, CI가 돎). 새 문장은 master의 코드(V16·V17, `SettlementSnapshot`, `SettlementWeeks`, `WeeklySettlementWriter`, `Cards`, `ShareCards`, `DiscordSender`, `StudySeasons`)와 대조함. Mermaid 그림은 바꾸지 않음
+- 사람이 정한 것 (2026-12-22, 지시 "정할 것들 선택지와 장단점 비교해서 가져오면 내가 선택할게" 뒤 선택창): 스펙 변경 제안 "병합 뒤 8개 모두". 같은 날 승인한 계획에 이 브랜치의 push와 PR 열기가 들어 있음
+- 다음: 이 PR 검토·병합(사람), S21 배포 뒤 H-14(사람) → 새 세션에서 S22
+- 막힌 것: 없음
+- PR: (열면 적음)
+
 ## 2026-12-22 S21 정산 스냅샷과 주간 정산 카드 (세션 1/1, S21 완료)
 - 한 일: V16 `settlements`(월요일 09:00 주간, 확정 때 기수, 누적 잔액 + 지난 정산 뒤 변동)와 `GET …/settlements`, V17 규칙 항목 `showFineAmount`, 공유 카드 `type=weekly`, 디스코드 주간 게시와 방장 웹 푸시(`WEEKLY:{study}:{주 시작일}`, 대신 보내는 행은 `:owner`), 켠 스터디의 현황·결과·주간 카드에 금액, 화면 11 '정산 내역'과 공유
 - 상태: 빌드 통과(1266개, master 1196개), 프론트 416개(master 398개)·lint·typecheck·build 통과. 새 테스트는 구현 전 실패 확인(규칙 항목은 구현을 먼저 써서 master 코드에 돌려 6개 모두 실패 확인). 고정 Clock으로 앱을 띄워 Chromium으로 화면 11(보기·복사·카카오 공유 단추)과 규칙 저장을 눌러 봄. 금액은 손 계산과 같음. spec-reviewer '수정 필요' 4개 중 3개(겹친 실행의 알림 수·REVERSAL 테스트, 방장 계정 삭제와 교착)는 고치고, 기수 스냅샷을 확정과 같은 트랜잭션에서 넣는 것은 PR '꼭 봐 주세요'·스펙 변경 제안으로
