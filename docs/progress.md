@@ -9,7 +9,7 @@
 - 기존 테스트: `AccountDeletionParticipantsTest` 단계 목록에 `APPEALS` 한 칸(위 승인), `ModuleRules`에 appeal → study·verification, notification → appeal(architecture 4.2, PR #100)
 - 다음: PR 검토·병합과 결정 017 확정(사람) → 스펙 변경 제안을 받아들이면 docs PR → S23
 - 막힌 것: 없음
-- PR: 여는 중
+- PR: #119
 
 ## 2026-12-22 S21 PR #117 스펙 변경 제안 1~8 반영 (docs PR, 단계 진행 아님)
 - 한 일: #117 스펙 변경 제안 1~8 반영. api.md 4.4 '정산'과 공유 카드 `weekly`(`periodStart`·`periodEnd`·`notice`, 404 `WEEKLY_SETTLEMENT_NOT_FOUND`), 규칙 항목 `showFineAmount`, data-model '정산 테이블'(스냅샷 JSON)과 `show_fine_amount`, 5.8 `WEEKLY_SETTLEMENT`(받는 곳·키·만료·방장 대신 푸시), 5.9 '벌금 금액을 켰을 때'·'주간 정산 카드', 5.11 '정산 스냅샷', R1, architecture 4.2 예외(기수 스냅샷은 확정과 같은 트랜잭션), 결정 011 '잠금'에 주간 정산. 제안 밖으로 `processes/README.md`의 5.8·5.9 줄에 S21, 5.9 '지금 탈퇴한 멤버' 문장의 '카드'를 '현황 카드'로(주간 카드는 따로 적음)
