@@ -83,6 +83,8 @@ public class StudySeasons {
 		for (Season season : seasons) {
 			season.activateIfStarted(today);
 			if (season.closeIfSettled(now)) {
+				// 기수 행을 먼저 고쳐, 그 행을 FOR SHARE로 잡고 있는 늦은 풀이 정정(SeasonRepository#lockSettled)이 끝난 뒤에 원장을 더하게 한다
+				this.seasonRepository.flush();
 				this.events.publishEvent(new SeasonSettled(studyId, season.getId()));
 			}
 		}

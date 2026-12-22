@@ -7,7 +7,7 @@ import { ruleChanges, ruleLines } from './ruleText';
 
 const LABEL = '공유 카드 벌금 금액 표시';
 
-describe('규칙 항목 "공유 카드 벌금 금액 표시" (S21 만들 것 5, 5.9)', () => {
+describe('규칙 항목 "공유 카드 벌금 금액 표시" (S21 만들 것 4, 5.9)', () => {
   it('S21: 만들 때 켜면 규칙에 넣어 보낸다. 기본은 꺼져 있다', async () => {
     const fake = installFakeApi({ 'GET /api/me': me, 'POST /api/studies': () => json(studyDetail(11, '아침반'), 201) });
     renderRoute('/studies/new');

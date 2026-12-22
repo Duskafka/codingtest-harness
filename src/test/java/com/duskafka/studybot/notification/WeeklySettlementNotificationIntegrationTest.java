@@ -2,21 +2,28 @@ package com.duskafka.studybot.notification;
 
 import static com.duskafka.studybot.progress.StudyDayRows.seoul;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import com.duskafka.studybot.IntegrationTest;
 import com.duskafka.studybot.MutableClock;
 import com.duskafka.studybot.TestApi;
-import com.duskafka.studybot.ledger.LedgerRows;
 import com.duskafka.studybot.ledger.LedgerRows.LedgerStudy;
+import com.duskafka.studybot.ledger.LedgerRows;
+import com.duskafka.studybot.ledger.LockWaiters;
 import com.duskafka.studybot.ledger.SettlementRows;
 import com.duskafka.studybot.ledger.settlement.WeeklySettlementBatch;
 import com.duskafka.studybot.notification.DiscordStub.Webhook;
 import com.duskafka.studybot.notification.NotificationRows.NotificationRow;
 import com.duskafka.studybot.notification.dispatch.NotificationDispatcher;
 import com.duskafka.studybot.progress.StudyDayRows;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,11 +34,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 주간 정산 알림과 공유 카드 (S21 만들 것 3·4·5·6, 5.8 {@code WEEKLY_SETTLEMENT}, 5.9, R15, T19).
+ * 주간 정산 알림과 공유 카드 (S21 만들 것 3·4, 5.8 {@code WEEKLY_SETTLEMENT}, 5.9, R15, T19).
  *
  * <p>기본 스터디: 서울, 1기 11-01~11-28, 벌금 1,000원, 방장과 멤버 한 명. 11-02~11-08 주의 정산을 11-09(월) 09:00에 만든다. 멤버는 두 번(2,000원),
  * 방장은 한 번(1,000원) 실패했다.
@@ -65,6 +74,9 @@ class WeeklySettlementNotificationIntegrationTest {
 
 	@Autowired
 	private NotificationDispatcher dispatcher;
+
+	@Autowired
+	private PlatformTransactionManager transactionManager;
 
 	private NotificationRows notifications;
 
@@ -308,6 +320,32 @@ class WeeklySettlementNotificationIntegrationTest {
 
 		assertThat(batch.settleStudy(studyId)).isTrue();
 		assertThat(notifications.ofStudy(studyId, "WEEKLY_SETTLEMENT")).hasSize(1);
+	}
+
+	@Test
+	@DisplayName("S21: 방장의 계정 삭제와 겹쳐도 교착하지 않는다. 사용자 행을 스터디 행보다 먼저 잡는다 (결정 011 '잠금')")
+	void doesNotDeadlockWithOwnerAccountDeletion() throws Exception {
+		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+			Future<Boolean> settling = new TransactionTemplate(transactionManager).execute(status -> {
+				// 계정 삭제의 순서: 사용자 행 FOR UPDATE → 스터디 행 (AccountDeletionService, study 참여자)
+				lockRow("users", study.ownerId());
+				Future<Boolean> run = executor.submit(() -> batch.settleStudy(studyId));
+				// FK 확인이 기다리면 바깥 INSERT로 보여서 쿼리 글로 거르지 않는다
+				await().atMost(Duration.ofSeconds(10)).until(() -> new LockWaiters(jdbc).on("") == 1);
+				jdbc.sql("set local lock_timeout = '3s'").update();
+				lockRow("studies", studyId);
+				return run;
+			});
+			assertThat(settling.get(30, TimeUnit.SECONDS)).isTrue();
+		}
+		assertThat(notifications.ofStudy(studyId, "WEEKLY_SETTLEMENT")).hasSize(1);
+	}
+
+	private void lockRow(String table, long id) {
+		jdbc.sql("select id from studybot." + table + " where id = :id for update")
+			.param("id", id)
+			.query(Long.class)
+			.single();
 	}
 
 	private void assertOneOwnerFallback(NotificationRow discord) {

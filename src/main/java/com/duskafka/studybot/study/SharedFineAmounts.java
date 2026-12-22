@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 단톡방·디스코드 채널로 나가는 카드에 금액을 넣을지 (S21 만들 것 5, 5.9 '벌금 금액은 기본으로 빼고 방장이 켤 때만', 사람이 정함 2026-12-21). 규칙의
+ * 단톡방·디스코드 채널로 나가는 카드에 금액을 넣을지 (S21 만들 것 4, 5.9 '벌금 금액은 기본으로 빼고 방장이 켤 때만', 사람이 정함 2026-12-17, PR #100). 규칙의
  * '공유 카드 벌금 금액 표시'이고, 바꾸면 다음 스터디 일부터 적용된다 (R2). notification이 부른다 (notification → study, architecture.md 4.2).
  * 권한 검사는 하지 않는다.
  */

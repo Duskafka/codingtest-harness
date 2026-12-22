@@ -13,7 +13,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 주간 정산 카드의 문구 (S21 만들 것 3·5·6, 사람이 정함 2026-12-22 S21 세션 "꺼도 이름은 표시"). 음수와 보증금 쪽 문구는 에이전트 판단이다 (S21 PR 판단
+ * 주간 정산 카드의 문구 (S21 만들 것 3·4, 사람이 정함 2026-12-22 S21 세션 "꺼도 이름은 표시"). 음수와 보증금 쪽 문구는 에이전트 판단이다 (S21 PR 판단
  * 기록 '꼭 봐 주세요').
  */
 class WeeklyCardTest {

@@ -1,5 +1,6 @@
 package com.duskafka.studybot.study;
 
+import com.duskafka.studybot.auth.UserDirectory;
 import com.duskafka.studybot.common.error.NotFoundException;
 import com.duskafka.studybot.common.time.SettlementWeek;
 import com.duskafka.studybot.study.persistence.Season;
@@ -29,6 +30,8 @@ public class SettlementWeeks {
 
 	private final SeasonRepository seasonRepository;
 
+	private final UserDirectory userDirectory;
+
 	private final Clock clock;
 
 	/** 주간 정산을 볼 스터디: 활성 스터디, ID 순서. */
@@ -57,11 +60,18 @@ public class SettlementWeeks {
 	/**
 	 * {@link #due}와 같지만 스터디 행을 잠그고 본다. 겹친 실행을 한 줄로 세우고, 정산하는 동안 기수 만들기·스터디 닫기가 끼어들지 못하게 한다 (결정
 	 * 제안서 006). 스냅샷을 넣는 트랜잭션 안에서 부른다.
+	 *
+	 * <p>방장에게 알림 행을 넣으면 FK가 방장의 사용자 행을 잡는다. 계정 삭제(사용자 행 → 스터디 행)와 교착하지 않게 방장의 사용자 행을 스터디 행보다
+	 * 먼저 잡는다 (결정 제안서 011 '잠금'). 그 사이 방장이 바뀌었으면 빈 값이고 다음 실행이 만든다.
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public Optional<DueWeek> lockDue(long studyId) {
+		long ownerUserId = this.studyRepository.findOwnerId(studyId)
+			.orElseThrow(() -> new NotFoundException(StudyAccess.NOT_FOUND_DETAIL));
+		this.userDirectory.holdActive(ownerUserId);
 		return dueOf(this.studyRepository.findByIdForUpdate(studyId)
-			.orElseThrow(() -> new NotFoundException(StudyAccess.NOT_FOUND_DETAIL)));
+			.orElseThrow(() -> new NotFoundException(StudyAccess.NOT_FOUND_DETAIL)))
+			.filter(due -> due.ownerUserId() == ownerUserId);
 	}
 
 	private Optional<DueWeek> dueOf(Study study) {

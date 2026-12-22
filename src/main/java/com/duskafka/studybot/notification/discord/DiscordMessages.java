@@ -44,7 +44,7 @@ final class DiscordMessages {
 	/** 테스트 게시 (S14 만들 것 2). */
 	static DiscordMessage test(String studyName) {
 		return new DiscordMessage(escape("[" + studyName + "] 디스코드 연결 테스트"),
-				"이 채널로 마감 전 인증 현황과 판정 결과를 보내요.", null, TEST_COLOR);
+				"이 채널로 마감 전 인증 현황, 판정 결과, 주간 정산을 보내요.", null, TEST_COLOR);
 	}
 
 	/** 디스코드 마크다운 문자 앞에 {@code \}를 붙인다. */

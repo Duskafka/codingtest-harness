@@ -72,6 +72,22 @@ public final class SettlementRows {
 			.update();
 	}
 
+	/** 그날의 벌금을 되돌리는 줄(판정 정정, R10)을 바로 넣는다. 판정 결과는 바꾸지 않는다. */
+	public void reverse(long studyId, long seasonId, long userId, LocalDate studyDay, int amount) {
+		jdbc.sql("""
+				insert into studybot.penalty_ledger
+					(study_id, season_id, user_id, entry_type, amount, member_day_id, created_at, idempotency_key)
+				select :studyId, :seasonId, :userId, 'REVERSAL', :amount, id, now(), 'TEST_REVERSAL:' || id
+				from studybot.member_days where study_id = :studyId and user_id = :userId and study_day = :day
+				""")
+			.param("studyId", studyId)
+			.param("seasonId", seasonId)
+			.param("userId", userId)
+			.param("amount", amount)
+			.param("day", studyDay)
+			.update();
+	}
+
 	/** 정산 스냅샷 한 행. */
 	public record Row(long id, String periodType, LocalDate periodStart, LocalDate periodEnd, String snapshot,
 			Instant createdAt) {

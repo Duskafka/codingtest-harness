@@ -181,12 +181,26 @@ describe('주간 정산과 벌금 금액이 있는 카드 (S21)', () => {
 
   it('S21: 200자를 넘으면 이름 쪽을 줄이고 안내 문구는 남긴다', async () => {
     const { kakaoTextTemplate } = await freshModule();
-    const card = weeklyShareCard({ summary: `낼 돈 있음 12명 (${'member-with-a-very-long-login, '.repeat(10)}외 2명)` });
+    const names = Array.from({ length: 10 }, (_, i) => `member-with-a-long-login-${String(i)}`);
+    const card = weeklyShareCard({ summary: `낼 돈 있음 12명 (${names.join(', ')} 외 2명)` });
 
     const { text } = kakaoTextTemplate(card);
 
-    expect(Array.from(text)).toHaveLength(200);
-    expect(text.endsWith(`…\n${MONEY_NOTICE}`)).toBe(true);
-    expect(text.startsWith(`${card.title}\n낼 돈 있음 12명 (`)).toBe(true);
+    expect(Array.from(text).length).toBeLessThanOrEqual(200);
+    expect(text).toBe(`${card.title}\n낼 돈 있음 12명 (${names.slice(0, 4).join(', ')}…\n${MONEY_NOTICE}`);
+  });
+
+  it('S21: 금액이 든 카드를 줄일 때 금액 가운데서 자르지 않는다. "12,0…"처럼 틀린 금액으로 읽히지 않는다', async () => {
+    const { kakaoTextTemplate } = await freshModule();
+    for (let length = 1; length <= 39; length += 1) {
+      const people = Array.from({ length: 10 }, (_, i) => `${'m'.repeat(length)}${String(i)} 12,000원`);
+      const card = weeklyShareCard({ summary: `낼 돈 120,000원 (${people.join(', ')}) · 돌려받을 돈 45,000원 (jieun 45,000원)` });
+
+      const { text } = kakaoTextTemplate(card);
+
+      expect(Array.from(text).length).toBeLessThanOrEqual(200);
+      const body = text.slice(0, -`\n${MONEY_NOTICE}`.length);
+      expect(body).toMatch(/원\)?…?$/);
+    }
   });
 });

@@ -26,7 +26,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * '공유 카드 벌금 금액 표시'를 켰을 때의 오늘 카드와 디스코드 현황·결과 (S21 만들 것 5, 5.9 '벌금 금액', 사람이 정함 2026-12-22 S21 세션 "1회 벌금
+ * '공유 카드 벌금 금액 표시'를 켰을 때의 오늘 카드와 디스코드 현황·결과 (S21 만들 것 4, 5.9 '벌금 금액', 사람이 정함 2026-12-22 S21 세션 "1회 벌금
  * 금액"). 끈 때(기본)는 기존 테스트({@link ShareCardIntegrationTest}, {@link DiscordSendIntegrationTest})가 지킨다.
  */
 @IntegrationTest

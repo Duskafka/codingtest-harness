@@ -4,19 +4,27 @@ import static com.duskafka.studybot.progress.StudyDayRows.NOV_1;
 import static com.duskafka.studybot.progress.StudyDayRows.NOV_28;
 import static com.duskafka.studybot.progress.StudyDayRows.seoul;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import com.duskafka.studybot.IntegrationTest;
 import com.duskafka.studybot.MutableClock;
 import com.duskafka.studybot.judgment.DailyJudgmentBatch;
 import com.duskafka.studybot.ledger.LedgerRows.LedgerStudy;
 import com.duskafka.studybot.ledger.SettlementRows.Row;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -41,6 +49,9 @@ class SeasonSettlementIntegrationTest {
 
 	@Autowired
 	private DailyJudgmentBatch judgment;
+
+	@Autowired
+	private PlatformTransactionManager transactionManager;
 
 	private LedgerRows ledger;
 
@@ -91,6 +102,34 @@ class SeasonSettlementIntegrationTest {
 		assertThat(member.path("change").isNull()).isTrue();
 		assertThat(member.path("seasons")).hasSize(1);
 		assertThat(row.member(study.ownerId()).path("amountOwed").asLong()).isEqualTo(1000);
+	}
+
+	@Test
+	@DisplayName("S21: 확정과 겹친 벌금 되돌림은 확정이 기다렸다가 기수 스냅샷에 담는다. 빠진 채 남지 않는다 (R4, R10)")
+	void waitsForAReversalInProgress() throws Exception {
+		LedgerStudy study = studyOnLastDay("FINE");
+		settlements.charge(study.studyId(), study.seasonId(), study.memberId(), NOV_1, 3000);
+		judgeAt(study, LAST_DAY_JUDGED);
+		clock.setInstant(CONFIRMED);
+
+		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+			Future<?> confirming = new TransactionTemplate(transactionManager).execute(status -> {
+				// 늦은 풀이 정정이 하는 대로 기수 행을 FOR SHARE로 잡고 되돌린다 (SeasonRepository#lockSettled)
+				jdbc.sql("select id from studybot.seasons where id = :id for share")
+					.param("id", study.seasonId())
+					.query(Long.class)
+					.single();
+				settlements.reverse(study.studyId(), study.seasonId(), study.memberId(), NOV_1, 3000);
+				Future<?> run = executor.submit(() -> judgment.judgeStudy(study.studyId()));
+				await().atMost(Duration.ofSeconds(10)).until(() -> new LockWaiters(jdbc).on("update studybot.seasons") == 1);
+				return run;
+			});
+			confirming.get(30, TimeUnit.SECONDS);
+		}
+
+		JsonNode member = settlements.ofStudy(study.studyId(), "SEASON").getFirst().member(study.memberId());
+		assertThat(member.path("amountOwed").asLong()).as("11/28 하루치만 남는다").isEqualTo(1000);
+		assertThat(member.path("seasons").path(0).path("reversed").asLong()).isEqualTo(3000);
 	}
 
 	@Test

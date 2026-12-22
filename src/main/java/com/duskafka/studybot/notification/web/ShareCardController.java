@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 공유 카드 API (api.md 4.4, S14 만들 것 6, S21 만들 것 6). 권한: 멤버. 응답 모양은 프론트(S16)가 쓰는 계약이라 S14·S21 PR 판단 기록에 '꼭 봐
+ * 공유 카드 API (api.md 4.4, S14 만들 것 6, S21 만들 것 3). 권한: 멤버. 응답 모양은 프론트(S16)가 쓰는 계약이라 S14·S21 PR 판단 기록에 '꼭 봐
  * 주세요'로 남긴다.
  */
 @RestController

@@ -90,18 +90,24 @@ export function loadKakaoSdk(key: string): Promise<KakaoSdk> {
 /**
  * 공유 카드(api.md 4.4 '공유 카드')를 텍스트 템플릿으로 바꾼다. 글은 5.9 '카드 예시'의 제목과 요약이고,
  * 돈을 말하는 카드면 안내(`notice`)를 한 줄 더 넣는다 (S21). 마지막 줄의 주소는 링크와 '현황 보기'·'정산 보기' 버튼이 된다.
- * 이름이 길어 200자를 넘으면 요약의 끝을 '…'로 줄이고 안내는 남긴다.
+ * 이름이 길어 200자를 넘으면 요약의 끝을 '…'로 줄이고 안내는 남긴다. 돈을 말하는 카드는 이름이나 금액 가운데가 아니라 그 앞에서 줄인다.
  * 글자 수는 코드 포인트로 세어 이모지를 반으로 자르지 않는다.
  */
 export function kakaoTextTemplate(card: Schemas['ShareCardResponse']): KakaoTextTemplate {
   const notice = card.notice == null ? '' : `\n${card.notice}`;
   const max = KAKAO_TEXT_MAX - Array.from(notice).length;
   const chars = Array.from(`${card.title}\n${card.summary}`);
-  const body = chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : chars.join('');
+  const body = chars.length > max ? `${cut(chars.slice(0, max - 1).join(''), card)}…` : chars.join('');
   return {
     objectType: 'text',
     text: body + notice,
     link: { webUrl: card.url, mobileWebUrl: card.url },
     buttonTitle: card.type === 'weekly' ? '정산 보기' : '현황 보기',
   };
+}
+
+/** 돈을 말하는 카드면 끊긴 마지막 항목을 버린다. "12,000원"이 "12,0…"이 되면 틀린 금액으로 읽힌다. */
+function cut(text: string, { title, notice }: Schemas['ShareCardResponse']): string {
+  const end = Math.max(text.lastIndexOf(', '), text.lastIndexOf(' · '));
+  return notice != null && end > title.length ? text.slice(0, end) : text;
 }

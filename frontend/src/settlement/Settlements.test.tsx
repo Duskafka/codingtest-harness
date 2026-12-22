@@ -184,7 +184,7 @@ describe('주간·기수 정산 (화면 11, S21)', () => {
   });
 });
 
-describe('주간 정산 공유 (화면 11, S21 만들 것 4, 5.9)', () => {
+describe('주간 정산 공유 (화면 11, S21 만들 것 5, 5.9)', () => {
   it('S21: 방장은 주간 정산 문구를 복사한다. weekly 카드의 text를 클립보드에 넣는다', async () => {
     const copy = vi.spyOn(browser, 'copyText').mockResolvedValue(true);
     const fake = installFakeApi(settlementApi([first]));

@@ -21,6 +21,10 @@ public interface StudyRepository extends JpaRepository<Study, Long> {
 	@Query("select s from Study s where s.id = :id")
 	Optional<Study> findByIdForUpdate(@Param("id") long id);
 
+	/** 방장의 사용자 ID. 엔티티를 거치지 않아, 뒤이어 잠그고 읽는 스터디가 옛 값으로 보이지 않는다 (S21). */
+	@Query("select s.ownerId from Study s where s.id = :id")
+	Optional<Long> findOwnerId(@Param("id") long id);
+
 	/** 활성 스터디의 ID, ID 순서 (판정 배치, S12). */
 	@Query("select s.id from Study s where s.status = com.duskafka.studybot.study.persistence.StudyStatus.ACTIVE order by s.id")
 	List<Long> findActiveIds();

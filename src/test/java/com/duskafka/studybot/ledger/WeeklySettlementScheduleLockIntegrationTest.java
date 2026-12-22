@@ -78,7 +78,7 @@ class WeeklySettlementScheduleLockIntegrationTest {
 				.executeWithoutResult(status -> holdStudyRow(studyId, held, release)));
 			assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
 			Future<?> first = executor.submit(schedule::runScheduled);
-			await().atMost(Duration.ofSeconds(30)).until(() -> waitersOnStudies() >= 1);
+			await().atMost(Duration.ofSeconds(30)).until(() -> new LockWaiters(jdbc).on("studies") >= 1);
 
 			executor.submit(schedule::runScheduled).get(10, TimeUnit.SECONDS);
 
@@ -123,14 +123,6 @@ class WeeklySettlementScheduleLockIntegrationTest {
 			Thread.currentThread().interrupt();
 			throw new IllegalStateException("놓아 주기를 기다리다 인터럽트됐어요", ex);
 		}
-	}
-
-	private long waitersOnStudies() {
-		return jdbc.sql("""
-				select count(*) from pg_stat_activity
-				where datname = current_database() and pid <> pg_backend_pid()
-					and wait_event_type = 'Lock' and query ilike '%studies%'
-				""").query(Long.class).single();
 	}
 
 	private void deleteLock() {

@@ -23,7 +23,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
- * 공유 카드 (S14 만들 것 6, S21 만들 것 6, api.md 4.4 {@code GET /api/studies/{id}/share-card?type=today|weekly}, 5.9). 방장이 카카오톡 공유(S16)나 '텍스트
+ * 공유 카드 (S14 만들 것 6, S21 만들 것 3, api.md 4.4 {@code GET /api/studies/{id}/share-card?type=today|weekly}, 5.9). 방장이 카카오톡 공유(S16)나 '텍스트
  * 복사'로 단톡방에 보낼 내용이다.
  *
  * <ul>

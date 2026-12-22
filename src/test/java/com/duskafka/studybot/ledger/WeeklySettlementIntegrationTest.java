@@ -157,7 +157,7 @@ class WeeklySettlementIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("S21: 여러 실행이 겹쳐도 스냅샷은 하나이고 실패하는 실행이 없다")
+	@DisplayName("S21: 여러 실행이 겹쳐도 스냅샷과 알림은 하나이고 실패하는 실행이 없다")
 	void overlappingRunsMakeOne() throws Exception {
 		LedgerStudy study = judgedStudy("FINE", NOV_8);
 		clock.setInstant(seoul(NOV_9, 9, 0));
@@ -179,6 +179,7 @@ class WeeklySettlementIntegrationTest {
 			assertThat(made).isEqualTo(1);
 		}
 		assertThat(settlements.ofStudy(study.studyId())).hasSize(1);
+		assertThat(new NotificationRows(jdbc).ofStudy(study.studyId(), "WEEKLY_SETTLEMENT")).hasSize(1);
 	}
 
 	/**
@@ -287,6 +288,30 @@ class WeeklySettlementIntegrationTest {
 		assertThat(made.getFirst()).isEqualTo(before);
 		assertAmounts(made.get(1).member(study.memberId()), 500L, null);
 		assertChange(made.get(1).member(study.memberId()), -500L, null, 0, 0, 500, 0, 0);
+	}
+
+	@Test
+	@DisplayName("S21: 만든 뒤에 되돌린 벌금(REVERSAL)도 그 스냅샷을 바꾸지 않고 다음 스냅샷에 나온다 (R10, 5.11)")
+	void laterReversalOnlyShowsInTheNextSnapshot() {
+		LedgerStudy study = judgedStudy("FINE", NOV_8);
+		settlements.charge(study.studyId(), study.seasonId(), study.memberId(), NOV_2, 1000);
+		settlements.charge(study.studyId(), study.seasonId(), study.memberId(), NOV_8, 1000);
+		clock.setInstant(seoul(NOV_9, 9, 0));
+		batch.settleStudy(study.studyId());
+		Row before = onlyRow(study);
+		assertAmounts(before.member(study.memberId()), 2000L, null);
+
+		settlements.reverse(study.studyId(), study.seasonId(), study.memberId(), NOV_8, 1000);
+		assertThat(batch.settleStudy(study.studyId())).isFalse();
+		assertThat(onlyRow(study)).isEqualTo(before);
+
+		settlements.setLastJudgedDay(study.studyId(), NOV_15);
+		clock.setInstant(seoul(NOV_16, 9, 0));
+		assertThat(batch.settleStudy(study.studyId())).isTrue();
+		List<Row> made = settlements.ofStudy(study.studyId());
+		assertThat(made.getFirst()).isEqualTo(before);
+		assertAmounts(made.get(1).member(study.memberId()), 1000L, null);
+		assertChange(made.get(1).member(study.memberId()), -1000L, null, 0, 1000, 0, 0, 0);
 	}
 
 	@Test
