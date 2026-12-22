@@ -46,7 +46,7 @@ public class AppealFilingService {
 	/** 판정하고 3일이 지났다 (R7, R11). 반대가 인정돼 실패로 바뀐 날의 정정은 바뀐 때부터 센다 (사람이 정함 2026-12-22 "바뀐 때부터 3일"). */
 	public static final String PERIOD_ENDED_CODE = "APPEAL_PERIOD_ENDED";
 
-	static final String PERIOD_ENDED_DETAIL = "판정하고 3일이 지나서 이의를 낼 수 없어요.";
+	static final String PERIOD_ENDED_DETAIL = "신청 기한(3일)이 지나서 이의를 낼 수 없어요.";
 
 	/** 같은 대상에 결정을 기다리는 이의가 있다. */
 	public static final String ALREADY_OPEN_CODE = "APPEAL_ALREADY_OPEN";

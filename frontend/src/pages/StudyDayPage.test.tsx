@@ -1073,6 +1073,7 @@ describe('오늘 현황에서 상세·설정으로', () => {
 describe('이의로 가는 길 (S22 만들 것 10)', () => {
   const DAY_PATH = '/studies/1/days/2026-12-11';
   const DAY = 'GET /api/studies/1/days/2026-12-11';
+  const PERIOD = 'GET /api/studies/1/appeals/filing-period';
   const JUDGED_AT = '2026-12-11T15:35:00Z';
   const failed = dayMember(me.id, me.githubLogin, { result: 'FAIL', judgedAt: JUDGED_AT });
   const friend = dayMember(8, 'octo-friend', { status: 'DONE', result: 'SUCCESS', solvedCount: 1, judgedAt: JUDGED_AT });
@@ -1109,7 +1110,7 @@ describe('이의로 가는 길 (S22 만들 것 10)', () => {
 
   it('S22: 판정하고 3일이 지났거나, 실패가 아니거나, 혼자 쓰는 스터디면 신청 링크가 없다 (R11, R15)', async () => {
     at('2026-12-14T15:35:00Z');
-    installFakeApi({ ...dayApi(), [DAY]: pastDay({ recentSolves: [reported] }) });
+    installFakeApi({ ...dayApi(), [DAY]: pastDay({ recentSolves: [reported] }), [PERIOD]: { fileBy: '2026-12-14T15:35:00Z' } });
     const late = renderRoute(DAY_PATH);
     await screen.findByRole('list', { name: '멤버별 현황' });
     expect(screen.queryByRole('link', { name: '이의를 신청' })).toBeNull();
@@ -1138,7 +1139,7 @@ describe('이의로 가는 길 (S22 만들 것 10)', () => {
     const fake = installFakeApi({
       ...dayApi(),
       [DAY]: pastDay(),
-      'GET /api/studies/1/appeals/filing-period': { fileBy: '2026-12-21T15:35:00Z' },
+      [PERIOD]: { fileBy: '2026-12-21T15:35:00Z' },
     });
 
     renderRoute(DAY_PATH);
@@ -1147,6 +1148,16 @@ describe('이의로 가는 길 (S22 만들 것 10)', () => {
     expect(screen.getByRole('link', { name: '이의를 신청' }).getAttribute('href')).toBe('/studies/1/appeals?day=2026-12-11');
     const asked = fake.requests.find((request) => request.url.includes('/appeals/filing-period'));
     expect(new URL(asked?.url ?? '').searchParams.get('studyDay')).toBe('2026-12-11');
+  });
+
+  it('S22: 신청 기한을 받지 못했고 처음 판정하고 3일이 지났으면 확인하지 못했다고 알리고 이의함으로 보낸다', async () => {
+    at('2026-12-20T03:00:00Z');
+    installFakeApi({ ...dayApi(), [DAY]: pastDay(), [PERIOD]: () => problem(500, '잠시 뒤 다시 시도해 주세요.') });
+
+    renderRoute(DAY_PATH);
+
+    expect(await screen.findByText(/이의 신청 기한을 확인하지 못했어요/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: '이의함에서 신청' }).getAttribute('href')).toBe('/studies/1/appeals?day=2026-12-11');
   });
 
   it('S22: 다른 멤버의 수동 인증 줄에 증거 링크와 반대 링크가 있고, 내 것과 GitHub 풀이에는 반대 링크가 없다', async () => {

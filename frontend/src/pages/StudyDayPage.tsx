@@ -326,7 +326,15 @@ function Exemption({
 
 /** 내가 실패한 날: 판정이 틀렸을 때 이의를 신청할 길과 기한 (R11, S22 만들 것 10). 기한이 지나면 보이지 않는다. */
 function MyFailure({ study, day, mine }: { study: Study; day: Day; mine: Member }) {
-  const { deadline } = useCorrectionDeadline(study.id, day, mine.userId);
+  const { deadline, unknown } = useCorrectionDeadline(study.id, day, mine.userId);
+  if (unknown) {
+    return (
+      <p className="notice">
+        내 판정은 실패예요. 이의 신청 기한을 확인하지 못했어요. 판정이 틀렸다면{' '}
+        <Link to={appealsPath(study.id, { day: day.studyDay })}>이의함에서 신청</Link>해 보세요.
+      </p>
+    );
+  }
   if (deadline === null || isPast(deadline, browser.now())) {
     return null;
   }

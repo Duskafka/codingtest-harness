@@ -10,6 +10,7 @@ const PATH = '/studies/1/appeals';
 const LIST = 'GET /api/studies/1/appeals';
 const FILE = 'POST /api/studies/1/appeals';
 const DAY = 'GET /api/studies/1/days/2026-12-11';
+const PERIOD = 'GET /api/studies/1/appeals/filing-period';
 
 const ownerStudy = studyDetail(1, '알고리즘 아침반', { memberCount: 3 });
 const memberStudy = studyDetail(1, '알고리즘 아침반', { myRole: 'MEMBER', ownerUserId: 8, memberCount: 3 });
@@ -417,7 +418,7 @@ describe('이의 신청 (S22 만들 것 2·10)', () => {
     first.unmount();
 
     vi.spyOn(browser, 'now').mockReturnValue(Date.parse('2026-12-14T15:35:00Z'));
-    installFakeApi(appealsApi([], memberStudy, { [DAY]: judgedDay }));
+    installFakeApi(appealsApi([], memberStudy, { [DAY]: judgedDay, [PERIOD]: { fileBy: '2026-12-14T15:35:00Z' } }));
     renderRoute(`${PATH}?day=2026-12-11`);
     expect(await screen.findByText('12월 11일의 신청 기한이 12월 15일 오전 12:35에 끝났어요.')).toBeTruthy();
   });
@@ -427,13 +428,23 @@ describe('이의 신청 (S22 만들 것 2·10)', () => {
     installFakeApi(
       appealsApi([], memberStudy, {
         [DAY]: judgedDay,
-        'GET /api/studies/1/appeals/filing-period': { fileBy: '2026-12-21T15:35:00Z' },
+        [PERIOD]: { fileBy: '2026-12-21T15:35:00Z' },
       }),
     );
 
     renderRoute(`${PATH}?day=2026-12-11`);
 
     expect(await screen.findByText('12월 11일은 실패로 판정됐어요. 12월 22일 오전 12:35까지 신청할 수 있어요.')).toBeTruthy();
+  });
+
+  it('S22: 신청 기한을 받지 못했고 처음 판정하고 3일이 지났으면, 끝났다고 하지 않고 확인하지 못했다고 알린다', async () => {
+    vi.spyOn(browser, 'now').mockReturnValue(Date.parse('2026-12-20T03:00:00Z'));
+    installFakeApi(appealsApi([], memberStudy, { [DAY]: judgedDay, [PERIOD]: () => problem(500, '잠시 뒤 다시 시도해 주세요.') }));
+
+    renderRoute(`${PATH}?day=2026-12-11`);
+
+    expect(await screen.findByText('12월 11일의 신청 기한을 확인하지 못했어요. 기한이 지났으면 신청할 때 알려 드려요.')).toBeTruthy();
+    expect(screen.queryByText(/끝났어요/)).toBeNull();
   });
 
   it('S22: 내 수동 인증에 대한 반대로 실패가 됐으면 그 줄에 신청 기한과 길이 있다. 이미 신청했거나 기한이 지났거나 남의 것이면 없다', async () => {
@@ -458,8 +469,16 @@ describe('이의 신청 (S22 만들 것 2·10)', () => {
     expect(within(row).getByRole('link', link).getAttribute('href')).toBe('/studies/1/appeals?day=2026-12-11');
     told.unmount();
 
+    // 정정이 먼저 인정된 뒤 반대가 인정되면 다시 실패다. 정정의 ID가 더 커도 신청할 수 있다
+    const before = { status: 'ACCEPTED', decidedBy: appealPerson(8, 'octo-friend'), resultBefore: 'FAIL', resultAfter: 'SUCCESS' } as const;
+    installFakeApi(appealsApi([{ ...mine, ...before, decidedAt: '2026-12-17T01:00:00Z' }, accepted()], memberStudy));
+    const again = renderRoute(PATH);
+    expect(await screen.findByRole('link', link)).toBeTruthy();
+    again.unmount();
+
     for (const appeals of [
       [mine, accepted()],
+      [{ ...mine, ...before, decidedAt: '2026-12-19T01:00:00Z' }, accepted()],
       [accepted({ target: appealPerson(9, 'octo-target') })],
       [accepted({ resultBefore: 'FAIL' })],
       [accepted({ resultAfter: 'EXEMPT_TICKET' })],

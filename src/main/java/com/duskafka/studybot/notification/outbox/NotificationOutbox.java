@@ -123,7 +123,8 @@ public class NotificationOutbox {
 		return weeklySettlementKey(studyId, weekStart) + ":owner";
 	}
 
-	/** 이의 알림의 키 (5.8 표 {@code APPEAL:{id}:{event}}). {@code event}는 신청·결정·자동 닫힘이고, 이의마다 한 번씩이다 (S22). */
+	/** 이의 알림의 키 (5.8 표 {@code APPEAL:{id}:{event}}). {@code event}는 신청·결정·자동 닫힘과, 대상 멤버에게
+	 * 보내는 반대 인정이고, 이의마다 한 번씩이다 (S22). */
 	public static String appealKey(long appealId, String event) {
 		return "APPEAL:" + appealId + ":" + event;
 	}

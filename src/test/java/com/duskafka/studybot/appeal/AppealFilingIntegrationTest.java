@@ -285,7 +285,7 @@ class AppealFilingIntegrationTest extends AppealTestSupport {
 	}
 
 	@Test
-	@DisplayName("S22: 신청 기한 조회는 내가 실패한 날에만 기한을 준다. 성공이거나, 판정 전이거나, 혼자 쓰기면 null이고 멤버가 아니면 404다")
+	@DisplayName("S22: 신청 기한 조회는 내가 실패한 날에만 기한을 준다. 성공이거나, 판정 전이거나, 혼자 쓰기면 null이다")
 	void filingPeriodIsOnlyForMyFailedDays() {
 		LedgerStudy study = study("s22-period", "FINE");
 		push(study.ownerId(), "1000", seoul(DAY, 10, 0));
@@ -295,13 +295,48 @@ class AppealFilingIntegrationTest extends AppealTestSupport {
 		assertThat(fileBy(study.memberId(), study.studyId(), DAY)).isEqualTo(JUDGED_AT.plus(Duration.ofHours(72)).toString());
 		assertThat(fileBy(study.ownerId(), study.studyId(), DAY)).as("성공").isNull();
 		assertThat(fileBy(study.memberId(), study.studyId(), DAY.plusDays(1))).as("판정하지 않은 날").isNull();
-		assertThat(api.get(rows.newUser("s22-period-out"), "/api/studies/{id}/appeals/filing-period?studyDay={day}",
-				study.studyId(), DAY))
-			.hasStatus(HttpStatus.NOT_FOUND);
 		assertThat(api.get(study.memberId(), "/api/studies/{id}/appeals/filing-period", study.studyId()))
 			.hasStatus(HttpStatus.BAD_REQUEST);
 		jdbc.sql("update studybot.studies set mode = 'SOLO' where id = :id").param("id", study.studyId()).update();
 		assertThat(fileBy(study.memberId(), study.studyId(), DAY)).as("혼자 쓰기").isNull();
+	}
+
+	@Test
+	@DisplayName("T19: 다른 스터디의 신청 기한은 멤버가 아니면 404다")
+	void t19FilingPeriodIsForMembers() {
+		LedgerStudy study = study("s22-period-t19", "FINE");
+		judge(study);
+
+		assertThat(api.get(rows.newUser("s22-period-t19-out"), "/api/studies/{id}/appeals/filing-period?studyDay={day}",
+				study.studyId(), DAY))
+			.hasStatus(HttpStatus.NOT_FOUND);
+	}
+
+	@Test
+	@DisplayName("S22: 정정으로 성공이 된 날이 다른 반대로 또 실패가 되면 신청 기한은 마지막으로 바뀐 때부터 72시간이다")
+	void periodStartsAtTheLatestFailure() {
+		LedgerStudy study = study("s22-again-twice", "FINE");
+		setGoal(study, 2);
+		long first = selfReport(study.studyId(), study.memberId(), "1000");
+		long second = selfReport(study.studyId(), study.memberId(), "1001");
+		judge(study);
+		long firstObjection = filedId(object(study.ownerId(), study.studyId(), first));
+		long secondObjection = filedId(object(study.ownerId(), study.studyId(), second));
+		ok(decide(study.ownerId(), study.studyId(), firstObjection, "ACCEPTED"));
+		clock.setInstant(JUDGED_AT.plus(Duration.ofHours(1)));
+		ok(decide(study.ownerId(), study.studyId(), filedId(fileJudgment(study.memberId(), study.studyId(), DAY)), "ACCEPTED"));
+		assertThat(day(study.studyId(), study.memberId()).result()).isEqualTo("SUCCESS");
+		assertThat(fileBy(study.memberId(), study.studyId(), DAY)).as("성공인 동안").isNull();
+
+		Instant failedAgain = JUDGED_AT.plus(Duration.ofHours(100));
+		clock.setInstant(failedAgain);
+		ok(decide(study.ownerId(), study.studyId(), secondObjection, "ACCEPTED"));
+
+		assertThat(day(study.studyId(), study.memberId()).result()).isEqualTo("FAIL");
+		assertThat(fileBy(study.memberId(), study.studyId(), DAY)).isEqualTo(failedAgain.plus(Duration.ofHours(72)).toString());
+		filedId(fileJudgment(study.memberId(), study.studyId(), DAY));
+		assertThat(ledger.entries(study.studyId(), study.memberId())).extracting(LedgerRows.Entry::type)
+			.containsExactly("CHARGE", "REVERSAL", "CHARGE");
 	}
 
 	// --- 입력 ---

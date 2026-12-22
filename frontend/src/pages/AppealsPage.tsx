@@ -163,14 +163,22 @@ function AppealList({ study, onDone }: { study: Study; onDone: (message: string)
   );
 }
 
-/** 반대가 인정돼 내 판정이 실패로 바뀐 줄이면 정정 신청 기한. 지났거나, 그 뒤에 이미 신청해 기다리거나 인정받았으면 null이다. */
+/** 반대가 인정돼 내 판정이 실패로 바뀐 줄이면 정정 신청 기한. 지났거나, 정정을 이미 기다리거나, 바뀐 뒤에 인정받았으면 null이다. */
 function fileByAfter(appeal: Appeal, all: Appeal[], meId: number | undefined): string | null {
   const deadline = correctionDeadlineAfter(appeal, meId);
-  const refiled = all.some(
-    ({ id, type, target, studyDay, status }) =>
-      id > appeal.id && type === 'JUDGMENT' && target.userId === meId && studyDay === appeal.studyDay && (status === 'OPEN' || status === 'ACCEPTED'),
+  if (deadline === null || appeal.decidedAt == null || isPast(deadline, browser.now())) {
+    return null;
+  }
+  // 신청한 순서(ID)가 아니라 결정한 순서로 본다. 정정이 먼저 인정된 뒤 이 반대가 인정됐으면 다시 실패다
+  const failedAt = Date.parse(appeal.decidedAt);
+  const settled = all.some(
+    ({ type, target, studyDay, status, decidedAt }) =>
+      type === 'JUDGMENT' &&
+      target.userId === meId &&
+      studyDay === appeal.studyDay &&
+      (status === 'OPEN' || (status === 'ACCEPTED' && decidedAt != null && Date.parse(decidedAt) > failedAt)),
   );
-  return deadline === null || refiled || isPast(deadline, browser.now()) ? null : deadline;
+  return settled ? null : deadline;
 }
 
 function AppealRow({
@@ -406,7 +414,7 @@ function JudgmentForm({ study, initialDay, onFiled }: { study: Study; initialDay
   const meId = useMe().data?.id;
   const picked = DATE.test(studyDay) ? studyDay : null;
   const day = useAppealDay(study.id, picked);
-  const { deadline, loading } = useCorrectionDeadline(study.id, day.data, meId);
+  const { deadline, loading, unknown } = useCorrectionDeadline(study.id, day.data, meId);
   return (
     <>
       <p className="muted">
@@ -432,7 +440,7 @@ function JudgmentForm({ study, initialDay, onFiled }: { study: Study; initialDay
               setStudyDay(event.target.value);
             }}
           />
-          {day.data !== undefined && !loading ? <p className="hint">{judgmentHint(day.data.studyDay, deadline, study.timezone)}</p> : null}
+          {day.data !== undefined && !loading ? <p className="hint">{judgmentHint(day.data.studyDay, { deadline, unknown }, study.timezone)}</p> : null}
         </div>
       </AppealForm>
     </>
@@ -444,8 +452,15 @@ const OWNER_AUDIENCE = '방장 본인 건이라 스터디 멤버 모두가 봐�
 const RECEIVED_SOLVES_SHOWN = '내가 그날과 다음 날 GitHub으로 올린 풀이도 함께 보여요.';
 
 /** 고른 날에 신청할 수 있는지와 기한. 거절은 서버가 하고, 화면은 미리 알리기만 한다. */
-function judgmentHint(studyDay: string, deadline: string | null, timeZone: string): string {
+function judgmentHint(
+  studyDay: string,
+  { deadline, unknown }: { deadline: string | null; unknown: boolean },
+  timeZone: string,
+): string {
   const name = formatStudyDay(studyDay);
+  if (unknown) {
+    return `${name}의 신청 기한을 확인하지 못했어요. 기한이 지났으면 신청할 때 알려 드려요.`;
+  }
   if (deadline === null) {
     return `${name}은 실패로 판정된 날이 아니라서 신청할 수 없어요.`;
   }

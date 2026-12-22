@@ -1,7 +1,8 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap, type Schemas } from '../api/client';
+import { browser } from '../browser';
 import { studyDayQueryKey, studyQueryKey } from '../studies/queries';
-import { filingDeadline } from './appealText';
+import { filingDeadline, isPast } from './appealText';
 
 export type FileAppealRequest = Schemas['FileAppealRequest'];
 export type Decision = Schemas['DecideAppealRequest']['decision'];
@@ -51,7 +52,8 @@ export function useAppealDay(studyId: number, date: string | null) {
 
 /**
  * 내 판정 정정의 신청 기한 (GET …/appeals/filing-period). 실패로 판정된 날에만 부른다. 반대가 인정돼 실패로 바뀐 날은 바뀐 때부터 72시간이라
- * 현황의 판정 시각만으로는 알 수 없다 (사람이 정함 2026-12-22). 받지 못하면 처음 판정한 때부터 센 기한을 쓴다. 실제 기한은 그보다 이르지 않다.
+ * 현황의 판정 시각만으로는 알 수 없다 (사람이 정함 2026-12-22). 실제 기한은 처음 판정한 때부터 센 것보다 이르지 않아서, 받기 전이나 받지 못했을 때
+ * 그 기한이 남았으면 그것을 쓴다. 지났으면 끝났는지 알 수 없어 `unknown`이다.
  */
 export function useCorrectionDeadline(studyId: number, day: Schemas['StudyDayStatusResponse'] | undefined, meId: number | undefined) {
   const mine = day?.members.find((member) => member.userId === meId);
@@ -65,7 +67,15 @@ export function useCorrectionDeadline(studyId: number, day: Schemas['StudyDaySta
       ),
     enabled: failed,
   });
-  return { deadline: failed ? (period.data?.fileBy ?? filingDeadline(mine.judgedAt)) : null, loading: failed && period.isPending };
+  if (!failed) {
+    return { deadline: null, loading: false, unknown: false };
+  }
+  if (period.data !== undefined) {
+    return { deadline: period.data.fileBy ?? null, loading: false, unknown: false };
+  }
+  const earliest = filingDeadline(mine.judgedAt);
+  const left = earliest !== null && !isPast(earliest, browser.now());
+  return { deadline: left ? earliest : null, loading: period.isPending, unknown: period.isError && !left };
 }
 
 /**
