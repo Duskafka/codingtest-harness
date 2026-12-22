@@ -15,7 +15,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 알림 outbox에 행을 넣는다 (5.8 '스케줄러(생성)와 발송기(전송)를 분리'). 알림을 만드는 쪽(마감 전 알림, 규칙 변경, 디스코드 현황, 결과
- * 알림, 디스코드 꺼짐)은 이것만 부른다. 보내는 일은 발송기가 따로 한다.
+ * 알림, 디스코드 꺼짐, 주간 정산)은 이것만 부른다. 보내는 일은 발송기가 따로 한다.
  *
  * <p>같은 {@code dedupe_key}는 한 번만 들어간다 (5.8 '중복 생성 금지', T15). 부르는 쪽 트랜잭션 안에서만 부른다. 알림을 만드는 일(진행 지점
  * 올리기, 규칙 변경)과 같은 트랜잭션에 들어가야 둘 중 하나만 남는 일이 없다.
@@ -108,6 +108,19 @@ public class NotificationOutbox {
 	 */
 	public static String dailyResultOwnerKey(long studyId, LocalDate studyDay) {
 		return dailyResultKey(studyId, studyDay) + ":owner";
+	}
+
+	/** 주간 정산 알림의 키 (5.8 표). {@code weekStart}는 그 주의 월요일이다. 채널(디스코드·방장 웹 푸시)과 상관없이 한 주에 하나다. */
+	public static String weeklySettlementKey(long studyId, LocalDate weekStart) {
+		return "WEEKLY:" + studyId + ":" + weekStart;
+	}
+
+	/**
+	 * 디스코드 주간 정산을 방장 웹 푸시로 대신 보낼 때의 키 (사람이 정함 2026-12-22 S21 세션 "방장 웹 푸시로 대신"). {@link #dailyResultOwnerKey}와
+	 * 같은 방식이다 (5.8 표에 없는 형식이라 S21 PR 스펙 변경 제안).
+	 */
+	public static String weeklySettlementOwnerKey(long studyId, LocalDate weekStart) {
+		return weeklySettlementKey(studyId, weekStart) + ":owner";
 	}
 
 	/**

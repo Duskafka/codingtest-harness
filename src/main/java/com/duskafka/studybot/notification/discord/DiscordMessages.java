@@ -2,6 +2,8 @@ package com.duskafka.studybot.notification.discord;
 
 import com.duskafka.studybot.notification.card.Cards.ResultCard;
 import com.duskafka.studybot.notification.card.Cards.StatusCard;
+import com.duskafka.studybot.notification.card.Cards.WeeklyCard;
+import org.jspecify.annotations.Nullable;
 
 /**
  * 카드({@link com.duskafka.studybot.notification.card.Cards})를 디스코드 임베드로 바꾼다 (5.9 '디스코드 임베드 메시지 (같은 내용, 자동
@@ -14,17 +16,29 @@ final class DiscordMessages {
 
 	static final int RESULT_COLOR = 0x10B981;
 
+	static final int WEEKLY_COLOR = 0xF59E0B;
+
 	static final int TEST_COLOR = 0x6B7280;
 
 	private DiscordMessages() {
 	}
 
 	static DiscordMessage status(StatusCard card) {
-		return new DiscordMessage(escape(card.title()), escape(card.summary()), card.url(), STATUS_COLOR);
+		return new DiscordMessage(escape(card.title()), body(card.summary(), card.notice()), card.url(), STATUS_COLOR);
 	}
 
 	static DiscordMessage result(ResultCard card) {
-		return new DiscordMessage(escape(card.title()), escape(card.summary()), card.url(), RESULT_COLOR);
+		return new DiscordMessage(escape(card.title()), body(card.summary(), card.notice()), card.url(), RESULT_COLOR);
+	}
+
+	/** 주간 정산 게시 (S21 만들 것 3). */
+	static DiscordMessage weekly(WeeklyCard card) {
+		return new DiscordMessage(escape(card.title()), body(card.summary(), card.notice()), card.url(), WEEKLY_COLOR);
+	}
+
+	/** 요약과, 돈을 말할 때의 안내 한 줄. */
+	private static String body(String summary, @Nullable String notice) {
+		return notice == null ? escape(summary) : escape(summary) + "\n" + escape(notice);
 	}
 
 	/** 테스트 게시 (S14 만들 것 2). */

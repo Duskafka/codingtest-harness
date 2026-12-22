@@ -123,6 +123,14 @@ public final class NotificationRows {
 		return jdbc.sql("select owner_id from studybot.studies where id = :id").param("id", studyId).query(Long.class).single();
 	}
 
+	/** 스터디의 방장을 이 사용자로 바꾼다 (도우미가 만든 스터디는 방장이 멤버가 아니다). 멤버십의 역할은 바꾸지 않는다. */
+	public void setOwner(long studyId, long userId) {
+		jdbc.sql("update studybot.studies set owner_id = :owner where id = :id")
+			.param("owner", userId)
+			.param("id", studyId)
+			.update();
+	}
+
 	/** 스터디 모드를 바꾼다 ({@code GROUP}·{@code SOLO}). */
 	public void setStudyMode(long studyId, String mode) {
 		jdbc.sql("update studybot.studies set mode = :mode where id = :id").param("mode", mode).param("id", studyId).update();

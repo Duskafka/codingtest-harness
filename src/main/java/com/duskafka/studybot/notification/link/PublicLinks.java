@@ -42,6 +42,11 @@ public class PublicLinks {
 		return this.origin + dayPath(studyId, studyDay);
 	}
 
+	/** 정산 화면 (S21 주간 정산 카드). */
+	public String settlement(long studyId) {
+		return this.origin + settlementPath(studyId);
+	}
+
 	/** 오늘 현황 화면 경로 (같은 출처, 웹 푸시 payload). */
 	public static String todayPath(long studyId) {
 		return "/studies/" + studyId + "/today";
@@ -50,6 +55,11 @@ public class PublicLinks {
 	/** 특정 날 상세 화면 경로 (같은 출처, 웹 푸시 payload). */
 	public static String dayPath(long studyId, java.time.LocalDate studyDay) {
 		return "/studies/" + studyId + "/days/" + studyDay;
+	}
+
+	/** 정산 화면 경로 (같은 출처, 웹 푸시 payload). */
+	public static String settlementPath(long studyId) {
+		return "/studies/" + studyId + "/settlement";
 	}
 
 	/** 스터디 설정 화면 경로 (같은 출처, 웹 푸시 payload). */
