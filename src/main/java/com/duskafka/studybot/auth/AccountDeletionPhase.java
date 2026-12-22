@@ -12,6 +12,12 @@ public enum AccountDeletionPhase {
 	/** study: 모든 스터디 탈퇴. 방장인 스터디가 있으면 거절 (R14, 5.16). */
 	MEMBERSHIPS,
 
+	/**
+	 * appeal: 이 사용자의 이의에서 사유·증거 링크 삭제, 열린 이의 닫기, 지워질 수동 인증과의 연결 끊기. 행과 결정 시각은 남긴다 (9.8, S22).
+	 * 수동 인증({@code self_reports})을 가리키므로(FK) {@link #SOLVES}보다 먼저다.
+	 */
+	APPEALS,
+
 	/** progress: 센 풀이({@code study_day_solves}) 삭제. 멤버 일(판정)은 남긴다. */
 	STUDY_DAYS,
 

@@ -117,6 +117,11 @@ studybot:
 # "-"면 끈다(Spring 비활성 cron).
   settlement:
     cron: "0 */5 * * * *"
+# 이의 자동 기각 (S22, processes 5.12, R11). appeal.expiry.AppealExpirySchedule
+# 10분마다 돌면서 신청하고 7일이 지난 열린 이의를 닫는다. 서버가 여러 대여도 ShedLock으로 한 번만 돈다. "-"면 끈다(Spring 비활성 cron).
+  appeal:
+    expiry:
+      cron: "0 */10 * * * *"
 # 마감 전 알림 (S13, processes 5.8). 생성은 1분마다(ShedLock, notification.reminder.ReminderSchedule), 발송은 5초마다
 # (FOR UPDATE SKIP LOCKED라 ShedLock 없음, notification.dispatch.DispatchSchedule). "-"면 끈다.
   notification:

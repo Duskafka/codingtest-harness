@@ -15,7 +15,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 알림 outbox에 행을 넣는다 (5.8 '스케줄러(생성)와 발송기(전송)를 분리'). 알림을 만드는 쪽(마감 전 알림, 규칙 변경, 디스코드 현황, 결과
- * 알림, 디스코드 꺼짐, 주간 정산)은 이것만 부른다. 보내는 일은 발송기가 따로 한다.
+ * 알림, 디스코드 꺼짐, 주간 정산, 이의)은 이것만 부른다. 보내는 일은 발송기가 따로 한다.
  *
  * <p>같은 {@code dedupe_key}는 한 번만 들어간다 (5.8 '중복 생성 금지', T15). 부르는 쪽 트랜잭션 안에서만 부른다. 알림을 만드는 일(진행 지점
  * 올리기, 규칙 변경)과 같은 트랜잭션에 들어가야 둘 중 하나만 남는 일이 없다.
@@ -121,6 +121,11 @@ public class NotificationOutbox {
 	 */
 	public static String weeklySettlementOwnerKey(long studyId, LocalDate weekStart) {
 		return weeklySettlementKey(studyId, weekStart) + ":owner";
+	}
+
+	/** 이의 알림의 키 (5.8 표 {@code APPEAL:{id}:{event}}). {@code event}는 신청·결정·자동 닫힘이고, 이의마다 한 번씩이다 (S22). */
+	public static String appealKey(long appealId, String event) {
+		return "APPEAL:" + appealId + ":" + event;
 	}
 
 	/**

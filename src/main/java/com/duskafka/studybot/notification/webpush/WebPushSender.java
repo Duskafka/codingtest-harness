@@ -210,9 +210,12 @@ public class WebPushSender implements NotificationSender {
 
 	/**
 	 * 같은 Topic의 아직 전달되지 않은 메시지는 새것이 덮는다 (RFC 8030 5.4: URL-safe base64 문자 32자까지). 종류·스터디·날로 나눈다. 날이 없는
-	 * 알림(규칙 변경)은 종류·스터디로 나눈다.
+	 * 알림(규칙 변경)은 종류·스터디로 나눈다. 이의 알림은 저마다 다른 이의라 새것이 옛것을 덮지 않게 알림마다 나눈다 (S22).
 	 */
 	static String topicOf(ClaimedNotification notification) {
+		if (NotificationType.APPEAL.name().equals(notification.type())) {
+			return "a" + notification.id();
+		}
 		String prefix = switch (notification.type()) {
 			case "REMINDER" -> "r";
 			case "SHARE_PROMPT" -> "s";

@@ -40,7 +40,7 @@
           "required" : false,
           "schema" : {
             "type" : [ "string", "null" ],
-            "enum" : [ "REMINDER", "SHARE_PROMPT", "RULE_CHANGED", "DISCORD_STATUS", "DAILY_RESULT", "DISCORD_DISABLED", "WEEKLY_SETTLEMENT" ]
+            "enum" : [ "REMINDER", "SHARE_PROMPT", "RULE_CHANGED", "DISCORD_STATUS", "DAILY_RESULT", "DISCORD_DISABLED", "WEEKLY_SETTLEMENT", "APPEAL" ]
           }
         }, {
           "in" : "query",
@@ -457,7 +457,7 @@
     },
     "/api/me/solves" : {
       "get" : {
-        "operationId" : "list_1",
+        "operationId" : "list_2",
         "parameters" : [ {
           "in" : "query",
           "name" : "from",
@@ -700,6 +700,177 @@
           }
         },
         "tags" : [ "study-controller" ]
+      }
+    },
+    "/api/studies/{studyId}/appeals" : {
+      "get" : {
+        "operationId" : "list_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "query",
+          "name" : "status",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "OPEN", "ACCEPTED", "REJECTED", "EXPIRED" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "minimum" : 0
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 50,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelAppealResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "appeal-controller" ]
+      },
+      "post" : {
+        "operationId" : "file",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/FileAppealRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AppealResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "appeal-controller" ]
+      }
+    },
+    "/api/studies/{studyId}/appeals/{appealId}" : {
+      "get" : {
+        "operationId" : "detail_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "path",
+          "name" : "appealId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AppealDetailResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "appeal-controller" ]
+      }
+    },
+    "/api/studies/{studyId}/appeals/{appealId}/decision" : {
+      "post" : {
+        "operationId" : "decide",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "path",
+          "name" : "appealId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DecideAppealRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AppealResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "appeal-controller" ]
       }
     },
     "/api/studies/{studyId}/channels/discord" : {
@@ -1365,6 +1536,162 @@
         },
         "required" : [ "judgedFrom", "myRole", "studyId" ]
       },
+      "AppealDetailResponse" : {
+        "type" : "object",
+        "properties" : {
+          "appeal" : {
+            "$ref" : "#/components/schemas/AppealResponse"
+          },
+          "receivedSolves" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AppealReceivedSolve"
+            }
+          },
+          "selfReportMemo" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "appeal", "receivedSolves" ]
+      },
+      "AppealPerson" : {
+        "type" : "object",
+        "properties" : {
+          "avatarUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "deleted" : {
+            "type" : "boolean"
+          },
+          "login" : {
+            "type" : "string"
+          },
+          "userId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "deleted", "login", "userId" ]
+      },
+      "AppealReceivedSolve" : {
+        "type" : "object",
+        "properties" : {
+          "identified" : {
+            "type" : "boolean"
+          },
+          "platform" : {
+            "type" : [ "string", "null" ]
+          },
+          "problemNo" : {
+            "type" : [ "string", "null" ]
+          },
+          "receivedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : [ "string", "null" ]
+          }
+        },
+        "required" : [ "identified", "receivedAt", "source" ]
+      },
+      "AppealResponse" : {
+        "type" : "object",
+        "properties" : {
+          "applicant" : {
+            "$ref" : "#/components/schemas/AppealPerson"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "decideBy" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "decidedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
+          "decidedBy" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/AppealPerson"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "evidenceUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "ownerRelated" : {
+            "type" : "boolean"
+          },
+          "reason" : {
+            "type" : [ "string", "null" ]
+          },
+          "replaced" : {
+            "type" : "boolean"
+          },
+          "resultAfter" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "SUCCESS", "FAIL", "EXEMPT_REST", "EXEMPT_TICKET", null ]
+          },
+          "resultBefore" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "SUCCESS", "FAIL", "EXEMPT_REST", "EXEMPT_TICKET", null ]
+          },
+          "selfReport" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/AppealSelfReport"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "OPEN", "ACCEPTED", "REJECTED", "EXPIRED" ]
+          },
+          "studyDay" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "target" : {
+            "$ref" : "#/components/schemas/AppealPerson"
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "JUDGMENT", "SELF_REPORT_OBJECTION" ]
+          }
+        },
+        "required" : [ "applicant", "createdAt", "decideBy", "id", "ownerRelated", "replaced", "status", "studyDay", "target", "type" ]
+      },
+      "AppealSelfReport" : {
+        "type" : "object",
+        "properties" : {
+          "evidenceUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "platform" : {
+            "type" : "string",
+            "enum" : [ "BOJ", "PROGRAMMERS", "LEETCODE" ]
+          },
+          "problemNo" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "platform", "problemNo" ]
+      },
       "ChannelResponse" : {
         "type" : "object",
         "properties" : {
@@ -1459,6 +1786,16 @@
         },
         "required" : [ "expiresAt", "id", "maxUses", "token" ]
       },
+      "DecideAppealRequest" : {
+        "type" : "object",
+        "properties" : {
+          "decision" : {
+            "type" : "string",
+            "enum" : [ "ACCEPTED", "REJECTED" ]
+          }
+        },
+        "required" : [ "decision" ]
+      },
       "ExemptionResponse" : {
         "type" : "object",
         "properties" : {
@@ -1479,6 +1816,35 @@
           }
         },
         "required" : [ "exemptionUsed", "exemptionsPerSeason", "studyDay" ]
+      },
+      "FileAppealRequest" : {
+        "type" : "object",
+        "properties" : {
+          "evidenceUrl" : {
+            "type" : [ "string", "null" ],
+            "maxLength" : 2000,
+            "minLength" : 0,
+            "pattern" : "[Hh][Tt][Tt][Pp][Ss]?://\\S+"
+          },
+          "reason" : {
+            "type" : "string",
+            "maxLength" : 1000,
+            "minLength" : 0
+          },
+          "selfReportId" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "studyDay" : {
+            "type" : [ "string", "null" ],
+            "format" : "date"
+          },
+          "type" : {
+            "type" : "string",
+            "enum" : [ "JUDGMENT", "SELF_REPORT_OBJECTION" ]
+          }
+        },
+        "required" : [ "reason", "type" ]
       },
       "FollowUpResponse" : {
         "type" : "object",
@@ -1921,6 +2287,10 @@
             "type" : [ "integer", "null" ],
             "format" : "int32"
           },
+          "judgedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          },
           "login" : {
             "type" : "string"
           },
@@ -2182,6 +2552,21 @@
         },
         "required" : [ "number", "size", "totalElements", "totalPages" ]
       },
+      "PagedModelAppealResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/AppealResponse"
+            }
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ]
+      },
       "PagedModelLedgerEntryResponse" : {
         "type" : "object",
         "properties" : {
@@ -2324,6 +2709,13 @@
           "receivedAt" : {
             "type" : "string",
             "format" : "date-time"
+          },
+          "selfReport" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/SelfReportEvidenceResponse"
+            }, {
+              "type" : "null"
+            } ]
           },
           "source" : {
             "type" : "string"
@@ -2643,6 +3035,19 @@
           }
         },
         "required" : [ "endDay", "seq", "startDay", "status" ]
+      },
+      "SelfReportEvidenceResponse" : {
+        "type" : "object",
+        "properties" : {
+          "evidenceUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "id" ]
       },
       "SelfReportRequest" : {
         "type" : "object",
