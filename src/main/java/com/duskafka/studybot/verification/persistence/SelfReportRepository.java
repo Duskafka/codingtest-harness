@@ -100,7 +100,8 @@ public interface SelfReportRepository extends JpaRepository<SelfReport, Long> {
 
 	/**
 	 * 한 스터디의 한 스터디 일에 낸, 지금 인정된 수동 인증을 늦게 낸 것부터 (그날의 수동 인증, R7, S22). 인정된 수동 인증은 늘 그날에 센 상태다
-	 * ({@link #countAcceptedByUser}). 같은 시각에 낸 것은 ID로 순서를 고정해 페이지 사이에서 겹치거나 빠지지 않게 한다.
+	 * ({@link #countAcceptedByUser}). 같은 시각에 낸 것은 ID로 순서를 고정한다. 페이지를 넘기는 사이 새로 내거나
+	 * 철회하면 한 줄이 겹치거나 빠질 수 있다.
 	 */
 	@Query("""
 			select new com.duskafka.studybot.verification.persistence.AcceptedReportRow(r.id, r.userId, r.platform,

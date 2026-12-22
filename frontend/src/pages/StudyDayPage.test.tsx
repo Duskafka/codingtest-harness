@@ -1205,7 +1205,7 @@ describe('그날의 수동 인증 모두 보기 (R7, 사람이 정함 2026-12-22
   const JUDGED_AT = '2026-12-11T15:35:00Z';
   const OPEN = { name: '수동 인증 모두 보기' };
 
-  /** 센 풀이는 51개인데 최근 풀이에는 하나만 온 날. */
+  /** 센 풀이는 51개인데 최근 풀이에는 서버가 자른 50개만 온 날. */
   function crowdedDay(overrides: Partial<Schemas['StudyDayStatusResponse']> = {}) {
     return studyDayStatus({
       studyDay: '2026-12-11',
@@ -1214,7 +1214,7 @@ describe('그날의 수동 인증 모두 보기 (R7, 사람이 정함 2026-12-22
         dayMember(me.id, me.githubLogin, { result: 'SUCCESS', status: 'DONE', solvedCount: 1, judgedAt: JUDGED_AT }),
         dayMember(8, 'octo-friend', { result: 'SUCCESS', status: 'DONE', solvedCount: 50, judgedAt: JUDGED_AT }),
       ],
-      recentSolves: [recentSolve({ problemNo: '2000' })],
+      recentSolves: Array.from({ length: 50 }, (_, index) => recentSolve({ problemNo: String(2000 + index) })),
       ...overrides,
     });
   }
@@ -1265,7 +1265,7 @@ describe('그날의 수동 인증 모두 보기 (R7, 사람이 정함 2026-12-22
   it('S22: 최근 풀이가 그날 풀이의 전부이거나 혼자 쓰는 스터디면 모두 보기가 없다', async () => {
     installFakeApi({
       ...dayApi(),
-      [DAY]: crowdedDay({ members: [dayMember(8, 'octo-friend', { status: 'DONE', solvedCount: 1 })] }),
+      [DAY]: crowdedDay({ members: [dayMember(8, 'octo-friend', { status: 'DONE', solvedCount: 50 })] }),
     });
     const all = renderRoute(DAY_PATH);
     await screen.findByRole('list', { name: '최근 풀이' });
@@ -1276,6 +1276,31 @@ describe('그날의 수동 인증 모두 보기 (R7, 사람이 정함 2026-12-22
     renderRoute(DAY_PATH);
     await screen.findByRole('list', { name: '최근 풀이' });
     expect(screen.queryByRole('button', OPEN)).toBeNull();
+  });
+
+  it('S22: 계정을 삭제한 멤버의 센 수만 남은 날에는 최근 풀이가 잘렸다고 하지 않는다', async () => {
+    // 계정 삭제는 풀이를 지우고 센 수는 남긴다 (security.md 9.8). 그날 풀이가 적으면 잘린 것이 아니다
+    installFakeApi({ ...dayApi(), [DAY]: crowdedDay({ recentSolves: [recentSolve({ problemNo: '2000' })] }) });
+
+    renderRoute(DAY_PATH);
+
+    await screen.findByRole('list', { name: '최근 풀이' });
+    expect(screen.queryByRole('button', OPEN)).toBeNull();
+    expect(screen.queryByText(/최근 풀이는 일부만 보여요/)).toBeNull();
+  });
+
+  it('S22: 오늘 현황에서도 오늘 날짜의 수동 인증을 모두 볼 수 있다', async () => {
+    installFakeApi({
+      ...dayApi(crowdedDay({ studyDay: '2026-12-12', today: true })),
+      'GET /api/studies/1/days/2026-12-12/self-reports': selfReportPage([report(5, '1000')]),
+    });
+    renderRoute(TODAY);
+
+    fireEvent.click(await screen.findByRole('button', OPEN));
+
+    const [row] = await reportRows();
+    expect(row?.textContent).toContain('백준 1000');
+    expect(screen.getByRole('link', { name: '반대하기' }).getAttribute('href')).toBe('/studies/1/appeals?day=2026-12-12&report=5');
   });
 
   it('S22: 한 페이지를 넘으면 더 보기로 이어 받고, 겹쳐 온 것은 한 번만 보여 준다', async () => {

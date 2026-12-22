@@ -66,7 +66,7 @@ async function fetchDayReports(studyId: number, date: string, page: number) {
 
 /**
  * 그날 센 수동 인증 모두 (GET …/days/{date}/self-reports). 최근 풀이에서 빠진 것에도 반대할 수 있게 한다 (R7). 펼쳤을 때만 부른다. 더 받는
- * 사이 새로 낸 것이 있으면 같은 것이 두 번 올 수 있어 ID로 한 번만 남긴다.
+ * 사이 새로 낸 것이 있으면 같은 것이 두 번 올 수 있어 ID로 한 번만 남긴다. 앞의 것이 철회되면 하나를 건너뛸 수 있고, 다시 받으면 나온다.
  */
 export function useDayReports(studyId: number, date: string) {
   return useInfiniteQuery({
@@ -80,7 +80,10 @@ export function useDayReports(studyId: number, date: string) {
   });
 }
 
-/** 그날의 수동 인증 중 하나. 최근 풀이에서 빠진 것에 반대할 때 찾을 때까지 넘겨 본다. 모두 봐도 없으면 null이다. */
+/**
+ * 그날의 수동 인증 중 하나. 최근 풀이에서 빠진 것에 반대할 때 찾을 때까지 넘겨 본다. 모두 봐도 없으면 null이다. 넘기는 사이 앞의 것이
+ * 철회되면 하나를 건너뛸 수 있다 (하루 50개를 넘을 때만). 다시 받으면 나온다.
+ */
 export function useDayReport(studyId: number, date: string, reportId: number, enabled: boolean) {
   return useQuery({
     queryKey: [...dayReportsQueryKey(studyId, date), reportId],

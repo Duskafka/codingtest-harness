@@ -1,4 +1,5 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { onlineManager } from '@tanstack/react-query';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Schemas } from '../api/client';
 import { browser } from '../browser';
@@ -578,6 +579,48 @@ describe('이의 신청 (S22 만들 것 2·10)', () => {
     fireEvent.click(filing.getByRole('button', { name: '반대하기' }));
     await screen.findByRole('status');
     expect(await sent(fake.requests, 'POST')[0]?.json()).toMatchObject({ type: 'SELF_REPORT_OBJECTION', selfReportId: 99 });
+  });
+
+  it('S22: 그날의 수동 인증을 받지 못하면 없다고 단정하지 않고 다시 열어 보라고 한다', async () => {
+    const crowded = studyDayStatus({ ...judgedDay, members: [dayMember(me.id, me.githubLogin, { result: 'SUCCESS', judgedAt: JUDGED_AT, solvedCount: 51 })] });
+    installFakeApi({
+      ...appealsApi([], ownerStudy, { [DAY]: crowded }),
+      [`${DAY}/self-reports`]: () => problem(500, '잠시 뒤 다시 시도해 주세요.'),
+    });
+
+    renderRoute(`${PATH}?day=2026-12-11&report=99`);
+
+    expect(await (await form()).findByText(/그사이 철회했을 수 있어요\. 잠시 뒤 다시 열어 주세요/)).toBeTruthy();
+  });
+
+  it('S22: 네트워크가 끊겨 아직 찾아보지 못한 동안에는 찾지 못했다고 하지 않는다', async () => {
+    const crowded = studyDayStatus({ ...judgedDay, members: [dayMember(me.id, me.githubLogin, { result: 'SUCCESS', judgedAt: JUDGED_AT, solvedCount: 51 })] });
+    const older = recentSolve({ problemNo: '1005', title: null, source: 'SELF_REPORT', selfReport: { id: 99, evidenceUrl: null } });
+    installFakeApi({
+      ...appealsApi([], ownerStudy, {
+        [DAY]: () => {
+          // 그날 현황을 받은 바로 뒤에 끊긴다
+          onlineManager.setOnline(false);
+          return json(crowded);
+        },
+      }),
+      [`${DAY}/self-reports`]: selfReportPage([older]),
+    });
+    try {
+      renderRoute(`${PATH}?day=2026-12-11&report=99`);
+      const filing = await form();
+      expect(await filing.findByText('불러오는 중…')).toBeTruthy();
+      await waitFor(() => {
+        expect(onlineManager.isOnline()).toBe(false);
+      });
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(filing.queryByText(/찾지 못했어요/)).toBeNull();
+    } finally {
+      act(() => {
+        onlineManager.setOnline(true);
+      });
+    }
+    expect(await screen.findByText('octo-friend · 12월 11일 백준 1005')).toBeTruthy();
   });
 
   it('S22: 그날의 수동 인증을 모두 봐도 없으면 최근 것만 불러왔다고 하지 않는다', async () => {

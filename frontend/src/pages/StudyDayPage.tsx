@@ -10,7 +10,7 @@ import { ExternalLink } from '../components/ExternalLink';
 import { ErrorNotice, Loading, StaleNotice } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
 import { problemTitle } from '../solves/solveText';
-import { dayStatusLabel, hasMoreSolves, progressText } from '../studies/myDay';
+import { dayStatusLabel, progressText, recentSolvesCut } from '../studies/myDay';
 import { ShareButtons } from '../share/ShareButtons';
 import { shareCardQueryKey, studyDayQueryKey, studyDetailQueryKey, studyQueryKey } from '../studies/queries';
 import { StudyNotFound } from '../studies/StudyNotFound';
@@ -398,7 +398,7 @@ function RecentSolves({ study, day, meId }: { study: Study; day: Day; meId: numb
           ))}
         </ul>
       )}
-      {study.mode === 'GROUP' && hasMoreSolves(day) ? <AllReports key={day.studyDay} study={study} day={day} meId={meId} /> : null}
+      {study.mode === 'GROUP' && recentSolvesCut(day) ? <AllReports key={day.studyDay} study={study} day={day} meId={meId} /> : null}
     </section>
   );
 }

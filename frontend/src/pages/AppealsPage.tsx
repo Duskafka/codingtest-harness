@@ -476,8 +476,9 @@ function judgmentHint(
 function ObjectionForm({ study, day, reportId, onFiled }: { study: Study; day: string; reportId: number; onFiled: () => void }) {
   const status = useAppealDay(study.id, day);
   const recent = status.data?.recentSolves.find((candidate) => candidate.selfReport?.id === reportId);
-  // 최근 풀이는 개수를 잘라 주니 (api.md 4.4), 더 있으면 그날의 수동 인증에서 찾는다
-  const older = useDayReport(study.id, day, reportId, status.data !== undefined && recent === undefined && hasMoreSolves(status.data));
+  // 최근 풀이는 50개까지라 (S10 PR 판단 기록), 센 수가 더 많으면 그날의 수동 인증에서 찾는다
+  const lookingFurther = status.data !== undefined && recent === undefined && hasMoreSolves(status.data);
+  const older = useDayReport(study.id, day, reportId, lookingFurther);
   if (status.isPending) {
     return <Loading />;
   }
@@ -486,7 +487,8 @@ function ObjectionForm({ study, day, reportId, onFiled }: { study: Study; day: s
   }
   const solve = recent ?? older.data;
   if (solve == null) {
-    if (older.isLoading) {
+    // 네트워크가 끊겨 멈춰 있어도 아직 찾아보지 못한 것이다
+    if (lookingFurther && older.isPending) {
       return <Loading />;
     }
     return (
