@@ -944,6 +944,26 @@ describe('판정된 날의 이의 안내 (api.md 4.4 STUDY_DAY_JUDGED)', () => {
 
     expect(await within(form).findByText(JUDGED_NOTICE)).toBeTruthy();
   });
+
+  it('S22: 판정된 날에 낸 수동 인증이 거절되면 그날이 채워진 이의함으로 갈 수 있다. 혼자 쓰기 스터디면 링크가 없다 (R15)', async () => {
+    const judged = { 'POST /api/studies/1/self-reports': () => problem(409, '판정된 날이에요.', 'STUDY_DAY_JUDGED') };
+    const submit = async () => {
+      const form = await screen.findByRole('region', { name: '수동 인증' });
+      await within(form).findByLabelText('오늘 (12월 12일)');
+      fireEvent.change(within(form).getByLabelText('문제 번호'), { target: { value: '1000' } });
+      fireEvent.click(within(form).getByRole('button', { name: '수동 인증 내기' }));
+      await within(form).findByText(JUDGED_NOTICE);
+      return within(form);
+    };
+    installFakeApi({ ...solvesApi([]), ...judged });
+    const group = renderRoute('/solves');
+    expect((await submit()).getByRole('link', { name: '이의함에서 신청하기' }).getAttribute('href')).toBe('/studies/1/appeals?day=2026-12-12');
+    group.unmount();
+
+    installFakeApi({ ...solvesApi([], [{ ...morning, mode: 'SOLO' }]), ...judged });
+    renderRoute('/solves');
+    expect((await submit()).queryByRole('link', { name: '이의함에서 신청하기' })).toBeNull();
+  });
 });
 
 describe('로그아웃과 캐시', () => {

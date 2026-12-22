@@ -2,10 +2,12 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { useState, type SyntheticEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { ApiError, api, unwrap, type Schemas } from '../api/client';
+import { appealsPath } from '../appeals/appealText';
 import { useMe } from '../auth/useMe';
 import { browser } from '../browser';
 import { ErrorNotice, Loading } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
+import { HTTP_LINK, LINK_ERROR, LINK_MAX } from '../httpLink';
 import {
   isProblemNo,
   PLATFORMS,
@@ -57,11 +59,8 @@ class StudyDayChanged extends Error {
     this.name = 'StudyDayChanged';
   }
 }
-/** 증거 링크·메모 길이 (api.md 4.4 '수동 인증'). */
-const EVIDENCE_URL_MAX = 2000;
+/** 메모 길이 (api.md 4.4 '수동 인증'). */
 const MEMO_MAX = 500;
-/** 증거 링크는 http·https만 (9.7 입력과 출력). 서버 검증과 같다. */
-const HTTP_LINK = /^https?:\/\/\S+$/i;
 
 /** 내 풀이 조회의 앞부분. 화면 5의 최근 커밋(['me', 'solves', 'recent'])도 함께 다시 불러온다. */
 const solvesQueryKey = ['me', 'solves'] as const;
@@ -259,7 +258,7 @@ function SelfReportForm({
       return;
     }
     if (link !== '' && !HTTP_LINK.test(link)) {
-      setInvalid('증거 링크는 http:// 또는 https://로 시작해야 해요.');
+      setInvalid(LINK_ERROR);
       return;
     }
     setInvalid(null);
@@ -392,14 +391,14 @@ function SelfReportForm({
           <input
             id="self-report-evidence"
             type="url"
-            maxLength={EVIDENCE_URL_MAX}
+            maxLength={LINK_MAX}
             placeholder="https://"
             value={evidenceUrl}
             onChange={(event) => {
               setEvidenceUrl(event.target.value);
             }}
           />
-          <p className="hint">제출 기록 같은 링크예요. 서버는 링크를 열어 보지 않고 보여 주기만 해요.</p>
+          <p className="hint">제출 기록 같은 링크예요. 서버는 링크를 열어 보지 않고 보여 주기만 해요. 스터디 멤버 모두에게 보여요.</p>
         </div>
         <div className="field">
           <label htmlFor="self-report-memo">메모 (선택)</label>
@@ -424,7 +423,15 @@ function SelfReportForm({
               {DAY_CHANGED_NOTICE}
             </p>
           ) : (
-            <SolveErrorNotice error={submit.error} fallback="수동 인증을 내지 못했어요. 다시 눌러 주세요." />
+            <SolveErrorNotice
+              error={submit.error}
+              fallback="수동 인증을 내지 못했어요. 다시 눌러 주세요."
+              appeal={
+                studies.find((study) => study.id === submit.variables.id)?.mode === 'GROUP'
+                  ? { to: appealsPath(submit.variables.id, { day: submit.variables.body.studyDay }), label: '이의함에서 신청하기' }
+                  : null
+              }
+            />
           )
         ) : null}
         <div className="actions">
@@ -727,7 +734,12 @@ function IdentifyForm({ solve }: { solve: Solve }) {
         </p>
       ) : null}
       {identify.isError ? (
-        <SolveErrorNotice error={identify.error} fallback="문제를 지정하지 못했어요. 다시 눌러 주세요." />
+        // 이 풀이는 여러 스터디의 여러 날에 걸릴 수 있어 어느 이의함인지 모른다. 스터디를 고르는 화면으로 보낸다
+        <SolveErrorNotice
+          error={identify.error}
+          fallback="문제를 지정하지 못했어요. 다시 눌러 주세요."
+          appeal={{ to: '/', label: '내 스터디에서 그날을 열어 신청하기' }}
+        />
       ) : null}
     </form>
   );

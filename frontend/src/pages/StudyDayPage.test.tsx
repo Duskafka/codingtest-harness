@@ -1069,3 +1069,103 @@ describe('오늘 현황에서 상세·설정으로', () => {
     expect(settings.getAttribute('href')).toBe('/studies/1/settings');
   });
 });
+
+describe('이의로 가는 길 (S22 만들 것 10)', () => {
+  const DAY_PATH = '/studies/1/days/2026-12-11';
+  const DAY = 'GET /api/studies/1/days/2026-12-11';
+  const JUDGED_AT = '2026-12-11T15:35:00Z';
+  const failed = dayMember(me.id, me.githubLogin, { result: 'FAIL', judgedAt: JUDGED_AT });
+  const friend = dayMember(8, 'octo-friend', { status: 'DONE', result: 'SUCCESS', solvedCount: 1, judgedAt: JUDGED_AT });
+  const reported = recentSolve({ source: 'SELF_REPORT', selfReport: { id: 5, evidenceUrl: 'https://example.com/submit/1' } });
+
+  function pastDay(overrides: Partial<Schemas['StudyDayStatusResponse']> = {}) {
+    return studyDayStatus({ studyDay: '2026-12-11', today: false, members: [failed, friend], ...overrides });
+  }
+
+  function feedRow(title: string): HTMLElement {
+    const row = within(screen.getByRole('list', { name: '최근 풀이' }))
+      .getAllByRole('listitem')
+      .find((item) => item.textContent.includes(title));
+    if (row === undefined) {
+      throw new Error(`풀이 줄이 없어요: ${title}`);
+    }
+    return row;
+  }
+
+  function at(instant: string) {
+    vi.spyOn(browser, 'now').mockReturnValue(Date.parse(instant));
+  }
+
+  it('S22: 이의함 링크가 있고, 내가 실패한 날에는 기한 시각과 신청 링크를 보여 준다', async () => {
+    at('2026-12-12T03:00:00Z');
+    installFakeApi({ ...dayApi(), [DAY]: pastDay() });
+
+    renderRoute(DAY_PATH);
+
+    expect((await screen.findByRole('link', { name: '이의함' })).getAttribute('href')).toBe('/studies/1/appeals');
+    expect(screen.getByText(/판정이 틀렸다면 12월 15일 오전 12:35까지/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: '이의를 신청' }).getAttribute('href')).toBe('/studies/1/appeals?day=2026-12-11');
+  });
+
+  it('S22: 판정하고 3일이 지났거나, 실패가 아니거나, 혼자 쓰는 스터디면 신청 링크가 없다 (R11, R15)', async () => {
+    at('2026-12-14T15:35:00Z');
+    installFakeApi({ ...dayApi(), [DAY]: pastDay({ recentSolves: [reported] }) });
+    const late = renderRoute(DAY_PATH);
+    await screen.findByRole('list', { name: '멤버별 현황' });
+    expect(screen.queryByRole('link', { name: '이의를 신청' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '반대하기' })).toBeNull();
+    late.unmount();
+
+    at('2026-12-12T03:00:00Z');
+    installFakeApi({
+      ...dayApi(),
+      [DAY]: pastDay({ members: [dayMember(me.id, me.githubLogin, { status: 'DONE', result: 'SUCCESS', judgedAt: JUDGED_AT })] }),
+    });
+    const success = renderRoute(DAY_PATH);
+    await screen.findByRole('list', { name: '멤버별 현황' });
+    expect(screen.queryByRole('link', { name: '이의를 신청' })).toBeNull();
+    success.unmount();
+
+    installFakeApi({ ...dayApi(undefined, studyDetail(1, '혼자 풀기', { mode: 'SOLO' })), [DAY]: pastDay({ members: [failed] }) });
+    renderRoute(DAY_PATH);
+    await screen.findByRole('list', { name: '멤버별 현황' });
+    expect(screen.queryByRole('link', { name: '이의를 신청' })).toBeNull();
+    expect(screen.queryByRole('link', { name: '이의함' })).toBeNull();
+  });
+
+  it('S22: 다른 멤버의 수동 인증 줄에 증거 링크와 반대 링크가 있고, 내 것과 GitHub 풀이에는 반대 링크가 없다', async () => {
+    at('2026-12-12T03:00:00Z');
+    const mine = recentSolve({
+      userId: me.id,
+      login: me.githubLogin,
+      problemNo: '1001',
+      source: 'SELF_REPORT',
+      selfReport: { id: 6, evidenceUrl: null },
+    });
+    installFakeApi({ ...dayApi(), [DAY]: pastDay({ recentSolves: [reported, mine, recentSolve({ problemNo: '1002' })] }) });
+
+    renderRoute(DAY_PATH);
+
+    await screen.findByRole('list', { name: '최근 풀이' });
+    const other = within(feedRow('백준 1000'));
+    expect(other.getByRole('link', { name: '증거 링크' }).getAttribute('href')).toBe('https://example.com/submit/1');
+    expect(other.getByRole('link', { name: '반대하기' }).getAttribute('href')).toBe('/studies/1/appeals?day=2026-12-11&report=5');
+    expect(within(feedRow('백준 1001')).queryByRole('link')).toBeNull();
+    expect(within(feedRow('백준 1002')).queryByRole('link')).toBeNull();
+  });
+
+  it('S22: 아직 판정하지 않은 오늘의 수동 인증에도 반대할 수 있다 (R7)', async () => {
+    installFakeApi(
+      dayApi(
+        studyDayStatus({
+          members: [dayMember(me.id, me.githubLogin), dayMember(8, 'octo-friend', { status: 'DONE', solvedCount: 1 })],
+          recentSolves: [reported],
+        }),
+      ),
+    );
+
+    renderRoute(TODAY);
+
+    expect((await screen.findByRole('link', { name: '반대하기' })).getAttribute('href')).toBe('/studies/1/appeals?day=2026-12-12&report=5');
+  });
+});

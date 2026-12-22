@@ -52,6 +52,15 @@ describe('화면 경로', () => {
     expect(screen.queryByText('없는 화면이에요.')).toBeNull();
   });
 
+  it('S22: 이의 알림의 화면 경로 /studies/{id}/appeals가 열린다 (화면 12, 사람이 정함 2026-12-22)', async () => {
+    installFakeApi({ 'GET /api/me': loggedOut });
+
+    renderRoute('/studies/1/appeals');
+
+    expect(await screen.findByRole('heading', { name: '이의함' })).toBeTruthy();
+    expect(screen.queryByText('없는 화면이에요.')).toBeNull();
+  });
+
   it('S16: 없는 경로는 없는 화면이라고 알린다', async () => {
     installFakeApi({ 'GET /api/me': loggedOut });
 
