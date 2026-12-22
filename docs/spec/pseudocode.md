@@ -204,7 +204,7 @@ decideAppeal(appeal, accept):
             md.result = SUCCESS, md.resultSource = APPEAL
             if 되돌릴 CHARGE가 있음:                      -- 벌금 방식 '없음'이나 백필 전이면 없음 (R10)
                 insert ledger(REVERSAL, chargedAmount(md), key = "APPEAL:" + appeal.id)
-        if accept and appeal.type == SELF_REPORT_OBJECTION:
+        if accept and appeal.type == SELF_REPORT_OBJECTION and report.status == ACCEPTED:   -- 본인이 이미 철회했으면 바꿀 것이 없음 (R11)
             report.status = REJECTED
             replaced = 같은 문제의 GitHub 풀이가 대신 셈 (R7)
             md.solvedCount 다시 계산
