@@ -37,7 +37,7 @@
 | [S18](S18-inbox-worker.md) | inbox 워커와 DEAD | P2 | S08, S15 | — | — | 완료 |
 | [S19](S19-recovery.md) | 누락 복구 | P2 | S07, S18 | — | H-02 (실제 재전송 확인만) | 완료 |
 | [S20](S20-ledger.md) | 원장 | P2 | S12, S15, S16, S18 | — | — | 완료 |
-| [S21](S21-settlement-weekly-card.md) | 정산 스냅샷과 주간 정산 카드 | P2 | S14, S20 | — | H-14 (배포 뒤, 완료를 막지 않음) | 대기 |
+| [S21](S21-settlement-weekly-card.md) | 정산 스냅샷과 주간 정산 카드 | P2 | S14, S20 | — | H-14 (배포 뒤, 완료를 막지 않음) | 완료 |
 | [S22](S22-appeal.md) | 이의 | P2 | S11, S19, S20 | OD-12 (확정 2026-12-17) | — | 대기 |
 | [S23](S23-member-removal-study-close.md) | 멤버 내보내기와 스터디 닫기 | P2 | S15, S16 | — | — | 대기 |
 | [S24](S24-ops-metrics-alerts.md) | 운영 지표 화면과 운영 채널 알림 | P2 | S18, S19, S22 | — | H-13 | 대기 |
