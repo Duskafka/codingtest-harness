@@ -50,6 +50,53 @@ export function useAppealDay(studyId: number, date: string | null) {
   });
 }
 
+/** 그날의 수동 인증 한 페이지의 크기 (서버 최대 50). */
+const DAY_REPORT_PAGE_SIZE = 50;
+
+/** 'day' 조회 아래에 두어, 신청하거나 거절된 뒤 그날을 다시 받을 때 함께 다시 받는다. */
+const dayReportsQueryKey = (studyId: number, date: string) => [...studyDayQueryKey(studyId, date), 'self-reports'] as const;
+
+async function fetchDayReports(studyId: number, date: string, page: number) {
+  return unwrap(
+    await api.GET('/api/studies/{studyId}/days/{date}/self-reports', {
+      params: { path: { studyId, date }, query: { page, size: DAY_REPORT_PAGE_SIZE } },
+    }),
+  );
+}
+
+/**
+ * 그날 센 수동 인증 모두 (GET …/days/{date}/self-reports). 최근 풀이에서 빠진 것에도 반대할 수 있게 한다 (R7). 펼쳤을 때만 부른다. 더 받는
+ * 사이 새로 낸 것이 있으면 같은 것이 두 번 올 수 있어 ID로 한 번만 남긴다.
+ */
+export function useDayReports(studyId: number, date: string) {
+  return useInfiniteQuery({
+    queryKey: [...dayReportsQueryKey(studyId, date), 'list'],
+    queryFn: ({ pageParam }) => fetchDayReports(studyId, date, pageParam),
+    initialPageParam: 0,
+    getNextPageParam: ({ page }) => (page.number + 1 < page.totalPages ? page.number + 1 : undefined),
+    select: ({ pages }) => [
+      ...new Map(pages.flatMap((page) => page.content).map((solve) => [solve.selfReport?.id, solve])).values(),
+    ],
+  });
+}
+
+/** 그날의 수동 인증 중 하나. 최근 풀이에서 빠진 것에 반대할 때 찾을 때까지 넘겨 본다. 모두 봐도 없으면 null이다. */
+export function useDayReport(studyId: number, date: string, reportId: number, enabled: boolean) {
+  return useQuery({
+    queryKey: [...dayReportsQueryKey(studyId, date), reportId],
+    queryFn: async () => {
+      for (let page = 0; ; page += 1) {
+        const reports = await fetchDayReports(studyId, date, page);
+        const found = reports.content.find((solve) => solve.selfReport?.id === reportId);
+        if (found !== undefined || page + 1 >= reports.page.totalPages) {
+          return found ?? null;
+        }
+      }
+    },
+    enabled,
+  });
+}
+
 /**
  * 내 판정 정정의 신청 기한 (GET …/appeals/filing-period). 실패로 판정된 날에만 부른다. 반대가 인정돼 실패로 바뀐 날은 바뀐 때부터 72시간이라
  * 현황의 판정 시각만으로는 알 수 없다 (사람이 정함 2026-12-22). 실제 기한은 처음 판정한 때부터 센 것보다 이르지 않아서, 받기 전이나 받지 못했을 때

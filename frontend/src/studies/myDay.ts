@@ -15,6 +15,13 @@ export interface MyDay {
   timeZoneNote: string | undefined;
 }
 
+/**
+ * 그날 센 풀이가 최근 풀이에 다 나오지 않았는지. 서버는 최근 풀이를 개수를 잘라 주고(api.md 4.4), 센 수는 모두 센다.
+ */
+export function hasMoreSolves(day: Pick<Schemas['StudyDayStatusResponse'], 'members' | 'recentSolves'>): boolean {
+  return day.members.reduce((sum, member) => sum + member.solvedCount, 0) > day.recentSolves.length;
+}
+
 /** 멤버 일 하나의 상태. 목록의 `today`(MyTodayResponse)와 현황의 `members[]`(MemberResponse)가 같은 이름을 쓴다 (api.md 4.4). */
 export type DayState = Pick<Schemas['MemberResponse'], 'status' | 'exemptReason' | 'result'>;
 

@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Schemas } from '../api/client';
 import { browser } from '../browser';
-import { appeal, appealPage, appealPerson, dayMember, me, objection, recentSolve, studyDayStatus, studyDetail } from '../test/fixtures';
+import { appeal, appealPage, appealPerson, dayMember, me, objection, recentSolve, selfReportPage, studyDayStatus, studyDetail } from '../test/fixtures';
 import { installFakeApi, json, loggedOut, problem } from '../test/fakeApi';
 import { renderRoute } from '../test/render';
 
@@ -551,5 +551,43 @@ describe('이의 신청 (S22 만들 것 2·10)', () => {
     renderRoute(`${PATH}?day=2026-12-11&report=99`);
 
     expect(await (await form()).findByText(/그날 풀이가 많아 최근 것만 불러와서/)).toBeTruthy();
+  });
+
+  it('R7: 최근 풀이에서 빠진 수동 인증도 그날의 수동 인증에서 찾아 반대할 수 있다', async () => {
+    const crowded = studyDayStatus({
+      ...judgedDay,
+      members: [
+        dayMember(me.id, me.githubLogin, { result: 'SUCCESS', judgedAt: JUDGED_AT, solvedCount: 1 }),
+        dayMember(8, 'octo-friend', { result: 'SUCCESS', judgedAt: JUDGED_AT, solvedCount: 50 }),
+      ],
+    });
+    const older = recentSolve({ problemNo: '1005', title: null, source: 'SELF_REPORT', selfReport: { id: 99, evidenceUrl: null } });
+    const other = recentSolve({ problemNo: '1006', title: null, source: 'SELF_REPORT', selfReport: { id: 98, evidenceUrl: null } });
+    const fake = installFakeApi({
+      ...appealsApi([], ownerStudy, { [DAY]: crowded, [FILE]: () => json(objection(3), 201) }),
+      // 두 번째 페이지에 있어도 찾는다
+      [`${DAY}/self-reports`]: (request: Request) =>
+        json(new URL(request.url).searchParams.get('page') === '1' ? selfReportPage([older], 1, 2) : selfReportPage([other], 0, 2)),
+    });
+    renderRoute(`${PATH}?day=2026-12-11&report=99`);
+
+    const filing = await form();
+    expect(await filing.findByText('octo-friend · 12월 11일 백준 1005')).toBeTruthy();
+    expect(filing.getByText('12월 15일 오전 12:35까지 반대할 수 있어요.')).toBeTruthy();
+    fireEvent.change(filing.getByLabelText('사유'), { target: { value: '제출 기록이 안 보여요' } });
+    fireEvent.click(filing.getByRole('button', { name: '반대하기' }));
+    await screen.findByRole('status');
+    expect(await sent(fake.requests, 'POST')[0]?.json()).toMatchObject({ type: 'SELF_REPORT_OBJECTION', selfReportId: 99 });
+  });
+
+  it('S22: 그날의 수동 인증을 모두 봐도 없으면 최근 것만 불러왔다고 하지 않는다', async () => {
+    const crowded = studyDayStatus({ ...judgedDay, members: [dayMember(me.id, me.githubLogin, { result: 'SUCCESS', judgedAt: JUDGED_AT, solvedCount: 51 })] });
+    installFakeApi({ ...appealsApi([], ownerStudy, { [DAY]: crowded }), [`${DAY}/self-reports`]: selfReportPage([]) });
+
+    renderRoute(`${PATH}?day=2026-12-11&report=99`);
+
+    const filing = await form();
+    expect(await filing.findByText(/그사이 철회했거나 반대가 인정돼 세지 않을 수 있어요/)).toBeTruthy();
+    expect(filing.queryByText(/최근 것만 불러와서/)).toBeNull();
   });
 });
