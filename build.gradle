@@ -75,9 +75,9 @@ tasks.named('test') {
 	inputs.files('frontend/openapi.json')
 		.withPropertyName('openApiSnapshot')
 		.withPathSensitivity(PathSensitivity.RELATIVE)
-	// 운영 DB 역할 셋 (S17). DeployDbRolesIntegrationTest가 이 파일들을 그대로 돌리니, 이 파일만 바뀌어도 테스트가 다시 돈다.
-	// ledger-revoke.sql은 같은 테스트가, ledger-fill-reversals.sql은 LedgerChargeIntegrationTest가 돌린다 (S20).
-	inputs.files('deploy/db/roles.sql', 'deploy/db/schema.sql', 'deploy/db/ledger-revoke.sql', 'deploy/db/ledger-fill-reversals.sql')
+	// 운영 DB에 사람이 돌리는 SQL (S17 역할 셋, S20 원장). DeployDbRolesIntegrationTest와 원장 테스트가 이 파일들을 그대로 돌리니, 이 파일만 바뀌어도
+	// 테스트가 다시 돈다.
+	inputs.files(fileTree('deploy/db') { include '*.sql' })
 		.withPropertyName('deployDbRoles')
 		.withPathSensitivity(PathSensitivity.RELATIVE)
 	// 명세 파일 갱신: ./gradlew test --tests 'com.duskafka.studybot.OpenApiIntegrationTest' -PupdateOpenApi=true

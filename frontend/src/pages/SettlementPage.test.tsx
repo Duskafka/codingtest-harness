@@ -402,28 +402,32 @@ describe('정산 (화면 11, /studies/{id}/settlement, 사람이 정함 2026-12-
     expect(other).not.toBe(lost);
   });
 
-  it('S20: 이미 다른 기록에 쓴 키라고 거절되면(409) 그 키를 버려 다음에는 새 키로 보낸다', async () => {
-    let attempt = 0;
-    const fake = installFakeApi(
-      settlementApi(undefined, ownerStudy, {
+  it('S20: 이미 다른 내용으로 기록된 키라고 거절되면(409) 이유를 보여 주고 원장을 다시 불러온다. 다시 눌러도 같은 키라 줄이 늘지 않는다', async () => {
+    // 답을 못 받은 사이 당사자가 계정을 삭제해 메모가 지워지면, 이미 기록된 줄인데도 서버가 내용이 다르다고 본다
+    let recorded = false;
+    const fake = installFakeApi({
+      ...settlementApi(undefined, ownerStudy, {
         [RECORD]: () => {
-          attempt += 1;
-          return attempt === 1
-            ? problem(409, '이미 다른 기록에 쓴 요청이에요.', 'IDEMPOTENCY_KEY_REUSED')
-            : json(payment, 201);
+          recorded = true;
+          return problem(409, '이 요청은 이미 다른 내용으로 기록돼 있어요.', 'IDEMPOTENCY_KEY_REUSED');
         },
       }),
-    );
+      [LEDGER]: () => json(ledger({ balances, entries: recorded ? [{ ...payment, id: 77, memo: '새로 보이는 줄' }] : [] })),
+    });
     renderRoute(PATH);
     const form = await openForm();
     fill(form, { 멤버: '8', '금액 (원)': '1500' });
     fireEvent.click(form.getByRole('button', { name: '기록하기' }));
-    await form.findByRole('alert');
+
+    expect((await form.findByRole('alert')).textContent).toContain('이미 다른 내용으로 기록돼 있어요');
+    expect(await screen.findByText('새로 보이는 줄')).toBeTruthy();
     fireEvent.click(form.getByRole('button', { name: '기록하기' }));
-    await form.findByRole('status');
+    await waitFor(() => {
+      expect(posts(fake.requests)).toHaveLength(2);
+    });
 
     const [first, second] = posts(fake.requests).map((request) => request.headers.get('Idempotency-Key'));
-    expect(second).not.toBe(first);
+    expect(second).toBe(first);
   });
 
   it('S20: 원장 줄이 없는 나간 멤버도 방장이 골라 기록할 수 있다. 잔액에는 보이지 않는다', async () => {

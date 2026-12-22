@@ -9,6 +9,10 @@ import com.duskafka.studybot.TestApi;
 import com.duskafka.studybot.judgment.DailyJudgmentBatch;
 import com.duskafka.studybot.ledger.LedgerRows.Entry;
 import com.duskafka.studybot.ledger.LedgerRows.LedgerStudy;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -99,6 +103,35 @@ class LedgerAccountDeletionIntegrationTest {
 		assertThat(after).usingRecursiveComparison().ignoringFields("memo").isEqualTo(before);
 		assertThat(ledger.entries(other.studyId())).isEqualTo(otherBefore);
 		assertThat(balance(api, study, study.memberId()).get("amountOwed")).isEqualTo(balancesBefore);
+	}
+
+	@Test
+	@DisplayName("T30: S20 이전 버전으로 되돌린 동안 계정을 삭제해 남은 메모는 배포 문서의 SQL이 앱과 같게 지운다. 삭제한 뒤 적은 메모와 다른 멤버의 메모는 그대로다")
+	void t30MemosLeftByTheOldVersionAreErasedByTheRollbackSql() throws IOException {
+		clock.setInstant(NOW);
+		LedgerRows ledger = new LedgerRows(jdbc);
+		TestApi api = new TestApi(mvc, jdbc);
+		LedgerStudy study = ledger.study("s20-t30-rollback", "FINE", 1000);
+		pay(api, study, study.memberId(), 5000, "김멤버 계좌 이체");
+		pay(api, study, study.memberId(), -5000, "김멤버 아님, 잘못 적음");
+		pay(api, study, study.ownerId(), 300, "방장 납부");
+		// 옛 버전의 계정 삭제는 원장을 모른다.
+		jdbc.sql("""
+				update studybot.users set github_id = null, github_login = '탈퇴한 사용자', avatar_url = null, deleted_at = :at
+				where id = :id
+				""").param("at", Timestamp.from(NOW.plusSeconds(60))).param("id", study.memberId()).update();
+		clock.setInstant(NOW.plusSeconds(120));
+		pay(api, study, study.memberId(), 700, "삭제한 뒤 적음");
+		List<Entry> before = ledger.entries(study.studyId());
+
+		String sql = Files.readString(Path.of("deploy", "db", "ledger-erase-memos.sql"));
+		jdbc.sql(sql).update();
+		List<Entry> after = ledger.entries(study.studyId());
+		jdbc.sql(sql).update();
+
+		assertThat(after).extracting(Entry::memo).containsExactly(null, "계정 삭제로 지운 메모", "방장 납부", "삭제한 뒤 적음");
+		assertThat(after).usingRecursiveComparison().ignoringFields("memo").isEqualTo(before);
+		assertThat(ledger.entries(study.studyId())).as("다시 돌려도 그대로").isEqualTo(after);
 	}
 
 	private static void pay(TestApi api, LedgerStudy study, long userId, int amount, @Nullable String memo) {

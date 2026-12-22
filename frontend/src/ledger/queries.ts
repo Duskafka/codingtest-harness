@@ -58,7 +58,9 @@ function unconfirmedKeysOf(queryClient: QueryClient): Map<string, string> {
   return keys;
 }
 
-/** 서버가 이 키를 다른 내용의 기록에 이미 썼다고 거절함 (LedgerEntryService). */
+/**
+ * 서버가 이 키로 다른 내용을 이미 기록했다고 거절함 (LedgerEntryService). 답을 못 받은 사이 당사자가 계정을 삭제해 메모가 지워지면 이렇게 온다.
+ */
 const KEY_REUSED = 'IDEMPOTENCY_KEY_REUSED';
 
 /**
@@ -83,17 +85,15 @@ export function useRecordEntry(studyId: number, correctedEntryId: number | null 
         params: { path: { studyId }, header: { 'Idempotency-Key': key } },
         body,
       });
-      const keyIsTaken = ApiError.from(result.response, result.error).code === KEY_REUSED;
-      if (result.response.ok || keyIsTaken) {
-        keys.delete(content);
-      }
       const entry = unwrap(result);
+      keys.delete(content);
       return { entry, replayed: result.response.status === 200 };
     },
     onSuccess: refresh,
     onError: (error) => {
-      // 답을 못 받았으면 기록됐는지 모른다. 원장을 다시 불러와 방장이 눈으로 볼 수 있게 한다
-      if (!isRejected(error)) {
+      // 답을 못 받았으면 기록됐는지 모르고, 이미 쓴 키라면 기록된 줄이 있다. 원장을 다시 불러와 방장이 눈으로 볼 수 있게 한다.
+      // 이미 쓴 키도 버리지 않는다. 버리면 다시 누를 때 같은 돈이 두 줄이 된다 (S20 spec-reviewer 2차).
+      if (!isRejected(error) || (error instanceof ApiError && error.code === KEY_REUSED)) {
         void refresh();
       }
     },

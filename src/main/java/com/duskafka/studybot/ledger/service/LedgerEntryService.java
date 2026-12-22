@@ -35,7 +35,7 @@ public class LedgerEntryService {
 	/** 아직 시작하지 않은 기수 (409 {@code code}). */
 	public static final String SEASON_NOT_STARTED_CODE = "SEASON_NOT_STARTED";
 
-	static final String KEY_REUSED_DETAIL = "이미 다른 기록에 쓴 요청이에요. 화면을 새로 열고 다시 기록해 주세요.";
+	static final String KEY_REUSED_DETAIL = "이 요청은 이미 다른 내용으로 기록돼 있어요. 원장 기록을 먼저 확인하고, 새로 주고받은 돈일 때만 화면을 새로 열어 다시 기록해 주세요.";
 
 	static final String SEASON_NOT_STARTED_DETAIL = "아직 시작하지 않은 기수에는 기록할 수 없어요. 벌금 방식이 시작 전까지 바뀔 수 있어서예요.";
 

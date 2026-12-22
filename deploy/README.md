@@ -208,6 +208,13 @@ docker run --rm -v "$REPO/deploy/db:/db:ro" postgres:17 \
   psql "<접속 주소, user=studybot_migrator…>" -v ON_ERROR_STOP=1 -f /db/ledger-fill-reversals.sql
 ```
 
+옛 버전은 계정을 삭제할 때 원장 메모도 지우지 않아요. 롤백했다가 다시 올렸으면 확인 쿼리의 값과 상관없이 한 번 돌려요. 여러 번 돌려도 돼요.
+
+```bash
+docker run --rm -v "$REPO/deploy/db:/db:ro" postgres:17 \
+  psql "<접속 주소, user=studybot_migrator…>" -v ON_ERROR_STOP=1 -f /db/ledger-erase-memos.sql
+```
+
 ## 수동 롤백
 
 GHCR에서 되돌릴 커밋의 sha 태그 이미지에 prod 태그를 다시 붙여요 (9.2). **app과 web을 같은 커밋으로 둘 다** 옮겨요. 배포 타이머는 두 이미지의 커밋 라벨이 같을 때만 배포해요.
