@@ -21,7 +21,8 @@
 --
 -- 새 마이그레이션이 만드는 테이블에도 같은 권한이 따라가게 기본 권한(ALTER DEFAULT PRIVILEGES)을 건다.
 -- 그래서 마이그레이션은 반드시 studybot_migrator로 돌린다. 다른 계정이 만든 테이블에는 기본 권한이 걸리지 않는다.
--- (P2) 원장 테이블은 앱 역할에서 UPDATE·DELETE를 회수한다(9.4). 원장 마이그레이션에서 REVOKE를 더한다.
+-- 원장 테이블(penalty_ledger)만 예외로, 앱 역할에서 UPDATE·DELETE를 회수한다(9.4). 마이그레이션 V15가 회수하고, 백업을 복원한 뒤에는
+-- 같은 디렉터리의 ledger-revoke.sql로 다시 회수한다(S20). 계정 삭제가 메모를 지울 때 쓰는 메모 열의 UPDATE만 연다.
 --
 -- 스키마와 권한은 같은 디렉터리의 schema.sql에 있고 이 파일 끝에서 부른다(psql \ir). 복구할 때는 스키마를 지운 뒤
 -- schema.sql만 다시 돌린다(docs/ops/runbooks/restore.md). 그래서 두 파일을 함께 둔다.

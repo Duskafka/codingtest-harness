@@ -1124,3 +1124,47 @@ h1 {
   margin: 0;
   font-size: 1.1rem;
 }
+
+/* 정산 (화면 11). 금액이 줄마다 같은 자리에 오게 한다 */
+.settlement h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.ledger-amount {
+  flex-shrink: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ledger-filter label {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.ledger-filter select {
+  min-height: 36px;
+  max-width: 12rem;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.correction {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.correction .button {
+  min-height: 36px;
+}

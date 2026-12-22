@@ -125,7 +125,8 @@ public class JudgingDays {
 					.toList();
 		StudyRule rule = StudyTimeline.ruleOn(rules, day);
 		return new JudgingDay(studyId, day, rule.getId(), rule.getDailyGoal(),
-				StudyCalendar.of(calendar.ruleFor(day)).isRestDay(day), season == null ? null : season.getId(), targets);
+				StudyCalendar.of(calendar.ruleFor(day)).isRestDay(day), season == null ? null : season.getId(), targets,
+				rule.getPenaltyType(), rule.getFineAmount());
 	}
 
 	/**

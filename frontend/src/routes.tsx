@@ -8,6 +8,7 @@ import { MySolvesPage } from './pages/MySolvesPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { NotificationSettingsPage } from './pages/NotificationSettingsPage';
 import { PrivacyPage } from './pages/PrivacyPage';
+import { SettlementPage } from './pages/SettlementPage';
 import { StudyDayPage } from './pages/StudyDayPage';
 import { StudyDetailPage } from './pages/StudyDetailPage';
 import { StudySettingsPage } from './pages/StudySettingsPage';
@@ -36,6 +37,8 @@ export const routes: RouteObject[] = [
       // 오늘 현황 (화면 6)과 그날 상세. 면제권(화면 8)은 오늘 현황 안에 둔다 (사람이 정함 2026-12-12)
       { path: 'studies/:studyId/today', element: <StudyDayPage kind="today" /> },
       { path: 'studies/:studyId/days/:date', element: <StudyDayPage kind="day" /> },
+      // 정산 (화면 11). 경로는 사람이 정함 2026-12-21
+      { path: 'studies/:studyId/settlement', element: <SettlementPage /> },
       // 스터디 설정 (화면 9, 디스코드 꺼짐 알림의 경로)
       { path: 'studies/:studyId/settings', element: <StudySettingsPage /> },
       { path: '*', element: <NotFoundPage /> },

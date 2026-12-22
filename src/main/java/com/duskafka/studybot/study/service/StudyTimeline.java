@@ -53,7 +53,7 @@ public final class StudyTimeline {
 	 * 그 스터디 일의 기수. 1기 전이면 1기, 마지막 기수 행이 끝난 뒤면 마지막 기수를 보여 준다. 기수 밖인 날은 판정하지 않으니
 	 * (R9, OD-07) 화면에 보여 줄 기수로만 쓴다. 다음 기수 행은 판정 배치가 이번 기수가 시작될 때 만든다 ({@code study.StudySeasons}, S12).
 	 */
-	static Season seasonOn(List<Season> seasonsBySeq, LocalDate studyDay) {
+	public static Season seasonOn(List<Season> seasonsBySeq, LocalDate studyDay) {
 		if (seasonsBySeq.isEmpty()) {
 			throw new IllegalStateException("스터디에 기수가 없어요");
 		}

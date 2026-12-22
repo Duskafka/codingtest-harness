@@ -80,6 +80,16 @@ public final class TestApi {
 			.exchange();
 	}
 
+	/** 헤더 하나를 더한, 이 사용자로 로그인한 JSON POST (CSRF 포함). 원장 기록의 {@code Idempotency-Key}에 쓴다 (S20). */
+	public MvcTestResult postJsonWithHeader(long userId, String header, String headerValue, String uri, String body,
+			Object... uriVariables) {
+		return withCsrf(this.mvc.post().uri(uri, uriVariables)).with(as(userId))
+			.header(header, headerValue)
+			.contentType(MediaType.APPLICATION_JSON)
+			.content(body)
+			.exchange();
+	}
+
 	/** 이 사용자로 로그인한 JSON PUT (CSRF 포함). */
 	public MvcTestResult putJson(long userId, String uri, String body, Object... uriVariables) {
 		return withCsrf(this.mvc.put().uri(uri, uriVariables)).with(as(userId))

@@ -63,10 +63,17 @@ class DeployDbRolesIntegrationTest {
 
 	private static final String INSUFFICIENT_PRIVILEGE = "42501";
 
+	/** 추가만 하는 원장 테이블 (S20). */
+	private static final String LEDGER = "penalty_ledger";
+
 	private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(DockerImageName.parse("postgres:17"))
 		.withDatabaseName(DATABASE)
 		.withCopyFileToContainer(MountableFile.forHostPath(Path.of("deploy", "db", "roles.sql")), "/deploy-db/roles.sql")
-		.withCopyFileToContainer(MountableFile.forHostPath(Path.of("deploy", "db", "schema.sql")), "/deploy-db/schema.sql");
+		.withCopyFileToContainer(MountableFile.forHostPath(Path.of("deploy", "db", "schema.sql")), "/deploy-db/schema.sql")
+		.withCopyFileToContainer(MountableFile.forHostPath(Path.of("deploy", "db", "ledger-revoke.sql")),
+				"/deploy-db/ledger-revoke.sql")
+		.withCopyFileToContainer(MountableFile.forHostPath(Path.of("deploy", "db", "ledger-erase-memos.sql")),
+				"/deploy-db/ledger-erase-memos.sql");
 
 	private static ConfigurableApplicationContext application;
 
@@ -114,9 +121,12 @@ class DeployDbRolesIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("S17: 앱 계정은 모든 테이블을 조회·쓰기하고 시퀀스를 쓸 수 있다 (새 마이그레이션도 기본 권한으로 따라온다)")
+	// S20에서 원장만 예외로 기대값을 바꿨다: 앱 계정에는 penalty_ledger의 UPDATE·DELETE가 없다 (infra.md 9.4, 사람이 승인함 2026-12-21 S20
+	// 세션 "마이그레이션 + 테스트 수정 승인").
+	@DisplayName("S17·S20: 앱 계정은 모든 테이블을 조회·쓰기하고 시퀀스를 쓸 수 있다. 원장만 고치거나 지우지 못한다 (새 마이그레이션도 기본 권한으로 따라온다)")
 	void appRoleCanReadAndWriteEveryTable() throws SQLException {
-		assertThat(tablesMissing(APP, "SELECT", "INSERT", "UPDATE", "DELETE")).isEmpty();
+		assertThat(tablesMissing(APP, "SELECT", "INSERT", "UPDATE", "DELETE")).containsExactlyInAnyOrder(
+				LEDGER + ":UPDATE", LEDGER + ":DELETE");
 		assertThat(strings("select sequencename from pg_sequences where schemaname = 'studybot'")).isNotEmpty();
 		assertThat(sequencesMissing(APP, "USAGE", "SELECT")).isEmpty();
 
@@ -124,6 +134,52 @@ class DeployDbRolesIntegrationTest {
 				+ "values (9170001, 's17-app-role', now())");
 		execute(APP, APP_PASSWORD, "update studybot.users set github_login = 's17-app-role-2' where github_id = 9170001");
 		execute(APP, APP_PASSWORD, "delete from studybot.users where github_id = 9170001");
+	}
+
+	@Test
+	@DisplayName("S20: 앱 계정으로 원장 줄을 넣고 읽을 수 있지만, 고치거나 지우거나 비우면 DB가 거절한다. 메모 열만 바꿀 수 있다 (계정 삭제)")
+	void appRoleCannotChangeLedgerEntries() throws SQLException {
+		String key = "s20-app-role";
+		execute(MIGRATOR, MIGRATOR_PASSWORD, """
+				with u as (insert into studybot.users (github_id, github_login, created_at)
+						values (9200001, 's20-ledger', now()) returning id),
+					s as (insert into studybot.studies (name, mode, owner_id, timezone, status, created_at)
+						select 'S20', 'SOLO', id, 'Asia/Seoul', 'ACTIVE', now() from u returning id)
+				insert into studybot.seasons (study_id, seq, start_day, end_day, status, created_at)
+				select id, 1, date '2026-11-01', date '2026-11-28', 'ACTIVE', now() from s
+				""");
+		try {
+			// 앱이 쓰는 것과 같은 모양이다: 같은 키면 넣지 않는다.
+			String insert = """
+					insert into studybot.penalty_ledger (study_id, season_id, user_id, entry_type, amount, created_by, created_at,
+						idempotency_key)
+					select s.id, n.id, s.owner_id, 'PAYMENT', 1000, s.owner_id, now(), '%s'
+					from studybot.studies s join studybot.seasons n on n.study_id = s.id
+					where s.owner_id = (select id from studybot.users where github_id = 9200001)
+					on conflict (idempotency_key) do nothing
+					""".formatted(key);
+			execute(APP, APP_PASSWORD, insert);
+			execute(APP, APP_PASSWORD, insert);
+			assertThat(strings("select amount from studybot.penalty_ledger where idempotency_key = '" + key + "'"))
+				.containsExactly("1000");
+			execute(APP, APP_PASSWORD, "select count(*) from studybot.penalty_ledger");
+
+			assertInsufficientPrivilege(APP, APP_PASSWORD, "update studybot.penalty_ledger set amount = 1");
+			assertInsufficientPrivilege(APP, APP_PASSWORD, "update studybot.penalty_ledger set memo = null, user_id = user_id");
+			assertThat(strings(ledgerPrivilegeGapsQuery())).containsExactly("0");
+			// 계정 삭제가 당사자 줄의 메모를 지운다 (사람이 정함 2026-12-22 S20 세션 "메모 칸만 지우기").
+			execute(APP, APP_PASSWORD, "update studybot.penalty_ledger set memo = null where idempotency_key = '" + key + "'");
+			assertInsufficientPrivilege(APP, APP_PASSWORD, "delete from studybot.penalty_ledger");
+			assertInsufficientPrivilege(APP, APP_PASSWORD, "truncate studybot.penalty_ledger");
+		}
+		finally {
+			execute(MIGRATOR, MIGRATOR_PASSWORD, "delete from studybot.penalty_ledger where idempotency_key = '" + key + "'");
+			execute(MIGRATOR, MIGRATOR_PASSWORD, "delete from studybot.seasons where study_id in (select id from studybot.studies "
+					+ "where owner_id = (select id from studybot.users where github_id = 9200001))");
+			execute(MIGRATOR, MIGRATOR_PASSWORD,
+					"delete from studybot.studies where owner_id = (select id from studybot.users where github_id = 9200001)");
+			execute(MIGRATOR, MIGRATOR_PASSWORD, "delete from studybot.users where github_id = 9200001");
+		}
 	}
 
 	@Test
@@ -174,7 +230,9 @@ class DeployDbRolesIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("S17: 백업 덤프를 schema.sql로 만든 빈 스키마에 복원하면 데이터·소유자·권한이 그대로다 (복구 런북)")
+	// S20에서 원장만 예외로 권한 확인을 바꿨다 (사람이 승인함 2026-12-21 S20 세션 "마이그레이션 + 테스트 수정 승인"). 복원은 --no-privileges라
+	// 원장에도 기본 권한(UPDATE·DELETE 포함)이 다시 붙고, 런북이 ledger-revoke.sql로 다시 회수한다.
+	@DisplayName("S17·S20: 백업 덤프를 schema.sql로 만든 빈 스키마에 복원하고 원장 권한을 다시 회수하면 데이터·소유자·권한이 그대로다 (복구 런북)")
 	void backupRestoresIntoFreshSchemaWithSamePrivileges() throws Exception {
 		execute(APP, APP_PASSWORD, "insert into studybot.users (github_id, github_login, created_at) "
 				+ "values (9170003, 's17-restore', now())");
@@ -207,7 +265,24 @@ class DeployDbRolesIntegrationTest {
 					+ "where n.nspname = 'studybot' and pg_get_userbyid(c.relowner) <> '" + MIGRATOR + "'"))
 				.as("마이그레이션 계정이 아닌 계정이 소유한 객체 수")
 				.isEqualTo("0");
-			assertThat(psqlValue(RESTORE_DATABASE, privilegeGapsQuery())).as("복원한 DB의 권한 빈틈").isEqualTo("0");
+			assertThat(psqlValue(RESTORE_DATABASE, ledgerMutationPrivilegesQuery())).as("복원 직후에는 원장에 UPDATE·DELETE가 다시 붙는다")
+				.isEqualTo("2");
+
+			// 런북 '원장 권한 다시 회수': 마이그레이션 계정으로 돌린다. 두 번 돌려도 된다.
+			for (int i = 0; i < 2; i++) {
+				ExecResult revoke = POSTGRES.execInContainer("psql", "-U", MIGRATOR, "-d", RESTORE_DATABASE, "-v",
+						"ON_ERROR_STOP=1", "-f", "/deploy-db/ledger-revoke.sql");
+				assertThat(revoke.getExitCode()).as("ledger-revoke.sql: %s", revoke.getStderr()).isZero();
+			}
+			// 이어서 계정을 삭제한 사람의 메모를 지운다. 무엇을 지우는지는 LedgerAccountDeletionIntegrationTest가 본다.
+			ExecResult erase = POSTGRES.execInContainer("psql", "-U", MIGRATOR, "-d", RESTORE_DATABASE, "-v",
+					"ON_ERROR_STOP=1", "-f", "/deploy-db/ledger-erase-memos.sql");
+			assertThat(erase.getExitCode()).as("ledger-erase-memos.sql: %s", erase.getStderr()).isZero();
+			assertThat(psqlValue(RESTORE_DATABASE, ledgerMutationPrivilegesQuery())).as("원장에 남은 UPDATE·DELETE 권한")
+				.isEqualTo("0");
+			assertThat(psqlValue(RESTORE_DATABASE, ledgerPrivilegeGapsQuery())).as("메모 열의 UPDATE만 남는다").isEqualTo("0");
+			assertThat(psqlValue(RESTORE_DATABASE, privilegeGapsQuery())).as("복원한 DB의 권한 빈틈 (원장의 UPDATE·DELETE는 뺌)")
+				.isEqualTo("0");
 		}
 		finally {
 			execute(APP, APP_PASSWORD, "delete from studybot.users where github_id = 9170003");
@@ -251,11 +326,26 @@ class DeployDbRolesIntegrationTest {
 		return result.getStdout().strip();
 	}
 
-	/** 앱의 테이블 쓰기·시퀀스 사용, 백업의 조회 가운데 빠진 권한의 수. 복구 런북의 확인 쿼리와 같다. */
+	/** 앱 계정의 원장 권한 가운데 어긋난 것의 수: DELETE가 있거나, 메모가 아닌 열을 고칠 수 있거나, 메모 열을 고칠 수 없음. 복구 런북의 확인 쿼리와 같다. */
+	private static String ledgerPrivilegeGapsQuery() {
+		return "select (select count(*) from pg_attribute a where a.attrelid = to_regclass('studybot." + LEDGER + "')"
+				+ " and a.attnum > 0 and not a.attisdropped and has_column_privilege('" + APP
+				+ "', a.attrelid, a.attnum, 'UPDATE') <> (a.attname = 'memo'))"
+				+ " + (select count(*) from pg_tables t where t.schemaname = 'studybot' and t.tablename = '" + LEDGER
+				+ "' and has_table_privilege('" + APP + "', format('%I.%I', t.schemaname, t.tablename), 'DELETE'))";
+	}
+
+	/** 앱 계정이 원장 테이블 전체에 가진 UPDATE·DELETE 권한의 수. 0이어야 한다 (infra.md 9.4). */
+	private static String ledgerMutationPrivilegesQuery() {
+		return "select count(*) from unnest(array['UPDATE','DELETE']) p where has_table_privilege('" + APP
+				+ "', 'studybot." + LEDGER + "', p)";
+	}
+
+	/** 앱의 테이블 쓰기(원장의 UPDATE·DELETE는 뺌)·시퀀스 사용, 백업의 조회 가운데 빠진 권한의 수. 복구 런북의 확인 쿼리와 같다. */
 	private static String privilegeGapsQuery() {
 		return "select (select count(*) from pg_tables t, unnest(array['SELECT','INSERT','UPDATE','DELETE']) p "
-				+ "where t.schemaname = 'studybot' and not has_table_privilege('" + APP
-				+ "', format('%I.%I', t.schemaname, t.tablename), p))"
+				+ "where t.schemaname = 'studybot' and not (t.tablename = '" + LEDGER + "' and p in ('UPDATE','DELETE'))"
+				+ " and not has_table_privilege('" + APP + "', format('%I.%I', t.schemaname, t.tablename), p))"
 				+ " + (select count(*) from pg_sequences s, unnest(array['USAGE','SELECT']) p "
 				+ "where s.schemaname = 'studybot' and not has_sequence_privilege('" + APP
 				+ "', format('%I.%I', s.schemaname, s.sequencename), p))"

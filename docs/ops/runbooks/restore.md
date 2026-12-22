@@ -39,7 +39,7 @@ docker run --rm --network restore-practice -e PGPASSWORD=practice -v "$REPO/depl
   -c "ALTER ROLE studybot_backup PASSWORD 'practice'"
 ```
 
-그다음은 아래 '3. 복원'을 `--network restore-practice`를 더하고 접속 주소 `postgresql://studybot_migrator:practice@restore-db/postgres`로 해요.
+그다음은 아래 '3. 복원'과 '4. 원장 권한 다시 회수'를 `docker run`에 `--network restore-practice`를 더하고 접속 주소 `postgresql://studybot_migrator:practice@restore-db/postgres`로 해요.
 
 ### 2-b. 운영: 앱을 멈추고 스키마 비우기
 
@@ -68,7 +68,7 @@ docker run --rm --network restore-practice -e PGPASSWORD=practice -v "$REPO/depl
 스키마 항목은 `schema.sql`이 이미 만들었으니 목록에서 빼고, **마이그레이션 계정으로** 복원해요. 그래야 테이블 소유자가 운영과 같고 앱·백업 계정 권한이 기본 권한으로 붙어요.
 
 ```bash
-docker run --rm -v "$DUMP:/r.dump:ro" postgres:17 sh -c '
+docker run --rm -it -v "$DUMP:/r.dump:ro" postgres:17 sh -c '
   pg_restore --list /r.dump | grep -v " SCHEMA - studybot " > /tmp/restore.list &&
   pg_restore --use-list=/tmp/restore.list --no-owner --no-privileges --exit-on-error \
     -d "<접속 주소, user=studybot_migrator…>" /r.dump'
@@ -76,7 +76,25 @@ docker run --rm -v "$DUMP:/r.dump:ro" postgres:17 sh -c '
 
 `--exit-on-error`라 오류가 하나라도 나면 멈춰요. 멈췄으면 2-b의 4번(스키마 비우기)부터 다시 해요.
 
-### 4. 운영: 앱 다시 띄우기
+### 4. 원장 권한 다시 회수 (연습·운영 공통)
+
+앱 계정은 원장(`penalty_ledger`)을 고치거나 지울 수 없어야 해요 (infra.md 9.4, S20). 계정 삭제가 메모를 지울 때 쓰는 메모 열의 UPDATE만 예외예요. 평소에는 마이그레이션 V15가 권한을 회수하는데, 복원하면 테이블이 새로 만들어져 기본 권한(UPDATE·DELETE 포함)이 다시 붙고 V15는 다시 돌지 않아요. 그래서 **앱을 띄우기 전에** 마이그레이션 계정으로 한 번 더 회수해요. 여러 번 돌려도 돼요.
+
+```bash
+docker run --rm -it -v "$REPO/deploy/db:/db:ro" postgres:17 \
+  psql "<접속 주소, user=studybot_migrator…>" -v ON_ERROR_STOP=1 -f /db/ledger-revoke.sql
+```
+
+`원장 테이블이 없어요`라는 NOTICE가 나오면 V15보다 오래된 백업이에요. 여기서 회수할 것은 없어요. 앱이 뜰 때 V15가 테이블을 만들며 회수해요. 다만 그 테이블은 비어 있으니 5번 뒤 원장 백필을 꼭 해요. 아래 메모 지우기는 건너뛰어요.
+
+이어서 **앱을 띄우기 전에** 계정을 삭제한 사람의 원장 메모를 지워요. S20 이전 버전으로 롤백한 동안 삭제한 계정은 메모가 남아 있고, 그때 만든 백업을 복원하면 다시 멤버에게 보여요. 어느 백업인지 모르면 그냥 돌려요. 여러 번 돌려도 돼요.
+
+```bash
+docker run --rm -it -v "$REPO/deploy/db:/db:ro" postgres:17 \
+  psql "<접속 주소, user=studybot_migrator…>" -v ON_ERROR_STOP=1 -f /db/ledger-erase-memos.sql
+```
+
+### 5. 운영: 앱 다시 띄우기
 
 ```bash
 cd /opt/studybot/repo/deploy
@@ -85,6 +103,8 @@ sudo systemctl start studybot-deploy.timer
 ```
 
 백업이 지금 코드보다 오래된 마이그레이션 버전이면 앱이 뜰 때 Flyway가 마이그레이션 계정으로 나머지를 적용해요. 2-b의 3번에서 Supabase에 더한 IP는 지워요. 평문 덤프(`$DUMP`)도 지워요.
+
+앱이 뜨면 `deploy/README.md` 'S20 배포 뒤 한 번: 원장 백필'을 다시 해요(백필과 확인 쿼리). S20 배포 전이나 백필 전에 만든 백업에는 실패의 벌금이 원장에 없어서, 빼먹으면 잔액이 틀리게 나와요. 이미 있는 줄은 다시 넣지 않으니 어느 백업이든 돌려도 돼요.
 
 ## 확인 방법
 
@@ -95,18 +115,26 @@ sudo systemctl start studybot-deploy.timer
   select (select count(*) from studybot.users) as users,
          (select count(*) from studybot.studies) as studies,
          (select max(received_at) from studybot.webhook_inbox) as last_webhook,
+         (select count(*) from studybot.penalty_ledger) as ledger_entries,  -- V15보다 오래된 백업이면 이 줄을 빼요
          (select max(installed_rank) from studybot.flyway_schema_history) as migrations;
   ```
 
-- **소유자와 권한:** 아래 두 값이 모두 0이에요. `DeployDbRolesIntegrationTest`가 CI에서 같은 절차를 검사해요.
+- **소유자와 권한:** 아래 세 값이 모두 0이에요. `DeployDbRolesIntegrationTest`가 CI에서 같은 절차를 검사해요.
 
   ```sql
   -- 마이그레이션 계정이 아닌 계정이 소유한 객체
   select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
   where n.nspname = 'studybot' and pg_get_userbyid(c.relowner) <> 'studybot_migrator';
-  -- 앱 계정의 쓰기·시퀀스 사용, 백업 계정의 조회 가운데 빠진 권한
+  -- 앱 계정의 원장 권한 가운데 어긋난 것: 메모 열의 UPDATE만 있어야 해요 (0이 아니면 4번을 안 한 거예요)
+  select (select count(*) from pg_attribute a
+          where a.attrelid = to_regclass('studybot.penalty_ledger') and a.attnum > 0 and not a.attisdropped
+            and has_column_privilege('studybot_app', a.attrelid, a.attnum, 'UPDATE') <> (a.attname = 'memo'))
+       + (select count(*) from pg_tables t where t.schemaname = 'studybot' and t.tablename = 'penalty_ledger'
+            and has_table_privilege('studybot_app', format('%I.%I', t.schemaname, t.tablename), 'DELETE'));
+  -- 앱 계정의 쓰기(원장의 UPDATE·DELETE는 뺌)·시퀀스 사용, 백업 계정의 조회 가운데 빠진 권한
   select (select count(*) from pg_tables t, unnest(array['SELECT','INSERT','UPDATE','DELETE']) p
-          where t.schemaname = 'studybot' and not has_table_privilege('studybot_app', format('%I.%I', t.schemaname, t.tablename), p))
+          where t.schemaname = 'studybot' and not (t.tablename = 'penalty_ledger' and p in ('UPDATE','DELETE'))
+            and not has_table_privilege('studybot_app', format('%I.%I', t.schemaname, t.tablename), p))
        + (select count(*) from pg_sequences s, unnest(array['USAGE','SELECT']) p
           where s.schemaname = 'studybot' and not has_sequence_privilege('studybot_app', format('%I.%I', s.schemaname, s.sequencename), p))
        + (select count(*) from pg_tables t

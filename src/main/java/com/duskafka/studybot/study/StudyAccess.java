@@ -3,6 +3,7 @@ package com.duskafka.studybot.study;
 import com.duskafka.studybot.common.error.ForbiddenException;
 import com.duskafka.studybot.common.error.NotFoundException;
 import com.duskafka.studybot.study.persistence.MembershipRepository;
+import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -66,6 +67,18 @@ public class StudyAccess {
 	@Transactional(readOnly = true)
 	public Set<Long> activeMemberIds(long studyId) {
 		return Set.copyOf(this.membershipRepository.findActiveUserIds(studyId));
+	}
+
+	/**
+	 * 이 스터디의 멤버였던 적이 있는 모든 사람. 지금 멤버가 먼저고, 그 안에서는 처음 가입한 순서다. 여러 번 가입했어도 한 번만 나온다. 나간 사람의
+	 * 원장도 보존하고 정산해야 해서 원장(S20)이 쓴다 (R14).
+	 */
+	@Transactional(readOnly = true)
+	public List<StudyMemberHistory> membersEver(long studyId) {
+		return this.membershipRepository.findMembersEver(studyId)
+			.stream()
+			.map(row -> new StudyMemberHistory(row.getUserId(), row.getActive()))
+			.toList();
 	}
 
 	/** 방장인지 확인한다. 멤버가 아니면 404, 멤버지만 방장이 아니면 403. */

@@ -95,6 +95,9 @@ function StudyDetailView({
         <Link className="button button-quiet" to={`/studies/${String(study.id)}/today`}>
           오늘 현황
         </Link>
+        <Link className="button button-quiet" to={`/studies/${String(study.id)}/settlement`}>
+          정산
+        </Link>
         {owner ? (
           <Link className="button button-quiet" to={`/studies/${String(study.id)}/settings`}>
             스터디 설정

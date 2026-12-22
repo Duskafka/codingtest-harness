@@ -16,6 +16,11 @@ export const DAYS_OF_WEEK: readonly { value: DayOfWeek; label: string }[] = [
 
 const won = new Intl.NumberFormat('ko-KR');
 
+/** 금액을 "1,500원"으로. 음수도 그대로 "-500원"이다 (5.11 '주의할 것': 더 낸 돈은 음수로 보인다). */
+export function formatWon(amount: number): string {
+  return `${won.format(amount)}원`;
+}
+
 /** 스터디 일(yyyy-MM-dd)을 "12월 7일"로. 날짜만 있는 값이라 시간대로 바꾸지 않는다. */
 export function formatStudyDay(day: string): string {
   const [, month, date] = day.split('-').map(Number);
@@ -75,9 +80,9 @@ function penaltyText(rule: Pick<Rule, 'penaltyType' | 'fineAmount'>): string {
     case 'NONE':
       return '벌금 없음';
     case 'FINE':
-      return `실패 한 번에 벌금 ${won.format(rule.fineAmount)}원`;
+      return `실패 한 번에 벌금 ${formatWon(rule.fineAmount)}`;
     case 'DEPOSIT_REFUND':
-      return `보증금 환급 (실패 한 번에 ${won.format(rule.fineAmount)}원씩 깎여요)`;
+      return `보증금 환급 (실패 한 번에 ${formatWon(rule.fineAmount)}씩 깎여요)`;
   }
 }
 

@@ -5,6 +5,10 @@ import com.duskafka.studybot.progress.persistence.MemberDayRepository.JudgedMemb
 import com.duskafka.studybot.progress.persistence.MemberDayRepository.LockedMemberDay;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -74,6 +78,41 @@ public class MemberDayJudgments {
 		}
 		return new JudgedDayState(memberDayId, JudgmentResult.valueOf(result), row.getSolvedCount(),
 				row.getExemptionUsed());
+	}
+
+	/**
+	 * 판정이 실패로 남긴 멤버 일을 ID 순서로 {@code limit}개까지 읽는다 (P1 기간 원장 백필, S20 만들 것 3). 이의·자동 정정이 정한 결과는 뺀다.
+	 * 잠그지 않으니, 쓰기 전에 {@link #lockBatchFailure}로 다시 확인한다.
+	 *
+	 * @param afterId 이 ID 다음부터. 처음이면 0
+	 */
+	@Transactional(readOnly = true)
+	public List<FailedMemberDay> batchFailuresAfter(long afterId, int limit) {
+		return this.memberDays.findFailures(BATCH_SOURCE, afterId, limit)
+			.stream()
+			.map(row -> new FailedMemberDay(row.getId(), row.getStudyId(), row.getUserId(), row.getSeasonId(),
+					row.getRuleId()))
+			.toList();
+	}
+
+	/**
+	 * 멤버 일 행을 잠그고 아직 판정이 남긴 실패인지 본다. 읽은 뒤 잠그기 전에 늦게 처리한 풀이가 성공으로 고쳤을 수 있다 (S20 백필).
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public boolean lockBatchFailure(long memberDayId) {
+		return this.memberDays.lockFailure(memberDayId, BATCH_SOURCE).orElse(false);
+	}
+
+	/** 멤버 일들의 스터디 일. 쿼리 한 번으로 가져온다. 없는 ID는 빠진다 (원장 조회, S20). */
+	@Transactional(readOnly = true)
+	public Map<Long, LocalDate> studyDaysOf(Collection<Long> memberDayIds) {
+		if (memberDayIds.isEmpty()) {
+			return Map.of();
+		}
+		return this.memberDays.findStudyDays(memberDayIds)
+			.stream()
+			.collect(Collectors.toMap(MemberDayRepository.MemberDayDate::getId,
+					MemberDayRepository.MemberDayDate::getStudyDay));
 	}
 
 	/**

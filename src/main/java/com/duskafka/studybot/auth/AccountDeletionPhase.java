@@ -21,6 +21,9 @@ public enum AccountDeletionPhase {
 	/** notification: 푸시 구독 삭제. 알림 기록은 남긴다 (지표, data-model '알림 테이블'). */
 	NOTIFICATIONS,
 
+	/** ledger: 당사자의 원장 줄에 방장이 쓴 메모 삭제. 줄과 금액은 남긴다 (사람이 정함 2026-12-22, S20). */
+	LEDGER,
+
 	/** github: 연결 레포와 GitHub App 설치 행 삭제, 커밋 뒤 GitHub 쪽 설치 삭제. */
 	GITHUB
 

@@ -171,6 +171,56 @@ sudo systemctl start studybot-deploy.timer
 
 `env/*.env.example`에 새 변수가 생겼으면 서버의 env 파일에도 더한 뒤 해당 컨테이너를 다시 만들어요(`docs/ops/runbooks/secret-rotation.md` '공통' 4번).
 
+## S20 배포 뒤 한 번: 원장 백필
+
+S20(원장)을 배포하기 전의 실패는 원장에 없어요. 배포가 성공한 뒤 관리자가 한 번 불러서 벌금(`CHARGE`)으로 옮겨요 (5.11, 사람이 정함 2026-12-21 S20 세션 "관리자 명령"). 판정할 때 쓴 규칙의 금액을 쓰고, 벌금 방식이 없던 날은 옮기지 않아요. 여러 번 불러도 같은 실패를 두 번 옮기지 않아요(T23).
+
+1. 관리자 계정으로 로그인한 브라우저에서 `https://<운영 도메인>/admin/notifications?size=1`이 열리는지 보고, 그 탭의 개발자 도구 콘솔에서 실행해요 (`docs/ops/runbooks/rejudge.md` 3번과 같은 방법).
+
+   ```js
+   const xsrf = decodeURIComponent(document.cookie.split('; ').find((c) => c.startsWith('XSRF-TOKEN='))?.slice(11) ?? '');
+   const res = await fetch('/admin/ledger/backfill', { method: 'POST', headers: { 'X-XSRF-TOKEN': xsrf } });
+   console.log(res.status, await res.json());   // 200 {charged: 옮긴 수, skipped: 건너뛴 수, failed: 오류 수}
+   ```
+
+2. `failed`가 0이 아니면 앱 로그 `실패를 원장으로 옮기다 실패했어요: memberDay=…`를 보고 원인을 고친 뒤 다시 불러요.
+3. 한 번 더 불러 `charged`가 0인지 보고, 판정과 원장이 맞는지 확인해요(Supabase SQL 편집기, 조회만). 두 값이 모두 0이에요.
+
+   ```sql
+   with charges as (
+     select l.id, l.member_day_id,
+            exists (select 1 from studybot.penalty_ledger r where r.member_day_id = l.member_day_id
+                    and r.entry_type = 'REVERSAL' and r.id > l.id) as reversed
+     from studybot.penalty_ledger l where l.entry_type = 'CHARGE')
+   select (select count(*) from studybot.member_days md join studybot.study_rules ru on ru.id = md.rule_id
+           where md.result = 'FAIL' and ru.penalty_type <> 'NONE'
+             and not exists (select 1 from charges c where c.member_day_id = md.id and not c.reversed)) as fail_without_charge,
+          (select count(*) from charges c join studybot.member_days md on md.id = c.member_day_id
+           where not c.reversed and md.result <> 'FAIL') as charge_without_fail;
+   ```
+
+백업을 복원한 뒤에도 이 절을 다시 해요. S20 배포 전이나 백필 전에 만든 백업에는 실패의 벌금이 없어요 (`docs/ops/runbooks/restore.md` 5번).
+
+S20 이전 버전으로 롤백했다가 다시 올릴 때는 순서가 있어요. 옛 버전은 계정을 삭제할 때 원장 메모를 지우지 않으니, 먼저 다시 올리기 직전에 앱을 멈추고 한 번 돌린 다음 prod 태그를 옮겨요. 멈춘 앱은 배포 타이머가 새 버전으로 띄워요. 앱을 켜 둔 채 돌리면 그 뒤에 삭제한 계정의 메모가 새 화면에 보일 수 있어요. 멈춘 동안 화면과 웹훅은 실패해요. 이미 올렸으면 바로 돌려요. 여러 번 돌려도 돼요.
+
+```bash
+cd /opt/studybot/repo/deploy
+sudo docker compose --env-file /var/lib/studybot/images.env -f compose.yaml stop app
+sudo docker run --rm -it -v /opt/studybot/repo/deploy/db:/db:ro \
+  -v /etc/studybot/secrets/supabase-ca.crt:/ca.crt:ro postgres:17 \
+  psql "host=<Session pooler 호스트> port=5432 dbname=postgres user=studybot_migrator.<프로젝트 ref> sslmode=verify-full sslrootcert=/ca.crt" \
+  -v ON_ERROR_STOP=1 -f /db/ledger-erase-memos.sql
+```
+
+다시 올린 뒤에는 이 절을 처음부터 다시 해요. 옛 버전은 원장을 모르니, 그동안의 실패는 백필이 옮겨요. 그동안 늦게 처리한 풀이로 성공이 된 날은 벌금이 되돌려지지 않아 `charge_without_fail`에 남아요. 그때는 마이그레이션 계정으로 빠진 되돌림을 채우고 확인 쿼리를 다시 봐요. 여러 번 돌려도 한 번만 되돌려요. 그사이 정산이 확정된 기수에도 채워요 (사람이 정함 2026-12-22 S20 세션 "확정된 기수에도 적용해줘"). 그래도 0이 아니면 개발자에게 알려요. 서버에서 돌리고, 비밀번호는 psql이 물어봐요. 두 SQL 파일이 서버에 없으면 위 '서버 파일 바꾸기'대로 레포부터 받아요.
+
+```bash
+sudo docker run --rm -it -v /opt/studybot/repo/deploy/db:/db:ro \
+  -v /etc/studybot/secrets/supabase-ca.crt:/ca.crt:ro postgres:17 \
+  psql "host=<Session pooler 호스트> port=5432 dbname=postgres user=studybot_migrator.<프로젝트 ref> sslmode=verify-full sslrootcert=/ca.crt" \
+  -v ON_ERROR_STOP=1 -f /db/ledger-fill-reversals.sql
+```
+
 ## 수동 롤백
 
 GHCR에서 되돌릴 커밋의 sha 태그 이미지에 prod 태그를 다시 붙여요 (9.2). **app과 web을 같은 커밋으로 둘 다** 옮겨요. 배포 타이머는 두 이미지의 커밋 라벨이 같을 때만 배포해요.

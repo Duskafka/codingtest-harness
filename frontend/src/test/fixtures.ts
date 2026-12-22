@@ -236,3 +236,90 @@ export function selfReport(id: number, overrides: Partial<Schemas['SelfReportRes
     ...overrides,
   } satisfies Schemas['SelfReportResponse'];
 }
+
+/** 원장의 기수 (GET /api/studies/{id}/ledger). 기본은 시작한 1기, 벌금 방식이다. */
+export function ledgerSeason(id: number, seq: number, overrides: Partial<Schemas['LedgerSeason']> = {}) {
+  return {
+    id,
+    seq,
+    startDay: '2026-12-07',
+    endDay: '2027-01-03',
+    status: 'ACTIVE',
+    penaltyType: 'FINE',
+    started: true,
+    ...overrides,
+  } satisfies Schemas['LedgerSeason'];
+}
+
+/** 한 기수의 원장 합. 기본은 모두 0이다. */
+export function ledgerSeasonBalance(seasonId: number, overrides: Partial<Schemas['LedgerSeasonBalance']> = {}) {
+  return {
+    seasonId,
+    charged: 0,
+    reversed: 0,
+    paid: 0,
+    deposited: 0,
+    refunded: 0,
+    balance: 0,
+    ...overrides,
+  } satisfies Schemas['LedgerSeasonBalance'];
+}
+
+/** 원장의 멤버 잔액. 기본은 지금 멤버, 벌금 방식, 낼 돈 0원, 원장 줄 없음. */
+export function ledgerBalance(userId: number, login: string, overrides: Partial<Schemas['LedgerBalance']> = {}) {
+  return {
+    userId,
+    login,
+    avatarUrl: null,
+    active: true,
+    deleted: false,
+    amountOwed: 0,
+    amountRefundable: null,
+    seasons: [],
+    ...overrides,
+  } satisfies Schemas['LedgerBalance'];
+}
+
+/** 원장 한 줄. 기본은 1기(id 11)의 12월 8일 벌금 1,000원이다. */
+export function ledgerEntry(id: number, userId: number, login: string, overrides: Partial<Schemas['LedgerEntryResponse']> = {}) {
+  return {
+    id,
+    userId,
+    login,
+    seasonId: 11,
+    seasonSeq: 1,
+    entryType: 'CHARGE',
+    amount: 1000,
+    studyDay: '2026-12-08',
+    memo: null,
+    recordedBy: null,
+    createdAt: '2026-12-08T15:40:00Z',
+    ...overrides,
+  } satisfies Schemas['LedgerEntryResponse'];
+}
+
+/** 스터디 1의 원장 한 페이지. 기본은 벌금 방식 1기(id 11) 하나다. */
+export function ledger({
+  seasons = [ledgerSeason(11, 1)],
+  balances = [],
+  entries = [],
+  formerMembers = [],
+  page = 0,
+  totalPages = 1,
+}: {
+  seasons?: Schemas['LedgerSeason'][];
+  balances?: Schemas['LedgerBalance'][];
+  entries?: Schemas['LedgerEntryResponse'][];
+  formerMembers?: Schemas['LedgerFormerMember'][];
+  page?: number;
+  totalPages?: number;
+} = {}): Schemas['LedgerResponse'] {
+  return {
+    studyId: 1,
+    currentSeasonId: seasons.at(-1)?.id ?? 0,
+    seasons,
+    balances,
+    formerMembers,
+    entries: { content: entries, page: { size: 20, number: page, totalElements: entries.length, totalPages } },
+  };
+}
