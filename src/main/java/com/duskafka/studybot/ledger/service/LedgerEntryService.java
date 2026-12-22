@@ -86,7 +86,7 @@ public class LedgerEntryService {
 		}
 		check(studyId, entry, seasons);
 		boolean inserted = this.entries.insertIfAbsent(studyId, entry.seasonId(), entry.userId(),
-				entry.type().entryType().name(), entry.amount(), null, entry.memo(), ownerId, this.clock.instant(),
+				entry.type().entryType().name(), entry.amount(), null, null, entry.memo(), ownerId, this.clock.instant(),
 				idempotencyKey) == 1;
 		LedgerEntry saved = this.entries.findByIdempotencyKey(idempotencyKey)
 			.orElseThrow(() -> new IllegalStateException("넣은 원장 줄을 찾지 못했어요"));

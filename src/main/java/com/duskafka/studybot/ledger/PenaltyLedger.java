@@ -4,8 +4,10 @@ import com.duskafka.studybot.ledger.persistence.LedgerEntry;
 import com.duskafka.studybot.ledger.persistence.LedgerEntryRepository;
 import java.time.Clock;
 import java.util.Collection;
+import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +31,9 @@ public class PenaltyLedger {
 	 */
 	static final String LATE_SOLVE_KEY_PREFIX = "LATE_SOLVE:";
 
+	/** 이의 정정의 키 앞부분 (5.11 표). 이의 하나는 한 번만 결정하고 줄을 하나만 만들어서 CHARGE와 REVERSAL이 같은 키를 쓴다 (S22). */
+	static final String APPEAL_KEY_PREFIX = "APPEAL:";
+
 	private final LedgerEntryRepository entries;
 
 	private final Clock clock;
@@ -41,7 +46,19 @@ public class PenaltyLedger {
 	@Transactional(propagation = Propagation.MANDATORY)
 	public boolean charge(JudgmentCharge charge) {
 		return insert(charge.studyId(), charge.seasonId(), charge.userId(), LedgerEntryType.CHARGE, charge.amount(),
-				charge.memberDayId(), JUDGE_KEY_PREFIX + charge.memberDayId());
+				charge.memberDayId(), null, JUDGE_KEY_PREFIX + charge.memberDayId());
+	}
+
+	/**
+	 * 수동 인증 반대를 인정해 성공이 실패가 된 멤버 일의 벌금을 남긴다 (R10, S22). 판정 CHARGE와 키가 달라서, 이미 판정 CHARGE가 있다가
+	 * 되돌린 날에도 다시 남는다.
+	 *
+	 * @return 새로 남겼는지
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public boolean chargeForAppeal(JudgmentCharge charge, long appealId) {
+		return insert(charge.studyId(), charge.seasonId(), charge.userId(), LedgerEntryType.CHARGE, charge.amount(),
+				charge.memberDayId(), appealId, APPEAL_KEY_PREFIX + appealId);
 	}
 
 	/**
@@ -52,10 +69,27 @@ public class PenaltyLedger {
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public boolean reverseForLateSolve(long memberDayId) {
-		return this.entries.findFirstByMemberDayIdOrderByIdDesc(memberDayId)
-			.filter(last -> last.getEntryType() == LedgerEntryType.CHARGE)
-			.map(charge -> insertReversal(charge, LATE_SOLVE_KEY_PREFIX + charge.getId()))
+		return openCharge(memberDayId)
+			.map(charge -> insertReversal(charge, null, LATE_SOLVE_KEY_PREFIX + charge.getId()))
 			.orElse(false);
+	}
+
+	/**
+	 * 판정 정정 이의를 인정해 실패가 성공이 된 멤버 일의 CHARGE를 같은 금액으로 되돌린다 (R10, S22). 되돌릴 CHARGE가 없으면(벌금 방식이 없던
+	 * 날, 아직 백필하지 않은 P1의 날) 아무것도 하지 않는다.
+	 *
+	 * @return 되돌렸는지
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public boolean reverseForAppeal(long memberDayId, long appealId) {
+		return openCharge(memberDayId).map(charge -> insertReversal(charge, appealId, APPEAL_KEY_PREFIX + appealId))
+			.orElse(false);
+	}
+
+	/** 그 멤버 일의 되돌리지 않은 CHARGE. 마지막 줄이 CHARGE일 때다. */
+	private Optional<LedgerEntry> openCharge(long memberDayId) {
+		return this.entries.findFirstByMemberDayIdOrderByIdDesc(memberDayId)
+			.filter(last -> last.getEntryType() == LedgerEntryType.CHARGE);
 	}
 
 	/** 판정 CHARGE가 이미 있는 멤버 일. 백필이 남은 일을 고르는 데 쓴다. */
@@ -64,18 +98,18 @@ public class PenaltyLedger {
 		return memberDayIds.isEmpty() ? Set.of() : Set.copyOf(this.entries.findChargedMemberDayIds(memberDayIds));
 	}
 
-	private boolean insertReversal(LedgerEntry charge, String key) {
+	private boolean insertReversal(LedgerEntry charge, @Nullable Long appealId, String key) {
 		Long memberDayId = charge.getMemberDayId();
 		if (memberDayId == null) {
 			throw new IllegalStateException("CHARGE에 멤버 일이 없어요: " + charge.getId());
 		}
 		return insert(charge.getStudyId(), charge.getSeasonId(), charge.getUserId(), LedgerEntryType.REVERSAL,
-				charge.getAmount(), memberDayId, key);
+				charge.getAmount(), memberDayId, appealId, key);
 	}
 
 	private boolean insert(long studyId, long seasonId, long userId, LedgerEntryType type, int amount, long memberDayId,
-			String key) {
-		return this.entries.insertIfAbsent(studyId, seasonId, userId, type.name(), amount, memberDayId, null, null,
+			@Nullable Long appealId, String key) {
+		return this.entries.insertIfAbsent(studyId, seasonId, userId, type.name(), amount, memberDayId, appealId, null, null,
 				this.clock.instant(), key) == 1;
 	}
 

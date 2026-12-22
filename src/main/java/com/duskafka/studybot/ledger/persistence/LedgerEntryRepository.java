@@ -23,19 +23,22 @@ public interface LedgerEntryRepository extends Repository<LedgerEntry, Long> {
 	 * 원장에 한 줄을 추가한다. 같은 키의 줄이 이미 있으면 아무것도 하지 않는다. 같은 키를 동시에 넣으면 나중 트랜잭션은 앞 트랜잭션이 끝날 때까지
 	 * 기다린다.
 	 *
+	 * @param appealId 이의 정정으로 생긴 줄이면 그 이의 (S22). 아니면 {@code null}
 	 * @return 넣은 행 수 (1 또는 0)
 	 */
 	@Modifying
 	@Query(value = """
 			insert into studybot.penalty_ledger
-				(study_id, season_id, user_id, entry_type, amount, member_day_id, memo, created_by, created_at, idempotency_key)
-			values (:studyId, :seasonId, :userId, :entryType, :amount, cast(:memberDayId as bigint), cast(:memo as text),
-				cast(:createdBy as bigint), :createdAt, :key)
+				(study_id, season_id, user_id, entry_type, amount, member_day_id, appeal_id, memo, created_by, created_at,
+					idempotency_key)
+			values (:studyId, :seasonId, :userId, :entryType, :amount, cast(:memberDayId as bigint),
+				cast(:appealId as bigint), cast(:memo as text), cast(:createdBy as bigint), :createdAt, :key)
 			on conflict (idempotency_key) do nothing
 			""", nativeQuery = true)
 	int insertIfAbsent(@Param("studyId") long studyId, @Param("seasonId") long seasonId, @Param("userId") long userId,
 			@Param("entryType") String entryType, @Param("amount") int amount,
-			@Param("memberDayId") @Nullable Long memberDayId, @Param("memo") @Nullable String memo,
+			@Param("memberDayId") @Nullable Long memberDayId, @Param("appealId") @Nullable Long appealId,
+			@Param("memo") @Nullable String memo,
 			@Param("createdBy") @Nullable Long createdBy, @Param("createdAt") Instant createdAt, @Param("key") String key);
 
 	/**

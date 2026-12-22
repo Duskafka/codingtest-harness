@@ -5,6 +5,7 @@ import com.duskafka.studybot.common.error.UnauthorizedException;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -44,6 +45,26 @@ public class UserDirectory {
 	@Transactional(propagation = Propagation.MANDATORY)
 	public boolean holdActive(long userId) {
 		return this.userRepository.holdActive(userId).isPresent();
+	}
+
+	/**
+	 * 여러 사용자를 {@link #holdActive}처럼 한 번에 잡는다. 사용자 ID 순서로 잠근다 (S22). 이의는 신청자·대상 멤버·결정자의 행을 모두
+	 * 가리키므로, 다른 행을 잠그기 전에 이것으로 먼저 잡아야 그중 한 사람의 계정 삭제와 서로 기다리지 않는다 (결정 제안서 017 '잠금 순서').
+	 *
+	 * @return 탈퇴하지 않은 사용자의 ID
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public Set<Long> holdAllActive(Collection<Long> userIds) {
+		return userIds.isEmpty() ? Set.of() : Set.copyOf(this.userRepository.holdAllActive(userIds));
+	}
+
+	/**
+	 * {@link #holdActive}와 같지만 기다리지 않는다. 지금 계정 삭제가 진행 중이면 바로 거짓이다 (S22). 계정 삭제가 다른 사용자에게 알림을 남길 때
+	 * 쓴다. 그 사람도 동시에 계정을 삭제하고 있으면 서로 기다리게 되기 때문이다.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public boolean tryHoldActive(long userId) {
+		return this.userRepository.tryHoldActive(userId).isPresent();
 	}
 
 	/**

@@ -109,6 +109,17 @@ public class JudgingDays {
 		return dayOf(studyId, day, seasons, rules, calendar);
 	}
 
+	/**
+	 * 판정에 쓴 규칙 버전의 목표와 벌금 (이의로 다시 판정할 때, S22). 판정된 멤버 일에 남은 규칙 버전으로 찾으니, 판정한 뒤 규칙이 바뀌어도 그날의
+	 * 규칙 그대로다 (R2, T11).
+	 */
+	@Transactional(readOnly = true)
+	public JudgedRule judgedRule(long ruleId) {
+		StudyRule rule = this.ruleRepository.findById(ruleId)
+			.orElseThrow(() -> new IllegalStateException("판정에 쓴 규칙 버전이 없어요: " + ruleId));
+		return new JudgedRule(rule.getDailyGoal(), rule.getPenaltyType(), rule.getFineAmount());
+	}
+
 	/** 다시 판정할 수 없음: 판정 배치가 아직 그날까지 오지 않음 (409 {@code code}). */
 	public static final String DAY_NOT_JUDGED_YET = "DAY_NOT_JUDGED_YET";
 
