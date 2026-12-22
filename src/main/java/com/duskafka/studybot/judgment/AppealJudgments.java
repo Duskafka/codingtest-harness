@@ -89,11 +89,14 @@ public class AppealJudgments {
 	 * 반대를 인정해 수동 인증을 뺀 날을 다시 판정한다. 성공이던 날이 목표에 못 미치면 R9대로 정한다: 면제권을 쓴 날이면 {@code EXEMPT_TICKET}
 	 * (벌금 없음, 사람이 정함 2026-12-22 S22 세션), 아니면 {@code FAIL}과 CHARGE. 판정 전이면 아무것도 바꾸지 않는다. 나중에 판정 배치가 줄어든
 	 * 수로 판정한다.
+	 *
+	 * @param replaced 같은 문제의 GitHub 풀이가 대신 세어져 센 수가 그대로인지. 그러면 판정도 그대로 둔다 (사람이 정함 2026-12-22 S22 세션
+	 * "GitHub 풀이로 대신 셈"). 이의로 성공이 된 날은 센 수가 목표보다 적을 수 있어서, 다시 세면 푼 사람이 실패와 벌금을 받는다
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
-	public AppealCorrection rejudgeWithoutSelfReport(long memberDayId, long appealId) {
+	public AppealCorrection rejudgeWithoutSelfReport(long memberDayId, boolean replaced, long appealId) {
 		AppealedDay day = this.memberDays.lockForAppeal(memberDayId);
-		if (day.result() != JudgmentResult.SUCCESS) {
+		if (replaced || day.result() != JudgmentResult.SUCCESS) {
 			return unchanged(day);
 		}
 		Long ruleId = day.ruleId();

@@ -118,11 +118,11 @@ public class AppealDecisionService {
 		Optional<RejectedSelfReport> rejected = this.selfReports.reject(appeal.studyId(), selfReportId, ownerId);
 		rejected.ifPresent(report -> AppealJudgments.requireVersion(version, report.memberDayVersion()));
 		// 결정하기 전에 본인이 철회했으면 뺄 것이 없다. 다시 판정하지 않는다: 그 뒤의 판정은 이미 줄어든 수로 했다.
+		boolean replaced = rejected.map(RejectedSelfReport::replaced).orElse(false);
 		AppealCorrection correction = rejected.isPresent()
-				? this.judgments.rejudgeWithoutSelfReport(appeal.memberDayId(), appeal.id())
+				? this.judgments.rejudgeWithoutSelfReport(appeal.memberDayId(), replaced, appeal.id())
 				: new AppealCorrection(null, null);
-		return new Effect(correction.before(), correction.after(),
-				rejected.map(RejectedSelfReport::replaced).orElse(false));
+		return new Effect(correction.before(), correction.after(), replaced);
 	}
 
 	private static @Nullable String nameOf(@Nullable JudgedOutcome outcome) {

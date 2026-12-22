@@ -256,6 +256,30 @@ class AppealDecisionIntegrationTest extends AppealTestSupport {
 	}
 
 	@Test
+	@DisplayName("S22: 이의로 성공이 된 날에 GitHub 풀이가 대신 세면 센 수가 그대로라 판정도 그대로다. 목표보다 적어도 실패와 벌금이 되지 않는다")
+	void replacedReportDoesNotUndoAnAcceptedAppeal() {
+		LedgerStudy study = study("s22-replace-appealed", "FINE");
+		setGoal(study, 2);
+		long reportId = selfReport(study.studyId(), study.memberId(), "1000");
+		push(study.memberId(), "1000", seoul(DAY, 11, 0));
+		judge(study);
+		ok(decide(study.ownerId(), study.studyId(), filedId(fileJudgment(study.memberId(), study.studyId(), DAY)), "ACCEPTED"));
+		assertThat(day(study.studyId(), study.memberId()).result()).isEqualTo("SUCCESS");
+		List<Entry> entries = ledger.entries(study.studyId(), study.memberId());
+		long objection = filedId(object(study.ownerId(), study.studyId(), reportId));
+
+		JsonNode body = ok(decide(study.ownerId(), study.studyId(), objection, "ACCEPTED"));
+
+		assertThat(body.get("replaced").asBoolean()).isTrue();
+		assertThat(body.get("resultBefore").asString()).isEqualTo("SUCCESS");
+		assertThat(body.get("resultAfter").asString()).isEqualTo("SUCCESS");
+		assertThat(selfReportStatus(reportId)).isEqualTo("REJECTED");
+		assertThat(day(study.studyId(), study.memberId()).solvedCount()).isEqualTo(1);
+		assertThat(day(study.studyId(), study.memberId()).result()).isEqualTo("SUCCESS");
+		assertThat(ledger.entries(study.studyId(), study.memberId())).isEqualTo(entries);
+	}
+
+	@Test
 	@DisplayName("S22: 이의로 실패가 된 날의 CHARGE도 늦게 처리한 풀이가 되돌린다 (결정 제안서 016 '다시 볼 것')")
 	void lateSolveReversesAnAppealCharge() {
 		LedgerStudy study = study("s22-016", "FINE");
