@@ -123,6 +123,7 @@ function StudyDayView({
       </div>
       <p className="study-links">
         <Link to={`/studies/${String(study.id)}`}>스터디 정보</Link>
+        <Link to={`/studies/${String(study.id)}/settlement`}>정산</Link>
         {study.myRole === 'OWNER' ? <Link to={`/studies/${String(study.id)}/settings`}>스터디 설정</Link> : null}
       </p>
       {stale ? (

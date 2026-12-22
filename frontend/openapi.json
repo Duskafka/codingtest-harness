@@ -5,6 +5,24 @@
     "version" : "v0"
   },
   "paths" : {
+    "/admin/ledger/backfill" : {
+      "post" : {
+        "operationId" : "backfill",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LedgerBackfillSummary"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-ledger-controller" ]
+      }
+    },
     "/admin/notifications" : {
       "get" : {
         "operationId" : "notifications",
@@ -943,6 +961,117 @@
         "tags" : [ "invitation-controller" ]
       }
     },
+    "/api/studies/{studyId}/ledger" : {
+      "get" : {
+        "operationId" : "view",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "query",
+          "name" : "userId",
+          "required" : false,
+          "schema" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "minimum" : 0
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 50,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LedgerResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "ledger-controller" ]
+      }
+    },
+    "/api/studies/{studyId}/ledger/entries" : {
+      "post" : {
+        "operationId" : "record",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "header",
+          "name" : "Idempotency-Key",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "pattern" : "[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/LedgerEntryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LedgerEntryResponse"
+                }
+              }
+            },
+            "description" : "같은 Idempotency-Key로 이미 기록함 (처음 줄)"
+          },
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/LedgerEntryResponse"
+                }
+              }
+            },
+            "description" : "새로 기록함"
+          }
+        },
+        "tags" : [ "ledger-controller" ]
+      }
+    },
     "/api/studies/{studyId}/members/me" : {
       "delete" : {
         "operationId" : "leave",
@@ -1391,6 +1520,230 @@
         },
         "required" : [ "auth", "p256dh" ]
       },
+      "LedgerBackfillSummary" : {
+        "type" : "object",
+        "properties" : {
+          "charged" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "failed" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "skipped" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "charged", "failed", "skipped" ]
+      },
+      "LedgerBalance" : {
+        "type" : "object",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "amountOwed" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "amountRefundable" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "avatarUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "login" : {
+            "type" : "string"
+          },
+          "seasons" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LedgerSeasonBalance"
+            }
+          },
+          "userId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "active", "login", "seasons", "userId" ]
+      },
+      "LedgerEntryRequest" : {
+        "type" : "object",
+        "properties" : {
+          "amount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 10000000,
+            "minimum" : -10000000
+          },
+          "entryType" : {
+            "type" : "string",
+            "enum" : [ "PAYMENT", "DEPOSIT", "REFUND" ]
+          },
+          "memo" : {
+            "type" : [ "string", "null" ],
+            "maxLength" : 200,
+            "minLength" : 0,
+            "pattern" : "[^\\x00]*"
+          },
+          "seasonId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "userId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "amount", "entryType", "seasonId", "userId" ]
+      },
+      "LedgerEntryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "amount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "entryType" : {
+            "type" : "string",
+            "enum" : [ "CHARGE", "REVERSAL", "PAYMENT", "DEPOSIT", "REFUND" ]
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "login" : {
+            "type" : "string"
+          },
+          "memo" : {
+            "type" : [ "string", "null" ]
+          },
+          "recordedBy" : {
+            "type" : [ "string", "null" ]
+          },
+          "seasonId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "seasonSeq" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "studyDay" : {
+            "type" : [ "string", "null" ],
+            "format" : "date"
+          },
+          "userId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "amount", "createdAt", "entryType", "id", "login", "seasonId", "seasonSeq", "userId" ]
+      },
+      "LedgerResponse" : {
+        "type" : "object",
+        "properties" : {
+          "balances" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LedgerBalance"
+            }
+          },
+          "currentSeasonId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "entries" : {
+            "$ref" : "#/components/schemas/PagedModelLedgerEntryResponse"
+          },
+          "seasons" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LedgerSeason"
+            }
+          },
+          "studyId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "balances", "currentSeasonId", "entries", "seasons", "studyId" ]
+      },
+      "LedgerSeason" : {
+        "type" : "object",
+        "properties" : {
+          "endDay" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "penaltyType" : {
+            "type" : "string",
+            "enum" : [ "NONE", "FINE", "DEPOSIT_REFUND" ]
+          },
+          "seq" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "startDay" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "started" : {
+            "type" : "boolean"
+          },
+          "status" : {
+            "type" : "string",
+            "enum" : [ "SCHEDULED", "ACTIVE", "SETTLING", "CLOSED" ]
+          }
+        },
+        "required" : [ "endDay", "id", "penaltyType", "seq", "startDay", "started", "status" ]
+      },
+      "LedgerSeasonBalance" : {
+        "type" : "object",
+        "properties" : {
+          "balance" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "charged" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "deposited" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "paid" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "refunded" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "reversed" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "seasonId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "charged", "deposited", "paid", "refunded", "reversed", "seasonId" ]
+      },
       "LinkRepositoryRequest" : {
         "type" : "object",
         "properties" : {
@@ -1747,6 +2100,21 @@
           }
         },
         "required" : [ "number", "size", "totalElements", "totalPages" ]
+      },
+      "PagedModelLedgerEntryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LedgerEntryResponse"
+            }
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ]
       },
       "PagedModelMySolveResponse" : {
         "type" : "object",

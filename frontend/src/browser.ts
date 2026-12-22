@@ -12,6 +12,10 @@ export const browser = {
   now(): number {
     return Date.now();
   },
+  /** 새 UUID. 원장 기록의 Idempotency-Key로 쓴다 (5.11). 보안 연결(https, localhost)에서만 된다. */
+  randomUuid(): string {
+    return crypto.randomUUID();
+  },
   /** 클립보드에 넣는다. 보안 연결이 아니거나 권한이 없으면 쓸 수 없어 거짓을 준다. 그때 화면은 직접 복사할 길을 보여 준다. */
   async copyText(text: string): Promise<boolean> {
     try {
