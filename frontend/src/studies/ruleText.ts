@@ -86,6 +86,14 @@ function penaltyText(rule: Pick<Rule, 'penaltyType' | 'fineAmount'>): string {
   }
 }
 
+/** 카드에 금액이 나가는지 한 줄 (S21). 벌금 방식이 없고 꺼져 있으면 나갈 금액이 없어 말하지 않는다. */
+function fineAmountLines(rule: Pick<Rule, 'penaltyType' | 'showFineAmount'>): string[] {
+  if (rule.showFineAmount) {
+    return ['카톡·디스코드 카드에 금액 표시'];
+  }
+  return rule.penaltyType === 'NONE' ? [] : ['카톡·디스코드 카드에 금액은 표시 안 함'];
+}
+
 /** 규칙 요약 한 줄씩 (R1 항목). 초대 수락·스터디 만들기 화면이 함께 쓴다. */
 export function ruleLines(rule: Rule): string[] {
   const restDays = DAYS_OF_WEEK.filter((day) => rule.restDays.includes(day.value)).map((day) => day.label);
@@ -94,13 +102,14 @@ export function ruleLines(rule: Rule): string[] {
     `하루 기준 시각 ${rule.dayBoundary}, 유예 ${String(rule.graceMinutes)}분`,
     restDays.length === 0 ? '쉬는 요일 없음' : `쉬는 요일 ${restDays.join('·')}`,
     penaltyText(rule),
+    ...fineAmountLines(rule),
     `기수당 면제권 ${String(rule.exemptionsPerSeason)}개`,
     rule.selfReportMode === 'IMMEDIATE' ? '수동 인증은 바로 인정' : '수동 인증은 방장 승인 필요',
     `기수 ${String(rule.seasonLengthDays)}일`,
   ];
 }
 
-/** 규칙 버전의 R1 항목 전체 (버전 id·적용 시작일 뺌). 상세의 규칙 버전과 설정 폼 값이 같은 모양이다. */
+/** 규칙 버전의 항목 전체 (버전 id·적용 시작일 뺌). 상세의 규칙 버전과 설정 폼 값이 같은 모양이다. */
 type FullRule = Omit<Schemas['RuleResponse'], 'id' | 'effectiveFrom'>;
 
 /** 알림 시각 한 줄. 공개 초대 미리보기에는 알림 시각이 없어 ruleLines에 넣지 않았다 (S05 PR 판단 기록). */
@@ -125,9 +134,13 @@ function selfReportText(mode: FullRule['selfReportMode']): string {
   return mode === 'IMMEDIATE' ? '바로 인정' : '방장 승인 필요';
 }
 
+function showFineAmountText(rule: Pick<FullRule, 'showFineAmount'>): string {
+  return rule.showFineAmount ? '표시함' : '표시 안 함';
+}
+
 /**
  * 두 규칙 버전 사이에 바뀐 항목. R2의 순서(다음 스터디 일부터 → 다음 기수부터)로 준다.
- * - 다음 스터디 일부터: 하루 목표, 유예, 쉬는 요일, 알림 시각, 수동 인증 방식
+ * - 다음 스터디 일부터: 하루 목표, 유예, 쉬는 요일, 알림 시각, 수동 인증 방식, 공유 카드 벌금 금액 표시 (S21)
  * - 다음 기수부터: 하루 기준 시각, 기수 길이, 기수당 면제권, 벌금(방식·금액)
  */
 export function ruleChanges(before: FullRule, after: FullRule): RuleChange[] {
@@ -147,6 +160,11 @@ export function ruleChanges(before: FullRule, after: FullRule): RuleChange[] {
     'NEXT_DAY',
     before.selfReportMode !== after.selfReportMode,
     `수동 인증 ${selfReportText(before.selfReportMode)} → ${selfReportText(after.selfReportMode)}`,
+  );
+  add(
+    'NEXT_DAY',
+    before.showFineAmount !== after.showFineAmount,
+    `공유 카드 벌금 금액 ${showFineAmountText(before)} → ${showFineAmountText(after)}`,
   );
   add('NEXT_SEASON', before.dayBoundary !== after.dayBoundary, `하루 기준 시각 ${before.dayBoundary} → ${after.dayBoundary}`);
   add('NEXT_SEASON', before.seasonLengthDays !== after.seasonLengthDays, `기수 ${String(before.seasonLengthDays)}일 → ${String(after.seasonLengthDays)}일`);

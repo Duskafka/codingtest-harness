@@ -1,7 +1,7 @@
 import type { Schemas } from '../api/client';
 
 /**
- * 카카오톡 공유 (5.9, S16 만들 것 5). 방장이 오늘 현황의 버튼을 누르면 JavaScript SDK의 `Kakao.Share.sendDefault`로
+ * 카카오톡 공유 (5.9, S16 만들 것 5). 방장이 오늘 현황이나 주간 정산(S21)의 버튼을 누르면 JavaScript SDK의 `Kakao.Share.sendDefault`로
  * 공유 카드를 보낸다. 대상(단톡방)은 사람이 고르고, 자동 발송은 하지 않는다 (D18).
  *
  * SDK는 버전과 SRI 값을 고정해 쓴다 (https://developers.kakao.com/docs/latest/ko/javascript/download, 2.8.5는 2026-11-11 배포).
@@ -88,17 +88,20 @@ export function loadKakaoSdk(key: string): Promise<KakaoSdk> {
 }
 
 /**
- * 공유 카드(api.md 4.4 '공유 카드')를 텍스트 템플릿으로 바꾼다. 글은 5.9 '카드 예시'의 앞 두 줄(제목, 요약)이고,
- * 셋째 줄의 현황 주소는 링크와 '현황 보기' 버튼이 된다. 이름이 길어 200자를 넘으면 끝을 '…'로 줄인다.
+ * 공유 카드(api.md 4.4 '공유 카드')를 텍스트 템플릿으로 바꾼다. 글은 5.9 '카드 예시'의 제목과 요약이고,
+ * 돈을 말하는 카드면 안내(`notice`)를 한 줄 더 넣는다 (S21). 마지막 줄의 주소는 링크와 '현황 보기'·'정산 보기' 버튼이 된다.
+ * 이름이 길어 200자를 넘으면 요약의 끝을 '…'로 줄이고 안내는 남긴다.
  * 글자 수는 코드 포인트로 세어 이모지를 반으로 자르지 않는다.
  */
 export function kakaoTextTemplate(card: Schemas['ShareCardResponse']): KakaoTextTemplate {
+  const notice = card.notice == null ? '' : `\n${card.notice}`;
+  const max = KAKAO_TEXT_MAX - Array.from(notice).length;
   const chars = Array.from(`${card.title}\n${card.summary}`);
-  const text = chars.length > KAKAO_TEXT_MAX ? `${chars.slice(0, KAKAO_TEXT_MAX - 1).join('')}…` : chars.join('');
+  const body = chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : chars.join('');
   return {
     objectType: 'text',
-    text,
+    text: body + notice,
     link: { webUrl: card.url, mobileWebUrl: card.url },
-    buttonTitle: '현황 보기',
+    buttonTitle: card.type === 'weekly' ? '정산 보기' : '현황 보기',
   };
 }

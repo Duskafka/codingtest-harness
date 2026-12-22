@@ -3,7 +3,9 @@ import { Link, useParams } from 'react-router';
 import { ApiError, type Schemas } from '../api/client';
 import { ErrorNotice, Loading, StaleNotice } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
+import { BalanceAmounts, entryParts, nameOf, type Named } from '../ledger/amounts';
 import { isRejected, useLedger, useRecordEntry, type LedgerEntry, type LedgerEntryRequest } from '../ledger/queries';
+import { Settlements } from '../settlement/Settlements';
 import { parseStudyId, useStudyDetail } from '../studies/queries';
 import { formatInstant, formatStudyDay, formatWon, timeZoneNote } from '../studies/ruleText';
 import { StudyNotFound } from '../studies/StudyNotFound';
@@ -41,7 +43,8 @@ const RECORD_FALLBACK =
   '기록됐는지 확인하지 못했어요. 아래 원장 기록에 보이지 않으면 그대로 다시 눌러 주세요. 같은 내용이면 두 번 기록되지 않아요.';
 
 /**
- * 정산 (화면 11, `/studies/{id}/settlement`, 사람이 정함 2026-12-21): 멤버별 잔액, 방장의 납부·보증금·환급 기록, 원장 줄.
+ * 정산 (화면 11, `/studies/{id}/settlement`, 사람이 정함 2026-12-21): 주간·기수 정산과 주간 정산 공유(S21), 멤버별 잔액, 방장의
+ * 납부·보증금·환급 기록, 원장 줄.
  * 모든 멤버가 모두의 잔액·줄·메모를 본다. 실제 돈은 다루지 않는다 (D6).
  */
 export function SettlementPage() {
@@ -87,6 +90,7 @@ function SettlementView({ study }: { study: Study }) {
         <Link to={`/studies/${String(study.id)}`}>스터디 정보</Link>
       </p>
       <p className="muted">서비스는 돈을 받거나 보내지 않아요. 멤버끼리 주고받은 돈을 방장이 확인해 적은 기록이에요.</p>
+      <Settlements study={study} />
       {ledger.isPending ? (
         <Loading />
       ) : ledger.isLoadingError ? (
@@ -164,35 +168,9 @@ function Balances({ balances, seasons }: { balances: Balance[]; seasons: Season[
   );
 }
 
-function BalanceAmounts({ balance: { amountOwed, amountRefundable } }: { balance: Balance }) {
-  return (
-    <div className="member-facts">
-      {amountOwed != null ? (
-        <span>
-          낼 돈 <span className="ledger-amount">{formatWon(amountOwed)}</span>
-          {amountOwed < 0 ? <span className="hint">{` (${formatWon(-amountOwed)} 더 냈어요)`}</span> : null}
-        </span>
-      ) : null}
-      {amountRefundable != null ? (
-        <span>
-          돌려받을 돈 <span className="ledger-amount">{formatWon(amountRefundable)}</span>
-          {amountRefundable < 0 ? <span className="hint">{` (${formatWon(-amountRefundable)} 모자라요)`}</span> : null}
-        </span>
-      ) : null}
-    </div>
-  );
-}
-
 /** 왜 그 금액인지: "1기 · 벌금 3,000원 · 되돌린 벌금 1,000원". 0원인 항목은 뺀다. */
 function seasonBreakdown(seq: number | undefined, season: Balance['seasons'][number]): string {
-  const parts: [string, number][] = [
-    ['벌금', season.charged],
-    ['되돌린 벌금', season.reversed],
-    ['납부', season.paid],
-    ['보증금', season.deposited],
-    ['환급', season.refunded],
-  ];
-  const shown = parts.filter(([, amount]) => amount !== 0).map(([label, amount]) => `${label} ${formatWon(amount)}`);
+  const shown = entryParts(season);
   return [`${String(seq ?? '?')}기`, ...(shown.length === 0 ? ['0원'] : shown)].join(' · ');
 }
 
@@ -407,13 +385,6 @@ function parseAmount(text: string): number | null {
   }
   const won = Number(digits);
   return won > 0 ? won : null;
-}
-
-type Named = Pick<MemberChoice, 'userId' | 'login' | 'deleted'>;
-
-/** 화면에 보이는 이름. 계정을 삭제하면 이름이 모두 같아서 사용자 번호로 구별한다 (사람이 정함 2026-12-22 "번호 붙이기"). */
-function nameOf({ userId, login, deleted }: Named): string {
-  return deleted ? `${login} #${String(userId)}` : login;
 }
 
 /** 원장 줄의 당사자. 줄에는 계정을 삭제했는지가 없어 멤버 목록에서 찾는다. */

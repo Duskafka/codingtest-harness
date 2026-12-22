@@ -48,6 +48,7 @@ const defaultRule = {
   exemptionsPerSeason: 4,
   selfReportMode: 'IMMEDIATE',
   seasonLengthDays: 28,
+  showFineAmount: false,
 } satisfies Schemas['RulePreview'];
 
 /** 스터디 상세 (만들기 응답). 규칙은 R1 기본값, 1기는 2026-12-07~2027-01-03. 만든 날은 2026-12-01이다. */
@@ -207,13 +208,39 @@ export function shareCard(overrides: Partial<Schemas['ShareCardResponse']> = {})
     type: 'today',
     studyId: 1,
     studyDay: '2026-12-12',
+    periodStart: null,
+    periodEnd: null,
     title: '[알고리즘 아침반] 12/12 인증 현황',
     summary: '완료 1명 · 남음 1명 (octo-member) · 마감 24:00',
+    notice: null,
     url: 'https://example.com/studies/1/today',
     text: '[알고리즘 아침반] 12/12 인증 현황\n완료 1명 · 남음 1명 (octo-member) · 마감 24:00\n현황 보기: https://example.com/studies/1/today',
     counts: { done: 1, remaining: 1, exempt: 0 },
     ...overrides,
   } satisfies Schemas['ShareCardResponse'];
+}
+
+/** 돈을 말하는 카드의 안내 (서버 Cards.MONEY_NOTICE). */
+export const MONEY_NOTICE = '서비스는 돈을 받거나 보내지 않아요';
+
+/** 주간 정산 공유 카드 (S21, type=weekly). 기본은 금액 표시를 끈 것이다. */
+export function weeklyShareCard(overrides: Partial<Schemas['ShareCardResponse']> = {}) {
+  const title = '[알고리즘 아침반] 12/7~12/13 주간 정산';
+  const summary = '낼 돈 있음 2명 (octo-member, octo-friend)';
+  const url = 'https://example.com/studies/1/settlement';
+  return shareCard({
+    type: 'weekly',
+    studyDay: null,
+    periodStart: '2026-12-07',
+    periodEnd: '2026-12-13',
+    title,
+    summary,
+    notice: MONEY_NOTICE,
+    url,
+    text: `${title}\n${summary}\n${MONEY_NOTICE}\n정산 보기: ${url}`,
+    counts: null,
+    ...overrides,
+  });
 }
 
 /** 면제권 사용·취소 응답 (api.md 4.4 '면제권'). */
@@ -322,4 +349,60 @@ export function ledger({
     formerMembers,
     entries: { content: entries, page: { size: 20, number: page, totalElements: entries.length, totalPages } },
   };
+}
+
+/** 정산 스냅샷의 한 사람. 기본은 지금 멤버, 낼 돈 0원, 변동 없음이다. */
+export function settlementMember(userId: number, login: string, overrides: Partial<Schemas['SettlementMember']> = {}) {
+  return {
+    userId,
+    login,
+    active: true,
+    deleted: false,
+    amountOwed: 0,
+    amountRefundable: null,
+    change: settlementChange(),
+    ...overrides,
+  } satisfies Schemas['SettlementMember'];
+}
+
+/** 앞 주간 정산 뒤의 변동. 기본은 모두 0이고 보증금 쪽은 없다. */
+export function settlementChange(overrides: Partial<Schemas['SettlementChange']> = {}) {
+  return {
+    owed: 0,
+    refundable: null,
+    charged: 0,
+    reversed: 0,
+    paid: 0,
+    deposited: 0,
+    refunded: 0,
+    ...overrides,
+  } satisfies Schemas['SettlementChange'];
+}
+
+/** 주간 정산 하나. 기본은 12월 7일~13일의 첫 정산이다. */
+export function weeklySettlement(overrides: Partial<Schemas['SettlementResponse']> = {}) {
+  return {
+    periodStart: '2026-12-07',
+    periodEnd: '2026-12-13',
+    createdAt: '2026-12-14T00:00:00Z',
+    previousPeriodStart: null,
+    seasonSeq: null,
+    members: [],
+    ...overrides,
+  } satisfies Schemas['SettlementResponse'];
+}
+
+/** 스터디 1의 정산 한 페이지 (GET /api/studies/{id}/settlements). */
+export function settlementPage(
+  settlements: Schemas['SettlementResponse'][] = [],
+  { period = 'WEEK', page = 0, totalPages = 1 }: { period?: 'WEEK' | 'SEASON'; page?: number; totalPages?: number } = {},
+) {
+  return {
+    studyId: 1,
+    period,
+    settlements: {
+      content: settlements,
+      page: { size: 20, number: page, totalElements: settlements.length, totalPages },
+    },
+  } satisfies Schemas['SettlementListResponse'];
 }

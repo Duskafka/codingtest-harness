@@ -40,7 +40,7 @@
           "required" : false,
           "schema" : {
             "type" : [ "string", "null" ],
-            "enum" : [ "REMINDER", "SHARE_PROMPT", "RULE_CHANGED", "DISCORD_STATUS", "DAILY_RESULT", "DISCORD_DISABLED" ]
+            "enum" : [ "REMINDER", "SHARE_PROMPT", "RULE_CHANGED", "DISCORD_STATUS", "DAILY_RESULT", "DISCORD_DISABLED", "WEEKLY_SETTLEMENT" ]
           }
         }, {
           "in" : "query",
@@ -1194,6 +1194,62 @@
         "tags" : [ "self-report-controller" ]
       }
     },
+    "/api/studies/{studyId}/settlements" : {
+      "get" : {
+        "operationId" : "settlements",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "query",
+          "name" : "period",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "enum" : [ "WEEK", "SEASON" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "minimum" : 0
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 50,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SettlementListResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "settlement-controller" ]
+      }
+    },
     "/api/studies/{studyId}/share-card" : {
       "get" : {
         "operationId" : "card",
@@ -2186,6 +2242,21 @@
         },
         "required" : [ "content", "page" ]
       },
+      "PagedModelSettlementResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SettlementResponse"
+            }
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ]
+      },
       "PagedModelSubscriptionItemResponse" : {
         "type" : "object",
         "properties" : {
@@ -2402,9 +2473,12 @@
           "selfReportMode" : {
             "type" : "string",
             "enum" : [ "IMMEDIATE", "APPROVAL_REQUIRED" ]
+          },
+          "showFineAmount" : {
+            "type" : "boolean"
           }
         },
-        "required" : [ "dailyGoal", "dayBoundary", "exemptionsPerSeason", "fineAmount", "graceMinutes", "penaltyType", "restDays", "seasonLengthDays", "selfReportMode" ]
+        "required" : [ "dailyGoal", "dayBoundary", "exemptionsPerSeason", "fineAmount", "graceMinutes", "penaltyType", "restDays", "seasonLengthDays", "selfReportMode", "showFineAmount" ]
       },
       "RuleRequest" : {
         "type" : "object",
@@ -2464,6 +2538,9 @@
           "selfReportMode" : {
             "type" : [ "string", "null" ],
             "enum" : [ "IMMEDIATE", "APPROVAL_REQUIRED", null ]
+          },
+          "showFineAmount" : {
+            "type" : [ "boolean", "null" ]
           }
         }
       },
@@ -2520,9 +2597,12 @@
           "selfReportMode" : {
             "type" : "string",
             "enum" : [ "IMMEDIATE", "APPROVAL_REQUIRED" ]
+          },
+          "showFineAmount" : {
+            "type" : "boolean"
           }
         },
-        "required" : [ "dailyGoal", "dayBoundary", "effectiveFrom", "exemptionsPerSeason", "fineAmount", "graceMinutes", "id", "penaltyType", "reminderOffsetMinutes", "restDays", "seasonLengthDays", "selfReportMode" ]
+        "required" : [ "dailyGoal", "dayBoundary", "effectiveFrom", "exemptionsPerSeason", "fineAmount", "graceMinutes", "id", "penaltyType", "reminderOffsetMinutes", "restDays", "seasonLengthDays", "selfReportMode", "showFineAmount" ]
       },
       "SeasonPreview" : {
         "type" : "object",
@@ -2634,14 +2714,146 @@
         },
         "required" : [ "createdAt", "id", "platform", "problemNo", "status", "studyDay", "studyId" ]
       },
+      "SettlementChange" : {
+        "type" : "object",
+        "properties" : {
+          "charged" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "deposited" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "owed" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "paid" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "refundable" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "refunded" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "reversed" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "charged", "deposited", "paid", "refunded", "reversed" ]
+      },
+      "SettlementListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "period" : {
+            "type" : "string",
+            "enum" : [ "WEEK", "SEASON" ]
+          },
+          "settlements" : {
+            "$ref" : "#/components/schemas/PagedModelSettlementResponse"
+          },
+          "studyId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "period", "settlements", "studyId" ]
+      },
+      "SettlementMember" : {
+        "type" : "object",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "amountOwed" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "amountRefundable" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "change" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/SettlementChange"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "deleted" : {
+            "type" : "boolean"
+          },
+          "login" : {
+            "type" : "string"
+          },
+          "userId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "active", "deleted", "login", "userId" ]
+      },
+      "SettlementResponse" : {
+        "type" : "object",
+        "properties" : {
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "members" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SettlementMember"
+            }
+          },
+          "periodEnd" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "periodStart" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "previousPeriodStart" : {
+            "type" : [ "string", "null" ],
+            "format" : "date"
+          },
+          "seasonSeq" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          }
+        },
+        "required" : [ "createdAt", "members", "periodEnd", "periodStart" ]
+      },
       "ShareCardResponse" : {
         "type" : "object",
         "properties" : {
           "counts" : {
-            "$ref" : "#/components/schemas/Counts"
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/Counts"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "notice" : {
+            "type" : [ "string", "null" ]
+          },
+          "periodEnd" : {
+            "type" : [ "string", "null" ],
+            "format" : "date"
+          },
+          "periodStart" : {
+            "type" : [ "string", "null" ],
+            "format" : "date"
           },
           "studyDay" : {
-            "type" : "string",
+            "type" : [ "string", "null" ],
             "format" : "date"
           },
           "studyId" : {
@@ -2664,7 +2876,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "counts", "studyDay", "studyId", "summary", "text", "title", "type", "url" ]
+        "required" : [ "studyId", "summary", "text", "title", "type", "url" ]
       },
       "StudyDayStatusResponse" : {
         "type" : "object",
@@ -2943,9 +3155,12 @@
           "selfReportMode" : {
             "type" : "string",
             "enum" : [ "IMMEDIATE", "APPROVAL_REQUIRED" ]
+          },
+          "showFineAmount" : {
+            "type" : "boolean"
           }
         },
-        "required" : [ "basedOnRuleId", "dailyGoal", "dayBoundary", "exemptionsPerSeason", "fineAmount", "graceMinutes", "penaltyType", "reminderOffsetMinutes", "restDays", "seasonLengthDays", "selfReportMode" ]
+        "required" : [ "basedOnRuleId", "dailyGoal", "dayBoundary", "exemptionsPerSeason", "fineAmount", "graceMinutes", "penaltyType", "reminderOffsetMinutes", "restDays", "seasonLengthDays", "selfReportMode", "showFineAmount" ]
       },
       "UpdateStudyRequest" : {
         "type" : "object",

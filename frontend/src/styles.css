@@ -1168,3 +1168,18 @@ h1 {
 .correction .button {
   min-height: 36px;
 }
+
+.settlement-item + .settlement-item {
+  margin-top: -8px;
+}
+
+.settlement-item summary {
+  padding: 8px 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.settlement-item .member-list {
+  margin-top: 8px;
+}

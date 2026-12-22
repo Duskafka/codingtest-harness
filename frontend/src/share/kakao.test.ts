@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { shareCard } from '../test/fixtures';
+import { MONEY_NOTICE, shareCard, weeklyShareCard } from '../test/fixtures';
 
 /** 모듈이 로드 상태를 기억하므로 테스트마다 새로 불러온다. */
 async function freshModule() {
@@ -162,5 +162,31 @@ describe('카카오톡 텍스트 템플릿 (사람이 정함 2026-12-16 "텍스�
     const card = shareCard({ title: 'a'.repeat(100), summary: 'b'.repeat(99) });
 
     expect(kakaoTextTemplate(card).text).toBe(`${'a'.repeat(100)}\n${'b'.repeat(99)}`);
+  });
+});
+
+describe('주간 정산과 벌금 금액이 있는 카드 (S21)', () => {
+  it('S21: 안내 문구가 있으면 셋째 줄로 넣고, 주간 카드는 "정산 보기" 버튼이다', async () => {
+    const { kakaoTextTemplate } = await freshModule();
+    const card = weeklyShareCard();
+
+    expect(kakaoTextTemplate(card)).toEqual({
+      objectType: 'text',
+      text: `${card.title}\n${card.summary}\n${MONEY_NOTICE}`,
+      link: { webUrl: card.url, mobileWebUrl: card.url },
+      buttonTitle: '정산 보기',
+    });
+    expect(kakaoTextTemplate(shareCard({ notice: MONEY_NOTICE })).buttonTitle).toBe('현황 보기');
+  });
+
+  it('S21: 200자를 넘으면 이름 쪽을 줄이고 안내 문구는 남긴다', async () => {
+    const { kakaoTextTemplate } = await freshModule();
+    const card = weeklyShareCard({ summary: `낼 돈 있음 12명 (${'member-with-a-very-long-login, '.repeat(10)}외 2명)` });
+
+    const { text } = kakaoTextTemplate(card);
+
+    expect(Array.from(text)).toHaveLength(200);
+    expect(text.endsWith(`…\n${MONEY_NOTICE}`)).toBe(true);
+    expect(text.startsWith(`${card.title}\n낼 돈 있음 12명 (`)).toBe(true);
   });
 });
