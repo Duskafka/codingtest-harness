@@ -233,8 +233,11 @@ class AppealFilingIntegrationTest extends AppealTestSupport {
 			"{\"type\": \"SELF_REPORT_OBJECTION\", \"reason\": \"대상이 없음\"}",
 			"{\"type\": \"SELF_REPORT_OBJECTION\", \"selfReportId\": 1, \"studyDay\": \"2026-11-01\", \"reason\": \"대상이 둘\"}",
 			"{\"type\": \"JUDGMENT\", \"studyDay\": \"2026-11-01\", \"reason\": \"x\", \"evidenceUrl\": \"javascript:alert(1)\"}",
-			"{\"studyDay\": \"2026-11-01\", \"reason\": \"종류가 없음\"}" })
-	@DisplayName("S22: 사유가 없거나, 대상이 종류와 맞지 않거나, 증거 링크가 http(s)가 아니면 400이다")
+			"{\"studyDay\": \"2026-11-01\", \"reason\": \"종류가 없음\"}",
+			"{\"type\": \"JUDGMENT\", \"studyDay\": \"2026-11-01\", \"reason\": \"\\u3000\"}",
+			"{\"type\": \"JUDGMENT\", \"studyDay\": \"2026-11-01\", \"reason\": \"x\\u0000y\"}",
+			"{\"type\": \"JUDGMENT\", \"studyDay\": \"2026-11-01\", \"reason\": \"x\", \"evidenceUrl\": \"https://a\\u0000b\"}" })
+	@DisplayName("S22: 사유가 없거나(전각 공백만도), 대상이 종류와 맞지 않거나, 증거 링크가 http(s)가 아니거나, 저장할 수 없는 문자(NUL)가 있으면 400이다")
 	void invalidRequestsAreRejected(String body) {
 		LedgerStudy study = study("s22-invalid", "FINE");
 		judge(study);

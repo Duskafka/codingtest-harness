@@ -16,12 +16,12 @@ import org.jspecify.annotations.Nullable;
  * @param type {@code JUDGMENT}(내 판정 정정) / {@code SELF_REPORT_OBJECTION}(다른 멤버의 수동 인증 반대)
  * @param studyDay {@code JUDGMENT}의 대상: 정정할 스터디 일. 늘 신청한 사람의 판정이다
  * @param selfReportId {@code SELF_REPORT_OBJECTION}의 대상: 반대할 수동 인증
- * @param reason 사유. 1000자까지
+ * @param reason 사유. 1000자까지. PostgreSQL의 TEXT에 넣을 수 없는 NUL 문자는 거절한다 (증거 링크도 같다)
  * @param evidenceUrl 증거 링크 (선택). {@code http}·{@code https}만, 공백 없이 2000자까지. 서버는 접속하지 않는다 (9.7)
  */
 record FileAppealRequest(@NotNull AppealType type, @Nullable LocalDate studyDay, @Nullable Long selfReportId,
-		@NotBlank @Size(max = 1000) String reason,
-		@Nullable @Size(max = 2000) @Pattern(regexp = "[Hh][Tt][Tt][Pp][Ss]?://\\S+") String evidenceUrl) {
+		@NotBlank @Size(max = 1000) @Pattern(regexp = "[^\\x00]*") String reason,
+		@Nullable @Size(max = 2000) @Pattern(regexp = "[Hh][Tt][Tt][Pp][Ss]?://[^\\s\\x00]+") String evidenceUrl) {
 
 	static final String JUDGMENT_TARGET_DETAIL = "판정 정정은 스터디 일(studyDay)만 보내 주세요.";
 
