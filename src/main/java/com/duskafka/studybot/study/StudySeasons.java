@@ -16,6 +16,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +34,8 @@ public class StudySeasons {
 
 	private final SeasonRepository seasonRepository;
 
+	private final ApplicationEventPublisher events;
+
 	private final Clock clock;
 
 	/**
@@ -44,7 +47,8 @@ public class StudySeasons {
 	 * 순간부터 기수 안이다 (5.13). 시작일은 마지막 행의 끝 + 1(OD-07), 길이는 그 시작일에 적용되는 규칙 버전(다음 기수부터 적용하는 변경
 	 * 포함, R2), 끝 날짜는 {@link StudyCalendar#seasonEndDay}로 센다.</li>
 	 * <li>시작일이 된 예정 기수를 진행으로 바꾼다.</li>
-	 * <li>정산 중이 된 지 72시간이 지난 기수를 종료로 바꾼다 (사람이 정함, 2026-11-27 "실제 판정 시각 + 72시간").</li>
+	 * <li>정산 중이 된 지 72시간이 지난 기수를 종료로 바꾼다 (사람이 정함, 2026-11-27 "실제 판정 시각 + 72시간"). 바꾼 기수마다 같은 트랜잭션에서
+	 * {@link SeasonSettled}를 발행한다 (기수 정산 스냅샷, S21).</li>
 	 * </ol>
 	 *
 	 * <p>오늘은 규칙 버전을 반영해 센 스터디 일이다. 스터디 행을 잠그고 한다 (결정 제안서 006). 규칙 변경이 다음 기수 행의 끝 날짜를 다시 세는
@@ -78,7 +82,9 @@ public class StudySeasons {
 		}
 		for (Season season : seasons) {
 			season.activateIfStarted(today);
-			season.closeIfSettled(now);
+			if (season.closeIfSettled(now)) {
+				this.events.publishEvent(new SeasonSettled(studyId, season.getId()));
+			}
 		}
 	}
 

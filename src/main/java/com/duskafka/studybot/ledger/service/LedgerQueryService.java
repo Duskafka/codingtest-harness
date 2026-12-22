@@ -3,13 +3,11 @@ package com.duskafka.studybot.ledger.service;
 import com.duskafka.studybot.auth.UserDirectory;
 import com.duskafka.studybot.auth.UserProfile;
 import com.duskafka.studybot.common.error.NotFoundException;
-import com.duskafka.studybot.ledger.LedgerEntryType;
 import com.duskafka.studybot.ledger.persistence.LedgerEntry;
 import com.duskafka.studybot.ledger.persistence.LedgerEntryRepository;
 import com.duskafka.studybot.ledger.persistence.LedgerEntryRepository.EntrySum;
 import com.duskafka.studybot.ledger.service.LedgerView.FormerMember;
 import com.duskafka.studybot.ledger.service.LedgerView.MemberBalance;
-import com.duskafka.studybot.study.PenaltyType;
 import com.duskafka.studybot.study.SeasonPenalty;
 import com.duskafka.studybot.study.StudyAccess;
 import com.duskafka.studybot.study.StudyMemberHistory;
@@ -96,29 +94,14 @@ public class LedgerQueryService {
 			.profilesOf(shown.stream().map(StudyMemberHistory::userId).toList())
 			.stream()
 			.collect(Collectors.toMap(UserProfile::userId, Function.identity()));
-		List<PenaltyType> startedTypes = seasons.stream()
-			.filter(SeasonPenalty::started)
-			.map(SeasonPenalty::penaltyType)
-			.distinct()
-			.toList();
 		return shown.stream().map(member -> {
 			UserProfile profile = profiles.get(member.userId());
 			if (profile == null) {
 				throw new IllegalStateException("멤버십의 사용자가 없어요: " + member.userId());
 			}
-			return MemberBalance.of(profile, member.active(), startedTypes,
-					seasonBalances(seasons, sums.getOrDefault(member.userId(), List.of())));
+			return MemberBalance.of(profile, member.active(),
+					MemberTotals.of(seasons, sums.getOrDefault(member.userId(), List.of())));
 		}).toList();
-	}
-
-	private static List<SeasonBalance> seasonBalances(List<SeasonPenalty> seasons, List<EntrySum> sums) {
-		Map<Long, Map<LedgerEntryType, Long>> bySeason = sums.stream()
-			.collect(Collectors.groupingBy(EntrySum::getSeasonId,
-					Collectors.toMap(EntrySum::getEntryType, EntrySum::getTotal)));
-		return seasons.stream()
-			.filter(season -> bySeason.containsKey(season.seasonId()))
-			.map(season -> SeasonBalance.of(season.seasonId(), season.penaltyType(), bySeason.get(season.seasonId())))
-			.toList();
 	}
 
 }

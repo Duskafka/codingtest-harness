@@ -14,4 +14,13 @@ public class NotFoundException extends ErrorResponseException {
 		super(HttpStatus.NOT_FOUND, ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, detail), null);
 	}
 
+	/**
+	 * @param code 프론트가 상황을 구분하는 고정 코드 ({@link ConflictException}과 같은 {@code code} 속성)
+	 * @param detail 사용자에게 보여도 되는 문장
+	 */
+	public NotFoundException(String code, String detail) {
+		this(detail);
+		getBody().setProperty(ConflictException.CODE_PROPERTY, code);
+	}
+
 }
