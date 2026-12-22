@@ -1648,6 +1648,19 @@
         },
         "required" : [ "amount", "createdAt", "entryType", "id", "login", "seasonId", "seasonSeq", "userId" ]
       },
+      "LedgerFormerMember" : {
+        "type" : "object",
+        "properties" : {
+          "login" : {
+            "type" : "string"
+          },
+          "userId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "login", "userId" ]
+      },
       "LedgerResponse" : {
         "type" : "object",
         "properties" : {
@@ -1664,6 +1677,12 @@
           "entries" : {
             "$ref" : "#/components/schemas/PagedModelLedgerEntryResponse"
           },
+          "formerMembers" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LedgerFormerMember"
+            }
+          },
           "seasons" : {
             "type" : "array",
             "items" : {
@@ -1675,7 +1694,7 @@
             "format" : "int64"
           }
         },
-        "required" : [ "balances", "currentSeasonId", "entries", "seasons", "studyId" ]
+        "required" : [ "balances", "currentSeasonId", "entries", "formerMembers", "seasons", "studyId" ]
       },
       "LedgerSeason" : {
         "type" : "object",

@@ -302,12 +302,14 @@ export function ledger({
   seasons = [ledgerSeason(11, 1)],
   balances = [],
   entries = [],
+  formerMembers = [],
   page = 0,
   totalPages = 1,
 }: {
   seasons?: Schemas['LedgerSeason'][];
   balances?: Schemas['LedgerBalance'][];
   entries?: Schemas['LedgerEntryResponse'][];
+  formerMembers?: Schemas['LedgerFormerMember'][];
   page?: number;
   totalPages?: number;
 } = {}): Schemas['LedgerResponse'] {
@@ -316,6 +318,7 @@ export function ledger({
     currentSeasonId: seasons.at(-1)?.id ?? 0,
     seasons,
     balances,
+    formerMembers,
     entries: { content: entries, page: { size: 20, number: page, totalElements: entries.length, totalPages } },
   };
 }

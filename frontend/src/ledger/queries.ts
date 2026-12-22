@@ -1,5 +1,4 @@
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useInfiniteQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { ApiError, api, unwrap, type Schemas } from '../api/client';
 import { browser } from '../browser';
 import { studyQueryKey } from '../studies/queries';
@@ -36,10 +35,31 @@ export function useLedger(studyId: number, userId: number | null = null) {
     select: ({ pages }) => {
       const latest = pages.at(-1);
       const entries = new Map(pages.flatMap((page) => page.entries.content).map((entry) => [entry.id, entry]));
-      return { seasons: latest?.seasons ?? [], currentSeasonId: latest?.currentSeasonId, balances: latest?.balances ?? [], entries: [...entries.values()] };
+      return {
+        seasons: latest?.seasons ?? [],
+        currentSeasonId: latest?.currentSeasonId,
+        balances: latest?.balances ?? [],
+        formerMembers: latest?.formerMembers ?? [],
+        entries: [...entries.values()],
+      };
     },
   });
 }
+
+/**
+ * 아직 성공했다는 답을 받지 못한 기록의 Idempotency-Key. 바로잡기 줄은 목록을 거르거나 화면을 옮기면 사라지므로 컴포넌트가 아니라 앱(QueryClient)이
+ * 들고 있는다. 새로 고치면 사라진다.
+ */
+const unconfirmedKeys = new WeakMap<QueryClient, Map<string, string>>();
+
+function unconfirmedKeysOf(queryClient: QueryClient): Map<string, string> {
+  const keys = unconfirmedKeys.get(queryClient) ?? new Map<string, string>();
+  unconfirmedKeys.set(queryClient, keys);
+  return keys;
+}
+
+/** 서버가 이 키를 다른 내용의 기록에 이미 썼다고 거절함 (LedgerEntryService). */
+const KEY_REUSED = 'IDEMPOTENCY_KEY_REUSED';
 
 /**
  * 원장에 한 줄을 기록한다 (POST /api/studies/{id}/ledger/entries).
@@ -47,22 +67,27 @@ export function useLedger(studyId: number, userId: number | null = null) {
  * 보낼 내용마다 Idempotency-Key를 하나 만들어, 성공했다는 답을 받을 때까지 같은 내용은 같은 키로 보낸다. 서버가 기록했는데 답만 못 받은
  * 경우에도 다시 누르면 줄이 늘지 않는다 (5.11). 성공하면 키를 버려서, 같은 금액의 다음 납부는 새 기록이 된다. 답을 못 받은 뒤 다시 누르지 않고
  * 같은 내용의 다음 납부를 적으면 옛 키로 나가 서버가 이미 있던 줄을 준다(200). 그때는 {@code replayed}로 알려 화면이 새로 기록했다고 하지 않는다.
+ *
+ * @param correctedEntryId 바로잡는 줄. 금액과 이유가 같아도 줄이 다르면 다른 기록이라 키를 나눈다. 새 기록이면 null
  */
-export function useRecordEntry(studyId: number) {
+export function useRecordEntry(studyId: number, correctedEntryId: number | null = null) {
   const queryClient = useQueryClient();
-  const keys = useRef(new Map<string, string>());
   const refresh = () => queryClient.invalidateQueries({ queryKey: ledgerQueryKey(studyId) });
   return useMutation({
     mutationFn: async (body: LedgerEntryRequest) => {
-      const content = JSON.stringify(body);
-      const key = keys.current.get(content) ?? browser.randomUuid();
-      keys.current.set(content, key);
+      const keys = unconfirmedKeysOf(queryClient);
+      const content = JSON.stringify([studyId, correctedEntryId, body]);
+      const key = keys.get(content) ?? browser.randomUuid();
+      keys.set(content, key);
       const result = await api.POST('/api/studies/{studyId}/ledger/entries', {
         params: { path: { studyId }, header: { 'Idempotency-Key': key } },
         body,
       });
+      const keyIsTaken = ApiError.from(result.response, result.error).code === KEY_REUSED;
+      if (result.response.ok || keyIsTaken) {
+        keys.delete(content);
+      }
       const entry = unwrap(result);
-      keys.current.delete(content);
       return { entry, replayed: result.response.status === 200 };
     },
     onSuccess: refresh,

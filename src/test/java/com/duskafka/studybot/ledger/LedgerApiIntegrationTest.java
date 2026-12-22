@@ -494,6 +494,11 @@ class LedgerApiIntegrationTest {
 
 		assertThat(body.get("balances").valueStream().map(row -> row.get("userId").asLong()))
 			.containsExactly(study.ownerId(), study.memberId());
+		// 줄이 없는 나간 멤버는 방장이 뒤늦게 기록할 때만 고른다 (CodeRabbit PR #115). 다른 멤버에게는 주지 않는다.
+		assertThat(body.get("formerMembers").valueStream().map(row -> row.get("userId").asLong())).containsExactly(silent);
+		long newcomer = rows.newUser("s20-left-newcomer");
+		rows.join(study.studyId(), newcomer, NOV_29);
+		assertThat(ledgerOf(newcomer, study.studyId()).get("formerMembers").isEmpty()).isTrue();
 		JsonNode left = balance(body, study.memberId());
 		assertThat(left.get("active").asBoolean()).isFalse();
 		assertThat(left.get("amountOwed").asLong()).isEqualTo(1000);

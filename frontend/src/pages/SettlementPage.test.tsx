@@ -88,7 +88,9 @@ describe('정산 (화면 11, /studies/{id}/settlement, 사람이 정함 2026-12-
     expect(mine?.textContent).toContain('낼 돈 1,000원');
     expect(mine?.textContent).toContain('돌려받을 돈 9,000원');
     expect(left?.textContent).toContain('돌려받을 돈 -3,000원');
-    expect(left?.textContent).toContain('벌금이 보증금보다 많아요');
+    // 환급을 너무 많이 한 때도 음수라 벌금 탓이라고 하지 않는다 (CodeRabbit PR #115)
+    expect(left?.textContent).toContain('3,000원 모자라요');
+    expect(left?.textContent).not.toContain('벌금이 보증금보다');
     expect(left?.textContent).toContain('나간 멤버');
   });
 
@@ -342,6 +344,135 @@ describe('정산 (화면 11, /studies/{id}/settlement, 사람이 정함 2026-12-
     });
     expect(within(screen.getByRole('region', { name: '잔액' })).getAllByRole('listitem')).toHaveLength(2);
     expect(fake.requests.some((request) => new URL(request.url).searchParams.get('userId') === '8')).toBe(true);
+  });
+
+  it('S20: 답을 못 받은 바로잡기는 목록을 거르느라 줄이 사라졌다 돌아와도 같은 키로 다시 보낸다. 다른 줄은 이유가 같아도 새 키다', async () => {
+    const twin = { ...payment, id: 5 };
+    let attempt = 0;
+    const fake = installFakeApi({
+      ...settlementApi(undefined, ownerStudy, {
+        [RECORD]: () => {
+          attempt += 1;
+          if (attempt === 1) {
+            throw new TypeError('Failed to fetch');
+          }
+          return json(payment, attempt === 2 ? 200 : 201);
+        },
+      }),
+      [LEDGER]: (request: Request) =>
+        new URL(request.url).searchParams.get('userId') === '7'
+          ? json(ledger({ balances, entries: [ledgerEntry(1, 7, 'octo-member')] }))
+          : json(ledger({ balances, entries: [twin, payment] })),
+    });
+    renderRoute(PATH);
+    const rows = async (count: number) => {
+      await waitFor(() => {
+        expect(within(screen.getByRole('list', { name: '원장 기록' })).getAllByRole('listitem')).toHaveLength(count);
+      });
+      return within(screen.getByRole('list', { name: '원장 기록' })).getAllByRole('listitem');
+    };
+    const correct = async (index: number) => {
+      const item = (await rows(2)).at(index);
+      if (item === undefined) {
+        throw new Error(`원장 줄이 없어요: ${String(index)}`);
+      }
+      const row = within(item);
+      fireEvent.click(row.getByRole('button', { name: '바로잡기' }));
+      fireEvent.change(row.getByLabelText('바로잡는 이유'), { target: { value: '두 번 적음' } });
+      fireEvent.click(row.getByRole('button', { name: '-1,500원 기록하기' }));
+      return row;
+    };
+
+    await screen.findByRole('list', { name: '원장 기록' });
+    await (await correct(1)).findByRole('alert');
+    fireEvent.change(screen.getByLabelText('누구의 기록'), { target: { value: '7' } });
+    await rows(1);
+    fireEvent.change(screen.getByLabelText('누구의 기록'), { target: { value: '' } });
+    await correct(1);
+    await waitFor(() => {
+      expect(posts(fake.requests)).toHaveLength(2);
+    });
+    await correct(0);
+    await waitFor(() => {
+      expect(posts(fake.requests)).toHaveLength(3);
+    });
+
+    const [lost, retried, other] = posts(fake.requests).map((request) => request.headers.get('Idempotency-Key'));
+    expect(retried).toBe(lost);
+    expect(other).not.toBe(lost);
+  });
+
+  it('S20: 이미 다른 기록에 쓴 키라고 거절되면(409) 그 키를 버려 다음에는 새 키로 보낸다', async () => {
+    let attempt = 0;
+    const fake = installFakeApi(
+      settlementApi(undefined, ownerStudy, {
+        [RECORD]: () => {
+          attempt += 1;
+          return attempt === 1
+            ? problem(409, '이미 다른 기록에 쓴 요청이에요.', 'IDEMPOTENCY_KEY_REUSED')
+            : json(payment, 201);
+        },
+      }),
+    );
+    renderRoute(PATH);
+    const form = await openForm();
+    fill(form, { 멤버: '8', '금액 (원)': '1500' });
+    fireEvent.click(form.getByRole('button', { name: '기록하기' }));
+    await form.findByRole('alert');
+    fireEvent.click(form.getByRole('button', { name: '기록하기' }));
+    await form.findByRole('status');
+
+    const [first, second] = posts(fake.requests).map((request) => request.headers.get('Idempotency-Key'));
+    expect(second).not.toBe(first);
+  });
+
+  it('S20: 원장 줄이 없는 나간 멤버도 방장이 골라 기록할 수 있다. 잔액에는 보이지 않는다', async () => {
+    const fake = installFakeApi(
+      settlementApi(ledger({ balances, entries, formerMembers: [{ userId: 9, login: 'octo-left' }] }), ownerStudy, {
+        [RECORD]: () => json({ ...payment, userId: 9, login: 'octo-left' }, 201),
+      }),
+    );
+    renderRoute(PATH);
+    const form = await openForm();
+    expect(form.getByRole('option', { name: 'octo-left (나간 멤버)' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: '잔액' }).textContent).not.toContain('octo-left');
+
+    fill(form, { 멤버: '9', '금액 (원)': '1500' });
+    fireEvent.click(form.getByRole('button', { name: '기록하기' }));
+    await form.findByRole('status');
+    expect(await posts(fake.requests)[0]?.json()).toMatchObject({ userId: 9, amount: 1500 });
+  });
+
+  it('S20: 한 사람의 기록만 볼 때 그 목록을 새로 불러오지 못하면 알리고 다시 불러올 수 있다', async () => {
+    let filtered = 0;
+    installFakeApi({
+      ...settlementApi(undefined, ownerStudy, { [RECORD]: () => json(payment, 201) }),
+      [LEDGER]: (request: Request) => {
+        if (new URL(request.url).searchParams.get('userId') !== '8') {
+          return json(ledger({ balances, entries }));
+        }
+        filtered += 1;
+        return filtered === 2 ? problem(400, '잠깐 실패') : json(ledger({ balances, entries: [payment] }));
+      },
+    });
+    renderRoute(PATH);
+    const form = await openForm();
+    fireEvent.change(screen.getByLabelText('누구의 기록'), { target: { value: '8' } });
+    await waitFor(() => {
+      expect(filtered).toBe(1);
+    });
+    const list = within(screen.getByRole('region', { name: '원장 기록' }));
+    await list.findByRole('list');
+    expect(list.queryByText(/새로 불러오지 못했어요/)).toBeNull();
+
+    fill(form, { 멤버: '8', '금액 (원)': '1500' });
+    fireEvent.click(form.getByRole('button', { name: '기록하기' }));
+
+    expect(await list.findByText(/이 목록을 새로 불러오지 못했어요/)).toBeTruthy();
+    fireEvent.click(list.getByRole('button', { name: /다시/ }));
+    await waitFor(() => {
+      expect(list.queryByText(/이 목록을 새로 불러오지 못했어요/)).toBeNull();
+    });
   });
 
   it('S20: 기록이 더 있으면 더 보기로 다음 페이지를 잇는다. 그사이 줄이 밀려 겹친 것은 한 번만 보인다', async () => {

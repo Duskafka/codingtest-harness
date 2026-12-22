@@ -17,8 +17,12 @@ import com.duskafka.studybot.progress.SolveToAssign;
 import com.duskafka.studybot.progress.StudyDayAssignment;
 import com.duskafka.studybot.progress.StudyDayRows;
 import java.sql.Timestamp;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.time.LocalTime;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -198,6 +202,33 @@ class LedgerChargeIntegrationTest {
 	}
 
 	// --- 자동 정정의 REVERSAL ---
+
+	@Test
+	@DisplayName("S20: S20 이전 버전으로 되돌린 동안 성공으로 정정돼 되돌림이 빠진 날은, 배포 문서의 SQL이 앱과 같은 REVERSAL을 한 번만 채운다")
+	void missedReversalsAreFilledByTheRollbackSql() throws IOException {
+		LedgerStudy study = ledger.study("s20-rollback", "FINE", 1300);
+		judgeNov20(study);
+		Entry charge = ledger.entries(study.studyId(), study.memberId()).getFirst();
+		// 옛 버전은 판정만 고치고 원장을 모른다.
+		jdbc.sql("""
+				update studybot.member_days set result = 'SUCCESS', result_source = 'LATE_SOLVE'
+				where id = :id
+				""").param("id", charge.memberDayId()).update();
+		List<Entry> ownerBefore = ledger.entries(study.studyId(), study.ownerId());
+
+		String sql = Files.readString(Path.of("deploy", "db", "ledger-fill-reversals.sql"));
+		jdbc.sql(sql).update();
+		jdbc.sql(sql).update();
+
+		assertThat(ledger.entries(study.studyId(), study.memberId())).hasSize(2).last().satisfies(reversal -> {
+			assertThat(reversal.type()).isEqualTo("REVERSAL");
+			assertThat(reversal.amount()).isEqualTo(1300);
+			assertThat(reversal.seasonId()).isEqualTo(charge.seasonId());
+			assertThat(reversal.memberDayId()).isEqualTo(charge.memberDayId());
+			assertThat(reversal.key()).isEqualTo("LATE_SOLVE:" + charge.id());
+		});
+		assertThat(ledger.entries(study.studyId(), study.ownerId())).as("실패로 남은 날은 그대로").isEqualTo(ownerBefore);
+	}
 
 	@Test
 	@DisplayName("S20: 늦게 처리한 풀이로 실패가 성공이 되면 그 CHARGE와 같은 금액의 REVERSAL이 하나 생기고, 다시 처리해도 늘지 않는다")

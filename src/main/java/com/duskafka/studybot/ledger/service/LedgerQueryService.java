@@ -7,6 +7,7 @@ import com.duskafka.studybot.ledger.LedgerEntryType;
 import com.duskafka.studybot.ledger.persistence.LedgerEntry;
 import com.duskafka.studybot.ledger.persistence.LedgerEntryRepository;
 import com.duskafka.studybot.ledger.persistence.LedgerEntryRepository.EntrySum;
+import com.duskafka.studybot.ledger.service.LedgerView.FormerMember;
 import com.duskafka.studybot.ledger.service.LedgerView.MemberBalance;
 import com.duskafka.studybot.study.PenaltyType;
 import com.duskafka.studybot.study.SeasonPenalty;
@@ -23,6 +24,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -48,12 +50,15 @@ public class LedgerQueryService {
 	/**
 	 * 스터디의 원장. 잔액은 페이지와 상관없이 모든 줄의 합이다.
 	 *
+	 * <p>기수·줄·합계를 한 스냅샷에서 읽도록 {@code REPEATABLE_READ}로 읽는다. 문장마다 새 스냅샷이면 그사이 생긴 기수의 줄을 만나거나 잔액과 줄이
+	 * 서로 어긋날 수 있다 ({@code StudyDayStatusService}와 같은 이유, CodeRabbit PR #115 리뷰).
+	 *
 	 * @param viewerId 보는 사람. 지금 멤버가 아니면 404
 	 * @param userId 이 사람의 잔액과 줄만. 없으면 모두. 이 스터디의 멤버였던 적이 없는 사람이면 404
 	 */
-	@Transactional(readOnly = true)
+	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 	public LedgerView view(long studyId, long viewerId, @Nullable Long userId, int page, int size) {
-		this.studyAccess.requireMember(studyId, viewerId);
+		boolean owner = this.studyAccess.requireMember(studyId, viewerId).isOwner();
 		List<StudyMemberHistory> members = this.studyAccess.membersEver(studyId);
 		if (userId != null && members.stream().noneMatch(member -> member.userId() == userId)) {
 			throw new NotFoundException(MEMBER_NOT_FOUND_DETAIL);
@@ -62,15 +67,27 @@ public class LedgerQueryService {
 		PageRequest pageable = PageRequest.of(page, size);
 		Page<LedgerEntry> found = userId == null ? this.entries.findByStudyIdOrderByIdDesc(studyId, pageable)
 				: this.entries.findByStudyIdAndUserIdOrderByIdDesc(studyId, userId, pageable);
-		return new LedgerView(studyId, seasons, balances(studyId, members, seasons, userId),
-				new PageImpl<>(this.ledgerLines.of(found.getContent(), seasons), pageable, found.getTotalElements()));
-	}
-
-	private List<MemberBalance> balances(long studyId, List<StudyMemberHistory> members, List<SeasonPenalty> seasons,
-			@Nullable Long userId) {
 		Map<Long, List<EntrySum>> sums = this.entries.sumByUserSeasonAndType(studyId)
 			.stream()
 			.collect(Collectors.groupingBy(EntrySum::getUserId));
+		return new LedgerView(studyId, seasons, balances(members, seasons, sums, userId),
+				owner ? formerMembersWithoutEntries(members, sums) : List.of(), new PageImpl<>(this.ledgerLines.of(found.getContent(), seasons), pageable, found.getTotalElements()));
+	}
+
+	private List<FormerMember> formerMembersWithoutEntries(List<StudyMemberHistory> members,
+			Map<Long, List<EntrySum>> sums) {
+		return this.userDirectory
+			.profilesOf(members.stream()
+				.filter(member -> !member.active() && !sums.containsKey(member.userId()))
+				.map(StudyMemberHistory::userId)
+				.toList())
+			.stream()
+			.map(profile -> new FormerMember(profile.userId(), profile.login()))
+			.toList();
+	}
+
+	private List<MemberBalance> balances(List<StudyMemberHistory> members, List<SeasonPenalty> seasons,
+			Map<Long, List<EntrySum>> sums, @Nullable Long userId) {
 		List<StudyMemberHistory> shown = members.stream()
 			.filter(member -> userId == null ? member.active() || sums.containsKey(member.userId())
 					: member.userId() == userId)

@@ -11,6 +11,8 @@ import { StudyNotFound } from '../studies/StudyNotFound';
 type Study = Schemas['StudyDetailResponse'];
 type Season = Schemas['LedgerSeason'];
 type Balance = Schemas['LedgerBalance'];
+/** 고를 수 있는 멤버. */
+type MemberChoice = Pick<Balance, 'userId' | 'login' | 'active'>;
 type EntryType = LedgerEntry['entryType'];
 type OwnerEntryType = LedgerEntryRequest['entryType'];
 
@@ -106,7 +108,11 @@ function SettlementView({ study }: { study: Study }) {
               study={study}
               seasons={ledger.data.seasons}
               currentSeasonId={ledger.data.currentSeasonId}
-              balances={ledger.data.balances}
+              members={[
+                ...ledger.data.balances,
+                // 줄이 없는 나간 멤버는 잔액에는 없지만, 뒤늦게 받은 돈을 적을 수 있다 (R14)
+                ...ledger.data.formerMembers.map((member) => ({ ...member, active: false })),
+              ]}
             />
           ) : null}
           <Entries study={study} balances={ledger.data.balances} />
@@ -170,7 +176,7 @@ function BalanceAmounts({ balance: { amountOwed, amountRefundable } }: { balance
       {amountRefundable != null ? (
         <span>
           돌려받을 돈 <span className="ledger-amount">{formatWon(amountRefundable)}</span>
-          {amountRefundable < 0 ? <span className="hint"> (벌금이 보증금보다 많아요)</span> : null}
+          {amountRefundable < 0 ? <span className="hint">{` (${formatWon(-amountRefundable)} 모자라요)`}</span> : null}
         </span>
       ) : null}
     </div>
@@ -195,12 +201,12 @@ function RecordSection({
   study,
   seasons,
   currentSeasonId,
-  balances,
+  members,
 }: {
   study: Study;
   seasons: Season[];
   currentSeasonId: number | undefined;
-  balances: Balance[];
+  members: MemberChoice[];
 }) {
   const choices = recordableSeasons(seasons);
   // 기본은 지금 기수다. 지금 기수에 기록할 수 없으면(시작 전, 벌금 없음) 가장 최근 것이다
@@ -212,7 +218,7 @@ function RecordSection({
     <section className="stack" aria-labelledby="record-heading">
       <h2 id="record-heading">주고받은 돈 기록</h2>
       <p className="muted">실제로 돈을 주고받은 뒤에 적어요. 적은 줄은 고치거나 지울 수 없고, 잘못 적으면 그 줄에서 바로잡아요.</p>
-      <RecordForm study={study} seasons={choices} initial={initial} balances={balances} />
+      <RecordForm study={study} seasons={choices} initial={initial} members={members} />
     </section>
   );
 }
@@ -221,12 +227,12 @@ function RecordForm({
   study,
   seasons,
   initial,
-  balances,
+  members,
 }: {
   study: Study;
   seasons: Season[];
   initial: Season;
-  balances: Balance[];
+  members: MemberChoice[];
 }) {
   const [userId, setUserId] = useState('');
   const [seasonId, setSeasonId] = useState(String(initial.id));
@@ -243,7 +249,7 @@ function RecordForm({
 
   const onSubmit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const member = balances.find((balance) => String(balance.userId) === userId);
+    const member = members.find((candidate) => String(candidate.userId) === userId);
     const won = parseAmount(amount);
     const note = memo.trim();
     record.reset();
@@ -284,7 +290,7 @@ function RecordForm({
             }}
           >
             <option value="">멤버를 고르세요</option>
-            <MemberOptions balances={balances} />
+            <MemberOptions members={members} />
           </select>
         </div>
         <div className="field">
@@ -396,10 +402,10 @@ function parseAmount(text: string): number | null {
   return won > 0 ? won : null;
 }
 
-function MemberOptions({ balances }: { balances: Balance[] }) {
-  return balances.map((balance) => (
-    <option key={balance.userId} value={String(balance.userId)}>
-      {balance.active ? balance.login : `${balance.login} (나간 멤버)`}
+function MemberOptions({ members }: { members: MemberChoice[] }) {
+  return members.map((member) => (
+    <option key={member.userId} value={String(member.userId)}>
+      {member.active ? member.login : `${member.login} (나간 멤버)`}
     </option>
   ));
 }
@@ -422,11 +428,21 @@ function Entries({ study, balances }: { study: Study; balances: Balance[] }) {
             }}
           >
             <option value="">모두</option>
-            <MemberOptions balances={balances} />
+            <MemberOptions members={balances} />
           </select>
         </span>
       </div>
       <p className="muted">{timeZoneNote(study.timezone)}</p>
+      {/* '모두'는 위의 잔액과 같은 조회라 그쪽 안내로 충분하다 */}
+      {filter !== '' && ledger.isRefetchError ? (
+        <StaleNotice
+          text="이 목록을 새로 불러오지 못했어요. 아래는 마지막으로 받은 내용이라 지금과 다를 수 있어요."
+          onRetry={() => {
+            void ledger.refetch();
+          }}
+          retrying={ledger.isFetching}
+        />
+      ) : null}
       {ledger.isPending ? (
         <Loading />
       ) : ledger.isLoadingError ? (
@@ -500,7 +516,7 @@ function CorrectEntry({ entry, studyId }: { entry: OwnerEntry; studyId: number }
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [invalid, setInvalid] = useState(false);
-  const record = useRecordEntry(studyId);
+  const record = useRecordEntry(studyId, entry.id);
   const close = () => {
     setOpen(false);
     setReason('');
