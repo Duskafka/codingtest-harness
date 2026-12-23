@@ -442,6 +442,18 @@ class SelfReportIntegrationTest {
 		assertThat(solveRecordCount(alice)).isZero();
 	}
 
+	@ParameterizedTest
+	@ValueSource(strings = { "\"memo\": \"x\\u0000y\"", "\"evidenceUrl\": \"https://example.com/a\\u0000b\"" })
+	@DisplayName("메모나 증거 링크에 NUL 문자가 있으면 400이고 아무것도 남지 않는다 (PostgreSQL의 TEXT에 넣을 수 없음)")
+	void nulCharacterIsRejected(String field) {
+		long alice = rows.newUser("s11-nul");
+		TestStudy study = rows.standardStudy(alice);
+		String body = "{\"studyDay\": \"2026-11-20\", \"platform\": \"BOJ\", \"problemNo\": \"1000\", " + field + "}";
+
+		assertThat(submit(alice, study.studyId(), body)).hasStatus(HttpStatus.BAD_REQUEST);
+		assertThat(solveRecordCount(alice)).isZero();
+	}
+
 	@Test
 	@DisplayName("메모는 500자까지 받는다")
 	void memoLongerThanLimitIsRejected() {

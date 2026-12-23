@@ -239,6 +239,20 @@ class StudyCreationIntegrationTest extends StudyTestSupport {
 	}
 
 	@Test
+	@DisplayName("S05: 이름에 NUL 문자가 있으면 400이고 스터디가 생기지 않는다 (PostgreSQL의 TEXT에 넣을 수 없음)")
+	void nulCharacterInNameIsRejected() {
+		TestUser owner = newUser("nul-name");
+
+		MvcTestResult result = postJson(owner, "/api/studies", "{\"name\": \"x\\u0000y\", \"mode\": \"GROUP\"}");
+
+		assertThat(result).hasStatus(HttpStatus.BAD_REQUEST).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+		assertThat(jdbc.sql("select count(*) from studybot.studies where owner_id = :ownerId")
+			.param("ownerId", owner.id())
+			.query(Long.class)
+			.single()).isZero();
+	}
+
+	@Test
 	@DisplayName("S05: 혼자 쓰기 스터디를 만들 수 있고, 벌금 방식 기본값은 '없음'이다 (R15)")
 	void soloStudyDefaultsToNoPenalty() {
 		TestUser owner = newUser("solo");
