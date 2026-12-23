@@ -1,5 +1,7 @@
 package com.duskafka.studybot.notification.webpush;
 
+import com.duskafka.studybot.common.ops.DailyStat;
+import com.duskafka.studybot.common.ops.DailyStats;
 import com.duskafka.studybot.notification.dispatch.NotificationSender;
 import com.duskafka.studybot.notification.dispatch.SendResult;
 import com.duskafka.studybot.notification.outbox.NotificationChannel;
@@ -71,11 +73,14 @@ public class WebPushSender implements NotificationSender {
 
 	private final Counter removedCounter;
 
+	private final DailyStats dailyStats;
+
 	WebPushSender(HttpClient http, VapidKeys vapidKeys, PushSubscriptionRepository subscriptions,
-			MeterRegistry meterRegistry) {
+			MeterRegistry meterRegistry, DailyStats dailyStats) {
 		this.http = http;
 		this.vapidKeys = vapidKeys;
 		this.subscriptions = subscriptions;
+		this.dailyStats = dailyStats;
 		this.removedCounter = Counter.builder("studybot.notification.subscriptions.removed")
 			.description("푸시 서비스가 404·410을 줘서 지운 구독 수")
 			.register(meterRegistry);
@@ -119,6 +124,7 @@ public class WebPushSender implements NotificationSender {
 				case GONE -> {
 					if (this.subscriptions.deleteGone(subscription.getId(), subscription.getP256dh()) == 1) {
 						this.removedCounter.increment();
+						this.dailyStats.count(DailyStat.SUBSCRIPTIONS_REMOVED, 1);
 					}
 				}
 				case RETRY -> {

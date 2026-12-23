@@ -1,7 +1,9 @@
 package com.duskafka.studybot.study.web;
 
 import com.duskafka.studybot.auth.LoginUser;
+import com.duskafka.studybot.study.InvitationOpens;
 import com.duskafka.studybot.study.service.InvitationService;
+import com.duskafka.studybot.study.service.InvitationService.InvitationPreview;
 import com.duskafka.studybot.study.web.InvitationResponses.AcceptInvitationResponse;
 import com.duskafka.studybot.study.web.InvitationResponses.CreatedInvitationResponse;
 import com.duskafka.studybot.study.web.InvitationResponses.InvitationPreviewResponse;
@@ -29,6 +31,8 @@ class InvitationController {
 
 	private final InvitationService invitationService;
 
+	private final InvitationOpens invitationOpens;
+
 	/** 초대 만들기 (권한: 방장). 201. 토큰 원문은 이 응답에만 있다. */
 	@PostMapping("/api/studies/{studyId}/invitations")
 	@ResponseStatus(HttpStatus.CREATED)
@@ -46,10 +50,18 @@ class InvitationController {
 		this.invitationService.revoke(studyId, loginUser.userId(), invitationId);
 	}
 
-	/** 초대 미리보기 (권한: 공개). 없는 토큰 404, 만료·철회·소진 410. */
+	/**
+	 * 초대 미리보기 (권한: 공개). 없는 토큰 404, 만료·철회·소진 410. 로그인하지 않고 연 것은 링크별로 횟수를 센다 (S24, product 2.5). 로그인한
+	 * 사람의 요청은 로그인한 뒤 돌아온 화면이나 방장의 확인이라 세지 않는다.
+	 */
 	@GetMapping("/api/invitations/{token}")
-	InvitationPreviewResponse preview(@PathVariable String token) {
-		return InvitationPreviewResponse.from(this.invitationService.preview(token));
+	InvitationPreviewResponse preview(@AuthenticationPrincipal @Nullable LoginUser loginUser,
+			@PathVariable String token) {
+		InvitationPreview preview = this.invitationService.preview(token);
+		if (loginUser == null) {
+			this.invitationOpens.record(preview.invitationId());
+		}
+		return InvitationPreviewResponse.from(preview);
 	}
 
 	/** 초대 수락 (권한: 로그인). 이미 멤버여도 200과 같은 본문이다. */

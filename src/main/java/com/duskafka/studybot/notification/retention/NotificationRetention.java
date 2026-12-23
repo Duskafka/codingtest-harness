@@ -18,9 +18,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>{@value #BATCH_SIZE}행씩 나눠 각각 트랜잭션으로 지운다. 오래 쌓였다가 처음 돌 때도 알림 테이블을 오래 잠그지 않는다.
  */
 @Component
-class NotificationRetention {
+public class NotificationRetention {
 
-	static final Duration RETENTION = Duration.ofDays(90);
+	/** 보관 기간. 이보다 오래된 주의 알림 지표는 계산할 수 없다 (S24). */
+	public static final Duration RETENTION = Duration.ofDays(90);
 
 	static final int BATCH_SIZE = 500;
 

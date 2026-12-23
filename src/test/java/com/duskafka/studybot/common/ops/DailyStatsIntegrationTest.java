@@ -9,6 +9,7 @@ import com.duskafka.studybot.common.ops.DailyStats.Totals;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -44,8 +45,14 @@ class DailyStatsIntegrationTest {
 	void setUp() {
 		// 다른 테스트가 메모리에 남긴 값을 먼저 비운다
 		stats.flush();
-		jdbc.sql("delete from studybot.ops_daily_stats where day between '2019-01-01' and '2019-12-31'").update();
+		deleteOwnRows();
 		clock.setInstant(NOW);
+	}
+
+	/** 앱이 재기 시작한 날(가장 이른 날)을 보는 다른 테스트가 이 행을 보지 않게 한다. */
+	@AfterEach
+	void deleteOwnRows() {
+		jdbc.sql("delete from studybot.ops_daily_stats where day between '2019-01-01' and '2019-12-31'").update();
 	}
 
 	@Test

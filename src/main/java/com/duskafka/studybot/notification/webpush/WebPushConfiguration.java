@@ -1,5 +1,6 @@
 package com.duskafka.studybot.notification.webpush;
 
+import com.duskafka.studybot.common.ops.DailyStats;
 import com.duskafka.studybot.notification.persistence.PushSubscriptionRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -25,8 +26,8 @@ class WebPushConfiguration {
 
 	@Bean
 	WebPushSender webPushSender(VapidKeys vapidKeys, PushSubscriptionRepository subscriptions,
-			MeterRegistry meterRegistry) {
-		return new WebPushSender(WebPushSender.httpClient(), vapidKeys, subscriptions, meterRegistry);
+			MeterRegistry meterRegistry, DailyStats dailyStats) {
+		return new WebPushSender(WebPushSender.httpClient(), vapidKeys, subscriptions, meterRegistry, dailyStats);
 	}
 
 }

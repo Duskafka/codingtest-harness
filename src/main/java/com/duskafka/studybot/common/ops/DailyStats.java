@@ -158,6 +158,14 @@ public class DailyStats {
 		return totals(stat, week.startDay(), week.endDay());
 	}
 
+	/** 그날까지 앱이 재기 시작했는지. S24를 배포하기 전의 주를 0으로 보여 주지 않으려고 쓴다. 오늘 현황 API처럼 매일 재는 값이 있어 첫날을 안다. */
+	public boolean startedBy(LocalDate day) {
+		return this.jdbc.sql("select exists (select 1 from studybot.ops_daily_stats where day <= :day)")
+			.param("day", day)
+			.query(Boolean.class)
+			.single();
+	}
+
 	private static long p95(List<Bucket> buckets, Sum all) {
 		long rank = (all.count() * 95 + 99) / 100;
 		long seen = 0;

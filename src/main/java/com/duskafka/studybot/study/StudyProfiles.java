@@ -4,6 +4,7 @@ import com.duskafka.studybot.common.error.NotFoundException;
 import com.duskafka.studybot.study.persistence.Study;
 import com.duskafka.studybot.study.persistence.StudyRepository;
 import java.time.ZoneId;
+import java.util.Collection;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -25,6 +26,12 @@ public class StudyProfiles {
 		Study study = this.studyRepository.findById(studyId)
 			.orElseThrow(() -> new NotFoundException(StudyAccess.NOT_FOUND_DETAIL));
 		return new StudyProfile(study.getId(), study.getName(), study.getMode(), study.getOwnerId(), study.zoneId());
+	}
+
+	/** 이 스터디들 가운데 그룹 스터디의 수 (S24 활성 스터디 수, metrics.md 10.1). */
+	@Transactional(readOnly = true)
+	public long countGroups(Collection<Long> studyIds) {
+		return studyIds.isEmpty() ? 0 : this.studyRepository.countByIdInAndMode(studyIds, StudyMode.GROUP);
 	}
 
 	/**

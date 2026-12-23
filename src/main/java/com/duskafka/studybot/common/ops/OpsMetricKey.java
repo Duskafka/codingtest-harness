@@ -6,7 +6,7 @@ public enum OpsMetricKey {
 	/** 활성 스터디 수: 그 주 스터디 일의 판정이 있는 그룹 스터디. */
 	ACTIVE_STUDIES,
 
-	/** 주간 활성 사용자: 그 주에 인정된 풀이 기록이 있는 사람. */
+	/** 주간 활성 사용자: 그 주에 풀이 기록이 있는 사람. 확인 대기도 넣고, 취소·거부된 것(IGNORED)은 뺀다. */
 	WEEKLY_ACTIVE_USERS,
 
 	/** 자동 인증 비율: GitHub·복구 풀이 ÷ 전체 풀이. */

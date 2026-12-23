@@ -1,5 +1,6 @@
 package com.duskafka.studybot.study.persistence;
 
+import com.duskafka.studybot.study.SeasonStatus;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
@@ -71,5 +72,8 @@ public interface SeasonRepository extends JpaRepository<Season, Long> {
 	 */
 	@Query(value = "select status = 'CLOSED' from studybot.seasons where id = :seasonId for share", nativeQuery = true)
 	Optional<Boolean> lockSettled(@Param("seasonId") long seasonId);
+
+	/** 마지막 날이 이 기간(양 끝 포함)에 들고 이 상태가 아닌 기수 (S24 기수 완주율). */
+	List<Season> findByEndDayBetweenAndStatusNotOrderById(LocalDate from, LocalDate to, SeasonStatus status);
 
 }

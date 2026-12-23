@@ -80,6 +80,24 @@ class AdminAccessIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("T19·S24: 운영 지표 — 로그인 안 함 401, 일반 사용자 403, 관리자 200")
+	void metrics() {
+		String uri = "/admin/metrics";
+		assertThat(api.getAnonymous(uri)).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(api.get(user, uri)).hasStatus(HttpStatus.FORBIDDEN);
+		assertThat(api.get(admin, uri)).hasStatus(HttpStatus.OK);
+	}
+
+	@Test
+	@DisplayName("T19·S24: 실패한 알림 다시 보내기 — 로그인 안 함 401, 일반 사용자 403, 관리자는 처리기까지 감(없는 알림 404)")
+	void retryNotification() {
+		String uri = "/admin/notifications/" + MISSING_ID + "/retry";
+		assertThat(api.postJsonAnonymous(uri, "{}")).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(api.postJson(user, uri, "{}")).hasStatus(HttpStatus.FORBIDDEN);
+		assertThat(api.postJson(admin, uri, "{}")).hasStatus(HttpStatus.NOT_FOUND);
+	}
+
+	@Test
 	@DisplayName("S15: 관리자 경로는 없는 경로라도 일반 사용자에게 403이다 (경로 단위로 막음)")
 	void unknownAdminPathIsForbiddenForUsers() {
 		assertThat(api.get(user, "/admin/unknown")).hasStatus(HttpStatus.FORBIDDEN);
