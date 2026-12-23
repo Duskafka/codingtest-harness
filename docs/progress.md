@@ -2,6 +2,14 @@
 
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
+## 2026-12-23 S23 후속: PR #123 CodeRabbit 리뷰 반영 (fix PR, 단계 진행 아님)
+- 한 일: 병합 전에 달린 지적 5개 중 4개. 닫히는 날이 끝나면 판정 전이어도 상세의 `status`가 `CLOSED`(저장된 값은 그대로), 수동 인증에서 고른 스터디가 목록에서 빠질 때의 선택, `closing-after-rollback.sql`을 새 버전이 뜬 뒤에 돌리는 순서(`deploy/README.md`, 복구 런북), 테스트의 판정 배치 오류 확인. 남긴 1개(자정 직전 닫기 예약과 풀이가 겹치면 판정하지 않는 멤버 일이 남을 수 있음)는 docs PR에서 결정 018에 한계로 적음. 전체 기록이 16개가 되어 가장 오래된 전체 기록(#99)을 한 줄로 줄임
+- 상태: 빌드 통과(1457개, master 1455개), 프론트 485개(master 482개)·lint·typecheck·build 통과. spec-reviewer '수정 필요'(중간 1, 낮음 3) 모두 반영: 다시 올리는 명령에 앱을 멈추는 줄이 섞여 있던 것, 복원 조건, SQL을 돌릴 때, 하나뿐이라 골라진 스터디가 풀리던 것
+- 사람이 정한 것 (2026-12-23, 지시 "병합했어" 뒤 선택창, 모두 Recommended): "수정 PR 다음 docs PR", 결정 018 "구현대로 확정", 내보낸 멤버에게 "알리지 않음", 내보낸 뒤 이의는 "지금처럼 낼 수 없음"
+- 다음: PR 검토·병합(사람) → #123 스펙 변경 제안 14개와 위 결정을 반영하는 docs PR → 새 세션에서 S24
+- 막힌 것: 없음
+- PR: #124
+
 ## 2026-12-23 S23 멤버 내보내기와 스터디 닫기 (세션 1/1, S23 완료)
 - 한 일: V19(`studies.closing_day`, `memberships.removed`, 기수 상태 `CANCELLED`). `DELETE …/members/{userId}`, `POST`·`DELETE …/closing`, 상세·목록의 `closingDay`, 새 `code` 넷. 판정 배치가 닫히는 날의 진행 지점·기수 `SETTLING`·스터디 `CLOSED`를 한 트랜잭션에서 바꾸고, 예약으로 닫힌 스터디도 72시간 확정까지 돎. 화면 9의 내보내기·닫기·취소와 닫힌 스터디 안내. 결정 제안서 018, 롤백 SQL `deploy/db/closing-before-rollback.sql`·`closing-after-rollback.sql`. 전체 기록이 16개가 되어 가장 오래된 전체 기록(#97 리뷰 반영)을 한 줄로 줄임
 - 상태: 빌드 통과(1455개, master 1378개), 프론트 482개(master 464개)·lint·typecheck·build 통과. 새 테스트는 구현 전 75개 중 73개 실패 확인. 앱을 띄워 Chromium으로 내보내기 → 닫기 → 취소 → 다시 닫기 → 닫힌 뒤까지 눌러 봄. spec-reviewer '수정 필요'(낮음 2, 기록 2) 반영: 롤백한 동안 계정 삭제로 닫힌 스터디가 예약으로 닫힌 것으로 바뀌던 SQL, 복구 런북
@@ -157,12 +165,7 @@
 - PR: #100
 
 ## 2026-12-16 S16 PR #97 스펙 변경 제안 반영 (docs PR, 단계 진행 아님)
-- 한 일: #97 제안 1~3 반영. security.md 9.7 '보안 헤더'와 5.9 '주의할 것'에 카카오 CSP 도메인 셋(`script-src https://t1.kakaocdn.net`, `connect-src https://kapi.kakao.com`, `form-action https://sharer.kakao.com`), 단계 목록 H-06 메모에 SDK 도메인 등록·JavaScript 키(Admin·REST 아님)·카카오에 로그인하지 않은 PC 팝업 확인, infra.md 9.6 비밀 표의 카카오 키 보관 위치를 저장소 변수 → web 이미지 빌드 인자로. 코드·설정과 대조함(`security-headers.conf`, `ci.yml` image 잡). Dependabot #89~#93 정리안은 채팅으로 드림(#89 node 26은 `.nvmrc`·engines와 함께 올려야 해 닫기 권함, #91·#92·#93은 병합 권함. #90은 1.30.8 다이제스트 갱신일 뿐이라 nginx 1.30.9 보안 패치(CVE 6건)는 열린 PR이 없음. 선택지에서 #90을 1.30.9라고 잘못 적었고 채팅에서 바로잡음)
-- 상태: 빌드 확인 안 함 (문서만 바꿈, CI가 돎)
-- 사람이 정한 것 (2026-12-16, 지시 "두개 다 병합했어 이제 뭘 해야해" 뒤 세션 선택지, 모두 Recommended): 순서 "스펙 제안 docs PR 먼저"(S18~ 초안은 새 세션), 스펙 제안 "셋 다 반영", Dependabot "정리안만 받기"
-- 다음: 이 PR 병합(사람), Dependabot 정리(사람) → 새 세션에서 'P1 다음': backlog P2·P3를 S18~ 단계 문서 초안으로 펼치는 docs PR. Node 22 지원 종료(2027-04-30) 전에 node 26으로 `.nvmrc`·engines·web Dockerfile을 함께 올리는 일과 web 이미지의 nginx 1.30.9 올리기를 어디서 할지 정하기
-- 막힌 것: 사람 할 일 H-06(카카오 앱·저장소 변수·공유 확인)
-- PR: #99
+- 요약: PR #97 제안 1~3 반영(security.md 9.7과 5.9의 카카오 CSP 도메인, 단계 목록 H-06 메모, infra.md 9.6의 카카오 키 보관 위치). 문서만. 사람이 정함: 2026-12-16 지시 "두개 다 병합했어 이제 뭘 해야해" 뒤 세션 선택지(모두 Recommended): "스펙 제안 docs PR 먼저", "셋 다 반영", Dependabot "정리안만 받기". 그때 남긴 일: Node 22 지원 종료(2027-04-30) 전에 node 26으로 함께 올리기, web 이미지의 nginx 1.30.9. PR #99
 
 ## 2026-12-16 S16 PR #97 CodeRabbit 리뷰 반영 (같은 세션 이어서, 단계 진행 아님)
 - 요약: 지적 다섯 반영. CI `image` 잡 변경의 근거를 docs PR #98로 단계 문서에 옮김, frontend README의 배포한 이미지·도메인 설명, 테스트가 `frontend/.env.local`의 키를 읽지 않게 `vite.config.ts`에서 비움, 카드를 기다리는 동안 버튼이 꺼지는 테스트. 백엔드 1030개·프론트 368개 통과. 사람이 정함: 지시 "코드래빗의 리뷰가 도착했어 반영해"(2026-12-16). 남은 사람 할 일 H-06. PR #97 (docs PR #98)
