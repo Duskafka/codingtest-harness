@@ -25,6 +25,8 @@
 | `POST /api/invitations/{token}/accept`           | 초대 수락                                | 로그인    | P1   |
 | `DELETE /api/studies/{id}/members/me`            | 탈퇴                                     | 멤버      | P1   |
 | `DELETE /api/studies/{id}/members/{userId}`      | 멤버 내보내기                            | 방장      | P2   |
+| `POST /api/studies/{id}/closing`                 | 스터디 닫기 예약 (오늘까지 하고 닫음)    | 방장      | P2   |
+| `DELETE /api/studies/{id}/closing`               | 스터디 닫기 예약 취소                    | 방장      | P2   |
 | `GET /api/studies/{id}/today`                    | 오늘 현황 (멤버별)                       | 멤버      | P1   |
 | `GET /api/studies/{id}/days/{date}`              | 특정 날 상세                             | 멤버      | P1   |
 | `GET /api/studies/{id}/days/{date}/self-reports?page=&size=` | 그날의 수동 인증 (최근 풀이에서 빠진 것까지 모두) | 멤버 | P2 |
@@ -84,12 +86,14 @@
         - 404 `WEEKLY_SETTLEMENT_NOT_FOUND`: 주간 정산이 아직 없음 (주간 공유 카드)
         - `SOLO_STUDY_NO_APPEALS`: 혼자 쓰기 스터디 (R15) / `APPEAL_DAY_NOT_JUDGED`: 아직 판정하지 않았거나 판정하지 않는 날의 판정 정정 / `APPEAL_DAY_NOT_FAILED`: 실패가 아닌 날의 판정 정정 / `APPEAL_PERIOD_ENDED`: 신청 기한이 지남 / `APPEAL_ALREADY_OPEN`: 같은 대상에 열린 이의가 있음. 반대할 수동 인증이 인정 상태가 아니면 위 `SELF_REPORT_NOT_ACCEPTED` (이의 신청, R11)
         - `APPEAL_CLOSED`: 이미 끝났거나 신청한 지 7일이 지남 / `APPEAL_DAY_CHANGED`: 결정하는 사이 그날의 풀이나 판정이 바뀜(`version` 충돌), 다시 결정하면 됨 (이의 결정, 5.12)
-    - S11의 값과 응답 모양은 S11 PR #29에서 정했어요 (`code` 이름은 에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-26). 디스코드·공유 카드의 값은 S14 PR #37에서 정했어요 (같은 방식, 2026-11-28). 원장의 값은 S20 PR #115에서, 주간 공유 카드의 값은 S21 PR #117에서, 이의의 값은 S22 PR #119에서 정했어요 (같은 방식, 2026-12-22).
+        - `STUDY_CLOSED`: 닫혔거나 닫히는 날이 끝난 스터디 (닫기 예약·취소, 새 초대, 규칙 변경, 내보내기, 수동 인증 제출, 면제권 사용·취소). 닫힌 스터디의 초대 수락은 이 `code` 없이 410이에요 / `STUDY_CLOSING`: 닫기를 예약한 스터디, 취소하면 다시 할 수 있음 (초대 수락, 새 초대, 규칙 변경) / `REMOVED_FROM_STUDY`: 방장이 내보낸 사람 (초대 수락) / `OWNER_CANNOT_BE_REMOVED`: 방장 자신 (내보내기, R14)
+    - S11의 값과 응답 모양은 S11 PR #29에서 정했어요 (`code` 이름은 에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-26). 디스코드·공유 카드의 값은 S14 PR #37에서 정했어요 (같은 방식, 2026-11-28). 원장의 값은 S20 PR #115에서, 주간 공유 카드의 값은 S21 PR #117에서, 이의의 값은 S22 PR #119에서 정했어요 (같은 방식, 2026-12-22). 닫기와 내보내기의 값은 S23 PR #123에서 정했어요 (같은 방식, 2026-12-23).
 - springdoc-openapi로 명세를 자동 생성하고, 이 명세로 프론트의 API 클라이언트를 만들어요 (7장). 사람이 정함, 2026-12-01 S16 PR #44 스펙 변경 제안 2:
     - 명세는 `frontend/openapi.json`으로 커밋해요. `OpenApiIntegrationTest`가 지금 명세와 비교해서 다르면 빌드가 실패해요. API를 바꾼 PR은 이 파일도 갱신해요 (`./gradlew test --tests 'com.duskafka.studybot.OpenApiIntegrationTest' -PupdateOpenApi=true`).
     - 요청·응답 record의 구성 요소는 jspecify `@Nullable`이 없으면 required, `@Nullable`만 있으면 null을 허용하는 선택 항목으로 명세에 적혀요 (`common.openapi`). 응답에서 null이 될 수 있는 값은 `@Nullable`을 붙여야 프론트 타입이 맞아요.
 - 목록 API는 전부 페이지네이션해요 (Supabase egress 보호, 9.4).
 - **내 스터디 목록 (`GET /api/studies`):** 한 줄마다 요청한 사람의 오늘 멤버 일 `today: {studyDay, status, exemptReason, result, solvedCount, dailyGoal, endsAt}`가 있어요. 값의 뜻은 현황(`/today`)의 같은 이름과 같아요 (`status`·`exemptReason`·`result`·`solvedCount`는 `members[]`, `studyDay`·`dailyGoal`·`endsAt`은 최상위). 화면 2(내 스터디)의 '오늘 내 상태'가 카드마다 `/today`를 부르지 않게 해요 (egress, 9.4). 사람이 정함, 2026-12-01 S16 PR #44 스펙 변경 제안 1. `exemptReason`은 면제일 때 까닭(`REST_DAY`·`TICKET`)이고 아니면 `null`이에요. 화면 2가 면제를 '쉬는 날'과 '면제권 사용'으로 나눠 보여 줘요 (사람이 정함, 2026-12-01 S16 후속 PR #46 스펙 변경 제안 1). 한 줄의 `timezone`은 스터디 시간대이고, 스터디 상세의 `timezone`과 같은 IANA 이름이에요. 화면 2가 마감을 '마감 표기'(product.md 2.6)대로 `24:00`처럼 보일 때 써요 (사람이 정함, 2026-12-12 S16 후속 PR #82 스펙 변경 제안 1).
+    - `closingDay` (P2): 닫히는 날이에요. 방장이 닫기를 예약하지 않았으면 `null`이에요 (R14). `today.studyDay`가 이날보다 뒤면 닫힌 스터디예요. 닫힌 스터디도 목록에 있어요 (PR #123 스펙 변경 제안 11, 사람이 스펙 반영을 정함 2026-12-23).
 - **내 풀이 (`GET /api/me/solves`):** `status`는 선택이고, 풀이 기록 상태(`CONFIRMED`·`PENDING_IDENTIFICATION`·`IGNORED`) 하나로 걸러요. 모르는 값은 400이에요. `from`·`to`·페이지와 함께 쓸 수 있어요. 화면 7번은 확인 대기만 모아 볼 때 `status=PENDING_IDENTIFICATION`을 써요 (사람이 정함, 2026-11-26 S10 PR #26).
     - 출처가 `SELF_REPORT`인 줄에는 수동 인증 `selfReport: {id, studyId, studyDay, status}`가 있고, 아니면 `null`이에요. 화면 7이 목록에서 수동 인증을 철회할 때(`DELETE /api/studies/{id}/self-reports/{rid}`에 `studyId`와 `id`를 넣어) 써요. `status`는 수동 인증 상태(`ACCEPTED`·`WITHDRAWN` 등, 3.4)예요 (사람이 정함, 2026-12-12 S16 PR #80 스펙 변경 제안 2).
 - **설치된 레포 목록 (`GET /api/me/github/repositories`):** 앞의 1,000개까지 보여 줘요. `page`는 0부터예요. `(page + 1) × size`가 1,000을 넘는 페이지는 400이에요. 사람이 정함, 2026-12-08 S16 PR #65 스펙 변경 제안 2.
@@ -120,6 +124,13 @@
     - 최상위 `fineAmount`: 실패 한 번의 금액(원)이에요. `NONE`이면 `null`이에요.
     - `members[]`의 `failCount`: 그날이 속한 기수에 실패로 판정된 날 수(지금까지)예요. `fineTotal`은 `failCount × fineAmount`예요. 보증금 환급 방식도 같은 계산이고 보증금에서 깎일 금액이에요. 벌금 방식이 `NONE`이거나 그날이 기수 밖이면 둘 다 `null`이에요.
 - **스터디 상세 (`GET /api/studies/{id}`):** `firstStudyDay`는 스터디를 만든 시각이 속한 스터디 일이에요. 그날 상세(`/days/{date}`)는 이날 전을 400으로 막아서, 화면은 이날에 전날 링크를 두지 않아요. 기수 시작일과 다를 수 있으니 하한은 기수 시작일이 아니라 이 값이에요 (사람이 정함, 2026-12-12 S16 PR #80 스펙 변경 제안 3).
+    - `closingDay` (P2): 닫히는 날이에요. 방장이 닫기를 예약하지 않았으면 `null`이에요. 닫히는 날이 끝나면 아직 판정 전이어도 서버는 닫힌 스터디로 다뤄요 (R14) (PR #123 스펙 변경 제안 11, 사람이 스펙 반영을 정함 2026-12-23).
+    - `status` (P2): 닫히는 날이 끝나면 아직 판정 전이라 저장된 상태가 `ACTIVE`여도 `CLOSED`예요. 그때부터 서버가 취소·초대·내보내기를 거절하기 때문이에요. 기수의 `status`는 판정 배치가 바꿔서 그때도 잠시 `ACTIVE`일 수 있어요 (5.13) (동작은 에이전트가 PR #124에서 정했고, 사람이 스펙 반영을 정함 2026-12-23 S23 세션 "둘 다 적기").
+    - 닫기를 예약한 스터디의 규칙과 기수 (P2): `upcomingRules[]`는 예정된 변경이 있어도 `[]`예요. 예약을 취소하면 다시 나와요. 닫히는 날이 지나면 `rule`과 `season`은 닫히는 날의 값이에요 (동작은 에이전트가 PR #123에서 정했고, 사람이 스펙 반영을 정함 2026-12-23 S23 세션 "둘 다 적기").
+- **멤버 내보내기와 스터디 닫기 (S23):** S23 PR #123에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함 2026-12-23, PR #123 스펙 변경 제안 11). 모두 방장만이에요. 멤버가 아니면 404, 방장이 아닌 멤버는 403이에요. 규칙은 R14예요.
+    - 내보내기 `DELETE …/members/{userId}`: 204예요. 지금 멤버가 아닌 사람이면 404, 방장 자신이면 409 `OWNER_CANNOT_BE_REMOVED`, 닫힌 스터디면 409 `STUDY_CLOSED`예요.
+    - 닫기 예약 `POST …/closing`: 본문 없이 보내고, 200과 바뀐 스터디 상세예요. 닫히는 날은 서버가 정해요(지금 시각이 속한 스터디 일). 이미 예약했으면 닫히는 날은 그대로예요. 닫혔거나 닫히는 날이 끝났으면 409 `STUDY_CLOSED`예요.
+    - 예약 취소 `DELETE …/closing`: 200과 스터디 상세예요. 예약이 없어도 성공이에요. 닫혔거나 닫히는 날이 끝났으면 409 `STUDY_CLOSED`예요.
 - **규칙 변경과 규칙 버전 (`PUT /api/studies/{id}/rules`, 스터디 상세, 초대 미리보기):** S05(PR #21)에서 정한 응답 모양 가운데 프론트가 꼭 알아야 하는 규칙 버전 부분이에요. 나머지 응답 모양은 머리말대로 단계 PR의 판단 기록에 있어요.
     - 본문은 그 값을 채울 때 출발한 규칙 버전의 ID(`basedOnRuleId`, 필수)와 규칙 열한 항목 전체(R1 표)예요. 바꿀 항목만 보내지 않아요. 빠지거나 범위 밖이면 400이에요.
     - '공유 카드 벌금 금액 표시'(R1)는 `showFineAmount`(참이면 켬)예요. 규칙을 바꿀 때는 다른 항목처럼 필수예요 (사람이 정함 2026-12-22 S21 세션 "필수로 두고 둘 다 고침"). 스터디를 만들 때(`POST /api/studies`)는 선택이고, 빠지면 끔이에요. 스터디 상세와 초대 미리보기의 규칙에도 있어요. 초대 미리보기에 두는 까닭은 가입하려는 사람이 자기 금액이 단톡방에 나갈 수 있는지 미리 알게 하려는 거예요 (사람이 정함 2026-12-22 S21 세션 "보여 주기", PR #117 스펙 변경 제안 1).
@@ -127,7 +138,7 @@
     - 1기 시작 전에 하루 기준 시각을 앞당겨 1기 첫날이 이미 시작된 것이 되면 409예요 (R2).
     - 1기 시작 전 변경은 바꾼 항목 모두 1기 시작일부터예요(R2). 1기 시작일 버전을 새 ID의 버전으로 바꿔 응답의 `rule`로 돌려주고 `upcomingRules[]`는 비어요 (사람이 정함, 2026-12-13 S16 PR #85 스펙 변경 제안 3).
     - 권한을 먼저 봐요. 기준 버전 ID가 틀려도 멤버는 403, 멤버가 아니면 404예요.
-    - 응답은 스터디 상세예요. 스터디 상세의 `rule`(현재 규칙)과 `upcomingRules[]`(예정된 변경, 적용 시작일 순서, 없으면 `[]`)에는 버전 `id`가 있어요.
+    - 응답은 스터디 상세예요. 스터디 상세의 `rule`(현재 규칙)과 `upcomingRules[]`(예정된 변경, 적용 시작일 순서, 없거나 닫기를 예약했으면 `[]`)에는 버전 `id`가 있어요.
     - 초대 미리보기의 `upcomingRules[]`에는 적용 시작일과 규칙 요약만 있어요 (버전 ID·알림 시각 없음).
 - **웹 푸시 구독 (`/api/push/vapid-public-key`, `/api/me/push-subscriptions`, 5.8, S13):** S13 PR #35에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-28). 내 구독 목록은 `GET /api/me`의 '알림 구독 상태' 대신이에요 (사람이 정함, 2026-11-28 S13).
     - 공개키: 200과 `{publicKey}`예요. 압축하지 않은 P-256 공개키(65바이트)의 base64url이라 브라우저 `pushManager.subscribe`의 `applicationServerKey`에 그대로 넣어요. 로그인 없이 읽어요.
@@ -259,3 +270,4 @@ sequenceDiagram
 | 이의 결정                        | –      | –                          | ✓   | 본인 관련 건(방장이 낸 반대 포함, 2026-12-18)도 방장 (그 건은 모든 멤버가 봄, OD-12) |
 | 납부·보증금·환급 기록            | –      | –                          | ✓   |                   |
 | 멤버 내보내기, 방장 위임         | –      | –                          | ✓   |                   |
+| 스터디 닫기 예약·취소 (P2)       | –      | –                          | ✓   |                   |

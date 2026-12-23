@@ -31,13 +31,15 @@ assignStudyDay(plan, md, receivedAt):              -- 잠근 뒤: md는 잠근 �
 recordSolve(user, problem, receivedAt, source):    -- push·누락 복구. 수동 인증은 이 길을 쓰지 않고 그 스터디의 고른 날에만 센다 (R7)
     solve = insert solve_records(...) on conflict do nothing
     if solve was duplicate: return
-    plans = [planStudyDay(study, user, receivedAt) for study in activeStudiesAt(user, receivedAt)]   -- 인정 시각에 멤버였던(joined_at <= t, left_at이 없거나 t < left_at) 활성 스터디. 받은 뒤 닫힌 스터디는 빠짐 (R4·R14, 5.5 '배정 대상')
-    rows = 모든 plan의 (후보 전날, N) 행, (스터디 일, 스터디 ID) 순서로 정렬               -- 결정 제안서 007
+    plans = [planStudyDay(study, user, receivedAt) for study in activeStudiesAt(user, receivedAt)]   -- 인정 시각에 멤버였던(joined_at <= t, left_at이 없거나 t < left_at) 활성 스터디와 방장의 예약으로 닫힌 스터디. 계정 삭제로 닫힌 스터디는 빠짐 (R4·R14, 5.5 '배정 대상')
+    rows = 모든 plan의 (후보 전날, N) 행, (스터디 일, 스터디 ID) 순서로 정렬               -- 결정 제안서 007. 닫히는 날 뒤의 N 행은 뺌 (P2)
     for row in rows:                               -- 한 트랜잭션(풀이들의 인정 시각이 같음), 전날로 배정해도 N 행을 잠금
         locked[row] = lockMemberDay(row.study, user, row.day)   -- INSERT ON CONFLICT DO NOTHING + SELECT FOR UPDATE
     for plan in plans:
         md = plan.candidate ? locked[(plan.study, plan.candidate)] : none
         day = assignStudyDay(plan, md, receivedAt)
+        if plan.study.closingDay is not null and day > plan.study.closingDay:
+            continue                               -- P2 닫히는 날 뒤의 풀이는 이 스터디에서 세지 않음 (R4 '닫힌 스터디')
         target = locked[(plan.study, day)]
         correcting = target.judgedAt > receivedAt  -- P2 늦게 처리된 풀이: 배정한 날이 받은 뒤 판정됨 (R4). 판정하지 않는 날은 거짓이라 확정 기수여도 셈
         if correcting
@@ -90,12 +92,14 @@ processPush(inbox):
 
 ```
 every 5 minutes with ShedLock:
-  for study in activeStudies:
+  for study in studiesToJudge:                       -- ACTIVE와, P2 예약으로 닫혔고 SETTLING 기수가 남은 스터디 (5.10 처리 순서 5)
     startSeasons(study)       -- 예정이면서 시작일이 된 기수는 ACTIVE, 마지막 기수 행이 시작했으면 다음 기수 행(SCHEDULED)을 만듦 (5.13)
                               -- 마지막 행의 시작일이 오늘보다 뒤가 될 때까지 되풀이. 길이는 그 시작일의 규칙, 끝 날짜는 StudyCalendar.seasonEndDay
+                              -- 정산 중이 된 뒤 72시간이 지난 기수는 CLOSED (R13)
+                              -- P2 닫기를 예약했으면 다음 기수 행을 만들지 않고, 예약으로 닫혔으면 정산 확정만 함 (R14)
                               -- 스터디 행 잠금, 판정과 따로 짧은 트랜잭션 (결정 제안서 006)
-    day = study.lastJudgedDay + 1
-    while cal.judgeAt(day) <= now:                   -- 기준 시각 + 유예 + 10분
+    day = study.lastJudgedDay + 1                    -- 아직 판정한 날이 없으면 1기 시작일. P2 그 전에 닫기를 예약했으면 닫히는 날
+    while study.status == ACTIVE and cal.judgeAt(day) <= now:   -- 기준 시각 + 유예 + 10분
         for member in judgeTargets(study, day):
             transaction:
                 md = lockMemberDay(study, member, day)
@@ -112,6 +116,8 @@ every 5 minutes with ShedLock:
         if any member failed: stop this study         -- 다음 실행이 그날부터 (5.10 처리 순서 3)
         transaction:                                  -- 하루치가 모두 끝난 뒤 (study.markJudged)
             if not advance(study.lastJudgedDay = day): stop   -- 이미 그날 뒤면(두 실행이 겹침) 발행하지 않음
+            if day가 진행 기수의 마지막 날: season.status = SETTLING      -- R13
+            if day == study.closingDay: study.status = CLOSED           -- P2 닫기 예약 (R14, 결정 제안서 018)
             publish StudyDayJudged(study, day)        -- 결과 알림은 같은 트랜잭션 (결정 제안서 010)
         -- 이 트랜잭션이 실패하면(결과 알림 행 넣기 실패 포함) 진행 지점도 그대로예요.
         -- 오류로 세고 이 스터디만 멈춰요. 다른 스터디는 계속 판정하고, 다음 실행이 그날부터 다시 해요.
@@ -183,6 +189,7 @@ every 5 seconds:                                      -- 발송
 ```
 useExemption(study, user, day):
     require day == cal.studyDayOf(now) and not restDay(day)   -- 그날에만 (OD-09). 오늘이면 기준 시각 전이다
+    require study.closingDay is null or day <= study.closingDay   -- P2 닫힌 스터디면 409. 취소도 같다 (R8)
     transaction:
         lock memberships(study, user)                  -- 이 사용자의 면제권 계산을 한 줄로 세움
         md = lockMemberDay(study, user, day)
