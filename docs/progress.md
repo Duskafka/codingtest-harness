@@ -2,6 +2,14 @@
 
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
+## 2026-12-23 S23 멤버 내보내기와 스터디 닫기 (세션 1/1, S23 완료)
+- 한 일: V19(`studies.closing_day`, `memberships.removed`, 기수 상태 `CANCELLED`). `DELETE …/members/{userId}`, `POST`·`DELETE …/closing`, 상세·목록의 `closingDay`, 새 `code` 넷. 판정 배치가 닫히는 날의 진행 지점·기수 `SETTLING`·스터디 `CLOSED`를 한 트랜잭션에서 바꾸고, 예약으로 닫힌 스터디도 72시간 확정까지 돎. 화면 9의 내보내기·닫기·취소와 닫힌 스터디 안내. 결정 제안서 018, 롤백 SQL `deploy/db/closing-before-rollback.sql`·`closing-after-rollback.sql`. 전체 기록이 16개가 되어 가장 오래된 전체 기록(#97 리뷰 반영)을 한 줄로 줄임
+- 상태: 빌드 통과(1455개, master 1378개), 프론트 482개(master 464개)·lint·typecheck·build 통과. 새 테스트는 구현 전 75개 중 73개 실패 확인. 앱을 띄워 Chromium으로 내보내기 → 닫기 → 취소 → 다시 닫기 → 닫힌 뒤까지 눌러 봄. spec-reviewer '수정 필요'(낮음 2, 기록 2) 반영: 롤백한 동안 계정 삭제로 닫힌 스터디가 예약으로 닫힌 것으로 바뀌던 SQL, 복구 런북
+- 사람이 정한 것 (2026-12-23, 지시 "S23 시작해" 뒤 세션 선택창, 모두 Recommended): 기수 행 "끝 날짜 고침 + 취소 상태", 늦은 풀이 "예약으로 닫힌 스터디는 셈", "그날이 끝날 때까지 취소 가능", 예약 중 초대 "거절", 닫힌 뒤 "조회·이의·원장 기록 유지", 주간 정산 "마지막 주까지 만듦"(PR #118 열린 질문 1의 답), 닫기 알림 "화면 안내만", 브랜치 `feat/S23-member-removal-study-close`와 PR. 계획 승인 같은 날
+- 다음: PR 검토·병합과 결정 018 확정(사람) → 스펙 변경 제안 docs PR → 새 세션에서 S24
+- 막힌 것: 없음
+- PR: #123
+
 ## 2026-12-23 S22 후속 PR #121 스펙 변경 제안 1~5 반영 (docs PR, 단계 진행 아님)
 - 한 일: #121 스펙 변경 제안 1~5 반영. api.md 4.4(새 조회 `GET /api/studies/{id}/days/{date}/self-reports`, `recentSolves[]`는 50개까지)와 4.5 권한 표, product.md 2.6 화면 6과 `/studies/{id}/days/{날짜}`의 '수동 인증 모두 보기', processes/5.06 '만들 것'. 제안 밖으로 `processes/README.md`의 5.6 줄. 전체 기록이 16개가 되어 가장 오래된 전체 기록(#97)을 한 줄로 줄임
 - 상태: 문서만 바꿈(빌드 확인 안 함, CI가 돎). 새 문장은 master의 코드(`StudyDayController`, `DaySelfReportService`, `StudyDayStatusService`, `StudyDayPage`)와 대조함. spec-reviewer '수정 필요'(낮음 3) 모두 반영: 혼자 쓰기 문장의 근거(R15), 절차 색인의 5.6 줄, 더한 `P2` 표시를 PR에 적기. CodeRabbit 2개도 반영: 페이지를 넘기는 사이 한 줄이 겹치거나 빠질 수 있음(api.md 4.4), #97 요약의 CSP 주소 이름
@@ -157,12 +165,7 @@
 - PR: #99
 
 ## 2026-12-16 S16 PR #97 CodeRabbit 리뷰 반영 (같은 세션 이어서, 단계 진행 아님)
-- 한 일: 지적 다섯을 반영. CI `image` 잡 변경의 근거가 단계 문서에 없음(workflow.md 4장 'CI 워크플로는 단계 문서가 정한 경우에만') → docs PR #98(S16 만들 것 8에 카카오 키 빌드 인자, H-06 행에 저장소 변수 등록)을 따로 열고 #97은 그 뒤 병합. frontend README: 변수를 등록해도 배포한 이미지는 그대로(다음 master 이미지부터), 개발용 앱의 SDK 도메인(화면 주소)과 웹 도메인(카드 링크의 https 주소)을 나눔. 테스트가 개발자의 `frontend/.env.local` 키를 읽어 '공유 문구 복사' 오류 테스트가 미리 받은 카드의 같은 문구로 통과하던 것 → `vite.config.ts` `test.env`로 키를 비움. SDK가 준비되고 카드만 기다릴 때 버튼이 꺼지는 테스트
-- 상태: 빌드 통과(백엔드 1030개). 프론트 368개(새 2개: 키 테스트는 `.env.local`이 있을 때 고치기 전 실패, 카드 대기 테스트는 조건을 바꾸면 실패 확인)·lint·typecheck 통과
-- 사람이 정한 것: 지시 "코드래빗의 리뷰가 도착했어 반영해"(2026-12-16). docs PR은 같은 날 사람이 고른 "저장소 변수"(선택지 설명에 'CI image 잡이 빌드 인자로 넘겨요 … CI 워크플로가 바뀌어요')를 단계 문서에 옮김
-- 다음: #98 병합 → #97 병합(사람) → 스펙 변경 제안(#97 본문)을 받아들이면 docs PR → backlog P2·P3를 S18~ 단계 문서 초안으로 펼치는 docs PR
-- 막힌 것: 사람 할 일 H-06(앞 기록과 같음)
-- PR: #97 (docs PR #98)
+- 요약: 지적 다섯 반영. CI `image` 잡 변경의 근거를 docs PR #98로 단계 문서에 옮김, frontend README의 배포한 이미지·도메인 설명, 테스트가 `frontend/.env.local`의 키를 읽지 않게 `vite.config.ts`에서 비움, 카드를 기다리는 동안 버튼이 꺼지는 테스트. 백엔드 1030개·프론트 368개 통과. 사람이 정함: 지시 "코드래빗의 리뷰가 도착했어 반영해"(2026-12-16). 남은 사람 할 일 H-06. PR #97 (docs PR #98)
 
 ## 2026-12-16 S16 마지막 묶음: 카카오톡 공유 (세션 7, S16 완료)
 - 요약: 화면 6 방장 공유 칸에 '카카오톡으로 공유'(`src/share/kakao.ts`, SDK 2.8.5와 SRI, 텍스트 템플릿), 받은 지 2분 넘은 카드는 보내지 않음, 키 `VITE_KAKAO_JAVASCRIPT_KEY`가 없으면 복사만, CSP에 `https://kapi.kakao.com`(`connect-src`)과 `https://sharer.kakao.com`(`form-action`)을 더함, S16 '완료'. 프론트 366개 통과. 사람이 정함: 2026-12-16 지시 "S16 마지막 묶음을 시작해" 뒤 세션 선택지(모두 Recommended): 키 넣기 "저장소 변수", 메시지 "텍스트 템플릿", 브랜치 "feat/S16-kakao-share". 남은 사람 할 일 H-06. PR #97
