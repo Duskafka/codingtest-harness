@@ -1125,4 +1125,171 @@ describe('스터디 설정 (화면 9)', () => {
       expect(within(members).queryByRole('button', { name: '방장 넘기기' })).toBeNull();
     });
   });
+
+  describe('멤버 내보내기 (DELETE /api/studies/{id}/members/{userId}, R14)', () => {
+    const REMOVE = '/api/studies/1/members/8';
+    const noContent = () => new Response(null, { status: 204 });
+
+    async function membersSection() {
+      const members = await screen.findByRole('region', { name: '멤버와 방장 넘기기' });
+      await within(members).findByRole('button', { name: 'octo-friend 내보내기' });
+      return members;
+    }
+
+    it('S23: 다시 가입할 수 없다고 한 번 더 물은 뒤 내보내고, 명단과 넘길 사람에서 뺀다', async () => {
+      let removed = false;
+      const fake = installFakeApi(
+        settingsApi(activeStudy, {
+          [`DELETE ${REMOVE}`]: () => {
+            removed = true;
+            return noContent();
+          },
+          'GET /api/studies/1/today': () =>
+            json({ ...today, members: today.members.map((member) => (removed && member.userId === 8 ? { ...member, active: false } : member)) }),
+        }),
+      );
+      renderRoute(SETTINGS);
+      const members = await membersSection();
+
+      fireEvent.click(within(members).getByRole('button', { name: 'octo-friend 내보내기' }));
+      expect(within(members).getByText(/정말 octo-friend 님을 내보낼까요\? 이 스터디에 다시 가입할 수 없어요/)).toBeTruthy();
+      expect(requestsOf(fake.requests, 'DELETE', REMOVE)).toHaveLength(0);
+      fireEvent.click(within(members).getByRole('button', { name: '내보내기' }));
+
+      expect(await within(members).findByText('octo-friend 님을 내보냈어요.')).toBeTruthy();
+      expect(requestsOf(fake.requests, 'DELETE', REMOVE)).toHaveLength(1);
+      expect(within(members).queryByRole('button', { name: 'octo-friend 내보내기' })).toBeNull();
+      expect(within(within(members).getByLabelText('새 방장')).queryByText('octo-friend')).toBeNull();
+      expect(within(members).getByRole('button', { name: 'octo-two 내보내기' })).toBeTruthy();
+    });
+
+    it('S23: 방장 자신에게는 내보내기가 없고, 그대로 두면 요청하지 않는다', async () => {
+      const fake = installFakeApi(settingsApi(activeStudy));
+      renderRoute(SETTINGS);
+      const members = await membersSection();
+
+      expect(within(members).queryByRole('button', { name: `${me.githubLogin} 내보내기` })).toBeNull();
+      fireEvent.click(within(members).getByRole('button', { name: 'octo-friend 내보내기' }));
+      fireEvent.click(within(members).getByRole('button', { name: '그대로 두기' }));
+
+      expect(within(members).getByRole('button', { name: 'octo-friend 내보내기' })).toBeTruthy();
+      expect(requestsOf(fake.requests, 'DELETE', REMOVE)).toHaveLength(0);
+    });
+
+    it('S23: 이미 나간 사람이면(404) 서버 안내를 보여 주고 명단에서 뺀다', async () => {
+      let asked = false;
+      installFakeApi(
+        settingsApi(activeStudy, {
+          [`DELETE ${REMOVE}`]: () => {
+            asked = true;
+            return problem(404, '이 스터디의 멤버가 아니에요.');
+          },
+          'GET /api/studies/1/today': () =>
+            json({ ...today, members: today.members.filter((member) => !asked || member.userId !== 8) }),
+        }),
+      );
+      renderRoute(SETTINGS);
+      const members = await membersSection();
+
+      fireEvent.click(within(members).getByRole('button', { name: 'octo-friend 내보내기' }));
+      fireEvent.click(within(members).getByRole('button', { name: '내보내기' }));
+
+      expect(await within(members).findByText('이 스터디의 멤버가 아니에요.')).toBeTruthy();
+      expect(within(members).queryByRole('button', { name: 'octo-friend 내보내기' })).toBeNull();
+    });
+  });
+
+  describe('스터디 닫기 (POST·DELETE /api/studies/{id}/closing, R14)', () => {
+    const CLOSING = '/api/studies/1/closing';
+    const closingStudy = { ...activeStudy, closingDay: '2026-12-12', season: { ...activeStudy.season, endDay: '2026-12-12' } } satisfies Detail;
+    const closedStudy = { ...closingStudy, status: 'CLOSED', season: { ...closingStudy.season, status: 'SETTLING' } } satisfies Detail;
+
+    it('S23: 한 번 더 물은 뒤 닫기를 예약하고, 규칙·초대 칸을 숨기고 닫히는 날과 취소를 보여 준다', async () => {
+      let detail: Detail = activeStudy;
+      const fake = installFakeApi(
+        settingsApi(() => json(detail), {
+          [`POST ${CLOSING}`]: () => {
+            detail = closingStudy;
+            return json(detail);
+          },
+          [`DELETE ${CLOSING}`]: () => {
+            detail = activeStudy;
+            return json(detail);
+          },
+        }),
+      );
+      renderRoute(SETTINGS);
+
+      const closing = await screen.findByRole('region', { name: '스터디 닫기' });
+      fireEvent.click(within(closing).getByRole('button', { name: '스터디 닫기' }));
+      expect(within(closing).getByText(/정말 닫을까요\?/)).toBeTruthy();
+      expect(requestsOf(fake.requests, 'POST', CLOSING)).toHaveLength(0);
+      fireEvent.click(within(closing).getByRole('button', { name: '오늘까지 하고 닫기' }));
+
+      expect(await screen.findByText(/12월 12일까지 하고 닫히는 스터디예요/)).toBeTruthy();
+      expect(screen.queryByRole('region', { name: '규칙' })).toBeNull();
+      expect(screen.queryByRole('region', { name: '초대 링크' })).toBeNull();
+      expect(screen.getByRole('region', { name: '멤버와 방장 넘기기' })).toBeTruthy();
+
+      fireEvent.click(within(closing).getByRole('button', { name: '닫기 취소' }));
+
+      expect(await within(closing).findByText('닫기를 취소했어요.')).toBeTruthy();
+      expect(screen.getByRole('region', { name: '규칙' })).toBeTruthy();
+      expect(screen.getByRole('region', { name: '초대 링크' })).toBeTruthy();
+      expect(screen.queryByText(/까지 하고 닫히는 스터디예요/)).toBeNull();
+    });
+
+    it('S23: 그대로 두면 요청하지 않는다', async () => {
+      const fake = installFakeApi(settingsApi(activeStudy));
+      renderRoute(SETTINGS);
+
+      const closing = await screen.findByRole('region', { name: '스터디 닫기' });
+      fireEvent.click(within(closing).getByRole('button', { name: '스터디 닫기' }));
+      fireEvent.click(within(closing).getByRole('button', { name: '그대로 두기' }));
+
+      expect(within(closing).getByRole('button', { name: '스터디 닫기' })).toBeTruthy();
+      expect(requestsOf(fake.requests, 'POST', CLOSING)).toHaveLength(0);
+    });
+
+    it('S23: 취소하려는데 그날이 이미 끝났으면(409 STUDY_CLOSED) 서버 안내를 보여 주고 상세를 다시 받아 닫힌 화면이 된다', async () => {
+      let detail: Detail = closingStudy;
+      installFakeApi(
+        settingsApi(() => json(detail), {
+          [`DELETE ${CLOSING}`]: () => {
+            detail = closedStudy;
+            return problem(409, '닫힌 스터디라 할 수 없어요.', 'STUDY_CLOSED');
+          },
+        }),
+      );
+      renderRoute(SETTINGS);
+
+      const closing = await screen.findByRole('region', { name: '스터디 닫기' });
+      fireEvent.click(within(closing).getByRole('button', { name: '닫기 취소' }));
+
+      expect(await within(closing).findByText('닫힌 스터디라 할 수 없어요.')).toBeTruthy();
+      expect(await screen.findByText(/닫힌 스터디예요. 12월 12일까지의 풀이만 세요/)).toBeTruthy();
+      expect(within(closing).queryByRole('button', { name: '닫기 취소' })).toBeNull();
+    });
+
+    it('S23: 닫힌 스터디는 규칙·초대·내보내기가 없고, 방장은 넘길 수 있다', async () => {
+      installFakeApi(settingsApi(closedStudy));
+      renderRoute(SETTINGS);
+
+      const members = await screen.findByRole('region', { name: '멤버와 방장 넘기기' });
+      expect(await within(members).findByRole('button', { name: '방장 넘기기' })).toBeTruthy();
+      expect(within(members).queryByRole('button', { name: /내보내기/ })).toBeNull();
+      expect(screen.queryByRole('region', { name: '규칙' })).toBeNull();
+      expect(screen.queryByRole('region', { name: '초대 링크' })).toBeNull();
+      expect(within(screen.getByRole('region', { name: '스터디 닫기' })).queryByRole('button')).toBeNull();
+    });
+
+    it('S23 (R15): 혼자 쓰기 스터디도 닫을 수 있고 내보내기는 없다', async () => {
+      installFakeApi(settingsApi({ ...activeStudy, mode: 'SOLO' }));
+      renderRoute(SETTINGS);
+
+      const closing = await screen.findByRole('region', { name: '스터디 닫기' });
+      expect(within(closing).getByRole('button', { name: '스터디 닫기' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /내보내기/ })).toBeNull();
+    });
+  });
 });

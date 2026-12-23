@@ -10,6 +10,7 @@ import com.duskafka.studybot.study.MemberStudy;
 import com.duskafka.studybot.study.MemberStudy.SeasonPeriod;
 import com.duskafka.studybot.study.MemberStudyRules;
 import com.duskafka.studybot.study.StudyAccess;
+import com.duskafka.studybot.study.StudyClosingErrors;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -69,6 +70,7 @@ public class ExemptionService {
 	 * <ul>
 	 * <li>멤버가 아니면 404 (T19).</li>
 	 * <li>오늘이 아니면, 쉬는 날이면, 판정하지 않는 날(가입한 날, 기수 밖)이면 400.</li>
+	 * <li>닫힌 스터디면 409 {@value StudyClosingErrors#STUDY_CLOSED} (S23).</li>
 	 * <li>그날 목표를 이미 채웠으면 409 {@value #GOAL_MET_CODE}, 이번 기수 한도를 다 썼으면 409 {@value #LIMIT_REACHED_CODE}.</li>
 	 * </ul>
 	 */
@@ -79,6 +81,7 @@ public class ExemptionService {
 		MemberStudyRules rules = rulesOf(studyId, userId);
 		MemberStudy study = rules.study();
 		requireToday(study, studyDay, now);
+		requireNotOver(study, studyDay);
 		if (study.isRestDay(studyDay)) {
 			throw new BadRequestException(REST_DAY_DETAIL);
 		}
@@ -107,7 +110,7 @@ public class ExemptionService {
 
 	/**
 	 * 오늘 쓴 면제권을 취소한다 (R8 '기준 시각 전까지 취소'). 쓰지 않았으면 바꾸는 것 없이 지금 상태를 돌려준다. 내 멤버 일만 고친다 (T19).
-	 * 멤버가 아니면 404, 오늘이 아니면 400.
+	 * 멤버가 아니면 404, 오늘이 아니면 400, 닫힌 스터디면 409.
 	 */
 	@Transactional
 	public ExemptionResult cancel(long studyId, long userId, LocalDate studyDay) {
@@ -116,6 +119,7 @@ public class ExemptionService {
 		MemberStudyRules rules = rulesOf(studyId, userId);
 		MemberStudy study = rules.study();
 		requireToday(study, studyDay, now);
+		requireNotOver(study, studyDay);
 		LockedMemberDay row = this.memberDays.lock(studyId, userId, studyDay).orElse(null);
 		if (row != null && row.getExemptionUsed()) {
 			if (row.getJudged()) {
@@ -137,6 +141,13 @@ public class ExemptionService {
 	private static void requireToday(MemberStudy study, LocalDate studyDay, Instant now) {
 		if (!studyDay.equals(study.studyDayOf(now))) {
 			throw new BadRequestException(NOT_TODAY_DETAIL);
+		}
+	}
+
+	/** 스터디가 닫히는 날 뒤가 아닌지 (사람이 정함 2026-12-23 S23 세션 "규칙 변경·초대·수동 인증·면제권·내보내기는 409"). */
+	private static void requireNotOver(MemberStudy study, LocalDate studyDay) {
+		if (study.isOverOn(studyDay)) {
+			throw StudyClosingErrors.closed();
 		}
 	}
 

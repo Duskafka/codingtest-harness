@@ -6,6 +6,7 @@ import { useMe } from '../auth/useMe';
 import { ErrorNotice, Loading, STALE_DETAIL, StaleNotice } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
 import { InviteLink } from '../studies/InviteLink';
+import { ClosingNotice, closingPhase } from '../studies/closing';
 import {
   discordChannelQueryKey,
   parseStudyId,
@@ -44,7 +45,7 @@ interface Notice {
 
 /**
  * 스터디 설정 (화면 9, `/studies/{id}/settings`): 이름, 규칙(다음 스터디 일부터·다음 기수부터 적용 안내), 초대 링크, 디스코드 웹훅,
- * 멤버와 방장 위임. 방장만 바꿀 수 있다. 칸마다 따로 불러오고 저장해 한 칸의 실패가 다른 칸을 막지 않는다.
+ * 멤버와 방장 위임·내보내기, 스터디 닫기(S23). 방장만 바꿀 수 있다. 칸마다 따로 불러오고 저장해 한 칸의 실패가 다른 칸을 막지 않는다.
  * 디스코드 꺼짐 알림(DISCORD_DISABLED)이 이 경로를 연다 (product.md 2.6 화면 경로).
  */
 export function StudySettingsPage() {
@@ -115,11 +116,21 @@ function StudySettings() {
 
 function OwnerSettings({ study, onDelegated }: { study: Study; onDelegated: (login: string) => void }) {
   const group = study.mode === 'GROUP';
+  // 닫는 중이거나 닫힌 스터디에서는 규칙을 바꾸거나 초대할 수 없다 (서버 409 STUDY_CLOSING·STUDY_CLOSED, S23)
+  const open = closingPhase(study) === 'OPEN';
   return (
     <>
+      <ClosingNotice study={study} />
+      {open ? null : (
+        <p className="muted">
+          {study.status === 'CLOSED'
+            ? '닫힌 스터디에서는 규칙 변경·초대·멤버 내보내기를 할 수 없어요.'
+            : '닫기를 예약한 동안에는 규칙을 바꾸거나 초대할 수 없어요. 아래에서 닫기를 취소하면 다시 할 수 있어요.'}
+        </p>
+      )}
       <NameSection study={study} />
-      <RulesSection study={study} />
-      {group ? (
+      {open ? <RulesSection study={study} /> : null}
+      {group && open ? (
         <section className="settings-section" aria-labelledby="invite-heading">
           <h2 id="invite-heading">초대 링크</h2>
           <InviteLink studyId={study.id} timeZone={study.timezone} />
@@ -128,6 +139,7 @@ function OwnerSettings({ study, onDelegated }: { study: Study; onDelegated: (log
       {/* 혼자 쓰기 스터디는 공유가 없어 디스코드 칸을 숨긴다 (R15, 사람이 정함 2026-11-28). 넘길 멤버도 없다 */}
       {group ? <DiscordSection studyId={study.id} /> : null}
       {group ? <MembersSection study={study} onDelegated={onDelegated} /> : null}
+      <ClosingSection study={study} />
     </>
   );
 }
@@ -670,7 +682,7 @@ function savedText(updated: Study, currentRuleId: number): string {
  * 멤버와 방장 넘기기 (PATCH /api/studies/{id}의 ownerUserId). 멤버 목록 API가 없어 오늘 현황의 멤버 중 지금 멤버(`active`)를 쓴다.
  * 오늘 현황에는 오늘 나간 사람도 남아 있지만(R14) 거짓이라 목록과 넘길 사람에서 빠진다 (api.md 4.4 '현황 멤버가 지금 멤버인지').
  * 받은 뒤에 나간 사람에게 넘기면 서버가 400을 준다: 안내하고 400 뒤에 명단을 새로 받을 때까지 그 사람을 뺀다. 넘기면 되돌리려면 새 방장이 다시 넘겨야 해서 한 번 더
- * 묻는다. 멤버 내보내기는 P2라 없다.
+ * 묻는다. 멤버마다 내보내기도 있다 ({@link RemoveMember}, S23).
  */
 function MembersSection({ study, onDelegated }: { study: Study; onDelegated: (login: string) => void }) {
   const queryClient = useQueryClient();
@@ -690,6 +702,38 @@ function MembersSection({ study, onDelegated }: { study: Study; onDelegated: (lo
     (member) => member.active && notMembers.get(member.userId) !== todayUpdates,
   );
   const candidates = members.filter((member) => member.userId !== meId && member.role !== 'OWNER');
+  // 내보냈거나(204) 이미 나갔으면(404) 넘기기의 400과 같이 명단을 새로 받을 때까지 그 사람을 뺀다
+  const exclude = (userId: number) => {
+    const shown = queryClient.getQueryState(todayKey);
+    if (shown?.data !== undefined) {
+      const shownUpdates = shown.dataUpdateCount;
+      setNotMembers((current) => new Map(current).set(userId, shownUpdates));
+    }
+  };
+  const [removingId, setRemovingId] = useState<number | null>(null);
+  const remove = useMutation({
+    mutationFn: async (member: { userId: number; login: string }) => {
+      unwrap(
+        await api.DELETE('/api/studies/{studyId}/members/{userId}', {
+          params: { path: { studyId: study.id, userId: member.userId } },
+        }),
+      );
+    },
+    onSuccess: async (_data, member) => {
+      setRemovingId(null);
+      exclude(member.userId);
+      await queryClient.invalidateQueries({ queryKey: studyQueryKey(study.id) });
+    },
+    onError: async (error, member) => {
+      setRemovingId(null);
+      if (error instanceof ApiError && error.status === 404) {
+        exclude(member.userId);
+      }
+      // 방장이 아니게 됐거나(403) 스터디가 닫혔으면(409) 상세를 다시 받아 화면을 맞춘다
+      await queryClient.invalidateQueries({ queryKey: studyQueryKey(study.id) });
+    },
+  });
+  const canRemove = study.status !== 'CLOSED';
   const [chosen, setChosen] = useState<number | null>(null);
   const target = candidates.find((member) => member.userId === chosen) ?? candidates[0];
   // 묻는 동안 명단을 다시 받으면 그 사람이 빠질 수 있다(날이 바뀜 등). 물어본 사람에게만 보내고, 빠졌으면 묻기를 닫는다 (CodeRabbit 리뷰)
@@ -719,10 +763,8 @@ function MembersSection({ study, onDelegated }: { study: Study; onDelegated: (lo
       setConfirmingId(null);
       refreshIfNotOwner(queryClient, study.id, error);
       // 캐시에 이미 들어온 명단(아직 그리지 않았어도)까지의 받은 횟수에 묶어, 그 뒤에 성공한 받기부터 active가 정하게 한다
-      const shown = queryClient.getQueryState(todayKey);
-      if (error instanceof ApiError && error.status === 400 && shown?.data !== undefined) {
-        const shownUpdates = shown.dataUpdateCount;
-        setNotMembers((current) => new Map(current).set(member.userId, shownUpdates));
+      if (error instanceof ApiError && error.status === 400) {
+        exclude(member.userId);
       }
       void today.refetch();
     },
@@ -763,9 +805,30 @@ function MembersSection({ study, onDelegated }: { study: Study; onDelegated: (lo
                   {member.userId === meId ? <span className="badge">나</span> : null}
                   {member.role === 'OWNER' ? <span className="badge badge-quiet">방장</span> : null}
                 </div>
+                {canRemove && candidates.includes(member) ? (
+                  <RemoveMember
+                    login={member.login}
+                    confirming={removingId === member.userId}
+                    busy={remove.isPending}
+                    onAsk={() => {
+                      remove.reset();
+                      setRemovingId(member.userId);
+                    }}
+                    onCancel={() => {
+                      setRemovingId(null);
+                    }}
+                    onRemove={() => {
+                      remove.mutate(member);
+                    }}
+                  />
+                ) : null}
               </li>
             ))}
           </ul>
+          {remove.isSuccess ? (
+            <p className="notice notice-good" role="status">{`${remove.variables.login} 님을 내보냈어요.`}</p>
+          ) : null}
+          {remove.isError ? <ErrorNotice error={remove.error} fallback="멤버를 내보내지 못했어요. 잠시 뒤 다시 눌러 주세요." /> : null}
           {target === undefined ? (
             <p className="muted">넘길 멤버가 없어요. 초대 링크로 멤버를 먼저 모아요.</p>
           ) : (
@@ -842,6 +905,152 @@ function MembersSection({ study, onDelegated }: { study: Study; onDelegated: (lo
           {delegate.isError ? <ErrorNotice error={delegate.error} fallback="방장을 넘기지 못했어요. 잠시 뒤 다시 눌러 주세요." /> : null}
         </>
       ) : null}
+    </section>
+  );
+}
+
+/** 멤버 한 명 내보내기 (DELETE /api/studies/{id}/members/{userId}, R14, S23). 다시 가입할 수 없으니 한 번 더 묻는다. */
+function RemoveMember({
+  login,
+  confirming,
+  busy,
+  onAsk,
+  onCancel,
+  onRemove,
+}: {
+  login: string;
+  confirming: boolean;
+  busy: boolean;
+  onAsk: () => void;
+  onCancel: () => void;
+  onRemove: () => void;
+}) {
+  if (!confirming) {
+    return (
+      <button type="button" className="button button-quiet member-remove" aria-label={`${login} 내보내기`} onClick={onAsk} disabled={busy}>
+        내보내기
+      </button>
+    );
+  }
+  return (
+    <div className="withdraw-confirm member-remove-confirm">
+      <p>
+        {`정말 ${login} 님을 내보낼까요? 이 스터디에 다시 가입할 수 없어요. 오늘은 내보내기 전까지 센 풀이로 판정하고, 지난 기록과 정산은 남아요.`}
+      </p>
+      <div className="actions">
+        <button type="button" className="button button-quiet" onClick={onRemove} disabled={busy}>
+          내보내기
+        </button>
+        <button type="button" className="button button-quiet" onClick={onCancel} disabled={busy}>
+          그대로 두기
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 스터디 닫기와 닫기 취소 (POST·DELETE /api/studies/{id}/closing, R14, S23). 누른 날까지는 평소대로이고 그날을 판정한 뒤 닫힌다. 닫힌 뒤에는
+ * 되돌릴 수 없어 한 번 더 묻는다. 닫히는 날이 끝나기 전에는 취소할 수 있다 (사람이 정함 2026-12-23). 혼자 쓰기 스터디도 닫을 수 있다 (R15).
+ */
+function ClosingSection({ study }: { study: Study }) {
+  const queryClient = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const change = useMutation({
+    mutationFn: async (action: 'close' | 'cancel') => {
+      const params = { params: { path: { studyId: study.id } } };
+      return unwrap(
+        action === 'close'
+          ? await api.POST('/api/studies/{studyId}/closing', params)
+          : await api.DELETE('/api/studies/{studyId}/closing', params),
+      );
+    },
+    onMutate: () => detailVersion(queryClient, study.id),
+    onSuccess: async (updated, _action, sentVersion) => {
+      setConfirming(false);
+      applySavedDetail(queryClient, study.id, updated, sentVersion);
+      await queryClient.invalidateQueries({ queryKey: myStudiesQueryKey });
+    },
+    onError: async () => {
+      setConfirming(false);
+      // 방장이 아니게 됐거나(403) 그새 닫혔으면(409) 상세를 다시 받아 화면을 맞춘다
+      await queryClient.invalidateQueries({ queryKey: studyDetailQueryKey(study.id) });
+    },
+  });
+  const phase = closingPhase(study);
+  return (
+    <section className="settings-section" aria-labelledby="closing-heading">
+      <h2 id="closing-heading">스터디 닫기</h2>
+      {phase === 'CLOSED' ? (
+        <p className="muted">닫힌 스터디는 다시 열 수 없어요. 이의 신청과 정산 기록은 계속 할 수 있어요.</p>
+      ) : phase === 'CLOSING' ? (
+        <>
+          <p className="muted">닫히는 날이 끝나기 전에는 취소할 수 있어요. 취소하면 이번 기수와 다음 기수가 예약하기 전으로 돌아가요.</p>
+          <div className="actions">
+            <button
+              type="button"
+              className="button button-quiet"
+              onClick={() => {
+                change.mutate('cancel');
+              }}
+              disabled={change.isPending}
+            >
+              닫기 취소
+            </button>
+          </div>
+        </>
+      ) : confirming ? (
+        <div className="withdraw-confirm">
+          <p>
+            정말 닫을까요? 이번 기수는 오늘 끝나고 다음 기수는 시작하지 않아요. 오늘까지는 평소대로 풀이를 세고 판정해요. 오늘이 끝나면
+            되돌릴 수 없어요.
+          </p>
+          <div className="actions">
+            <button
+              type="button"
+              className="button button-quiet"
+              onClick={() => {
+                change.mutate('close');
+              }}
+              disabled={change.isPending}
+            >
+              오늘까지 하고 닫기
+            </button>
+            <button
+              type="button"
+              className="button button-quiet"
+              onClick={() => {
+                setConfirming(false);
+              }}
+              disabled={change.isPending}
+            >
+              그대로 두기
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <p className="muted">오늘까지 하고 스터디를 끝내요. 지난 현황과 정산은 닫힌 뒤에도 볼 수 있어요.</p>
+          <div className="actions">
+            <button
+              type="button"
+              className="button button-quiet"
+              onClick={() => {
+                change.reset();
+                setConfirming(true);
+              }}
+            >
+              스터디 닫기
+            </button>
+          </div>
+        </>
+      )}
+      {change.isSuccess ? (
+        <p className="notice notice-good" role="status">
+          {change.variables === 'close' ? '닫기를 예약했어요.' : '닫기를 취소했어요.'}
+        </p>
+      ) : null}
+      {change.isError ? <ErrorNotice error={change.error} fallback="저장하지 못했어요. 잠시 뒤 다시 눌러 주세요." /> : null}
     </section>
   );
 }

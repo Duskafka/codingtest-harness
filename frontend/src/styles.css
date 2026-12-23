@@ -861,6 +861,20 @@ h1 {
   flex-shrink: 0;
 }
 
+/* 설정의 멤버 내보내기: 묻는 칸은 이름 아래 한 줄을 다 쓴다 (S23) */
+.member:has(.member-remove-confirm) {
+  flex-wrap: wrap;
+}
+
+.member-remove {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.member-remove-confirm {
+  flex-basis: 100%;
+}
+
 .avatar-empty {
   display: inline-block;
   width: 32px;

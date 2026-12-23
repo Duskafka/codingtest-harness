@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -96,7 +97,7 @@ public class MyStudyDays {
 		StudyRule rule = StudyTimeline.ruleOn(rules, day);
 		boolean restDay = StudyCalendar.of(calendar.ruleFor(day)).isRestDay(day);
 		return new MyStudyDay(row.id(), row.name(), row.mode(), row.role(), study.zoneId().getId(), day, startsAt, endsAt,
-				rule.getDailyGoal(), restDay, judged);
+				rule.getDailyGoal(), restDay, judged, study.getClosingDay());
 	}
 
 	/**
@@ -113,9 +114,11 @@ public class MyStudyDays {
 	 * @param dailyGoal 그날 규칙의 하루 목표
 	 * @param restDay 그날 규칙의 쉬는 요일인지
 	 * @param judged 나를 그날 판정하는지 (R9 '판정 대상')
+	 * @param closingDay 닫히는 날 (S23). 닫기를 예약하지 않았으면 {@code null}. {@code studyDay}가 이날 뒤면 닫힌 스터디다
 	 */
 	public record MyStudyDay(long studyId, String name, StudyMode mode, MembershipRole role, String timezone,
-			LocalDate studyDay, Instant startsAt, Instant endsAt, int dailyGoal, boolean restDay, boolean judged) {
+			LocalDate studyDay, Instant startsAt, Instant endsAt, int dailyGoal, boolean restDay, boolean judged,
+			@Nullable LocalDate closingDay) {
 	}
 
 }

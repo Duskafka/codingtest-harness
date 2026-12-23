@@ -23,10 +23,17 @@ import org.jspecify.annotations.Nullable;
  * @param judgedFrom 이 멤버를 판정하기 시작하는 스터디 일 (R14: 가입한 다음 스터디 일)
  * @param calendar 규칙 버전에 걸친 달력
  * @param goals 규칙 버전마다의 하루 목표. 하나 이상
- * @param seasons 스터디의 기수 행들
+ * @param seasons 스터디의 기수 행들. 스터디를 닫아서 시작하지 않는 기수는 없다 (S23)
+ * @param closingDay 닫히는 날 (S23). 닫기를 예약하지 않았으면 {@code null}
  */
 public record MemberStudy(long studyId, LocalDate judgedFrom, RuleVersionCalendar calendar, List<DailyGoal> goals,
-		List<SeasonPeriod> seasons) {
+		List<SeasonPeriod> seasons, @Nullable LocalDate closingDay) {
+
+	/** 닫기를 예약하지 않은 스터디. */
+	public MemberStudy(long studyId, LocalDate judgedFrom, RuleVersionCalendar calendar, List<DailyGoal> goals,
+			List<SeasonPeriod> seasons) {
+		this(studyId, judgedFrom, calendar, goals, seasons, null);
+	}
 
 	/**
 	 * 규칙 버전 하나의 하루 목표.
@@ -79,6 +86,11 @@ public record MemberStudy(long studyId, LocalDate judgedFrom, RuleVersionCalenda
 		}
 		goals = goals.stream().sorted(Comparator.comparing(DailyGoal::effectiveFrom)).toList();
 		seasons = List.copyOf(seasons);
+	}
+
+	/** 그 스터디 일이 닫히는 날 뒤인지 (S23). 그런 날에는 풀이를 세지 않고, 수동 인증과 면제권도 받지 않는다. */
+	public boolean isOverOn(LocalDate studyDay) {
+		return this.closingDay != null && studyDay.isAfter(this.closingDay);
 	}
 
 	/** 시각이 속한 스터디 일 (R4의 N). */

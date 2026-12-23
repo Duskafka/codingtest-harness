@@ -11,6 +11,7 @@ import com.duskafka.studybot.study.persistence.StudyRuleRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -34,28 +35,40 @@ public class MemberStudies {
 
 	private final SeasonRepository seasonRepository;
 
-	/**
-	 * 사용자가 속한 활성 스터디. 탈퇴하지 않은 멤버십만 고른다. 탈퇴한 뒤 들어온 풀이는 탈퇴한 날을 포함해 어느 날에도 세지 않는다
-	 * (사람이 정함, 2026-11-25 S09 세션 "활성 멤버십만"). 스터디 ID 순서다.
-	 */
-	@Transactional(readOnly = true)
-	public List<MemberStudy> activeStudiesOf(long userId) {
-		return this.membershipRepository.findActiveInActiveStudies(userId).stream().map(this::toMemberStudy).toList();
-	}
+	/** 시각이 속한 UTC 날짜보다, 그 시각의 스터디 일이나 그 전날이 앞설 수 있는 날 수 (시간대 −12:00, 기준 시각 06:00, 유예의 전날). */
+	private static final int DAYS_BEHIND_UTC = 2;
 
 	/**
-	 * 풀이를 받은 시각에 사용자가 멤버였던 활성 스터디 ({@code joined_at <= t < left_at}). 늦게 처리한 풀이도 받은 시각의 멤버십으로
-	 * 센다: 받은 뒤 탈퇴했어도 세고, 받은 뒤 가입한 스터디에는 세지 않는다 (R4 '늦게 처리된 풀이', 사람이 정함 2026-12-18 PR #100, S18).
-	 * 스터디 ID 순서다.
-	 *
-	 * <p>스터디 상태는 지금 상태로 본다. 받은 뒤 닫힌 스터디에는 세지 않는다 ({@link #activeStudiesOf}와 같다).
+	 * 사용자가 속한 스터디 중 이 시각의 풀이를 받을 수 있는 곳. 탈퇴하지 않은 멤버십만 고른다. 탈퇴한 뒤 들어온 풀이는 탈퇴한 날을 포함해 어느 날에도
+	 * 세지 않는다 (사람이 정함, 2026-11-25 S09 세션 "활성 멤버십만"). 스터디 ID 순서다. 닫힌 스터디는 {@link #studiesAt}처럼 고른다.
 	 */
 	@Transactional(readOnly = true)
-	public List<MemberStudy> studiesAt(long userId, Instant receivedAt) {
-		return this.membershipRepository.findInActiveStudiesAt(userId, receivedAt)
+	public List<MemberStudy> activeStudiesOf(long userId, Instant receivedAt) {
+		return this.membershipRepository.findActiveForAssignment(userId, closedSince(receivedAt))
 			.stream()
 			.map(this::toMemberStudy)
 			.toList();
+	}
+
+	/**
+	 * 풀이를 받은 시각에 사용자가 멤버였던 스터디 ({@code joined_at <= t < left_at}). 늦게 처리한 풀이도 받은 시각의 멤버십으로
+	 * 센다: 받은 뒤 탈퇴했어도 세고, 받은 뒤 가입한 스터디에는 세지 않는다 (R4 '늦게 처리된 풀이', 사람이 정함 2026-12-18 PR #100, S18).
+	 * 스터디 ID 순서다.
+	 *
+	 * <p>방장의 예약으로 닫힌 스터디도 들어 있다. 닫히는 날까지의 풀이는 닫힌 뒤에 처리해도 센다 (사람이 정함 2026-12-23 S23 세션). 닫히는 날 뒤의
+	 * 풀이를 세지 않는 것은 부르는 쪽이 {@link MemberStudy#isOverOn}으로 본다. 계정 삭제로 닫힌 스터디는 받은 뒤 닫혔어도 없다 (R14 예외).
+	 */
+	@Transactional(readOnly = true)
+	public List<MemberStudy> studiesAt(long userId, Instant receivedAt) {
+		return this.membershipRepository.findForAssignmentAt(userId, receivedAt, closedSince(receivedAt))
+			.stream()
+			.map(this::toMemberStudy)
+			.toList();
+	}
+
+	/** 이 시각의 풀이가 갈 수 있는 가장 이른 스터디 일보다 늦지 않은 날. 이보다 먼저 닫힌 스터디는 읽지 않아도 된다. */
+	private static LocalDate closedSince(Instant receivedAt) {
+		return receivedAt.atZone(ZoneOffset.UTC).toLocalDate().minusDays(DAYS_BEHIND_UTC);
 	}
 
 	/**
@@ -103,10 +116,11 @@ public class MemberStudies {
 			.toList();
 		List<MemberStudy.SeasonPeriod> seasons = this.seasonRepository.findByStudyIdOrderBySeqAsc(studyId)
 			.stream()
+			.filter(season -> !season.isCancelled())
 			.map(season -> new MemberStudy.SeasonPeriod(season.getId(), season.getStartDay(), season.getEndDay(),
 					season.getStatus() == SeasonStatus.CLOSED))
 			.toList();
-		return new MemberStudy(studyId, membership.getJudgedFrom(), calendar, goals, seasons);
+		return new MemberStudy(studyId, membership.getJudgedFrom(), calendar, goals, seasons, study.getClosingDay());
 	}
 
 }

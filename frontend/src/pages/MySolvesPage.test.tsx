@@ -404,6 +404,26 @@ describe('수동 인증 (화면 7, R7)', () => {
     expect(within(form).queryByRole('button', { name: '수동 인증 내기' })).toBeNull();
   });
 
+  it('S23: 닫힌 지 이틀이 넘은 스터디는 수동 인증에서 고를 수 없다', async () => {
+    installFakeApi(solvesApi([], [morning, { ...evening, closingDay: '2026-12-10' }]));
+
+    renderRoute('/solves');
+
+    const form = await screen.findByRole('region', { name: '수동 인증' });
+    const select = await within(form).findByLabelText<HTMLSelectElement>('스터디');
+    expect(Array.from(select.options).map((option) => option.textContent)).toEqual(['알고리즘 아침반']);
+  });
+
+  it('S23: 닫힌 스터디뿐이면 수동 인증을 낼 스터디가 없다고 알린다', async () => {
+    installFakeApi(solvesApi([], [{ ...morning, closingDay: '2026-12-01' }]));
+
+    renderRoute('/solves');
+
+    const form = await screen.findByRole('region', { name: '수동 인증' });
+    expect(await within(form).findByText(/수동 인증을 낼 수 있는 스터디가 없어요/)).toBeTruthy();
+    expect(within(form).queryByRole('button', { name: '수동 인증 내기' })).toBeNull();
+  });
+
   describe('유예 중인 전날 (R4·R7)', () => {
     /** 하루 기준 시각 0시(한국 시간), 유예 30분. 12/11은 12/12 00:00 KST(= 12/11 15:00Z)에 끝나고 00:30까지 유예다. */
     function yesterday(mine: Schemas['MemberResponse']) {
@@ -455,6 +475,44 @@ describe('수동 인증 (화면 7, R7)', () => {
       });
       await new Promise((resolve) => setTimeout(resolve, 0));
       expect(within(form).queryByLabelText(/어제/)).toBeNull();
+    });
+
+    it('S23: 닫히는 날이 어제였고 유예가 남았으면 어제로만 낸다', async () => {
+      vi.spyOn(browser, 'now').mockReturnValue(Date.parse('2026-12-11T15:10:00Z'));
+      const fake = installFakeApi({
+        ...solvesApi([], [{ ...morning, closingDay: '2026-12-11' }]),
+        'GET /api/studies/1/days/2026-12-11': yesterday(dayMember(me.id, me.githubLogin)),
+        'POST /api/studies/1/self-reports': () => json(selfReport(33, { studyDay: '2026-12-11' }), 201),
+      });
+
+      renderRoute('/solves');
+
+      const form = await screen.findByRole('region', { name: '수동 인증' });
+      await within(form).findByLabelText('어제 (12월 11일, 유예 중)');
+      expect(within(form).queryByLabelText(/^오늘/)).toBeNull();
+      fireEvent.change(within(form).getByLabelText('문제 번호'), { target: { value: '1000' } });
+      fireEvent.click(within(form).getByRole('button', { name: '수동 인증 내기' }));
+
+      await within(form).findByText('수동 인증을 냈어요: 12월 11일 · 알고리즘 아침반 · 백준 1000');
+      expect(await bodyOf(fake, 'POST')).toEqual({ studyDay: '2026-12-11', platform: 'BOJ', problemNo: '1000' });
+    });
+
+    it('S23: 닫히는 날의 유예도 끝났으면 보내지 않고 닫힌 스터디라고 알린다', async () => {
+      vi.spyOn(browser, 'now').mockReturnValue(Date.parse('2026-12-11T15:40:00Z'));
+      const fake = installFakeApi({
+        ...solvesApi([], [{ ...morning, closingDay: '2026-12-11' }]),
+        'GET /api/studies/1/days/2026-12-11': yesterday(dayMember(me.id, me.githubLogin)),
+      });
+
+      renderRoute('/solves');
+
+      const form = await screen.findByRole('region', { name: '수동 인증' });
+      expect(await within(form).findByText('닫힌 스터디라 수동 인증을 낼 수 없어요.')).toBeTruthy();
+      fireEvent.change(within(form).getByLabelText('문제 번호'), { target: { value: '1000' } });
+      fireEvent.click(within(form).getByRole('button', { name: '수동 인증 내기' }));
+
+      expect(within(form).getByRole('alert').textContent).toContain('닫힌 스터디라 수동 인증을 낼 수 없어요.');
+      expect(fake.requests.some((request) => request.method === 'POST')).toBe(false);
     });
 
     it('S16: 어제로 냈는데 서버가 오늘로 내라고 하면(409 PREVIOUS_DAY_NOT_OPEN) 서버 안내를 보여 주고 오늘로 돌리고 어제를 다시 확인한다 (R7)', async () => {

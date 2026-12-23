@@ -1,6 +1,7 @@
 package com.duskafka.studybot.study.persistence;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -50,6 +51,9 @@ public interface MembershipRepository extends JpaRepository<Membership, Long> {
 
 	}
 
+	/** 방장이 이 사람을 이 스터디에서 내보낸 적이 있는지 (재가입 거절, R14, S23). */
+	boolean existsByStudyIdAndUserIdAndRemovedTrue(long studyId, long userId);
+
 	/** 스터디의 탈퇴하지 않은 멤버 수 (정원 검사, 5.1). */
 	long countByStudyIdAndLeftAtIsNull(long studyId);
 
@@ -89,27 +93,33 @@ public interface MembershipRepository extends JpaRepository<Membership, Long> {
 			@Param("endsAt") Instant endsAt);
 
 	/**
-	 * 사용자의 탈퇴하지 않은 멤버십 중 활성 스터디의 것, 스터디 ID 순서 (풀이 배정, S09). 스터디마다 탈퇴하지 않은 멤버십은 하나다
-	 * (부분 UNIQUE).
+	 * 사용자의 탈퇴하지 않은 멤버십 중 풀이를 받을 수 있는 스터디의 것, 스터디 ID 순서 (풀이 배정, S09). 스터디마다 탈퇴하지 않은 멤버십은 하나다
+	 * (부분 UNIQUE). 풀이를 받을 수 있는 스터디는 활성 스터디와, 방장의 예약으로 {@code closedSince}나 그 뒤에 닫힌 스터디다 (S23). 계정 삭제로
+	 * 닫힌 스터디는 닫히는 날이 없어서 빠진다.
+	 *
+	 * @param closedSince 닫힌 스터디를 어디까지 볼지. 오래전에 닫힌 스터디를 읽지 않으려는 것이고, 그날을 세는지는 부르는 쪽이 본다
 	 */
 	@Query("""
 			select m from Membership m join Study s on s.id = m.studyId
-			where m.userId = :userId and m.leftAt is null and s.status = com.duskafka.studybot.study.persistence.StudyStatus.ACTIVE
+			where m.userId = :userId and m.leftAt is null
+				and (s.status = com.duskafka.studybot.study.persistence.StudyStatus.ACTIVE or s.closingDay >= :closedSince)
 			order by m.studyId
 			""")
-	List<Membership> findActiveInActiveStudies(@Param("userId") long userId);
+	List<Membership> findActiveForAssignment(@Param("userId") long userId, @Param("closedSince") LocalDate closedSince);
 
 	/**
-	 * 그 시각에 유효했던 사용자의 멤버십 중 활성 스터디의 것 ({@code joined_at <= t < left_at}), 스터디 ID 순서 (늦게 처리한 풀이의 배정,
-	 * R4, S18). 한 시각에 한 스터디의 멤버십은 하나다: 탈퇴한 시각 이후에만 다시 가입한다.
+	 * 그 시각에 유효했던 사용자의 멤버십({@code joined_at <= t < left_at}) 중 풀이를 받을 수 있는 스터디의 것, 스터디 ID 순서 (늦게 처리한 풀이의
+	 * 배정, R4, S18). 한 시각에 한 스터디의 멤버십은 하나다: 탈퇴한 시각 이후에만 다시 가입한다. 스터디를 고르는 조건은
+	 * {@link #findActiveForAssignment}와 같다.
 	 */
 	@Query("""
 			select m from Membership m join Study s on s.id = m.studyId
 			where m.userId = :userId and m.joinedAt <= :at and (m.leftAt is null or m.leftAt > :at)
-				and s.status = com.duskafka.studybot.study.persistence.StudyStatus.ACTIVE
+				and (s.status = com.duskafka.studybot.study.persistence.StudyStatus.ACTIVE or s.closingDay >= :closedSince)
 			order by m.studyId
 			""")
-	List<Membership> findInActiveStudiesAt(@Param("userId") long userId, @Param("at") Instant at);
+	List<Membership> findForAssignmentAt(@Param("userId") long userId, @Param("at") Instant at,
+			@Param("closedSince") LocalDate closedSince);
 
 	/**
 	 * 이 사용자가 탈퇴하지 않은 스터디의 ID. 스터디 상태와 상관없다. 스터디 ID 순서라, 여러 스터디 행을 차례로 잠글 때(계정 삭제) 늘 같은

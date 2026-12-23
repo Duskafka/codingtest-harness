@@ -43,10 +43,13 @@ public class JudgingDays {
 
 	private final Clock clock;
 
-	/** 판정할 스터디: 활성 스터디, ID 순서. */
+	/**
+	 * 판정 배치가 볼 스터디: 활성 스터디와, 방장의 예약으로 닫혔고 기수 정산이 아직 확정되지 않은 스터디, ID 순서. 뒤의 것은 판정할 날은 없고 정산 확정만
+	 * 남아 있다 ({@link StudySeasons#prepare}, R13, S23).
+	 */
 	@Transactional(readOnly = true)
 	public List<Long> activeStudyIds() {
-		return this.studyRepository.findActiveIds();
+		return this.studyRepository.findIdsToJudge();
 	}
 
 	/**
@@ -55,6 +58,8 @@ public class JudgingDays {
 	 * <ul>
 	 * <li>다음에 판정할 날은 진행 지점({@code last_judged_day}) 다음 날이다. 비어 있으면 1기 시작일이다. 1기 시작 전 날은 기수 밖이라 판정하지
 	 * 않는다 (R9, OD-07). '어제'가 아니라 아직 판정하지 않은 날을 오래된 순서로 하나씩 고른다 (5.10 처리 순서 2).</li>
+	 * <li>닫기를 예약했으면 닫히는 날이 마지막이다. 그날을 판정한 트랜잭션에서 닫히기 때문이다 (R14, S23). 1기가 시작하기 전에 예약했으면 닫히는 날 하루만 고른다. 기수 밖이라 대상은 없고, 그날을
+	 * 지나가며 스터디가 닫힌다 ({@link #markJudged}).</li>
 	 * <li>판정 시각은 {@link RuleVersionCalendar#judgeAt}(= 다음 날 시작 + 다음 날 규칙의 유예 + 10분, R9)이다.</li>
 	 * <li>규칙(목표·쉬는 요일)은 그날의 규칙 버전이다. 오늘 규칙으로 지난 날을 판정하지 않는다 (T11).</li>
 	 * <li>대상은 그날 멤버였던 멤버십 중 그날을 판정하는 사람이다: 판정 시작일 이후, 탈퇴한 날까지, 기수 안 (R9, R14). 같은 날 탈퇴하고 다시 가입한
@@ -67,7 +72,7 @@ public class JudgingDays {
 	public Optional<JudgingDay> nextDue(long studyId) {
 		Study study = this.studyRepository.findById(studyId)
 			.orElseThrow(() -> new NotFoundException(StudyAccess.NOT_FOUND_DETAIL));
-		// 닫힌 스터디의 남은 날은 판정하지 않는다 (R14 예외, S15 후속, 5.16: 판정 배치·알림 생성이 스터디 목록을 읽은 뒤에 계정 삭제로 닫혀도 건너뛴다)
+		// 닫힌 스터디는 판정하지 않는다. 방장의 예약으로 닫혔으면 남은 날이 없고, 계정 삭제로 닫혔으면 남은 날을 판정하지 않는다 (R14 예외, S15 후속, 5.16: 판정 배치·알림 생성이 스터디 목록을 읽은 뒤에 계정 삭제로 닫혀도 건너뛴다)
 		if (study.getStatus() != StudyStatus.ACTIVE) {
 			return Optional.empty();
 		}
@@ -78,11 +83,17 @@ public class JudgingDays {
 		List<StudyRule> rules = this.ruleRepository.findByStudyIdOrderByEffectiveFromAsc(studyId);
 		RuleVersionCalendar calendar = StudyTimeline.calendar(rules, study.zoneId());
 		LocalDate lastJudged = study.getLastJudgedDay();
-		LocalDate day = lastJudged == null ? seasons.getFirst().getStartDay() : lastJudged.plusDays(1);
+		LocalDate day = lastJudged == null ? firstDayToJudge(study, seasons.getFirst()) : lastJudged.plusDays(1);
 		if (calendar.judgeAt(day).isAfter(this.clock.instant())) {
 			return Optional.empty();
 		}
 		return Optional.of(dayOf(studyId, day, seasons, rules, calendar));
+	}
+
+	/** 처음 판정할 날: 1기 시작일. 1기가 시작하기 전에 닫기를 예약했으면 닫히는 날이다 (S23). */
+	private static LocalDate firstDayToJudge(Study study, Season first) {
+		LocalDate closingDay = study.getClosingDay();
+		return closingDay != null && closingDay.isBefore(first.getStartDay()) ? closingDay : first.getStartDay();
 	}
 
 	/**
@@ -142,7 +153,8 @@ public class JudgingDays {
 
 	/**
 	 * 하루치 판정을 모두 마쳤을 때 진행 지점을 그날로 올린다 (5.10 처리 순서 3, S12 만들 것 5). 마지막 날까지 판정한 진행 기수는 정산 중이 되고
-	 * 그 시각을 남긴다 (R13, 3.4 'ACTIVE → SETTLING'). 판정 결과·진행 지점 저장은 스터디 행 잠금의 범위가 아니다 (결정 제안서 006).
+	 * 그 시각을 남긴다 (R13, 3.4 'ACTIVE → SETTLING'). 닫히는 날이었으면 스터디를 닫는다 (R14, S23). 셋이 한 트랜잭션이라 중간에 실패하면 모두
+	 * 되돌아가고, 다음 실행이 그날부터 다시 해서 닫기와 기수 전환은 한 번이다 (R9, 5.10). 판정 결과·진행 지점 저장은 스터디 행 잠금의 범위가 아니다 (결정 제안서 006).
 	 *
 	 * <p>진행 지점을 실제로 올렸으면 같은 트랜잭션에서 {@link StudyDayJudged}를 발행한다 (S14 만들 것 5, 결정 제안서 010). 받는 쪽(결과
 	 * 알림)이 실패하면 이 트랜잭션도 롤백돼 진행 지점이 올라가지 않는다. 이미 올라가 있었으면(두 실행이 겹침) 발행하지 않는다.
@@ -155,6 +167,7 @@ public class JudgingDays {
 			return false;
 		}
 		this.seasonRepository.markSettling(studyId, day, this.clock.instant());
+		this.studyRepository.closeIfJudgedThrough(studyId, day);
 		Study study = this.studyRepository.findById(studyId)
 			.orElseThrow(() -> new NotFoundException(StudyAccess.NOT_FOUND_DETAIL));
 		RuleVersionCalendar calendar = StudyTimeline

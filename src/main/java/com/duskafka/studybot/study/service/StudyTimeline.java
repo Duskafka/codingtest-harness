@@ -50,7 +50,8 @@ public final class StudyTimeline {
 	}
 
 	/**
-	 * 그 스터디 일의 기수. 1기 전이면 1기, 마지막 기수 행이 끝난 뒤면 마지막 기수를 보여 준다. 기수 밖인 날은 판정하지 않으니
+	 * 그 스터디 일의 기수. 1기 전이면 1기, 마지막 기수 행이 끝난 뒤면 마지막 기수를 보여 준다. 스터디를 닫아서 시작하지 않는 기수는 뺀다. 1기부터 그런
+	 * 스터디면 1기다 (S23). 기수 밖인 날은 판정하지 않으니
 	 * (R9, OD-07) 화면에 보여 줄 기수로만 쓴다. 다음 기수 행은 판정 배치가 이번 기수가 시작될 때 만든다 ({@code study.StudySeasons}, S12).
 	 */
 	public static Season seasonOn(List<Season> seasonsBySeq, LocalDate studyDay) {
@@ -63,7 +64,10 @@ public final class StudyTimeline {
 			}
 		}
 		Season first = seasonsBySeq.getFirst();
-		return studyDay.isBefore(first.getStartDay()) ? first : seasonsBySeq.getLast();
+		if (studyDay.isBefore(first.getStartDay())) {
+			return first;
+		}
+		return seasonsBySeq.reversed().stream().filter(season -> !season.isCancelled()).findFirst().orElse(first);
 	}
 
 	/**

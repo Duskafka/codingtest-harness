@@ -234,6 +234,28 @@ docker buildx imagetools create --tag ghcr.io/duskafka/studybot-web:prod ghcr.io
 
 1분 안에 서버가 바꿔요. 그 짝이 전에 실패해 `images.failed.env`에 적혀 있으면 다시 시도하지 않으니 그 파일을 지워요. master에 다음 커밋이 병합되면 CI가 prod를 다시 옮겨요.
 
+### S23 이전 버전으로 롤백할 때
+
+옛 버전은 닫기 예약, 취소한 기수(`CANCELLED`), 내보내기를 몰라요. 될 수 있으면 롤백하지 않고 고친 버전을 올려요. 닫기를 한 번이라도 예약했다면 취소한 기수가 있어서, **그대로 롤백하면 그 스터디의 화면과 판정이 오류로 멈춰요.**
+
+롤백하기 직전에 앱을 멈추고 아래 SQL을 돌린 다음 prod 태그를 옮겨요. 다시 올리기 직전에는 앱을 멈추고 마지막 줄의 파일 이름만 `closing-after-rollback.sql`로 바꿔 돌린 다음 태그를 옮겨요. 멈춘 앱은 배포 타이머가 새 이미지로 띄워요. 멈춘 동안 화면과 웹훅은 실패해요. 롤백한 동안 만든 백업을 복원했을 때도 앱을 띄우기 전에 `closing-after-rollback.sql`을 돌려요. 두 파일 모두 여러 번 돌려도 돼요.
+
+```bash
+cd /opt/studybot/repo/deploy
+sudo docker compose --env-file /var/lib/studybot/images.env -f compose.yaml stop app
+sudo docker run --rm -it -v /opt/studybot/repo/deploy/db:/db:ro \
+  -v /etc/studybot/secrets/supabase-ca.crt:/ca.crt:ro postgres:17 \
+  psql "host=<Session pooler 호스트> port=5432 dbname=postgres user=studybot_migrator.<프로젝트 ref> sslmode=verify-full sslrootcert=/ca.crt" \
+  -v ON_ERROR_STOP=1 -f /db/closing-before-rollback.sql
+```
+
+롤백한 동안에는 아래가 달라요.
+
+- **닫기를 예약한 스터디:** 닫히는 날이 지나도 닫히지 않아요. 이번 기수는 닫히는 날에 끝나고, 다음 기수의 시작일이 되면 그 기수가 시작돼 판정과 벌금이 생겨요. 다시 올릴 때 SQL이 닫지만, 그사이 시작한 기수와 그 벌금은 그대로 남아요. 그런 기수가 있으면 개발자에게 알려요.
+- **닫힌 스터디:** 마지막 기수의 정산이 확정되지 않고 기다려요. 다시 올리면 이어서 확정돼요. 마지막 주의 주간 정산은 그 주가 가장 최근 주일 때 다시 올려야 만들어져요.
+- **닫힌 스터디의 늦은 풀이:** 옛 버전은 닫힌 스터디의 풀이를 세지 않아요. 롤백한 동안 처리한 풀이는 다시 올려도 저절로 세지 않아요.
+- **내보낸 사람:** 초대 링크가 있으면 다시 가입할 수 있어요. 다시 올려도 멤버로 남으니 방장이 다시 내보내요.
+
 ### S22 이전 버전으로 롤백할 때
 
 옛 버전은 이의(`appeals`)를 몰라요. 될 수 있으면 롤백하지 않고 고친 버전을 올려요. 이미 정정한 판정과 원장은 롤백해도 남아요. 롤백한 동안에는 아래가 달라요.

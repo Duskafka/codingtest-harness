@@ -56,6 +56,13 @@ public class Study {
 	@Column(name = "last_reminded_day")
 	private @Nullable LocalDate lastRemindedDay;
 
+	/**
+	 * 닫히는 날 (S23, V19). 방장이 닫기를 예약한 스터디 일이고, 판정 배치가 이날을 판정한 뒤 {@link StudyStatus#CLOSED}로 바꾼다 (R14).
+	 * 예약하지 않았으면 비어 있다. {@code CLOSED}인데 비어 있으면 계정 삭제로 닫힌 스터디다 (5.16).
+	 */
+	@Column(name = "closing_day")
+	private @Nullable LocalDate closingDay;
+
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
@@ -77,11 +84,36 @@ public class Study {
 	}
 
 	/**
-	 * 스터디를 닫는다. 계정 삭제로 마지막 활성 멤버가 나갈 때만 부른다 (5.16, R14). 닫힌 스터디는 판정 배치·마감 전 알림·초대 수락에서
-	 * 빠진다.
+	 * 스터디를 바로 닫는다. 계정 삭제로 마지막 활성 멤버가 나갈 때만 부른다 (5.16, R14). 닫힌 스터디는 판정 배치·마감 전 알림·초대 수락에서
+	 * 빠진다. 닫기를 예약해 둔 스터디면 예약을 지운다: 남은 날을 판정하지 않으니 예약으로 닫힌 것이 아니다. 이미 예약으로 닫힌 스터디면 그대로 둬서
+	 * 기수 정산 확정이 이어진다 (S23).
 	 */
-	public void close() {
+	public void closeNow() {
+		if (this.status == StudyStatus.CLOSED) {
+			return;
+		}
 		this.status = StudyStatus.CLOSED;
+		this.closingDay = null;
+	}
+
+	/** 닫기를 예약한다. 판정 배치가 이날을 판정한 뒤 닫는다 (R14, S23). 기수 행도 함께 고쳐야 한다 ({@link Season#endOn}). */
+	public void scheduleClosing(LocalDate day) {
+		this.closingDay = Objects.requireNonNull(day, "day");
+	}
+
+	/** 닫기 예약을 취소한다. */
+	public void cancelClosing() {
+		this.closingDay = null;
+	}
+
+	/**
+	 * 이날 이 스터디가 끝났는지: {@code CLOSED}이거나 닫히는 날이 지났다. 닫히는 날이 끝난 뒤 판정 배치가 돌 때까지는 {@code ACTIVE}지만 새 풀이도
+	 * 변경도 받지 않으니 닫힌 것과 같게 본다 (S23).
+	 *
+	 * @param today 규칙 버전을 반영해 센 오늘(스터디 일)
+	 */
+	public boolean isOverOn(LocalDate today) {
+		return this.status == StudyStatus.CLOSED || (this.closingDay != null && today.isAfter(this.closingDay));
 	}
 
 	/** 방장을 바꾼다. 멤버십의 역할도 함께 바꿔야 한다 ({@link Membership#promoteToOwner()}). */

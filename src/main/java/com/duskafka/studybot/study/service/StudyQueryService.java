@@ -36,7 +36,11 @@ public class StudyQueryService {
 
 	private final Clock clock;
 
-	/** 스터디 상세. 멤버가 아니면 404 ({@link StudyAccess}). */
+	/**
+	 * 스터디 상세. 멤버가 아니면 404 ({@link StudyAccess}).
+	 *
+	 * <p>닫힌 스터디는 닫히는 날의 규칙과 기수를 계속 보여 준다. 닫기를 예약했으면 그 뒤에 적용될 변경은 쓰이지 않으니 보여 주지 않는다 (S23).
+	 */
 	@Transactional(readOnly = true)
 	public StudyDetail detail(long studyId, long userId) {
 		StudyMember me = this.studyAccess.requireMember(studyId, userId);
@@ -46,13 +50,15 @@ public class StudyQueryService {
 		List<StudyRule> rules = this.ruleRepository.findByStudyIdOrderByEffectiveFromAsc(studyId);
 		RuleVersionCalendar calendar = StudyTimeline.calendar(rules, study.zoneId());
 		LocalDate today = calendar.studyDayOf(now);
-		StudyRule rule = StudyTimeline.ruleOn(rules, today);
-		Season season = StudyTimeline.seasonOn(this.seasonRepository.findByStudyIdOrderBySeqAsc(studyId), today);
+		LocalDate closingDay = study.getClosingDay();
+		LocalDate shownDay = closingDay != null && today.isAfter(closingDay) ? closingDay : today;
+		StudyRule rule = StudyTimeline.ruleOn(rules, shownDay);
+		List<StudyRule> upcoming = closingDay == null ? StudyTimeline.upcoming(rules, rule) : List.of();
+		Season season = StudyTimeline.seasonOn(this.seasonRepository.findByStudyIdOrderBySeqAsc(studyId), shownDay);
 		long memberCount = this.membershipRepository.countByStudyIdAndLeftAtIsNull(studyId);
 		// 그날 상세(StudyDays)가 이날 전을 400으로 막는 하한과 같은 계산이다 (api.md 4.4 스터디 상세 firstStudyDay)
 		LocalDate firstStudyDay = calendar.studyDayOf(study.getCreatedAt());
-		return new StudyDetail(study, me.role(), memberCount, rule, StudyTimeline.upcoming(rules, rule), season,
-				firstStudyDay);
+		return new StudyDetail(study, me.role(), memberCount, rule, upcoming, season, firstStudyDay);
 	}
 
 }
