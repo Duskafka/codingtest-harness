@@ -5,6 +5,7 @@ import com.duskafka.studybot.github.api.GithubApiRejectedException;
 import com.duskafka.studybot.github.api.GithubApiUnavailableException;
 import com.duskafka.studybot.github.api.WebhookDelivery;
 import com.duskafka.studybot.github.api.WebhookDeliveryPage;
+import com.duskafka.studybot.github.ops.WebhookAlerts;
 import com.duskafka.studybot.github.persistence.WebhookInboxRepository;
 import com.duskafka.studybot.github.persistence.WebhookRedeliveries;
 import com.duskafka.studybot.github.persistence.WebhookRedeliveries.Redelivery;
@@ -19,11 +20,14 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
-import lombok.RequiredArgsConstructor;
+import java.util.function.IntSupplier;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 웹훅 누락 복구 작업 (S19 만들 것 1, 5.14 처리 순서 1). 앱 웹훅의 전달 목록을 App JWT로 읽어, 우리 서버가 받지 못한 전달을 GitHub에 재전송
@@ -59,11 +63,10 @@ import org.springframework.stereotype.Component;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class WebhookRecoveryJob {
 
 	/** 재전송할 수 있는 전달의 나이 [S35]. */
-	static final Duration REDELIVERY_WINDOW = Duration.ofDays(3);
+	public static final Duration REDELIVERY_WINDOW = Duration.ofDays(3);
 
 	/** 다음 실행은 지난 확인 지점보다 이만큼 앞부터 본다. 목록에 늦게 오른 전달을 놓치지 않게 한다. */
 	static final Duration CHECKPOINT_OVERLAP = Duration.ofMinutes(5);
@@ -96,7 +99,22 @@ public class WebhookRecoveryJob {
 
 	private final RecoveryMetrics metrics;
 
+	private final WebhookAlerts opsAlerts;
+
+	private final TransactionTemplate transaction;
+
 	private final Clock clock;
+
+	WebhookRecoveryJob(GithubApiClient github, WebhookRedeliveries redeliveries, WebhookInboxRepository inboxRepository,
+			RecoveryMetrics metrics, WebhookAlerts opsAlerts, PlatformTransactionManager transactionManager, Clock clock) {
+		this.github = github;
+		this.redeliveries = redeliveries;
+		this.inboxRepository = inboxRepository;
+		this.metrics = metrics;
+		this.opsAlerts = opsAlerts;
+		this.transaction = new TransactionTemplate(transactionManager);
+		this.clock = clock;
+	}
 
 	/** 한 번 돈다. GitHub API 실패는 던지지 않고 결과에 남긴다. */
 	public RecoveryRun run() {
@@ -120,7 +138,12 @@ public class WebhookRecoveryJob {
 			log.info("수신함에서 처리를 마친 전달의 재전송 기록을 RECEIVED로 바꿨어요. 요청하지 않아요: count={}", alreadyReceived);
 		}
 		Instant now = this.clock.instant();
-		for (Redelivery expired : this.redeliveries.giveUpExpired(expiredBefore, now.minus(REDELIVERY_GRACE), now)) {
+		List<Redelivery> givenUp = Objects.requireNonNull(this.transaction.execute(status -> {
+			List<Redelivery> rows = this.redeliveries.giveUpExpired(expiredBefore, now.minus(REDELIVERY_GRACE), now);
+			rows.forEach(this::raiseGaveUp);
+			return rows;
+		}));
+		for (Redelivery expired : givenUp) {
 			gaveUp(expired, expired.status() == RedeliveryStatus.REQUESTED ? "재전송을 요청했지만 3일 안에 다시 오지 않았어요"
 					: "원래 전달이 3일을 넘겨 재전송할 수 없어요");
 			tally.gaveUp++;
@@ -219,8 +242,8 @@ public class WebhookRecoveryJob {
 		}
 		boolean giveUp = redelivery.requestCount() >= MAX_REQUESTS
 				|| redelivery.originalDeliveredAt().isBefore(expiredBefore);
-		if (this.redeliveries.markRedeliveryFailed(redelivery.id(), redelivery.requestCount(), giveUp,
-				this.clock.instant()) != 1) {
+		if (!recordFailure(redelivery, giveUp, () -> this.redeliveries.markRedeliveryFailed(redelivery.id(),
+				redelivery.requestCount(), giveUp, this.clock.instant()))) {
 			return;
 		}
 		if (giveUp) {
@@ -264,13 +287,35 @@ public class WebhookRecoveryJob {
 						yield "재전송 요청 중 예상하지 못한 오류: " + ex.getClass().getName();
 					}
 				};
-				if (this.redeliveries.recordRequestFailure(redelivery.id(), redelivery.requestCount(), error, giveUp,
-						this.clock.instant()) == 1 && giveUp) {
+				if (recordFailure(redelivery, giveUp, () -> this.redeliveries.recordRequestFailure(redelivery.id(),
+						redelivery.requestCount(), error, giveUp, this.clock.instant())) && giveUp) {
 					gaveUp(redelivery, error);
 					tally.gaveUp++;
 				}
 			}
 		}
+	}
+
+	/**
+	 * 실패를 남긴다. 그만두는 것({@code GAVE_UP})이면 같은 트랜잭션에서 운영 채널 알림도 남긴다 (S24).
+	 *
+	 * @param write 바꾼 행 수를 돌려주는 조건부 쓰기
+	 * @return 이 실행이 바꿨는지
+	 */
+	private boolean recordFailure(Redelivery redelivery, boolean giveUp, IntSupplier write) {
+		return Boolean.TRUE.equals(this.transaction.execute(status -> {
+			if (write.getAsInt() != 1) {
+				return false;
+			}
+			if (giveUp) {
+				raiseGaveUp(redelivery);
+			}
+			return true;
+		}));
+	}
+
+	private void raiseGaveUp(Redelivery redelivery) {
+		this.opsAlerts.gaveUp(redelivery.deliveryGuid(), redelivery.eventType(), redelivery.originalDeliveredAt());
 	}
 
 	private void gaveUp(Redelivery redelivery, String reason) {

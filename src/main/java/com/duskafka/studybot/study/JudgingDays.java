@@ -15,6 +15,8 @@ import com.duskafka.studybot.study.persistence.StudyRuleRepository;
 import com.duskafka.studybot.study.persistence.StudyStatus;
 import com.duskafka.studybot.study.service.StudyTimeline;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -70,6 +72,20 @@ public class JudgingDays {
 	 */
 	@Transactional(readOnly = true)
 	public Optional<JudgingDay> nextDue(long studyId) {
+		return nextDay(studyId).filter(next -> next.isDue(this.clock.instant(), Duration.ZERO))
+			.map(next -> dayOf(studyId, next.day(), next.seasons(), next.rules(), next.calendar()));
+	}
+
+	/**
+	 * 판정 시각에서 {@code delay}가 지나고도 판정하지 않은 가장 오래된 날 (S24 판정 지연 알림). 고르는 방법은 {@link #nextDue}와 같다.
+	 */
+	@Transactional(readOnly = true)
+	public Optional<LocalDate> overdueDay(long studyId, Duration delay) {
+		return nextDay(studyId).filter(next -> next.isDue(this.clock.instant(), delay)).map(NextDay::day);
+	}
+
+	/** 다음에 판정할 날. 판정 시각이 지났는지는 보지 않는다. */
+	private Optional<NextDay> nextDay(long studyId) {
 		Study study = this.studyRepository.findById(studyId)
 			.orElseThrow(() -> new NotFoundException(StudyAccess.NOT_FOUND_DETAIL));
 		// 닫힌 스터디는 판정하지 않는다. 방장의 예약으로 닫혔으면 남은 날이 없고, 계정 삭제로 닫혔으면 남은 날을 판정하지 않는다 (R14 예외, S15 후속, 5.16: 판정 배치·알림 생성이 스터디 목록을 읽은 뒤에 계정 삭제로 닫혀도 건너뛴다)
@@ -84,10 +100,15 @@ public class JudgingDays {
 		RuleVersionCalendar calendar = StudyTimeline.calendar(rules, study.zoneId());
 		LocalDate lastJudged = study.getLastJudgedDay();
 		LocalDate day = lastJudged == null ? firstDayToJudge(study, seasons.getFirst()) : lastJudged.plusDays(1);
-		if (calendar.judgeAt(day).isAfter(this.clock.instant())) {
-			return Optional.empty();
+		return Optional.of(new NextDay(day, seasons, rules, calendar));
+	}
+
+	private record NextDay(LocalDate day, List<Season> seasons, List<StudyRule> rules, RuleVersionCalendar calendar) {
+
+		boolean isDue(Instant now, Duration delay) {
+			return !this.calendar.judgeAt(this.day).plus(delay).isAfter(now);
 		}
-		return Optional.of(dayOf(studyId, day, seasons, rules, calendar));
+
 	}
 
 	/** 처음 판정할 날: 1기 시작일. 1기가 시작하기 전에 닫기를 예약했으면 닫히는 날이다 (S23). */

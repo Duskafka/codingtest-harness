@@ -213,8 +213,8 @@ public class NotificationDispatcher {
 		count("RETRY", retry.reason());
 	}
 
-	/** {@code attempt}번째 시도가 실패한 뒤 기다릴 시간: 30초 × 2^(attempt − 1), 최대 30분. */
-	static Duration backoff(int attempt) {
+	/** {@code attempt}번째 시도가 실패한 뒤 기다릴 시간: 30초 × 2^(attempt − 1), 최대 30분. 운영 알림 발송기(S24)도 쓴다. */
+	public static Duration backoff(int attempt) {
 		int exponent = Math.min(Math.max(attempt - 1, 0), 10);
 		Duration delay = BASE_BACKOFF.multipliedBy(1L << exponent);
 		return delay.compareTo(MAX_BACKOFF) > 0 ? MAX_BACKOFF : delay;
