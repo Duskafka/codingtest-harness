@@ -28,6 +28,31 @@ describe('초대 수락 (화면 4)', () => {
     expect(fake.requests.some((request) => new URL(request.url).pathname === '/api/invitations/tok-1')).toBe(true);
   });
 
+  it('S24: 탭으로 돌아오거나 네트워크가 다시 붙어도 미리보기를 또 부르지 않는다 (서버가 초대 링크를 연 횟수로 센다)', async () => {
+    const fake = installFakeApi({ 'GET /api/me': loggedOut, 'GET /api/invitations/tok-1': invitationPreview() });
+    const previews = () =>
+      fake.requests.filter((request) => new URL(request.url).pathname === '/api/invitations/tok-1').length;
+    const { queryClient } = renderRoute('/invite#tok-1');
+    expect(await screen.findByRole('heading', { name: '알고리즘 아침반' })).toBeTruthy();
+    // 받은 지 오래된 것으로 만든다
+    await queryClient.invalidateQueries({ refetchType: 'none' });
+    const meBefore = fake.requests.length;
+
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('offline'));
+      window.dispatchEvent(new Event('online'));
+      await Promise.resolve();
+    });
+
+    // 다른 조회(내 정보)는 다시 받는다. 이 테스트가 탭 전환을 제대로 흉내 냈다는 확인이다
+    await waitFor(() => {
+      expect(fake.requests.length).toBeGreaterThan(meBefore);
+    });
+    expect(previews()).toBe(1);
+  });
+
   it('S16: 예정된 규칙 변경이 있으면 적용 시작일과 함께 보여 준다', async () => {
     installFakeApi({
       'GET /api/me': loggedOut,

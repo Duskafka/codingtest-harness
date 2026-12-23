@@ -9,8 +9,19 @@ import { defineConfig } from 'vitest/config';
  */
 const ALLOWED_CLIENT_ENV = new Set(['VITE_KAKAO_JAVASCRIPT_KEY']);
 
-/** Spring 앱으로 넘기는 경로 (architecture.md 4.1). 개발 서버만 쓴다. 운영은 Nginx가 같은 경로를 넘긴다 (S17). */
-const BACKEND_PATHS = ['/api', '/oauth2', '/login/oauth2', '/logout', '/github/setup'];
+/**
+ * Spring 앱으로 넘기는 경로 (architecture.md 4.1). 개발 서버만 쓴다. 운영은 Nginx가 같은 경로를 넘긴다 (S17).
+ * /admin 아래는 화면(/admin/ops)이 부르는 API만 적는다 (S24).
+ */
+const BACKEND_PATHS = [
+  '/api',
+  '/oauth2',
+  '/login/oauth2',
+  '/logout',
+  '/github/setup',
+  '/admin/metrics',
+  '/admin/notifications',
+];
 
 export default defineConfig(({ mode }) => {
   const unknown = Object.keys(loadEnv(mode, process.cwd(), 'VITE_')).filter((name) => !ALLOWED_CLIENT_ENV.has(name));
