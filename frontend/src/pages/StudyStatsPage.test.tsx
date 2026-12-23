@@ -183,6 +183,46 @@ describe('기록·통계 (화면 13, /studies/{id}/stats, 사람이 정함 2026-
     expect(screen.getByRole('table', { name: '2026년 12월' })).toBeTruthy();
   });
 
+  it.each([
+    { name: '이번 달', closes: () => true },
+    { name: '고른 달만', closes: (month: string | null) => month !== null },
+  ])('S26: 보던 멤버가 나가 다시 받기($name)가 404면 받아 둔 기록을 모두 감춘다', async ({ closes }) => {
+    let left = false;
+    installFakeApi(
+      statsApi(({ month }) =>
+        left && closes(month)
+          ? problem(404, '이 스터디의 멤버를 찾을 수 없어요.')
+          : memberStats({
+              userId: 8,
+              login: 'octo-friend',
+              calendar: {
+                month: month ?? '2027-01',
+                firstMonth: '2026-12',
+                today: '2027-01-02',
+                days: calendarDays(month ?? '2027-01', [{ result: 'SUCCESS' }]),
+              },
+            }),
+      ),
+    );
+    const { queryClient } = renderRoute(`${PATH}?user=8`);
+    fireEvent.click(await screen.findByRole('button', { name: '이전 달' }));
+    await screen.findByRole('table', { name: '2026년 12월' });
+
+    left = true;
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['studies', 1] });
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText('octo-friend')).toBeNull();
+    });
+    expect(screen.getByRole('alert').textContent).toBe('이 스터디의 멤버를 찾을 수 없어요.');
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('region', { name: '스트릭' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '플랫폼' })).toBeNull();
+    expect(screen.getByRole('link', { name: '내 기록' })).toBeTruthy();
+  });
+
   it('S26: ?user={번호}면 그 멤버의 기록을 보여 주고, 내 기록으로 갈 수 있다. 순위는 없다', async () => {
     const { requests } = installFakeApi(
       statsApi(({ userId }) =>

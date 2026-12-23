@@ -76,7 +76,10 @@ function MemberStats({ study, user }: { study: Study; user: string | null }) {
   // 사용자 번호도 스터디 번호처럼 양의 정수다. 아니면 조회하지 않는다
   const userId = user === null ? null : parseStudyId(user);
   const valid = user === null || userId !== null;
+  const [month, setMonth] = useState<string | null>(null);
   const stats = useStats(study.id, userId, null, valid);
+  // 이번 달(null)이면 위와 같은 조회다
+  const picked = useStats(study.id, userId, month, valid);
   const meId = useMe().data?.id;
   if (!valid) {
     return (
@@ -84,6 +87,11 @@ function MemberStats({ study, user }: { study: Study; user: string | null }) {
         이 스터디의 멤버를 찾을 수 없어요.
       </p>
     );
+  }
+  // 보던 멤버가 나가면 받아 둔 기록이 있어도, 어느 달의 조회든 404면 모두 감춘다. 지금 멤버의 기록만 보인다 (CodeRabbit 리뷰)
+  const notFound = [stats.error, picked.error].find((error) => error instanceof ApiError && error.status === 404);
+  if (notFound !== undefined) {
+    return <ErrorNotice error={notFound} fallback="이 스터디의 멤버를 찾을 수 없어요." />;
   }
   if (stats.isLoadingError) {
     return <ErrorNotice error={stats.error} fallback="기록을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요." />;
@@ -126,21 +134,35 @@ function MemberStats({ study, user }: { study: Study; user: string | null }) {
         </dl>
         <p className="muted">성공한 날을 세고, 실패하면 끊겨요. 쉬는 날, 면제권을 쓴 날, 기수 밖인 날은 건너뛰어요.</p>
       </section>
-      <MonthCalendar study={study} userId={userId} current={calendar} />
+      <MonthCalendar current={calendar} month={month} onMonthChange={setMonth} picked={picked} />
       <Platforms platforms={platforms} />
     </>
   );
 }
 
-/** 한 달 달력. 스트릭·플랫폼은 달과 상관없어서, 다른 달을 받지 못해도 이 칸에만 알린다. */
-function MonthCalendar({ study, userId, current }: { study: Study; userId: number | null; current: Stats['calendar'] }) {
-  const [month, setMonth] = useState<string | null>(null);
-  const picked = useStats(study.id, userId, month);
+/**
+ * 한 달 달력. 스트릭·플랫폼은 달과 상관없어서, 다른 달을 받지 못해도 이 칸에만 알린다.
+ *
+ * @param current 이번 달
+ * @param month 고른 달. null이면 이번 달
+ * @param picked 고른 달의 조회
+ */
+function MonthCalendar({
+  current,
+  month,
+  onMonthChange,
+  picked,
+}: {
+  current: Stats['calendar'];
+  month: string | null;
+  onMonthChange: (month: string | null) => void;
+  picked: ReturnType<typeof useStats>;
+}) {
   const shown = month ?? current.month;
   const move = (months: number) => {
     const next = addMonths(shown, months);
     // 이번 달은 처음 받은 기록과 같은 조회다
-    setMonth(next === current.month ? null : next);
+    onMonthChange(next === current.month ? null : next);
   };
   return (
     <section className="stack" aria-labelledby="calendar-heading">
