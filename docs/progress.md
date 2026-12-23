@@ -2,6 +2,14 @@
 
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
+## 2026-12-23 S22 후속 PR #121 스펙 변경 제안 1~5 반영 (docs PR, 단계 진행 아님)
+- 한 일: #121 스펙 변경 제안 1~5 반영. api.md 4.4(새 조회 `GET /api/studies/{id}/days/{date}/self-reports`, `recentSolves[]`는 50개까지)와 4.5 권한 표, product.md 2.6 화면 6과 `/studies/{id}/days/{날짜}`의 '수동 인증 모두 보기', processes/5.06 '만들 것'. 제안 밖으로 `processes/README.md`의 5.6 줄. 전체 기록이 16개가 되어 가장 오래된 전체 기록(#97)을 한 줄로 줄임
+- 상태: 문서만 바꿈(빌드 확인 안 함, CI가 돎). 새 문장은 master의 코드(`StudyDayController`, `DaySelfReportService`, `StudyDayStatusService`, `StudyDayPage`)와 대조함. spec-reviewer '수정 필요'(낮음 3) 모두 반영: 혼자 쓰기 문장의 근거(R15), 절차 색인의 5.6 줄, 더한 `P2` 표시를 PR에 적기. CodeRabbit 2개도 반영: 페이지를 넘기는 사이 한 줄이 겹치거나 빠질 수 있음(api.md 4.4), #97 요약의 CSP 주소 이름
+- 사람이 정한 것 (2026-12-23, 지시 "문서 pr 올려"): 5개를 모두 스펙에 반영하는 문서 PR을 올릴지 묻는 말에 대한 답. 조회를 따로 더하는 것은 2026-12-22 선택창 "S23 전에 작은 PR (Recommended)"(아래 #121 기록). PR #122 리뷰는 2026-12-23 지시 "리뷰를 반영해"
+- 다음: 이 PR 검토·병합(사람) → 새 세션에서 S23
+- 막힌 것: 없음
+- PR: #122
+
 ## 2026-12-22 S22 후속: 그날의 수동 인증 모두 보기 (feat PR, 단계 진행 아님)
 - 한 일: `GET /api/studies/{id}/days/{date}/self-reports`(그날 센 수동 인증을 늦게 낸 것부터 페이지로, 한 줄은 최근 풀이와 같은 모양, 새 조회 포트 `DaySelfReports`). 최근 풀이가 50개에서 잘린 날의 그날 상세·오늘 현황에 '수동 인증 모두 보기', 반대 신청 칸도 최근 풀이에 없으면 여기서 찾음. 마이그레이션 없음
 - 상태: 빌드 통과(1378개, master 1373개), 프론트 464개(master 454개)·lint·typecheck·build 통과. 새 테스트는 구현 전 실패 확인. 고정 Clock으로 앱을 띄워 Chromium으로, 풀이가 54개인 날에 모두 보기 → 반대 신청까지 눌러 봄. spec-reviewer '수정 필요'(중간 1, 낮음 7) 모두 반영: 계정을 삭제한 멤버의 센 수만 남은 날에 버튼이 잘못 뜨던 것, 네트워크가 끊긴 동안의 잘못된 안내, 나머지는 테스트·주석
@@ -157,12 +165,7 @@
 - PR: #97 (docs PR #98)
 
 ## 2026-12-16 S16 마지막 묶음: 카카오톡 공유 (세션 7, S16 완료)
-- 한 일: 만들 것 5. 화면 6 방장 공유 칸에 '카카오톡으로 공유'(`src/share/kakao.ts`: SDK 2.8.5를 SRI와 함께 공유 칸이 보일 때만 넣음, 텍스트 템플릿은 제목·요약 두 줄과 '현황 보기', 200자를 넘으면 코드 포인트로 199자 + '…'). 공유 카드를 미리 받아 누른 그 자리에서 `sendDefault`(PC 팝업), 화면을 보는 동안 1분마다·면제권 뒤 다시 받고, 받은 지 2분 넘은 카드는 보내지 않음. 키 `VITE_KAKAO_JAVASCRIPT_KEY`가 없으면 복사만. web Dockerfile `ARG`, CI `image` 잡이 저장소 변수 `vars.KAKAO_JAVASCRIPT_KEY`를 빌드 인자로. CSP `connect-src https://kapi.kakao.com`, `form-action https://sharer.kakao.com`. `check-dist` 비밀값 모양 검사, frontend README 카카오 절, `.gitignore`에 `frontend/.env.local`. 수용 기준 '핵심 흐름 기록'·'비밀값' 체크, S16 '완료'
-- 상태: 빌드 통과(백엔드 그대로 1030개, Maven Central·Docker Hub 429로 몇 번 다시 돌림). 프론트 366개(새 27개, 구현 전 실패 확인)·lint·typecheck·build 통과, 기존 테스트 기대값 그대로. 같은 다이제스트 Nginx(`mirror.gcr.io`)에 conf·dist를 올려 Playwright로 실제 SDK(가짜 키) 확인: PC 팝업·sharer form POST, 휴대폰 UA 셋의 kapi 요청, 새 CSP 위반은 SDK 숨은 폼의 style 속성 하나(막지 않음). spec-reviewer '수정 필요'(탭이 뒤에 있다 돌아오면 옛 카드가 나감, `!card.isError`를 지키는 테스트 없음, 인계 기록 양식) → 테스트 먼저 더하고 고침. web 이미지 `docker build`는 여기서 끝까지 못 돌려 CI `image` 잡이 처음 확인
-- 사람이 정한 것 (2026-12-16, 지시 "S16 마지막 묶음을 시작해" 뒤 세션 선택지, 모두 Recommended): 키 넣기 "저장소 변수", 메시지 "텍스트 템플릿", 브랜치 "feat/S16-kakao-share"
-- 다음: PR 검토·병합(사람) → 스펙 변경 제안(PR 본문)을 받아들이면 docs PR → P1 단계가 모두 '완료'라 backlog P2·P3를 S18~ 단계 문서 초안으로 펼치는 docs PR(steps README 'P1 다음')
-- 막힌 것: 사람 할 일 H-06(카카오 앱 JavaScript SDK 도메인·웹 도메인에 운영 도메인 등록, 단톡방·오픈채팅방 공유 확인). PR 스펙 변경 제안 2가 H-06에 더하자는 것(아직 반영 안 됨): 저장소 변수 `KAKAO_JAVASCRIPT_KEY` 등록, 카카오에 로그인하지 않은 PC 브라우저에서 공유 팝업이 CSP `form-action`에 막히지 않는지 확인
-- PR: #97
+- 요약: 화면 6 방장 공유 칸에 '카카오톡으로 공유'(`src/share/kakao.ts`, SDK 2.8.5와 SRI, 텍스트 템플릿), 받은 지 2분 넘은 카드는 보내지 않음, 키 `VITE_KAKAO_JAVASCRIPT_KEY`가 없으면 복사만, CSP에 `https://kapi.kakao.com`(`connect-src`)과 `https://sharer.kakao.com`(`form-action`)을 더함, S16 '완료'. 프론트 366개 통과. 사람이 정함: 2026-12-16 지시 "S16 마지막 묶음을 시작해" 뒤 세션 선택지(모두 Recommended): 키 넣기 "저장소 변수", 메시지 "텍스트 템플릿", 브랜치 "feat/S16-kakao-share". 남은 사람 할 일 H-06. PR #97
 
 ## 2026-12-16 S16 PR #95 열린 질문 반영 (docs PR, 단계 진행 아님)
 - 요약: PR #95 열린 질문 1 반영(security.md 9.7과 `docs/steps/backlog-p2-p3.md`의 요청 수 제한 대상에서 '테스트 알림'을 뺌. 기기 안에서만 띄워 서버 요청이 없음). 문서만. 사람이 정함: 2026-12-16 지시 "열린 질문 정해서 docs pr하자 선택지와 장단점 알려줘" 뒤 세션 선택지(모두 Recommended): "(가) 두 곳에서 빼기", 브랜치 "docs/s16-test-notification-limit". PR #96
