@@ -58,7 +58,7 @@ public class JudgingDays {
 	 * <ul>
 	 * <li>다음에 판정할 날은 진행 지점({@code last_judged_day}) 다음 날이다. 비어 있으면 1기 시작일이다. 1기 시작 전 날은 기수 밖이라 판정하지
 	 * 않는다 (R9, OD-07). '어제'가 아니라 아직 판정하지 않은 날을 오래된 순서로 하나씩 고른다 (5.10 처리 순서 2).</li>
-	 * <li>닫기를 예약했으면 닫히는 날이 마지막이다 (R14, S23). 1기가 시작하기 전에 예약했으면 닫히는 날 하루만 고른다. 기수 밖이라 대상은 없고, 그날을
+	 * <li>닫기를 예약했으면 닫히는 날이 마지막이다. 그날을 판정한 트랜잭션에서 닫히기 때문이다 (R14, S23). 1기가 시작하기 전에 예약했으면 닫히는 날 하루만 고른다. 기수 밖이라 대상은 없고, 그날을
 	 * 지나가며 스터디가 닫힌다 ({@link #markJudged}).</li>
 	 * <li>판정 시각은 {@link RuleVersionCalendar#judgeAt}(= 다음 날 시작 + 다음 날 규칙의 유예 + 10분, R9)이다.</li>
 	 * <li>규칙(목표·쉬는 요일)은 그날의 규칙 버전이다. 오늘 규칙으로 지난 날을 판정하지 않는다 (T11).</li>
@@ -84,10 +84,6 @@ public class JudgingDays {
 		RuleVersionCalendar calendar = StudyTimeline.calendar(rules, study.zoneId());
 		LocalDate lastJudged = study.getLastJudgedDay();
 		LocalDate day = lastJudged == null ? firstDayToJudge(study, seasons.getFirst()) : lastJudged.plusDays(1);
-		LocalDate closingDay = study.getClosingDay();
-		if (closingDay != null && day.isAfter(closingDay)) {
-			return Optional.empty();
-		}
 		if (calendar.judgeAt(day).isAfter(this.clock.instant())) {
 			return Optional.empty();
 		}
