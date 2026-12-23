@@ -333,7 +333,7 @@ class InvitationIntegrationTest extends StudyTestSupport {
 	}
 
 	@Test
-	@DisplayName("S25: 초대 수락을 1분에 20번 넘게 보내면 429 TOO_MANY_REQUESTS이고 가입되지 않는다. 그동안 다른 사용자는 받고, 시간이 지나면 다시 받는다 (9.7)")
+	@DisplayName("S25: 초대 수락을 한꺼번에 20번 넘게 보내면 429 TOO_MANY_REQUESTS이고 가입되지 않는다. 그동안 다른 사용자는 받고, 시간이 지나면 다시 받는다 (9.7)")
 	void tooManyAcceptsAreRejectedUntilTimePasses() {
 		TestUser owner = newUser("s25-accept-owner");
 		TestUser joiner = newUser("s25-accept-joiner");

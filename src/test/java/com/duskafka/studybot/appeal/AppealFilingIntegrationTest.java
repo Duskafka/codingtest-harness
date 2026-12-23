@@ -345,7 +345,7 @@ class AppealFilingIntegrationTest extends AppealTestSupport {
 	// --- 요청 수 제한 (S25) ---
 
 	@Test
-	@DisplayName("S25: 이의를 1분에 20번 넘게 신청하면 429 TOO_MANY_REQUESTS이고 이의가 생기지 않는다. 그동안 다른 사용자는 받고, 시간이 지나면 다시 받는다 (9.7)")
+	@DisplayName("S25: 이의를 한꺼번에 20번 넘게 신청하면 429 TOO_MANY_REQUESTS이고 이의가 생기지 않는다. 그동안 다른 사용자는 받고, 시간이 지나면 다시 받는다 (9.7)")
 	void tooManyFilingsAreRejectedUntilTimePasses() {
 		LedgerStudy study = study("s25-appeal", "FINE");
 		long other = addMember(study, "s25-appeal-other");

@@ -17,7 +17,8 @@ public class TooManyRequestsException extends ErrorResponseException {
 	static final String DETAIL = "요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요.";
 
 	/**
-	 * @param retryAfter 한 번 더 보낼 수 있을 때까지 남은 시간. 헤더는 초 단위라 올림한다 (그만큼 기다리면 반드시 받는다)
+	 * @param retryAfter 한 번 더 보낼 수 있을 때까지 남은 시간. 헤더는 초 단위라 올림한다 (그동안 다른 요청을 보내지 않으면
+	 * 그 뒤에 받는다)
 	 */
 	public TooManyRequestsException(Duration retryAfter) {
 		super(HttpStatus.TOO_MANY_REQUESTS, ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, DETAIL), null);

@@ -549,7 +549,7 @@ class SelfReportIntegrationTest {
 	// --- 요청 수 제한 (S25) ---
 
 	@Test
-	@DisplayName("S25: 수동 인증을 1분에 20번 넘게 보내면 429 TOO_MANY_REQUESTS이고 아무것도 남지 않는다. 그동안 다른 사용자는 받고, 시간이 지나면 다시 받는다 (9.7)")
+	@DisplayName("S25: 수동 인증을 한꺼번에 20번 넘게 보내면 429 TOO_MANY_REQUESTS이고 아무것도 남지 않는다. 그동안 다른 사용자는 받고, 시간이 지나면 다시 받는다 (9.7)")
 	void tooManySubmissionsAreRejectedUntilTimePasses() {
 		long alice = rows.newUser("s25-report-a");
 		long bob = rows.newUser("s25-report-b");
