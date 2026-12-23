@@ -34,7 +34,7 @@
 | `GET /github/setup`                              | 설치 후 돌아오는 화면 (연결 상태 안내만) | 로그인    | P1   |
 | `GET /api/me/github/repositories`                | 설치된 레포 목록                         | 로그인    | P1   |
 | `PUT /api/me/linked-repository`                  | 풀이 레포 선택                           | 로그인    | P1   |
-| `GET /api/me/solves?from=&to=&status=`           | 내 풀이 (확인 대기 포함)                 | 로그인    | P1   |
+| `GET /api/me/solves?from=&to=&status=&source=`   | 내 풀이 (확인 대기 포함)                 | 로그인    | P1   |
 | `PATCH /api/me/solves/{id}`                      | 확인 대기 풀이에 문제 지정               | 본인      | P1   |
 | `POST /api/studies/{id}/self-reports`            | 수동 인증                                | 멤버      | P1   |
 | `DELETE /api/studies/{id}/self-reports/{rid}`    | 수동 인증 철회 (판정 전)                 | 본인      | P1   |
@@ -75,7 +75,7 @@
 
 - 오류 응답은 `application/problem+json`(RFC 9457) 형식으로 통일해요. Spring의 `ProblemDetail`을 써요.
     - 화면이 갈라 처리해야 하는 오류에는 확장 속성 `code`(대문자 스네이크)를 둬요. `detail` 문장은 바뀔 수 있어도 `code`는 바꾸지 않아요. 구분은 `type` URI가 아니라 `code`로 하고, `type`은 `about:blank` 그대로예요 (사람이 정함, 2026-11-26 S10 PR #26).
-    - 지금 있는 값 (`DISCORD_UNAVAILABLE`은 503, `WEEKLY_SETTLEMENT_NOT_FOUND`는 404, 나머지는 409):
+    - 지금 있는 값 (`DISCORD_UNAVAILABLE`은 503, `WEEKLY_SETTLEMENT_NOT_FOUND`는 404, `TOO_MANY_REQUESTS`는 429, 나머지는 409):
         - `STUDY_DAY_JUDGED`: 판정된 날에 풀이를 더하려 함. 확인 대기 지정(`PATCH /api/me/solves/{id}`, R6. 유예 안에 받았고 R4의 전날 후보인 전날이 실패로 판정된 경우 포함)과 수동 인증 제출. 화면은 이때만 이의 안내를 보여 줘요
         - `SOLVE_NOT_PENDING`: 확인 대기가 아님 / `PROBLEM_ALREADY_IN_COMMIT`: 같은 커밋에 그 문제가 이미 있음 (확인 대기 지정)
         - `SELF_REPORT_DAILY_LIMIT`: 하루 6건째 / `SELF_REPORT_APPROVAL_UNSUPPORTED`: '승인 필요' 스터디 / `PROBLEM_ALREADY_COUNTED`: 그날 이미 센 문제 / `PREVIOUS_DAY_NOT_OPEN`: 유예 중 전날에 R4가 보내지 않음(판정 대상 아님, 쉬는 날, 면제권 씀, 목표 채움), 오늘로 내야 함 (수동 인증 제출, R7)
@@ -90,7 +90,8 @@
         - `APPEAL_CLOSED`: 이미 끝났거나 신청한 지 7일이 지남 / `APPEAL_DAY_CHANGED`: 결정하는 사이 그날의 풀이나 판정이 바뀜(`version` 충돌), 다시 결정하면 됨 (이의 결정, 5.12)
         - `STUDY_CLOSED`: 닫혔거나 닫히는 날이 끝난 스터디 (닫기 예약·취소, 새 초대, 규칙 변경, 내보내기, 수동 인증 제출, 면제권 사용·취소). 닫힌 스터디의 초대 수락은 이 `code` 없이 410이에요 / `STUDY_CLOSING`: 닫기를 예약한 스터디, 취소하면 다시 할 수 있음 (초대 수락, 새 초대, 규칙 변경) / `REMOVED_FROM_STUDY`: 방장이 내보낸 사람 (초대 수락) / `OWNER_CANNOT_BE_REMOVED`: 방장 자신 (내보내기, R14)
         - `NOTIFICATION_NOT_FAILED`: `FAILED`가 아닌 알림 / `NOTIFICATION_EXPIRED`: 보낼 수 있는 시각이 지난 알림 (관리자의 실패한 알림 다시 보내기, 5.17)
-    - S11의 값과 응답 모양은 S11 PR #29에서 정했어요 (`code` 이름은 에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-26). 디스코드·공유 카드의 값은 S14 PR #37에서 정했어요 (같은 방식, 2026-11-28). 원장의 값은 S20 PR #115에서, 주간 공유 카드의 값은 S21 PR #117에서, 이의의 값은 S22 PR #119에서 정했어요 (같은 방식, 2026-12-22). 닫기와 내보내기의 값은 S23 PR #123에서, 알림 다시 보내기의 값은 S24 PR #130에서 정했어요 (같은 방식, 2026-12-23).
+        - 429 `TOO_MANY_REQUESTS`: 같은 요청을 짧은 시간에 너무 많이 보냄 (초대 수락, 수동 인증 제출, 이의 신청. 제한 값은 security.md 9.7). `Retry-After` 헤더에 다시 보낼 수 있을 때까지 남은 초(올림)가 있어요. 처리에 들어가기 전에 끝난 요청(로그인 안 함 401, CSRF 403, 본문 검증 400)과 429로 거절한 요청은 세지 않아요. 처리에 들어간 요청은 400·403·404·409·410으로 끝나도 세요 (예: 이의 신청의 대상이 빠지거나 겹친 400)
+    - S11의 값과 응답 모양은 S11 PR #29에서 정했어요 (`code` 이름은 에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-26). 디스코드·공유 카드의 값은 S14 PR #37에서 정했어요 (같은 방식, 2026-11-28). 원장의 값은 S20 PR #115에서, 주간 공유 카드의 값은 S21 PR #117에서, 이의의 값은 S22 PR #119에서 정했어요 (같은 방식, 2026-12-22). 닫기와 내보내기의 값은 S23 PR #123에서, 알림 다시 보내기의 값은 S24 PR #130에서, 요청 수 제한의 값은 S25 PR #133에서 정했어요 (같은 방식, 2026-12-23).
 - springdoc-openapi로 명세를 자동 생성하고, 이 명세로 프론트의 API 클라이언트를 만들어요 (7장). 사람이 정함, 2026-12-01 S16 PR #44 스펙 변경 제안 2:
     - 명세는 `frontend/openapi.json`으로 커밋해요. `OpenApiIntegrationTest`가 지금 명세와 비교해서 다르면 빌드가 실패해요. API를 바꾼 PR은 이 파일도 갱신해요 (`./gradlew test --tests 'com.duskafka.studybot.OpenApiIntegrationTest' -PupdateOpenApi=true`).
     - 요청·응답 record의 구성 요소는 jspecify `@Nullable`이 없으면 required, `@Nullable`만 있으면 null을 허용하는 선택 항목으로 명세에 적혀요 (`common.openapi`). 응답에서 null이 될 수 있는 값은 `@Nullable`을 붙여야 프론트 타입이 맞아요.
@@ -98,6 +99,7 @@
 - **내 스터디 목록 (`GET /api/studies`):** 한 줄마다 요청한 사람의 오늘 멤버 일 `today: {studyDay, status, exemptReason, result, solvedCount, dailyGoal, endsAt}`가 있어요. 값의 뜻은 현황(`/today`)의 같은 이름과 같아요 (`status`·`exemptReason`·`result`·`solvedCount`는 `members[]`, `studyDay`·`dailyGoal`·`endsAt`은 최상위). 화면 2(내 스터디)의 '오늘 내 상태'가 카드마다 `/today`를 부르지 않게 해요 (egress, 9.4). 사람이 정함, 2026-12-01 S16 PR #44 스펙 변경 제안 1. `exemptReason`은 면제일 때 까닭(`REST_DAY`·`TICKET`)이고 아니면 `null`이에요. 화면 2가 면제를 '쉬는 날'과 '면제권 사용'으로 나눠 보여 줘요 (사람이 정함, 2026-12-01 S16 후속 PR #46 스펙 변경 제안 1). 한 줄의 `timezone`은 스터디 시간대이고, 스터디 상세의 `timezone`과 같은 IANA 이름이에요. 화면 2가 마감을 '마감 표기'(product.md 2.6)대로 `24:00`처럼 보일 때 써요 (사람이 정함, 2026-12-12 S16 후속 PR #82 스펙 변경 제안 1).
     - `closingDay` (P2): 닫히는 날이에요. 방장이 닫기를 예약하지 않았으면 `null`이에요 (R14). `today.studyDay`가 이날보다 뒤면 닫힌 스터디예요. 닫힌 스터디도 목록에 있어요 (PR #123 스펙 변경 제안 11, 사람이 스펙 반영을 정함 2026-12-23).
 - **내 풀이 (`GET /api/me/solves`):** `status`는 선택이고, 풀이 기록 상태(`CONFIRMED`·`PENDING_IDENTIFICATION`·`IGNORED`) 하나로 걸러요. 모르는 값은 400이에요. `from`·`to`·페이지와 함께 쓸 수 있어요. 화면 7번은 확인 대기만 모아 볼 때 `status=PENDING_IDENTIFICATION`을 써요 (사람이 정함, 2026-11-26 S10 PR #26).
+    - `source`는 선택이고, 풀이 출처(`GITHUB`·`SELF_REPORT`·`RECOVERY`)로 걸러요. `source=GITHUB&source=RECOVERY`처럼 여러 번 쓰면 그 출처들을 함께 줘요. 없으면 모두 주고, 모르는 값은 400이에요. `status`·`from`·`to`·페이지와 함께 쓸 수 있어요 (PR #133 스펙 변경 제안 2, 사람이 스펙 반영을 정함 2026-12-23). 화면 5의 '테스트 커밋 확인'이 `GITHUB`와 `RECOVERY`로 써요 (사람이 정함, 2026-12-23 S25 세션 "함께 보여 주기")
     - 출처가 `SELF_REPORT`인 줄에는 수동 인증 `selfReport: {id, studyId, studyDay, status}`가 있고, 아니면 `null`이에요. 화면 7이 목록에서 수동 인증을 철회할 때(`DELETE /api/studies/{id}/self-reports/{rid}`에 `studyId`와 `id`를 넣어) 써요. `status`는 수동 인증 상태(`ACCEPTED`·`WITHDRAWN` 등, 3.4)예요 (사람이 정함, 2026-12-12 S16 PR #80 스펙 변경 제안 2).
 - **설치된 레포 목록 (`GET /api/me/github/repositories`):** 앞의 1,000개까지 보여 줘요. `page`는 0부터예요. `(page + 1) × size`가 1,000을 넘는 페이지는 400이에요. 사람이 정함, 2026-12-08 S16 PR #65 스펙 변경 제안 2.
 - **수동 인증 (`/api/studies/{id}/self-reports`, R7, S11):**

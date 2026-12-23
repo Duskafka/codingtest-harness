@@ -2,6 +2,15 @@
 
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
+## 2026-12-23 S25 PR #133 스펙 변경 제안 1~4 반영 (docs PR, 단계 진행 아님)
+- 한 일: #133 스펙 변경 제안 4개를 모두 반영. security 9.7(제한 값, 하루 5건은 R7, 초대 미리보기에는 걸지 않음), api.md 4.4(`source`, 429 `TOO_MANY_REQUESTS`와 `Retry-After`, 무엇을 세는지), architecture 기술 스택(Bucket4j 8, 앱 메모리), product 2.6 화면 5와 `/github`(재전송으로 받은 커밋도 보임). 전체 기록이 16개가 되어 가장 오래된 전체 기록(S20 docs PR)을 한 줄로 줄임
+- 상태: 문서만 바꿈(빌드 확인 안 함, CI가 돎). 새 문장은 master의 코드(`RequestRateLimiter`, `TooManyRequestsException`, 컨트롤러 셋, `MySolveController`, `GithubConnectPage`)와 대조함. spec-reviewer '수정 필요'(중간 1, 낮음 3) 중 3개 반영: 초대 미리보기를 뺀 이유(Cloudflare 무료 규칙도 IP로만 셈), 화면 5 문장의 출처, 무엇을 세는지가 제안 밖에서 온 것임을 밝힘
+- 사람이 정한 것 (2026-12-23, 지시 "둘 다 네야"): 제가 물은 "제안 4개를 모두 반영할까요?"(제한 값은 "한꺼번에 20번, 그 뒤 3초에 1번")와 "초대 미리보기에는 지금처럼 제한을 걸지 않을까요?"의 답. 브랜치 `docs/s25-rate-limit-spec-changes`와 PR도 같은 질문에 적음. 제안에 없던 세부(무엇을 세는지는 #133 판단 기록, 화면 5의 최근 5개)는 같은 날 승인하신 계획에 적어 둠
+- 찾은 것: Cloudflare의 `/api/*` 요청 수 제한 규칙(9.5)이 `deploy/README.md` '처음 적용'과 H-07에 없어 배포할 때 빠질 수 있음. PR 열린 질문으로
+- 다음: 이 PR 검토·병합과 열린 질문(사람) → P3 단계 펼치기(백로그)
+- 막힌 것: 없음
+- PR: #000
+
 ## 2026-12-23 S25 남용 방지와 내 풀이 출처 필터 (세션 1/1, S25 완료)
 - 한 일: 초대 수락·수동 인증·이의 신청에 사용자별 요청 수 제한(`common.ratelimit`, Bucket4j 8.23.0, 앱 메모리). 넘으면 429 `TOO_MANY_REQUESTS`와 `Retry-After`. `GET /api/me/solves`에 `source`(여러 번 쓸 수 있음), 화면 5가 `GITHUB`·`RECOVERY`만 요청해 수동 인증이 쌓여도 받은 커밋이 보임. 전체 기록이 16개가 되어 가장 오래된 전체 기록(S20)을 한 줄로 줄임
 - 상태: 빌드 통과(1576개), 프론트 499개·lint·typecheck·build 통과. 새 테스트는 구현 전 실패 확인. 앱을 Nginx·흉내 GitHub와 띄워 Chromium으로 화면 5, 수동 인증과 초대 수락의 429 → 잠시 뒤 다시 됨까지 눌러 봄. spec-reviewer '수정 필요'(중간 2, 낮음 2, 모두 문구) 모두 반영
@@ -129,12 +138,7 @@
 - PR: #117
 
 ## 2026-12-22 S20 PR #115 스펙 변경 제안 1~8 반영 (docs PR, 단계 진행 아님)
-- 한 일: #115 스펙 변경 제안 1~8 반영. api.md 4.4 '원장'(조회·기록 모양, 201·200, `code` 세 개, 한도, 모두가 봄)과 `POST /admin/ledger/backfill`, 5.11 키 표의 `LATE_SOLVE:{CHARGE 줄 ID}`와 '방장 기록', R12 기수마다 계산·따로 합하기, 5.17 'P2 (S20)', product 2.6 `/studies/{id}/settlement`, data-model '원장 테이블'(CHECK, `member_day_id` 인덱스), infra 9.4 메모 열만 UPDATE·복원 뒤 다시 회수, 9.8·5.16·R10의 메모 지우기 예외와 한계. 결정 대장에 확정된 016과 ADR-007 줄
-- 상태: 문서만 바꿈(빌드 확인 안 함, CI가 돎). 새 문장은 master의 코드(`LedgerController`, `LedgerEntryService`, `LedgerQueryService`, `LedgerBackfill`, V15)와 대조함. 바꾼 Mermaid 그림 2개 parse·render 통과. spec-reviewer '수정 필요' 낮음 7개(근거를 잘못 붙인 곳 둘, `userId`로 거른 `balances`, CHECK가 아닌 줄, 5장 색인, S20 단계 문서의 옛 문장, PR 번호) 모두 반영
-- 사람이 정한 것 (2026-12-22, 지시 "스펙 변경 제안 반영하는 문서 PR 만들어줘"): 직전에 제가 물은 "스펙 변경 제안 1~8번을 받아들여, 제가 `docs/` 브랜치에서 문서 전용 PR을 만들까요?"의 답. 9(백업 뒤 삭제한 계정이 복원하면 되살아남)는 막는 방법을 정하지 않아 넣지 않고 PR 열린 질문으로
-- 다음: 이 PR 검토·병합(사람), S20 배포 뒤 원장 백필(사람, `deploy/README.md`) → 새 세션에서 S21
-- 막힌 것: 없음
-- PR: #116
+- 요약: #115 제안 1~8 반영(api.md 4.4 '원장'과 `POST /admin/ledger/backfill`, 5.11 키 표와 '방장 기록', R12 기수마다 계산, 5.17, product 2.6 `/studies/{id}/settlement`, data-model '원장 테이블', infra 9.4, 9.8·5.16·R10의 메모 지우기 예외와 한계, 결정 대장 016과 ADR-007). 문서만. 사람이 정함: 2026-12-22 지시 "스펙 변경 제안 반영하는 문서 PR 만들어줘"(제안 1~8). 9(백업 뒤 삭제한 계정이 복원하면 되살아남)는 막는 방법을 정하지 않아 PR 열린 질문으로 둠. S20 배포 뒤 원장 백필은 사람이 함(`deploy/README.md`). PR: #116
 
 ## 2026-12-22 S20 원장 (세션 1/1, S20 완료)
 - 요약: V15 `penalty_ledger`(추가만, 앱 역할의 UPDATE·DELETE 회수, 메모 열만 UPDATE). 판정 실패와 같은 트랜잭션에서 CHARGE, 늦은 풀이 정정에서 REVERSAL, 관리자 백필, 원장 조회·방장 기록 API, 화면 11, 계정 삭제 때 메모 지우기, 롤백·복원용 SQL 셋(`deploy/db/ledger-*.sql`)과 런북, 결정 016(ADR-007) 확정. 사람이 정한 것(2026-12-21·22)과 리뷰 반영은 PR #115 본문. 배포한 뒤 `deploy/README.md` 'S20 배포 뒤 한 번: 원장 백필'은 사람이 함. PR #115
