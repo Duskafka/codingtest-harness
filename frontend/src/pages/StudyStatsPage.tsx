@@ -81,17 +81,13 @@ function MemberStats({ study, user }: { study: Study; user: string | null }) {
   // 이번 달(null)이면 위와 같은 조회다
   const picked = useStats(study.id, userId, month, valid);
   const meId = useMe().data?.id;
-  if (!valid) {
+  // 보던 멤버가 나가면 어느 달의 조회든 null(404)이 온다. 받아 둔 다른 달이 있어도 모두 감춘다: 지금 멤버의 기록만 보인다 (CodeRabbit 리뷰)
+  if (!valid || stats.data === null || picked.data === null) {
     return (
       <p className="notice notice-error" role="alert">
         이 스터디의 멤버를 찾을 수 없어요.
       </p>
     );
-  }
-  // 보던 멤버가 나가면 받아 둔 기록이 있어도, 어느 달의 조회든 404면 모두 감춘다. 지금 멤버의 기록만 보인다 (CodeRabbit 리뷰)
-  const notFound = [stats.error, picked.error].find((error) => error instanceof ApiError && error.status === 404);
-  if (notFound !== undefined) {
-    return <ErrorNotice error={notFound} fallback="이 스터디의 멤버를 찾을 수 없어요." />;
   }
   if (stats.isLoadingError) {
     return <ErrorNotice error={stats.error} fallback="기록을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요." />;
@@ -145,7 +141,7 @@ function MemberStats({ study, user }: { study: Study; user: string | null }) {
  *
  * @param current 이번 달
  * @param month 고른 달. null이면 이번 달
- * @param picked 고른 달의 조회
+ * @param picked 고른 달의 조회. null(404)은 부르는 쪽이 먼저 거른다
  */
 function MonthCalendar({
   current,
@@ -209,7 +205,7 @@ function MonthCalendar({
           }}
           retrying={picked.isFetching}
         />
-      ) : picked.data === undefined ? (
+      ) : picked.data == null ? (
         <Loading />
       ) : (
         <CalendarTable days={picked.data.calendar.days} today={picked.data.calendar.today} />

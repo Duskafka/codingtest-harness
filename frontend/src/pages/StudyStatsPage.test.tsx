@@ -184,7 +184,7 @@ describe('기록·통계 (화면 13, /studies/{id}/stats, 사람이 정함 2026-
   });
 
   it.each([
-    { name: '이번 달', closes: () => true },
+    { name: '이번 달만', closes: (month: string | null) => month === null },
     { name: '고른 달만', closes: (month: string | null) => month !== null },
   ])('S26: 보던 멤버가 나가 다시 받기($name)가 404면 받아 둔 기록을 모두 감춘다', async ({ closes }) => {
     let left = false;
@@ -221,6 +221,47 @@ describe('기록·통계 (화면 13, /studies/{id}/stats, 사람이 정함 2026-
     expect(screen.queryByRole('region', { name: '스트릭' })).toBeNull();
     expect(screen.queryByRole('region', { name: '플랫폼' })).toBeNull();
     expect(screen.getByRole('link', { name: '내 기록' })).toBeTruthy();
+  });
+
+  it('S26: 보던 멤버가 나간 것(404)을 안 뒤에는 서버 오류가 와도 감춘 기록을 다시 보이지 않는다. 다시 받으면 보인다', async () => {
+    let answer: 'ok' | 'left' | 'down' = 'ok';
+    const { requests } = installFakeApi(
+      statsApi(() => {
+        switch (answer) {
+          case 'left':
+            return problem(404, '이 스터디의 멤버를 찾을 수 없어요.');
+          case 'down':
+            return problem(500, '서버 오류');
+          case 'ok':
+            return memberStats({ userId: 8, login: 'octo-friend' });
+        }
+      }),
+    );
+    const { queryClient } = renderRoute(`${PATH}?user=8`);
+    await screen.findByText('octo-friend');
+    const refetch = async (next: typeof answer) => {
+      answer = next;
+      const before = statsQueries(requests).length;
+      await act(async () => {
+        await queryClient.invalidateQueries({ queryKey: ['studies', 1] });
+        // 받은 답은 다음 타이머에 그려진다. 그리기 전의 화면을 보고 통과하지 않게 기다린다
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+      expect(statsQueries(requests).length).toBeGreaterThan(before);
+    };
+
+    await refetch('left');
+    await waitFor(() => {
+      expect(screen.queryByText('octo-friend')).toBeNull();
+    });
+    await refetch('down');
+
+    expect(screen.queryByText('octo-friend')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toBe('이 스터디의 멤버를 찾을 수 없어요.');
+
+    await refetch('ok');
+
+    expect(await screen.findByText('octo-friend')).toBeTruthy();
   });
 
   it('S26: ?user={번호}면 그 멤버의 기록을 보여 주고, 내 기록으로 갈 수 있다. 순위는 없다', async () => {

@@ -12,6 +12,7 @@ export function statsPath(studyId: number, userId?: number): string {
 
 /**
  * 한 멤버의 기록 (GET /api/studies/{id}/stats). 스터디 조회 아래에 두어 이의 결정처럼 판정이 바뀌는 동작 뒤에 함께 다시 받는다.
+ * 볼 수 없는 사람이면(404) null이다. 오류로 두면 받아 둔 기록이 남아, 보던 멤버가 나간 뒤에도 다시 보일 수 있다 (CodeRabbit 리뷰).
  *
  * @param userId 볼 멤버. null이면 나
  * @param month 달력의 달(yyyy-MM). null이면 이번 달
@@ -19,15 +20,15 @@ export function statsPath(studyId: number, userId?: number): string {
 export function useStats(studyId: number, userId: number | null, month: string | null, enabled = true) {
   return useQuery({
     queryKey: [...studyQueryKey(studyId), 'stats', userId, month] as const,
-    queryFn: async () =>
-      unwrap(
-        await api.GET('/api/studies/{studyId}/stats', {
-          params: {
-            path: { studyId },
-            query: { ...(userId === null ? {} : { userId }), ...(month === null ? {} : { month }) },
-          },
-        }),
-      ),
+    queryFn: async () => {
+      const result = await api.GET('/api/studies/{studyId}/stats', {
+        params: {
+          path: { studyId },
+          query: { ...(userId === null ? {} : { userId }), ...(month === null ? {} : { month }) },
+        },
+      });
+      return result.response.status === 404 ? null : unwrap(result);
+    },
     enabled,
   });
 }
