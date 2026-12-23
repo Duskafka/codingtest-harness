@@ -14,6 +14,7 @@ import org.springframework.test.context.DynamicPropertyRegistrar;
  * <li>API 주소: {@link DiscordStub}(WireMock). 테스트는 실제 디스코드에 접속하지 않는다.</li>
  * <li>웹훅 URL 암호화 키: 테스트 안에서 만든 지금 키와 옛 키({@link DiscordTestKeys}). 교체 중 상태(옛 키로도 풂)를 기본으로 둔다.
  * 운영에서는 환경 변수로만 받는다 (main application.yaml, infra.md 9.6).</li>
+ * <li>운영 채널 웹훅 (S24): {@link DiscordStub#opsWebhook()}. 테스트마다 무작위로 만든 가짜 주소다.</li>
  * </ul>
  */
 @TestConfiguration(proxyBeanMethods = false)
@@ -25,6 +26,7 @@ class DiscordTestConfiguration {
 			registry.add("studybot.discord.api-base-url", DiscordStub::apiBaseUrl);
 			registry.add("studybot.discord.encryption.key", DiscordTestKeys::current);
 			registry.add("studybot.discord.encryption.previous-key", DiscordTestKeys::previous);
+			registry.add("studybot.ops.discord.webhook-url", () -> DiscordStub.opsWebhook().officialUrl());
 		};
 	}
 

@@ -1,5 +1,7 @@
 package com.duskafka.studybot.github.inbox;
 
+import com.duskafka.studybot.common.ops.DailyStat;
+import com.duskafka.studybot.common.ops.DailyStats;
 import com.duskafka.studybot.github.persistence.WebhookInboxRepository;
 import com.duskafka.studybot.github.persistence.WebhookInboxRepository.StatusCount;
 import com.duskafka.studybot.github.persistence.WebhookInboxStatus;
@@ -52,14 +54,17 @@ public class InboxMetrics {
 
 	private final WebhookInboxRepository inboxRepository;
 
+	private final DailyStats dailyStats;
+
 	private final Timer delay;
 
 	/** 게이지가 읽는 값. 게이지는 값 객체를 약하게 잡으니 여기서 붙잡아 둔다. */
 	private final Map<WebhookInboxStatus, AtomicLong> rows = new EnumMap<>(WebhookInboxStatus.class);
 
-	InboxMetrics(MeterRegistry registry, WebhookInboxRepository inboxRepository) {
+	InboxMetrics(MeterRegistry registry, WebhookInboxRepository inboxRepository, DailyStats dailyStats) {
 		this.registry = registry;
 		this.inboxRepository = inboxRepository;
+		this.dailyStats = dailyStats;
 		this.delay = Timer.builder(DELAY)
 			.description("웹훅 처리 지연: 워커가 처리한 시각 - 받은 시각")
 			.publishPercentiles(0.95)
@@ -76,6 +81,7 @@ public class InboxMetrics {
 
 	void processed(String event, HandlingResult result, Duration processingDelay) {
 		this.delay.record(processingDelay.isNegative() ? Duration.ZERO : processingDelay);
+		this.dailyStats.time(DailyStat.WEBHOOK_DELAY, processingDelay);
 		Counter.builder(PROCESSED).tag("event", event).tag("result", result.name()).register(this.registry).increment();
 	}
 
@@ -88,6 +94,7 @@ public class InboxMetrics {
 	}
 
 	void recovered(String event) {
+		this.dailyStats.count(DailyStat.WEBHOOK_RECOVERED, 1);
 		Counter.builder(RECOVERED)
 			.description("누락 복구가 재전송을 요청해 받아 처리한 웹훅 전달 수")
 			.tag("event", event)

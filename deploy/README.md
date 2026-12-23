@@ -92,7 +92,7 @@ env 파일을 셋으로 나눈 건 컨테이너가 자기 비밀만 보게 하�
    sudo install -o 10001 -g 10001 -m 400 <내려받은 키>.pem /etc/studybot/secrets/github-app-private-key.pem
    ```
 
-7. **env 파일:** 예시를 복사하고 값을 채워요. 각 값의 뜻은 예시 파일의 주석과 9.6 '비밀 관리'에 있어요. 앱은 VAPID 키, 디스코드 암호화 키, 화면 주소가 없거나 틀리면 뜨지 않아요.
+7. **env 파일:** 예시를 복사하고 값을 채워요. 각 값의 뜻은 예시 파일의 주석과 9.6 '비밀 관리'에 있어요. 앱은 VAPID 키, 디스코드 암호화 키, 앱용 운영 채널 웹훅 주소(`STUDYBOT_OPS_DISCORD_WEBHOOK_URL`, S24), 화면 주소가 없거나 틀리면 뜨지 않아요.
 
    ```bash
    for f in app tunnel ops; do sudo install -m 600 /opt/studybot/repo/deploy/env/$f.env.example /etc/studybot/$f.env; done
@@ -105,7 +105,7 @@ env 파일을 셋으로 나눈 건 컨테이너가 자기 비밀만 보게 하�
    echo 'age1…' | sudo tee /etc/studybot/backup-recipients.txt
    ```
 
-9. **Cloudflare Tunnel:** Zero Trust에서 Tunnel을 만들고(대시보드 관리 방식) 토큰을 `tunnel.env`에 넣어요. 공개 호스트 이름은 운영 도메인 → 서비스 `http://web:8080`이에요(cloudflared가 같은 Docker 네트워크에서 `web`을 찾아요). `/admin/*`에는 Cloudflare Access를 걸어요(api.md 4.5, 결정 012). Bot Fight Mode는 꺼요(9.10, 웹훅이 막혀요).
+9. **Cloudflare Tunnel:** Zero Trust에서 Tunnel을 만들고(대시보드 관리 방식) 토큰을 `tunnel.env`에 넣어요. 공개 호스트 이름은 운영 도메인 → 서비스 `http://web:8080`이에요(cloudflared가 같은 Docker 네트워크에서 `web`을 찾아요). `/admin/*`에는 Cloudflare Access를 걸어요(api.md 4.5, 결정 012). 운영 지표 화면 `/admin/ops`도 여기에 들어가요(S24). Bot Fight Mode는 꺼요(9.10, 웹훅이 막혀요).
 10. **R2:** 백업 버킷을 만들고 규칙 두 개를 걸어요. 둘 다 접두사 `studybot/`에 걸어요(사람이 정함, 2026-12-05 "잠금 29일 + 수명 주기 30일").
     - **수명 주기(Object lifecycle rules):** 올린 지 30일 지난 객체를 지워요(9.6). 보통 만료 뒤 24시간 안에 지워져요.
     - **버킷 잠금(Bucket lock rules):** 기간 29일(Age). 이 기간에는 어떤 키로도 객체를 지우거나 덮어쓰지 못하고, 수명 주기보다 우선해요. 잠금을 하루 짧게 둬서 두 규칙이 부딪히지 않아요.
@@ -170,6 +170,15 @@ sudo systemctl start studybot-deploy.timer
 ```
 
 `env/*.env.example`에 새 변수가 생겼으면 서버의 env 파일에도 더한 뒤 해당 컨테이너를 다시 만들어요(`docs/ops/runbooks/secret-rotation.md` '공통' 4번).
+
+## S24 배포 전 한 번: 앱용 운영 채널 웹훅
+
+S24부터 앱이 운영 채널로 직접 알려요 (9.9). 서버를 처음 만들 때는 '처음 적용'의 env 파일(7번)에서 함께 넣으니 이 절은 건너뛰어요. S24 이전 버전이 이미 돌고 있는 서버에서는 **아래를 하지 않고 S24 버전을 배포하면 새 버전이 뜨지 않아서, 배포 타이머가 이전 버전으로 되돌리고 운영 채널에 실패를 알려요.**
+
+1. 운영 채널에 타이머용(`ops.env`)과 따로 웹훅을 하나 더 만들어요 (H-13).
+2. 서버의 `app.env`에 `STUDYBOT_OPS_DISCORD_WEBHOOK_URL=<웹훅 주소>`를 더해요. 지금 버전은 이 값을 쓰지 않으니 컨테이너를 다시 만들지 않아도 돼요.
+3. S24 버전을 배포하고 배포 성공 알림을 봐요. 이미 배포해서 실패했다면 값을 넣은 뒤 `/var/lib/studybot/images.failed.env`를 지우면 배포 타이머가 다시 시도해요.
+4. 관리자 계정으로 `https://<운영 도메인>/admin/ops`를 열어 봐요. 첫 주에는 앱이 재는 지표가 '기록 없음'이에요.
 
 ## S20 배포 뒤 한 번: 원장 백필
 
@@ -237,6 +246,13 @@ docker buildx imagetools create --tag ghcr.io/duskafka/studybot-web:prod ghcr.io
 1분 안에 서버가 바꿔요. 그 짝이 전에 실패해 `images.failed.env`에 적혀 있으면 다시 시도하지 않으니 그 파일을 지워요. master에 다음 커밋이 병합되면 CI가 prod를 다시 옮겨요.
 
 롤백과 별개로, **옛 master 실행은 GitHub에서 다시 돌리지 않아요** (전체든 `publish`만이든). prod가 그 옛 커밋으로 되돌아가요. `publish`가 실패해 다시 돌릴 때는 master의 최신 커밋 실행만 골라요.
+
+### S24 이전 버전으로 롤백할 때
+
+옛 버전은 운영 알림(`ops_alerts`)과 하루 합계(`ops_daily_stats`), 초대 링크 연 횟수(`invitation_opens`)를 몰라요. 사용자 화면·판정·알림은 달라지지 않고, 돌릴 SQL도 없어요. `app.env`의 `STUDYBOT_OPS_DISCORD_WEBHOOK_URL`은 그대로 둬요. 롤백한 동안에는 아래가 달라요.
+
+- **운영 채널 알림:** 앱이 보내지 않아요. 다시 올리면 원본이 남은 `DEAD`와 원래 전달이 3일 안인 `GAVE_UP`은 5분 안에 알려요. 판정 오류는 앱 로그에 남지만, 판정 지연과 실패율 급증은 알려 주는 곳이 없어요. 판정이 밀렸는지는 화면의 어제 결과로, 알림 실패는 `GET /admin/notifications?status=FAILED`로 봐요.
+- **운영 지표:** 앱이 재는 값(웹훅 지연, 판정 배치, 식별 실패율, 오늘 현황 API, 구독 정리, 초대 링크 열기)은 그동안의 몫이 빠져요. 다시 올려도 채워지지 않아서, 그 주는 건수가 실제보다 작고 비율과 p95는 재고 있던 동안의 값이에요. 깔때기의 로그인 비율은 초대 링크 연 횟수가 빠진 만큼 크게 보여요. `docs/ops/metrics.md`에 옮겨 적을 때 함께 적어요.
 
 ### S23 이전 버전으로 롤백할 때
 

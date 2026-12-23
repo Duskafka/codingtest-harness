@@ -111,7 +111,7 @@ public class InvitationService {
 		// (5.1 '가입 전에 규칙을 보여줘야', 사람이 정함 2026-11-24 "예정 변경도 보여 줌").
 		StudyRule rule = StudyTimeline.ruleOn(rules, today);
 		Season season = StudyTimeline.seasonOn(this.seasonRepository.findByStudyIdOrderBySeqAsc(study.getId()), today);
-		return new InvitationPreview(study, rule, StudyTimeline.upcoming(rules, rule), season,
+		return new InvitationPreview(invitation.getId(), study, rule, StudyTimeline.upcoming(rules, rule), season,
 				invitation.getExpiresAt());
 	}
 
@@ -215,7 +215,7 @@ public class InvitationService {
 	 * @param currentSeason 지금 기수
 	 * @param expiresAt 초대 만료 시각
 	 */
-	public record InvitationPreview(Study study, StudyRule currentRule, List<StudyRule> upcomingRules,
+	public record InvitationPreview(long invitationId, Study study, StudyRule currentRule, List<StudyRule> upcomingRules,
 			Season currentSeason, Instant expiresAt) {
 
 		public InvitationPreview {

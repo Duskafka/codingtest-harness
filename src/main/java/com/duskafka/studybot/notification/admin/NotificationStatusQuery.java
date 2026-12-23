@@ -12,6 +12,7 @@ import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -29,6 +30,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 class NotificationStatusQuery {
+
+	private static final String ITEM_COLUMNS = """
+			id, type, channel, study_id, user_id, study_day, status, attempts, next_attempt_at, sent_at, expires_at,
+			last_error, created_at""";
 
 	private final JdbcClient jdbc;
 
@@ -52,14 +57,21 @@ class NotificationStatusQuery {
 		Map<String, Object> pageParams = new HashMap<>(all.params());
 		pageParams.put("limit", size);
 		pageParams.put("offset", (long) page * size);
-		List<NotificationStatusItem> items = this.jdbc.sql("""
-				select id, type, channel, study_id, user_id, study_day, status, attempts, next_attempt_at, sent_at, expires_at,
-					last_error, created_at
-				from studybot.notifications""" + all.where() + " order by id desc limit :limit offset :offset")
+		List<NotificationStatusItem> items = this.jdbc
+			.sql("select " + ITEM_COLUMNS + " from studybot.notifications" + all.where()
+					+ " order by id desc limit :limit offset :offset")
 			.params(pageParams)
 			.query(NotificationStatusQuery::item)
 			.list();
 		return new NotificationStatusPage(counts, items, page, size, total);
+	}
+
+	/** 알림 한 건. 없으면 빈 값. */
+	Optional<NotificationStatusItem> findOne(long id) {
+		return this.jdbc.sql("select " + ITEM_COLUMNS + " from studybot.notifications where id = :id")
+			.param("id", id)
+			.query(NotificationStatusQuery::item)
+			.optional();
 	}
 
 	private static Conditions conditions(Filter filter, boolean withStatus) {

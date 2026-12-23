@@ -52,6 +52,9 @@ function Invitation({ token }: { token: string }) {
     queryKey: ['invitation', token],
     queryFn: async () =>
       unwrap(await api.GET('/api/invitations/{token}', { params: { path: { token } } })),
+    // 서버가 미리보기를 초대 링크를 연 횟수로 센다 (S24, product.md 2.5). 탭으로 돌아오거나 네트워크가 다시 붙을 때 또 부르지 않는다
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const queryClient = useQueryClient();
   const accept = useMutation({

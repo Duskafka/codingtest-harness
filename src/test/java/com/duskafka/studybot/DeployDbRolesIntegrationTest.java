@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.duskafka.studybot.github.GithubApiStub;
 import com.duskafka.studybot.github.GithubAppTestKeys;
+import com.duskafka.studybot.notification.DiscordStub;
 import com.duskafka.studybot.notification.DiscordTestKeys;
 import com.duskafka.studybot.notification.WebPushTestKeys;
 import java.nio.file.Path;
@@ -303,7 +304,8 @@ class DeployDbRolesIntegrationTest {
 					"--studybot.github.app.api-base-url=" + GithubApiStub.baseUrl(),
 					"--studybot.webpush.vapid.public-key=" + WebPushTestKeys.vapidPublicKeyBase64Url(),
 					"--studybot.webpush.vapid.private-key=" + WebPushTestKeys.vapidPrivateKeyBase64Url(),
-					"--studybot.discord.encryption.key=" + DiscordTestKeys.current());
+					"--studybot.discord.encryption.key=" + DiscordTestKeys.current(),
+					"--studybot.ops.discord.webhook-url=" + DiscordStub.opsWebhook().officialUrl());
 	}
 
 	/** 운영에서 관리 계정이 psql {@code \password}로 하는 일. 역할을 만든 관리 계정 권한으로 비밀번호를 넣는다. */

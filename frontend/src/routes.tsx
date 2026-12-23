@@ -1,5 +1,6 @@
 import type { RouteObject } from 'react-router';
 import { RootLayout } from './components/RootLayout';
+import { AdminOpsPage } from './pages/AdminOpsPage';
 import { AppealsPage } from './pages/AppealsPage';
 import { CreateStudyPage } from './pages/CreateStudyPage';
 import { GithubConnectPage } from './pages/GithubConnectPage';
@@ -44,6 +45,8 @@ export const routes: RouteObject[] = [
       { path: 'studies/:studyId/appeals', element: <AppealsPage /> },
       // 스터디 설정 (화면 9, 디스코드 꺼짐 알림의 경로)
       { path: 'studies/:studyId/settings', element: <StudySettingsPage /> },
+      // 운영 지표 (관리자). 경로는 사람이 정함 2026-12-23. 운영 Nginx는 /admin/ 아래에서 이 주소만 화면으로 준다
+      { path: 'admin/ops', element: <AdminOpsPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

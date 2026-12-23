@@ -23,6 +23,33 @@
         "tags" : [ "admin-ledger-controller" ]
       }
     },
+    "/admin/metrics" : {
+      "get" : {
+        "operationId" : "metrics",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "week",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ],
+            "format" : "date"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OpsMetricsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-metrics-controller" ]
+      }
+    },
     "/admin/notifications" : {
       "get" : {
         "operationId" : "notifications",
@@ -86,6 +113,33 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/NotificationStatusPage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "admin-notification-controller" ]
+      }
+    },
+    "/admin/notifications/{id}/retry" : {
+      "post" : {
+        "operationId" : "retry",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NotificationStatusItem"
                 }
               }
             },
@@ -2040,6 +2094,22 @@
         },
         "required" : [ "result" ]
       },
+      "Funnel" : {
+        "type" : "object",
+        "properties" : {
+          "invitationOpensSince" : {
+            "type" : [ "string", "null" ],
+            "format" : "date"
+          },
+          "steps" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/Step"
+            }
+          }
+        },
+        "required" : [ "steps" ]
+      },
       "IdentifyProblemRequest" : {
         "type" : "object",
         "properties" : {
@@ -2715,6 +2785,58 @@
           }
         },
         "required" : [ "counts", "items", "page", "size", "totalElements" ]
+      },
+      "OpsMetric" : {
+        "type" : "object",
+        "properties" : {
+          "denominator" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "key" : {
+            "type" : "string",
+            "enum" : [ "ACTIVE_STUDIES", "WEEKLY_ACTIVE_USERS", "AUTO_SOLVE_RATIO", "REMINDER_CONVERSION", "DAILY_SUCCESS_RATIO", "SEASON_COMPLETION", "OWNER_SHARE_RATIO", "SELF_REPORT_RATIO", "JUDGMENT_CORRECTION_RATIO", "WEBHOOK_DELAY_P95", "WEBHOOK_RECOVERED", "INBOX_FAILED", "INBOX_DEAD", "IDENTIFICATION_FAILURE_RATIO", "JUDGMENT_RUN_MAX", "JUDGED_DAYS", "CAUGHT_UP_DAYS", "NOTIFICATION_SUCCESS_RATIO", "NOTIFICATION_NO_SUBSCRIPTION", "SUBSCRIPTIONS_REMOVED", "TODAY_API_P95", "TODAY_API_QUERIES_MAX" ]
+          },
+          "numerator" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "value" : {
+            "type" : [ "number", "null" ],
+            "format" : "double"
+          }
+        },
+        "required" : [ "key" ]
+      },
+      "OpsMetricsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "complete" : {
+            "type" : "boolean"
+          },
+          "funnel" : {
+            "$ref" : "#/components/schemas/Funnel"
+          },
+          "metrics" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/OpsMetric"
+            }
+          },
+          "unsentAlerts" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "weekEnd" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "weekStart" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        },
+        "required" : [ "complete", "funnel", "metrics", "unsentAlerts", "weekEnd", "weekStart" ]
       },
       "PageMetadata" : {
         "type" : "object",
@@ -3484,6 +3606,28 @@
           }
         },
         "required" : [ "studyId", "summary", "text", "title", "type", "url" ]
+      },
+      "Step" : {
+        "type" : "object",
+        "properties" : {
+          "base" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "ratio" : {
+            "type" : [ "number", "null" ],
+            "format" : "double"
+          },
+          "step" : {
+            "type" : "string",
+            "enum" : [ "INVITATION_OPENED", "LOGGED_IN", "JOINED", "REPO_LINKED", "FIRST_AUTO_SOLVE", "PUSH_ALLOWED", "RETAINED_7_DAYS" ]
+          }
+        },
+        "required" : [ "count", "step" ]
       },
       "StudyDayStatusResponse" : {
         "type" : "object",

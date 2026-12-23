@@ -2,6 +2,7 @@ package com.duskafka.studybot.github.inbox;
 
 import com.duskafka.studybot.common.error.ConflictException;
 import com.duskafka.studybot.common.error.NotFoundException;
+import com.duskafka.studybot.github.ops.WebhookAlerts;
 import com.duskafka.studybot.github.persistence.WebhookInbox;
 import com.duskafka.studybot.github.persistence.WebhookInboxRepository;
 import com.duskafka.studybot.github.persistence.WebhookInboxStatus;
@@ -93,6 +94,8 @@ public class InboxProcessor {
 
 	private final WebhookRedeliveries redeliveries;
 
+	private final WebhookAlerts opsAlerts;
+
 	private final JsonMapper jsonMapper;
 
 	private final Clock clock;
@@ -102,13 +105,14 @@ public class InboxProcessor {
 	private final EntityManagerFactory entityManagerFactory;
 
 	InboxProcessor(WebhookInboxRepository inboxRepository, GithubEventHandlers handlers, InboxRetryPolicy retryPolicy,
-			InboxMetrics metrics, WebhookRedeliveries redeliveries, JsonMapper jsonMapper, Clock clock,
-			PlatformTransactionManager transactionManager, EntityManagerFactory entityManagerFactory) {
+			InboxMetrics metrics, WebhookRedeliveries redeliveries, WebhookAlerts opsAlerts, JsonMapper jsonMapper,
+			Clock clock, PlatformTransactionManager transactionManager, EntityManagerFactory entityManagerFactory) {
 		this.inboxRepository = inboxRepository;
 		this.handlers = handlers;
 		this.retryPolicy = retryPolicy;
 		this.metrics = metrics;
 		this.redeliveries = redeliveries;
+		this.opsAlerts = opsAlerts;
 		this.jsonMapper = jsonMapper;
 		this.clock = clock;
 		this.newTransaction = new TransactionTemplate(transactionManager);
@@ -246,6 +250,7 @@ public class InboxProcessor {
 		if (payloadJson.isEmpty()) {
 			// 처리를 기다리던 중 14일이 지나 원본을 지웠다(R16). 다시 시도해도 처리할 수 없다 (S18 PR 판단 기록).
 			inbox.markDead(PAYLOAD_PURGED_ERROR);
+			this.opsAlerts.deadWithoutPayload(claim.inboxId(), claim.deliveryId(), claim.eventType());
 			return new Processed.Dead(claim);
 		}
 		Handled handled = handle(inbox, payloadJson.get(), supplement);
@@ -419,8 +424,15 @@ public class InboxProcessor {
 		WebhookInboxStatus status = dead ? WebhookInboxStatus.DEAD : WebhookInboxStatus.FAILED;
 		int updated;
 		try {
-			updated = Objects.requireNonNull(this.newTransaction.execute(tx -> this.inboxRepository.recordFailure(
-					claim.inboxId(), claim.status().name(), claim.attempts(), status.name(), nextAttemptAt, error)));
+			updated = Objects.requireNonNull(this.newTransaction.execute(tx -> {
+				int recorded = this.inboxRepository.recordFailure(claim.inboxId(), claim.status().name(), claim.attempts(),
+						status.name(), nextAttemptAt, error);
+				if (recorded > 0 && dead && !staysDead) {
+					// 운영 채널 알림은 DEAD와 같은 트랜잭션에서 남긴다 (S24). 하나만 남는 일이 없다.
+					this.opsAlerts.dead(claim.inboxId(), claim.deliveryId(), claim.eventType());
+				}
+				return recorded;
+			}));
 		}
 		catch (RuntimeException ex) {
 			log.error("웹훅 처리 실패를 수신함에 남기지 못했어요. 행은 그대로예요 (워커가 고르는 행이면 다음 실행이 다시 가져가요): delivery={}, inbox={}",
@@ -440,7 +452,7 @@ public class InboxProcessor {
 		return Recorded.DEAD;
 	}
 
-	/** DEAD 알림: 커밋한 뒤 ERROR 로그 한 줄과 지표 (머리말). */
+	/** 커밋한 뒤 남기는 DEAD의 ERROR 로그 한 줄과 지표 (머리말). 운영 채널 알림은 DEAD로 바꾸는 트랜잭션에서 남긴다 (S24). */
 	private void alertDead(Claim claim, int attempts, String error) {
 		this.metrics.dead(claim.eventType());
 		log.error("수신함 행이 DEAD가 됐어요. 더 자동으로 다시 시도하지 않아요. 원인을 고친 뒤 관리자 도구로 다시 처리하세요 "

@@ -1,5 +1,7 @@
 package com.duskafka.studybot.verification;
 
+import com.duskafka.studybot.common.ops.DailyStat;
+import com.duskafka.studybot.common.ops.DailyStats;
 import com.duskafka.studybot.progress.SolveToAssign;
 import com.duskafka.studybot.progress.StudyDayAssignment;
 import com.duskafka.studybot.verification.persistence.SolveRecordRepository;
@@ -39,6 +41,8 @@ public class GithubSolveRecorder {
 
 	private final StudyDayAssignment studyDayAssignment;
 
+	private final DailyStats dailyStats;
+
 	@Transactional(propagation = Propagation.MANDATORY)
 	public RecordedSolves record(GithubPush push) {
 		PathPrefix prefix = PathPrefix.of(push.pathPrefix());
@@ -59,6 +63,9 @@ public class GithubSolveRecorder {
 				}
 			}
 		}
+		// 식별 실패율은 처음 기록한 순간의 결과로 센다 (S24). 이 트랜잭션이 되돌아가면 다시 처리할 때 세니 커밋한 뒤에 센다
+		this.dailyStats.countAfterCommit(DailyStat.SOLVES_CONFIRMED_AT_FIRST, confirmed);
+		this.dailyStats.countAfterCommit(DailyStat.SOLVES_PENDING_AT_FIRST, pending);
 		return new RecordedSolves(confirmed, pending);
 	}
 

@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
  * 누락 복구 작업의 스케줄 진입점 (S19 만들 것 1, 5.14 "15분마다 (ShedLock)"). {@code studybot.github.recovery.cron}(기본 매시 4·19·34·49분)에
  * 돈다. 정각을 피했다. 서버가 여러 대여도 ShedLock으로 한 번만 돈다 ({@code common.scheduling.SchedulingConfiguration}). {@code "-"}면 끈다.
  *
- * <p>작업 안의 GitHub API 실패는 작업이 로그·지표로 남기고 끝낸다. 그래도 새는 예외는 여기서 로그만 남긴다. 스케줄 스레드는 풀이라(5개,
+ * <p>작업 안의 GitHub API 실패는 작업이 로그·지표로 남기고 끝낸다. 그래도 새는 예외는 여기서 로그만 남긴다. 스케줄 스레드는 풀이라(6개,
  * application.yaml) 이 작업이 GitHub를 기다리는 동안에도 수신함 워커·판정 배치는 돈다 (6장 ⑥).
  */
 @Slf4j

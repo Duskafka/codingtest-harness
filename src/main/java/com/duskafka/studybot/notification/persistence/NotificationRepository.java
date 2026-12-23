@@ -95,6 +95,19 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 			@Param("lastError") String lastError);
 
 	/**
+	 * 실패한 알림을 발송 대기로 되돌려 곧바로 다시 보내게 한다 (관리자 재시도, 5.17, S24). 만료된 것은 되돌리지 않는다. 시도 횟수와 실패 까닭은 남긴다.
+	 *
+	 * @return 바꾼 행 수. 0이면 실패 상태가 아니거나 만료됐다
+	 */
+	@Transactional
+	@Modifying
+	@Query(value = """
+			update studybot.notifications set status = 'PENDING', locked_until = null, next_attempt_at = :now
+			where id = :id and status = 'FAILED' and expires_at > :now
+			""", nativeQuery = true)
+	int retryFailed(@Param("id") long id, @Param("now") Instant now);
+
+	/**
 	 * 만든 시각이 {@code createdBefore} 이하인 알림 행을 ID 순서로 {@code limit}개까지 지운다 (보관 기간 정리, security.md 9.8 '알림 기록
 	 * 만든 뒤 90일', S15 후속). 상태와 상관없다. 발송기가 가져간 행이 그사이 지워져도 결과 기록은 {@code status}·{@code locked_until}이 같을
 	 * 때만 바꾸니 0행 갱신으로 끝난다.

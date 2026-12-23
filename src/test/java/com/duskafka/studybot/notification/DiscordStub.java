@@ -31,6 +31,9 @@ public final class DiscordStub {
 
 	private static final String TOKEN_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-";
 
+	/** 운영 채널 웹훅 (S24). 모든 통합 테스트 컨텍스트가 같은 값을 쓴다. */
+	private static final Webhook OPS_WEBHOOK = newWebhook();
+
 	private DiscordStub() {
 	}
 
@@ -53,6 +56,16 @@ public final class DiscordStub {
 			token.append(TOKEN_CHARS.charAt(RANDOM.nextInt(TOKEN_CHARS.length())));
 		}
 		return new Webhook(Long.toString(NEXT_ID.incrementAndGet()), token.toString());
+	}
+
+	/** 테스트 설정의 운영 채널 웹훅 (S24, {@code studybot.ops.discord.webhook-url}). */
+	public static Webhook opsWebhook() {
+		return OPS_WEBHOOK;
+	}
+
+	/** 이 웹훅으로 온 요청 기록을 지운다. 여러 테스트가 같이 쓰는 운영 채널 웹훅에 쓴다. */
+	public static void forgetRequestsTo(Webhook webhook) {
+		server().removeServeEventsMatching(postRequestedFor(urlPathEqualTo(webhook.path())).build());
 	}
 
 	/** 이 웹훅으로 오는 요청에 이 상태 코드로 답한다. */

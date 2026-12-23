@@ -1,5 +1,8 @@
 package com.duskafka.studybot.judgment;
 
+import com.duskafka.studybot.common.ops.DailyStat;
+import com.duskafka.studybot.common.ops.DailyStats;
+import com.duskafka.studybot.judgment.ops.JudgmentAlerts;
 import com.duskafka.studybot.progress.JudgmentResult;
 import com.duskafka.studybot.study.JudgingDay;
 import com.duskafka.studybot.study.JudgingDays;
@@ -7,6 +10,8 @@ import com.duskafka.studybot.study.StudySeasons;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -30,7 +35,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>지표 (5.10 '지표', metrics.md 10.2 '판정 배치 소요 시간, 따라잡은 날 수'): {@code studybot.judgment.batch}(배치 한 번의 소요 시간), {@code studybot.judgment.days}(진행
  * 지점을 올린 날 수 = 따라잡은 날 포함), {@code studybot.judgment.results}(결과별 판정 수, {@code result} 태그. 실패 판정은
- * {@code result=FAIL}), {@code studybot.judgment.errors}(오류 수). 배치 한 번마다 요약 로그도 남긴다.
+ * {@code result=FAIL}), {@code studybot.judgment.errors}(오류 수). 배치 한 번마다 요약 로그도 남긴다. 운영 지표 화면이 보는 값은
+ * {@link DailyStats}로 하루 합계를 남기고, 오류는 운영 채널로 알린다 ({@link JudgmentAlerts}, S24).
  */
 @Slf4j
 @Component
@@ -42,6 +48,10 @@ public class DailyJudgmentBatch {
 
 	private final MemberJudge memberJudge;
 
+	private final JudgmentAlerts alerts;
+
+	private final DailyStats dailyStats;
+
 	private final MeterRegistry meterRegistry;
 
 	private final Timer batchTimer;
@@ -51,10 +61,12 @@ public class DailyJudgmentBatch {
 	private final Counter errorCounter;
 
 	DailyJudgmentBatch(JudgingDays judgingDays, StudySeasons studySeasons, MemberJudge memberJudge,
-			MeterRegistry meterRegistry) {
+			JudgmentAlerts alerts, DailyStats dailyStats, MeterRegistry meterRegistry) {
 		this.judgingDays = judgingDays;
 		this.studySeasons = studySeasons;
 		this.memberJudge = memberJudge;
+		this.alerts = alerts;
+		this.dailyStats = dailyStats;
 		this.meterRegistry = meterRegistry;
 		this.batchTimer = Timer.builder("studybot.judgment.batch")
 			.description("판정 배치 한 번의 소요 시간")
@@ -71,11 +83,13 @@ public class DailyJudgmentBatch {
 	public JudgmentSummary run() {
 		Timer.Sample sample = Timer.start(this.meterRegistry);
 		JudgmentSummary total = JudgmentSummary.EMPTY;
-		for (long studyId : this.judgingDays.activeStudyIds()) {
+		for (long studyId : activeStudyIds()) {
 			total = total.plus(judgeStudy(studyId));
 		}
 		long nanos = sample.stop(this.batchTimer);
 		if (total.judgedDays() > 0 || total.errors() > 0) {
+			// 판정할 날이 없던 실행(하루의 대부분)은 재지 않는다. 섞이면 판정에 걸린 시간이 묻힌다 (S24 PR 판단 기록).
+			this.dailyStats.time(DailyStat.JUDGMENT_RUN, Duration.ofNanos(nanos));
 			log.info("판정 배치: 스터디 {}개, 판정한 날 {}일, 판정한 멤버 일 {}개, 오류 {}건, {}ms", total.studies(), total.judgedDays(),
 					total.judgedMembers(), total.errors(), nanos / 1_000_000);
 		}
@@ -83,6 +97,16 @@ public class DailyJudgmentBatch {
 			log.debug("판정 배치: 스터디 {}개, 판정할 날 없음, {}ms", total.studies(), nanos / 1_000_000);
 		}
 		return total;
+	}
+
+	private List<Long> activeStudyIds() {
+		try {
+			return this.judgingDays.activeStudyIds();
+		}
+		catch (RuntimeException ex) {
+			this.alerts.runFailed();
+			throw ex;
+		}
 	}
 
 	/** 스터디 하나의 기수를 준비하고 판정 시각이 지난 날을 모두 판정한다. */
@@ -93,6 +117,7 @@ public class DailyJudgmentBatch {
 		catch (RuntimeException ex) {
 			log.error("기수 준비에 실패해 이번 실행에서 판정하지 않아요: study={}", studyId, ex);
 			this.errorCounter.increment();
+			this.alerts.failed(studyId, null);
 			return new JudgmentSummary(1, 0, 0, 1);
 		}
 		int days = 0;
@@ -106,6 +131,7 @@ public class DailyJudgmentBatch {
 			catch (RuntimeException ex) {
 				log.error("판정할 날을 고르지 못했어요: study={}", studyId, ex);
 				errors++;
+				this.alerts.failed(studyId, null);
 				break;
 			}
 			if (next.isEmpty()) {
@@ -129,6 +155,7 @@ public class DailyJudgmentBatch {
 			errors += dayErrors;
 			if (dayErrors > 0) {
 				log.warn("오류가 있어 진행 지점을 올리지 않고 멈춰요: study={}, day={}, 오류 {}건", studyId, day.studyDay(), dayErrors);
+				this.alerts.failed(studyId, day.studyDay());
 				break;
 			}
 			boolean advanced;
@@ -140,6 +167,7 @@ public class DailyJudgmentBatch {
 				// 다른 스터디는 계속 판정한다 (5.10 처리 순서 3의 오류 격리). 다음 실행이 그날부터 다시 한다.
 				log.error("진행 지점을 올리지 못해 멈춰요: study={}, day={}", studyId, day.studyDay(), ex);
 				errors++;
+				this.alerts.failed(studyId, day.studyDay());
 				break;
 			}
 			if (!advanced) {
@@ -149,6 +177,8 @@ public class DailyJudgmentBatch {
 			days++;
 		}
 		this.dayCounter.increment(days);
+		this.dailyStats.count(DailyStat.JUDGED_DAYS, days);
+		this.dailyStats.count(DailyStat.CAUGHT_UP_DAYS, days - 1);
 		this.errorCounter.increment(errors);
 		return new JudgmentSummary(1, days, members, errors);
 	}

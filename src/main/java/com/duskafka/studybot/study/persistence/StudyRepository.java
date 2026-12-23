@@ -1,7 +1,9 @@
 package com.duskafka.studybot.study.persistence;
 
+import com.duskafka.studybot.study.StudyMode;
 import jakarta.persistence.LockModeType;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -88,5 +90,8 @@ public interface StudyRepository extends JpaRepository<Study, Long> {
 			where id = :id and (last_reminded_day is null or last_reminded_day < :day)
 			""", nativeQuery = true)
 	int advanceLastRemindedDay(@Param("id") long id, @Param("day") LocalDate day);
+
+	/** 이 모드인 스터디의 수 (S24 활성 스터디 수). */
+	long countByIdInAndMode(Collection<Long> ids, StudyMode mode);
 
 }
