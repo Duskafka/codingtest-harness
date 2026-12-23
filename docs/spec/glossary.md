@@ -9,11 +9,11 @@
 | 용어 | 코드 이름 (권장) | 메모 |
 |---|---|---|
 | 스터디 | `Study` | 모드: `GROUP`, `SOLO` |
-| 스터디 상태 | `StudyStatus` | `ACTIVE`, `CLOSED`. 닫히는 까닭은 둘: 마지막 활성 멤버가 계정 삭제로 나감(남은 날을 판정하지 않음, 5.16, 사람이 정함 2026-11-29), P2 방장의 닫기 예약(닫히는 날까지 판정하고, 정산 중인 기수의 72시간 확정은 계속함, R13·R14, 사람이 정함 2026-12-17, PR #100). 스터디 상세 API는 닫히는 날이 끝나면 판정 전이어도 `CLOSED`로 내보냄 (api.md 4.4) |
-| 닫히는 날 | `closingDay` | 방장이 닫기를 누른 시각이 속한 스터디 일 (P2, R14, PR #123 스펙 변경 제안 12, 사람이 스펙 반영을 정함 2026-12-23) |
+| 스터디 상태 | `StudyStatus` | `ACTIVE`, `CLOSED`. 닫히는 까닭은 둘: 마지막 활성 멤버가 계정 삭제로 나감(남은 날을 판정하지 않음, 5.16, 사람이 정함 2026-11-29), P2 방장의 닫기 예약(닫히는 날까지 판정하고, 정산 중인 기수의 72시간 확정은 계속함, R13·R14, 사람이 정함 2026-12-17, PR #100). |
+| 닫히는 날 | `closingDay` | 방장이 닫기를 누른 시각이 속한 스터디 일 (P2, R14. 이름은 PR #123 스펙 변경 제안 11, 사람이 스펙 반영을 정함 2026-12-23) |
 | 스터디 규칙 | `StudyRule` | 버전마다 한 행. `effectiveFrom` (R2) |
-| 기수 | `Season` | 상태: `SCHEDULED`, `ACTIVE`, `SETTLING`, `CLOSED`, `CANCELLED`(P2: 스터디를 닫아 시작하지 않는 기수) (3.4) |
-| 멤버십 | `Membership` | 역할: `OWNER`, `MEMBER`. `judgedFrom`, `leftAt`, `removed`(P2: 방장이 내보냄, R14) |
+| 기수 | `Season` | 상태: `SCHEDULED`, `ACTIVE`, `SETTLING`, `CLOSED`, `CANCELLED`(P2: 스터디를 닫아 시작하지 않는 기수, PR #123 스펙 변경 제안 12, 사람이 스펙 반영을 정함 2026-12-23) (3.4) |
+| 멤버십 | `Membership` | 역할: `OWNER`, `MEMBER`. `judgedFrom`, `leftAt`, `removed`(P2: 방장이 내보냄, R14, PR #123 스펙 변경 제안 10, 사람이 스펙 반영을 정함 2026-12-23) |
 | 초대 | `Invitation` | 토큰 원문은 저장하지 않고 `tokenHash`만 |
 | 스터디 시간대 | `zoneId` (`ZoneId`) | 기본 `Asia/Seoul` |
 | 하루 기준 시각 | `dayBoundary` (`LocalTime`) | 기본 00:00, 범위 00:00~06:00 |

@@ -189,6 +189,7 @@ every 5 seconds:                                      -- 발송
 ```
 useExemption(study, user, day):
     require day == cal.studyDayOf(now) and not restDay(day)   -- 그날에만 (OD-09). 오늘이면 기준 시각 전이다
+    require study.closingDay is null or day <= study.closingDay   -- P2 닫힌 스터디면 409. 취소도 같다 (R8)
     transaction:
         lock memberships(study, user)                  -- 이 사용자의 면제권 계산을 한 줄로 세움
         md = lockMemberDay(study, user, day)
