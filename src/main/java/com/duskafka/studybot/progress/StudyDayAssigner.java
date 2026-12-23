@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,6 +39,9 @@ import org.springframework.transaction.annotation.Transactional;
  * ({@code CLOSED})이면 판정을 고치지 않고 그 스터디에서는 어느 날에도 세지 않는다.</li>
  * </ul>
  * 받기 전에 판정된 날은 지금처럼 다룬다: 전날이 판정됐으면 N으로 간다.
+ *
+ * <p>스터디가 닫히는 날(S23) 뒤로 정해진 풀이는 그 스터디에서 어느 날에도 세지 않고, 그날의 멤버 일도 만들지 않는다. 닫히는 날의 유예 안에 받은
+ * 풀이는 R4대로 닫히는 날로 갈 수 있다.
  *
  * <p>확인 대기 지정({@link #assignIdentified}, S10)은 지정할 때 멤버였던 스터디에 넣고, 넣기 전에 배정할 날이 판정됐는지 본다.
  *
@@ -77,7 +81,11 @@ class StudyDayAssigner implements StudyDayAssignment {
 		Map<MemberDayKey, LockedAssignmentDay> locked = lockInOrder(solve, targets);
 		for (Target target : targets) {
 			Decision decision = decide(target.plan(), locked, true);
-			boolean correcting = decision.row().getJudgedAfterReceipt();
+			LockedAssignmentDay row = decision.row();
+			if (row == null) {
+				continue;
+			}
+			boolean correcting = row.getJudgedAfterReceipt();
 			// 앞에서 읽은 기수 상태는 멤버 일 잠금을 기다리는 사이 바뀌었을 수 있어 기수 행을 잠그고 다시 본다. 확정은 되돌아가지 않으니 이미 확정으로 읽었으면 잠그지 않는다
 			if (correcting && (target.study().isSettledOn(decision.day())
 					|| this.memberStudies.lockSettledOn(target.study(), decision.day()))) {
@@ -86,8 +94,8 @@ class StudyDayAssigner implements StudyDayAssignment {
 						decision.studyId(), solve.userId(), decision.day(), solve.solveRecordId());
 				continue;
 			}
-			if (insert(solve, decision) && correcting) {
-				this.lateSolveRejudgment.rejudge(new LateSolveDay(decision.row().getId(), decision.studyId(),
+			if (insert(solve, decision, row) && correcting) {
+				this.lateSolveRejudgment.rejudge(new LateSolveDay(row.getId(), decision.studyId(),
 						solve.userId(), decision.day(), target.study().dailyGoalOn(decision.day()),
 						target.study().isRestDay(decision.day())));
 			}
@@ -108,7 +116,7 @@ class StudyDayAssigner implements StudyDayAssignment {
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void assignIdentified(SolveToAssign solve) {
-		List<Target> targets = this.memberStudies.activeStudiesOf(solve.userId())
+		List<Target> targets = this.memberStudies.activeStudiesOf(solve.userId(), solve.receivedAt())
 			.stream()
 			.map(study -> new Target(study, AssignmentPlan.of(study, solve.receivedAt())))
 			.toList();
@@ -118,18 +126,21 @@ class StudyDayAssigner implements StudyDayAssignment {
 			throw new ConflictException(JUDGED_DAY_CODE, JUDGED_DAY_DETAIL);
 		}
 		for (Decision decision : decisions) {
-			insert(solve, decision);
+			LockedAssignmentDay row = decision.row();
+			if (row != null) {
+				insert(solve, decision, row);
+			}
 		}
 	}
 
 	/** {@code study_day_solves}에 넣고, 새로 넣었으면 그 날 멤버 일의 센 수를 다시 센다. */
-	private boolean insert(SolveToAssign solve, Decision decision) {
+	private boolean insert(SolveToAssign solve, Decision decision, LockedAssignmentDay row) {
 		int inserted = this.studyDaySolves.insertIfAbsent(decision.studyId(), solve.userId(), decision.day(),
 				solve.solveRecordId(), solve.platform(), solve.problemNo());
 		if (inserted == 0) {
 			return false;
 		}
-		this.memberDays.recountSolved(decision.row().getId());
+		this.memberDays.recountSolved(row.getId());
 		return true;
 	}
 
@@ -183,14 +194,15 @@ class StudyDayAssigner implements StudyDayAssignment {
 	 *
 	 * @param studyId 스터디 ID
 	 * @param day 배정할 스터디 일
-	 * @param row 그날의 잠근 멤버 일 행
+	 * @param row 그날의 잠근 멤버 일 행. 닫히는 날 뒤라 세지 않으면 {@code null} (S23)
 	 * @param previousCandidateFailed 전날이 후보(유예 안, 판정 대상, 쉬는 날 아님)였고 실패로 판정됐는지
 	 */
-	private record Decision(long studyId, LocalDate day, LockedAssignmentDay row, boolean previousCandidateFailed) {
+	private record Decision(long studyId, LocalDate day, @Nullable LockedAssignmentDay row,
+			boolean previousCandidateFailed) {
 
 		/** 받은 시각 기준으로 배정했을 날이 이미 판정됐는지: 배정할 날이 판정됐거나, 전날로 갔을 풀이인데 전날이 실패로 판정됐다. */
 		boolean judgedDayAtReceipt() {
-			return this.row.getJudged() || this.previousCandidateFailed;
+			return (this.row != null && this.row.getJudged()) || this.previousCandidateFailed;
 		}
 
 	}

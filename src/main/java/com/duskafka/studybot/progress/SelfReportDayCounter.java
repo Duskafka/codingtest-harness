@@ -11,6 +11,7 @@ import com.duskafka.studybot.study.MemberStudies;
 import com.duskafka.studybot.study.MemberStudy;
 import com.duskafka.studybot.study.MemberStudyRules;
 import com.duskafka.studybot.study.SelfReportMode;
+import com.duskafka.studybot.study.StudyClosingErrors;
 import com.duskafka.studybot.study.StudyDayTimes;
 import com.duskafka.studybot.study.StudyDays;
 import java.time.Instant;
@@ -101,6 +102,10 @@ class SelfReportDayCounter implements SelfReportCounting {
 		LocalDate day = report.studyDay();
 		if (!isAllowedDay(study, day, report)) {
 			throw new BadRequestException(DAY_NOT_ALLOWED_DETAIL);
+		}
+		// 닫히는 날 뒤에는 받지 않는다. 닫히는 날의 유예 안이면 전날(닫히는 날)로는 낼 수 있다 (S23)
+		if (study.isOverOn(day)) {
+			throw StudyClosingErrors.closed();
 		}
 		if (rules.termsOn(day).selfReportMode() == SelfReportMode.APPROVAL_REQUIRED) {
 			throw new ConflictException(APPROVAL_UNSUPPORTED_CODE, APPROVAL_UNSUPPORTED_DETAIL);

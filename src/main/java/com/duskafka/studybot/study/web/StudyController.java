@@ -2,6 +2,7 @@ package com.duskafka.studybot.study.web;
 
 import com.duskafka.studybot.auth.LoginUser;
 import com.duskafka.studybot.study.service.MembershipService;
+import com.duskafka.studybot.study.service.StudyClosingService;
 import com.duskafka.studybot.study.service.StudyCreationService;
 import com.duskafka.studybot.study.service.StudyQueryService;
 import com.duskafka.studybot.study.service.StudyRuleService;
@@ -43,6 +44,8 @@ class StudyController {
 
 	private final StudyRuleService ruleService;
 
+	private final StudyClosingService closingService;
+
 	/** 스터디 만들기 (권한: 로그인). 201과 스터디 상세. */
 	@PostMapping
 	ResponseEntity<StudyDetailResponse> create(@AuthenticationPrincipal LoginUser loginUser,
@@ -82,6 +85,31 @@ class StudyController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	void leave(@AuthenticationPrincipal LoginUser loginUser, @PathVariable long studyId) {
 		this.membershipService.leave(studyId, loginUser.userId());
+	}
+
+	/** 멤버 내보내기 (권한: 방장, S23). 탈퇴와 같은 처리이고, 내보낸 사람은 다시 가입할 수 없다 (R14). 방장 자신은 409. */
+	@DeleteMapping("/{studyId}/members/{userId}")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void removeMember(@AuthenticationPrincipal LoginUser loginUser, @PathVariable long studyId,
+			@PathVariable long userId) {
+		this.membershipService.remove(studyId, loginUser.userId(), userId);
+	}
+
+	/**
+	 * 스터디 닫기 예약 (권한: 방장, S23). 오늘(지금 시각이 속한 스터디 일)까지 평소대로 하고, 오늘을 판정한 뒤 닫힌다 (R14). 다시 불러도 닫히는 날은
+	 * 그대로다. 바뀐 스터디 상세를 돌려준다 ({@code closingDay}).
+	 */
+	@PostMapping("/{studyId}/closing")
+	StudyDetailResponse scheduleClosing(@AuthenticationPrincipal LoginUser loginUser, @PathVariable long studyId) {
+		this.closingService.schedule(studyId, loginUser.userId());
+		return StudyDetailResponse.from(this.queryService.detail(studyId, loginUser.userId()));
+	}
+
+	/** 스터디 닫기 예약 취소 (권한: 방장, S23). 닫히는 날이 끝나기 전에만 된다. 예약하지 않았으면 그대로다. 스터디 상세를 돌려준다. */
+	@DeleteMapping("/{studyId}/closing")
+	StudyDetailResponse cancelClosing(@AuthenticationPrincipal LoginUser loginUser, @PathVariable long studyId) {
+		this.closingService.cancel(studyId, loginUser.userId());
+		return StudyDetailResponse.from(this.queryService.detail(studyId, loginUser.userId()));
 	}
 
 }

@@ -15,6 +15,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * 스터디 API 응답 본문 (프론트가 쓰는 계약이라 S05 PR 판단 기록 '꼭 봐 주세요'). 날짜는 {@code yyyy-MM-dd},
@@ -43,10 +44,13 @@ final class StudyResponses {
 	 * @param season 지금 기수 (시작 전이면 1기)
 	 * @param firstStudyDay 스터디를 만든 시각이 속한 스터디 일. 그날 상세는 이날 전을 400으로 막아서 화면은 이날에 전날 링크를 두지
 	 * 않는다. 기수 시작일과 다를 수 있다 (api.md 4.4 스터디 상세, 사람이 정함 2026-12-12 S16 PR #80 스펙 변경 제안 3)
+	 * @param closingDay 닫히는 날 (S23). 방장이 닫기를 예약하지 않았으면 {@code null}이다. 이날까지는 평소대로이고, 이날이 끝나면 판정 전이라
+	 * {@code status}가 아직 {@code ACTIVE}여도 닫힌 것으로 다룬다
 	 */
 	record StudyDetailResponse(long id, String name, StudyMode mode, String timezone, StudyStatus status,
 			MembershipRole myRole, long ownerUserId, long memberCount, int capacity, RuleResponse rule,
-			List<RuleResponse> upcomingRules, SeasonResponse season, LocalDate firstStudyDay) {
+			List<RuleResponse> upcomingRules, SeasonResponse season, LocalDate firstStudyDay,
+			@Nullable LocalDate closingDay) {
 
 		static StudyDetailResponse from(StudyDetail detail) {
 			var study = detail.study();
@@ -54,7 +58,7 @@ final class StudyResponses {
 					study.getStatus(), detail.myRole(), study.getOwnerId(), detail.memberCount(), StudyLimits.CAPACITY,
 					RuleResponse.from(detail.currentRule()),
 					detail.upcomingRules().stream().map(RuleResponse::from).toList(),
-					SeasonResponse.from(detail.currentSeason()), detail.firstStudyDay());
+					SeasonResponse.from(detail.currentSeason()), detail.firstStudyDay(), study.getClosingDay());
 		}
 
 	}

@@ -25,7 +25,28 @@ public interface StudyRepository extends JpaRepository<Study, Long> {
 	@Query("select s.ownerId from Study s where s.id = :id")
 	Optional<Long> findOwnerId(@Param("id") long id);
 
-	/** 활성 스터디의 ID, ID 순서 (판정 배치, S12). */
+	/**
+	 * 판정 배치가 볼 스터디의 ID, ID 순서 (S12): 활성 스터디와, 방장의 예약으로 닫혔고 기수 정산이 아직 확정되지 않은 스터디 (R13, S23). 계정 삭제로
+	 * 닫힌 스터디는 닫히는 날이 없어서 빠진다 (R14 예외).
+	 */
+	@Query("""
+			select s.id from Study s
+			where s.status = com.duskafka.studybot.study.persistence.StudyStatus.ACTIVE
+				or (s.closingDay is not null and exists (select 1 from Season e
+					where e.studyId = s.id and e.status = com.duskafka.studybot.study.SeasonStatus.SETTLING))
+			order by s.id
+			""")
+	List<Long> findIdsToJudge();
+
+	/** 주간 정산을 볼 스터디의 ID, ID 순서: 활성 스터디와, 방장의 예약으로 {@code closedSince}나 그 뒤에 닫힌 스터디 (5.11, S23). */
+	@Query("""
+			select s.id from Study s
+			where s.status = com.duskafka.studybot.study.persistence.StudyStatus.ACTIVE or s.closingDay >= :closedSince
+			order by s.id
+			""")
+	List<Long> findIdsToSettle(@Param("closedSince") LocalDate closedSince);
+
+	/** 활성 스터디의 ID, ID 순서 (마감 전 알림, S13). */
 	@Query("select s.id from Study s where s.status = com.duskafka.studybot.study.persistence.StudyStatus.ACTIVE order by s.id")
 	List<Long> findActiveIds();
 
@@ -40,6 +61,20 @@ public interface StudyRepository extends JpaRepository<Study, Long> {
 			where id = :id and (last_judged_day is null or last_judged_day < :day)
 			""", nativeQuery = true)
 	int advanceLastJudgedDay(@Param("id") long id, @Param("day") LocalDate day);
+
+	/**
+	 * 닫히는 날까지 판정한 스터디를 닫는다 (R14, 5.10, S23). 진행 지점을 올린 트랜잭션에서 부른다. 이미 닫혔거나 예약이 없으면 바꾸지 않는다. 엔티티를
+	 * 거치지 않는다.
+	 *
+	 * @param judgedDay 방금 판정을 마친 스터디 일 (진행 지점)
+	 * @return 바뀐 행 수
+	 */
+	@Modifying(flushAutomatically = true, clearAutomatically = true)
+	@Query(value = """
+			update studybot.studies set status = 'CLOSED'
+			where id = :id and status = 'ACTIVE' and closing_day <= :judgedDay
+			""", nativeQuery = true)
+	int closeIfJudgedThrough(@Param("id") long id, @Param("judgedDay") LocalDate judgedDay);
 
 	/**
 	 * 마감 전 알림 생성의 진행 지점을 그 스터디 일로 올린다 (5.8, pseudocode {@code study.lastRemindedDay = day}, S13 만들 것 2). 이미 그날이나

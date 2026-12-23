@@ -86,8 +86,44 @@ public class Season {
 		this.createdAt = Objects.requireNonNull(createdAt, "createdAt");
 	}
 
+	/** 그날이 이 기수 안인지. 스터디를 닫아서 시작하지 않는 기수({@code CANCELLED})는 어느 날도 담지 않는다 (S23). */
 	public boolean contains(LocalDate studyDay) {
-		return !studyDay.isBefore(this.startDay) && !studyDay.isAfter(this.endDay);
+		return isStartedOn(studyDay) && !studyDay.isAfter(this.endDay);
+	}
+
+	/** 그날 이 기수가 시작했는지 (끝났어도 참). 상태가 아니라 날짜로 본다 (5.13 '주의할 것'). {@code CANCELLED}면 늘 거짓이다. */
+	public boolean isStartedOn(LocalDate studyDay) {
+		return !isCancelled() && !studyDay.isBefore(this.startDay);
+	}
+
+	public boolean isCancelled() {
+		return this.status == SeasonStatus.CANCELLED;
+	}
+
+	/** 기수의 마지막 날을 바꾼다. 스터디 닫기를 예약하거나 취소할 때만 진행 중인 기수의 끝 날짜를 바꾼다 (R13, S23). */
+	public void endOn(LocalDate newEndDay) {
+		if (newEndDay.isBefore(this.startDay)) {
+			throw new IllegalArgumentException("끝 날짜는 시작일 이후여야 해요");
+		}
+		this.endDay = newEndDay;
+	}
+
+	/** 스터디를 닫으니 예정 기수를 시작하지 않는다 (S23). */
+	public void cancel() {
+		requireStatus(SeasonStatus.SCHEDULED);
+		this.status = SeasonStatus.CANCELLED;
+	}
+
+	/** 닫기 예약을 취소했으니 다시 예정으로 둔다 (S23). */
+	public void restore() {
+		requireStatus(SeasonStatus.CANCELLED);
+		this.status = SeasonStatus.SCHEDULED;
+	}
+
+	private void requireStatus(SeasonStatus expected) {
+		if (this.status != expected) {
+			throw new IllegalStateException("기수 상태가 " + expected + "가 아니에요: season=" + this.id + ", status=" + this.status);
+		}
 	}
 
 	/**

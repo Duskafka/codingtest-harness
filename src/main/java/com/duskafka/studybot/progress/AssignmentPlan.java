@@ -29,9 +29,10 @@ import org.jspecify.annotations.Nullable;
  * @param previous 전날로 배정할 수 있는 후보면 N−1, 아니면 {@code null}
  * @param previousSeasonId 후보 전날을 담은 기수 행. 후보가 없으면 {@code null}
  * @param previousGoal 후보 전날 규칙의 하루 목표. 후보가 없으면 0
+ * @param todayOver N이 스터디가 닫히는 날 뒤인지 (S23). 그러면 N의 멤버 일은 만들지도 잠그지도 않고, N으로 정해진 풀이는 이 스터디에 세지 않는다
  */
 record AssignmentPlan(long studyId, LocalDate today, @Nullable Long todaySeasonId, @Nullable LocalDate previous,
-		@Nullable Long previousSeasonId, int previousGoal) {
+		@Nullable Long previousSeasonId, int previousGoal, boolean todayOver) {
 
 	AssignmentPlan {
 		Objects.requireNonNull(today, "today");
@@ -46,18 +47,20 @@ record AssignmentPlan(long studyId, LocalDate today, @Nullable Long todaySeasonI
 		LocalDate previous = today.minusDays(1);
 		if (study.isInGrace(receivedAt) && study.isJudgedOn(previous) && !study.isRestDay(previous)) {
 			return new AssignmentPlan(study.studyId(), today, todaySeasonId, previous, study.seasonIdOn(previous),
-					study.dailyGoalOn(previous));
+					study.dailyGoalOn(previous), study.isOverOn(today));
 		}
-		return new AssignmentPlan(study.studyId(), today, todaySeasonId, null, null, 0);
+		return new AssignmentPlan(study.studyId(), today, todaySeasonId, null, null, 0, study.isOverOn(today));
 	}
 
-	/** 잠가야 할 멤버 일 행: 후보 전날(있으면)과 N. */
+	/** 잠가야 할 멤버 일 행: 후보 전날(있으면)과 N. N이 닫히는 날 뒤면 N은 뺀다. */
 	List<MemberDayKey> rowsToLock() {
 		List<MemberDayKey> rows = new ArrayList<>(2);
 		if (this.previous != null) {
 			rows.add(rowOf(this.previous));
 		}
-		rows.add(rowOf(this.today));
+		if (!this.todayOver) {
+			rows.add(rowOf(this.today));
+		}
 		return rows;
 	}
 

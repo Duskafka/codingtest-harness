@@ -61,6 +61,8 @@ public class StudyRuleService {
 
 	private final MembershipRepository membershipRepository;
 
+	private final ClosingState closingState;
+
 	private final ApplicationEventPublisher events;
 
 	private final Clock clock;
@@ -74,6 +76,8 @@ public class StudyRuleService {
 		Study study = this.studyRepository.findByIdForUpdate(studyId)
 			.orElseThrow(() -> new NotFoundException("스터디를 찾을 수 없어요."));
 		this.studyAccess.requireOwner(studyId, actorUserId);
+		// 닫히는 날 다음 날이 없으니 바꿔도 적용할 날이 없다. 예약을 취소할 때 기수 끝 날짜를 예약 전으로 되돌리려면 규칙도 그대로여야 한다 (S23)
+		this.closingState.requireNotClosing(study, this.clock.instant());
 		List<StudyRule> rules = this.ruleRepository.findByStudyIdOrderByEffectiveFromAsc(studyId);
 		if (rules.getLast().getId() != basedOnRuleId) {
 			throw new ConflictException("규칙이 그사이 바뀌었거나 예정된 변경을 반영하지 않은 값이에요. 최신 규칙(예정된 변경 포함)을 다시 불러와 주세요.");

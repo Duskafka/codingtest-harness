@@ -996,6 +996,58 @@
         "tags" : [ "discord-channel-controller" ]
       }
     },
+    "/api/studies/{studyId}/closing" : {
+      "delete" : {
+        "operationId" : "cancelClosing",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StudyDetailResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "study-controller" ]
+      },
+      "post" : {
+        "operationId" : "scheduleClosing",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StudyDetailResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "study-controller" ]
+      }
+    },
     "/api/studies/{studyId}/days/{date}" : {
       "get" : {
         "operationId" : "day",
@@ -1340,6 +1392,34 @@
         "parameters" : [ {
           "in" : "path",
           "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "study-controller" ]
+      }
+    },
+    "/api/studies/{studyId}/members/{userId}" : {
+      "delete" : {
+        "operationId" : "removeMember",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "path",
+          "name" : "userId",
           "required" : true,
           "schema" : {
             "type" : "integer",
@@ -2253,7 +2333,7 @@
           },
           "status" : {
             "type" : "string",
-            "enum" : [ "SCHEDULED", "ACTIVE", "SETTLING", "CLOSED" ]
+            "enum" : [ "SCHEDULED", "ACTIVE", "SETTLING", "CLOSED", "CANCELLED" ]
           }
         },
         "required" : [ "endDay", "id", "penaltyType", "seq", "startDay", "started", "status" ]
@@ -2488,6 +2568,10 @@
       "MyStudyResponse" : {
         "type" : "object",
         "properties" : {
+          "closingDay" : {
+            "type" : [ "string", "null" ],
+            "format" : "date"
+          },
           "id" : {
             "type" : "integer",
             "format" : "int64"
@@ -3147,7 +3231,7 @@
           },
           "status" : {
             "type" : "string",
-            "enum" : [ "SCHEDULED", "ACTIVE", "SETTLING", "CLOSED" ]
+            "enum" : [ "SCHEDULED", "ACTIVE", "SETTLING", "CLOSED", "CANCELLED" ]
           }
         },
         "required" : [ "endDay", "seq", "startDay", "status" ]
@@ -3467,6 +3551,10 @@
           "capacity" : {
             "type" : "integer",
             "format" : "int32"
+          },
+          "closingDay" : {
+            "type" : [ "string", "null" ],
+            "format" : "date"
           },
           "firstStudyDay" : {
             "type" : "string",

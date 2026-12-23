@@ -76,7 +76,8 @@ class WeeklySettlementWriter {
 	 */
 	private static boolean hasPenaltyBy(LocalDate end, List<SeasonPenalty> seasons) {
 		return seasons.stream()
-			.anyMatch(season -> !season.startDay().isAfter(end) && season.penaltyType() != PenaltyType.NONE);
+			.anyMatch(season -> season.started() && !season.startDay().isAfter(end)
+					&& season.penaltyType() != PenaltyType.NONE);
 	}
 
 }

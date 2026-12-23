@@ -46,7 +46,7 @@ public class StudyPenalties {
 		return seasons.stream()
 			.map(season -> new SeasonPenalty(season.getId(), season.getSeq(), season.getStartDay(), season.getEndDay(),
 					season.getStatus(), StudyTimeline.ruleOn(rules, season.getStartDay()).getPenaltyType(),
-					!season.getStartDay().isAfter(today), season == current))
+					season.isStartedOn(today), season == current))
 			.toList();
 	}
 

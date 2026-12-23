@@ -12,7 +12,8 @@ import java.util.Objects;
  * @param endDay 끝 날짜 (포함)
  * @param status 기수 상태. 판정 배치가 바꿔 실제 날짜보다 늦을 수 있다
  * @param penaltyType 벌금 방식. 아직 시작하지 않은 기수면 지금까지 정해진 규칙의 값이고, 시작 전에 바뀔 수 있다
- * @param started 시작했는지. 상태가 아니라 날짜로 본다 (5.13 '주의할 것')
+ * @param started 시작했는지. 상태가 아니라 날짜로 본다 (5.13 '주의할 것'). 스터디를 닫아서 시작하지 않는 기수({@code CANCELLED})는 시작일이
+ * 지나도 거짓이다 (S23)
  * @param current 화면에 보여 줄 지금 기수인지 (1기 전이면 1기). 하나만 참이다
  */
 public record SeasonPenalty(long seasonId, int seq, LocalDate startDay, LocalDate endDay, SeasonStatus status,

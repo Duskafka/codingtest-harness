@@ -26,7 +26,8 @@ import org.springframework.transaction.annotation.Transactional;
  * <li>다른 활성 멤버가 있는 스터디의 방장이면 409로 거절해 계정 삭제 전체를 되돌린다 (R14 '방장은 위임한 뒤에만 탈퇴', S15 만들 것 1).</li>
  * <li>다른 활성 멤버가 없는 스터디(혼자 쓰기 포함)의 방장은 위임할 사람이 없으니 그 스터디에서도 탈퇴하고, 그 스터디를 닫는다({@code CLOSED}).
  * 닫힌 스터디는 판정 배치·마감 전 알림이 건너뛰어, 아직 판정하지 않은 남은 날은 판정하지 않는다 (R14 예외, 5.16, 사람이 정함 2026-11-29
- * "다른 멤버 없으면 탈퇴 허용", "닫는 상태 CLOSED 추가", "바로 닫고 남은 날은 판정 안 함").</li>
+ * "다른 멤버 없으면 탈퇴 허용", "닫는 상태 CLOSED 추가", "바로 닫고 남은 날은 판정 안 함"). 닫기를 예약해 둔 스터디도 바로 닫는다. 이미 예약으로 닫힌
+ * 스터디면 그대로 둔다 ({@link Study#closeNow}, S23).</li>
  * </ul>
  *
  * <p>멤버십을 바꾸므로 스터디 행을 먼저 잠근다 (결정 제안서 006). 여러 스터디를 스터디 ID 순서로 잠가, 계정 삭제끼리 서로 기다리다 멈추지
@@ -86,7 +87,7 @@ class StudyAccountDeletion implements AccountDeletionParticipant {
 		}
 		Instant now = this.clock.instant();
 		memberships.forEach(membership -> membership.leave(now));
-		studiesToClose.forEach(Study::close);
+		studiesToClose.forEach(Study::closeNow);
 		return Optional.empty();
 	}
 

@@ -53,6 +53,10 @@ public class Membership {
 	@Column(name = "left_at")
 	private @Nullable Instant leftAt;
 
+	/** 방장이 내보냈는지 (S23, V19). 참이면 이 사람은 이 스터디에 다시 가입할 수 없다 (R14). */
+	@Column(name = "removed", nullable = false)
+	private boolean removed;
+
 	public Membership(long studyId, long userId, MembershipRole role, Instant joinedAt, LocalDate judgedFrom) {
 		this.studyId = studyId;
 		this.userId = userId;
@@ -71,6 +75,12 @@ public class Membership {
 			throw new IllegalStateException("이미 탈퇴한 멤버십이에요");
 		}
 		this.leftAt = Objects.requireNonNull(at, "at");
+	}
+
+	/** 방장이 내보낸다. 탈퇴와 같고({@link #leave}), 다시 가입할 수 없다는 표시가 더 남는다 (R14, S23). */
+	public void remove(Instant at) {
+		leave(at);
+		this.removed = true;
 	}
 
 	public void promoteToOwner() {
