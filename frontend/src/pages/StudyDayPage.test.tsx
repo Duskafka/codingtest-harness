@@ -1343,4 +1343,43 @@ describe('그날의 수동 인증 모두 보기 (R7, 사람이 정함 2026-12-22
 
     expect(await screen.findByText('이날 센 수동 인증이 없어요.')).toBeTruthy();
   });
+
+  describe('스터디 닫기 (S23, R14)', () => {
+    const closed = { ...ownerStudy, closingDay: '2026-12-11' };
+
+    it('S23: 닫히는 날의 오늘 현황은 닫힌다고 알리고 평소대로 내 오늘 칸을 보여 준다', async () => {
+      installFakeApi(dayApi(studyDayStatus(), { ...memberStudy, closingDay: '2026-12-12' }));
+
+      renderRoute(TODAY);
+
+      expect(await screen.findByText(/12월 12일까지 하고 닫히는 스터디예요/)).toBeTruthy();
+      expect(screen.getByRole('button', { name: '면제권 쓰기' })).toBeTruthy();
+      expect(screen.getByRole('link', { name: '수동 인증하기' })).toBeTruthy();
+    });
+
+    it('S23: 닫히는 날 뒤에는(판정 전이라 아직 ACTIVE여도) 닫혔다고 알리고 면제권·수동 인증·공유를 숨긴다', async () => {
+      installFakeApi(dayApi(studyDayStatus({ inSeason: false, members: [dayMember(me.id, me.githubLogin, { status: 'NOT_JUDGED' })] }), closed));
+
+      renderRoute(TODAY);
+
+      expect(await screen.findByText(/닫힌 스터디예요. 12월 11일까지의 풀이만 세요/)).toBeTruthy();
+      expect(screen.queryByRole('region', { name: '내 오늘' })).toBeNull();
+      expect(screen.queryByRole('link', { name: '수동 인증하기' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /공유|복사/ })).toBeNull();
+      expect(screen.queryByText(/기수 밖의 날/)).toBeNull();
+      expect(screen.getByRole('link', { name: '이의함' })).toBeTruthy();
+    });
+
+    it('S23: 닫힌 스터디에서도 닫히는 날까지의 그날 상세는 평소대로다', async () => {
+      installFakeApi({
+        ...dayApi(studyDayStatus(), { ...closed, status: 'CLOSED' }),
+        'GET /api/studies/1/days/2026-12-11': studyDayStatus({ studyDay: '2026-12-11', today: false }),
+      });
+
+      renderRoute('/studies/1/days/2026-12-11');
+
+      expect(await screen.findByText('그날 상세 · 12월 11일')).toBeTruthy();
+      expect(screen.queryByText(/닫힌 스터디예요/)).toBeNull();
+    });
+  });
 });

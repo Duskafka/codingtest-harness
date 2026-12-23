@@ -20,6 +20,7 @@ import {
   SOURCE_LABELS,
   type Platform,
 } from '../solves/solveText';
+import { closingPhase } from '../studies/closing';
 import { studyQueryKey } from '../studies/queries';
 import { addDays, formatInstant, formatStudyDay } from '../studies/ruleText';
 import { myStudiesQueryKey } from './MyStudiesPage';
@@ -59,6 +60,7 @@ class StudyDayChanged extends Error {
     this.name = 'StudyDayChanged';
   }
 }
+const OVER_NOTICE = '닫힌 스터디라 수동 인증을 낼 수 없어요.';
 /** 메모 길이 (api.md 4.4 '수동 인증'). */
 const MEMO_MAX = 500;
 
@@ -144,10 +146,19 @@ function SelfReportSection({ preselected, withdrawals }: { preselected: number |
       ) : studies.data.length === 0 ? (
         <p>가입한 스터디가 없어요. 스터디에 가입하면 수동 인증을 낼 수 있어요.</p>
       ) : (
-        <SelfReportForm studies={studies.data} preselected={preselected} withdrawals={withdrawals} />
+        <SelfReportChoices studies={studies.data} preselected={preselected} withdrawals={withdrawals} />
       )}
     </section>
   );
+}
+
+/** 닫힌 스터디는 고르지 못하게 뺀다. 닫히는 날의 유예 안에는 그날로 낼 수 있어 다음 날까지는 남긴다 (S23, R7). */
+function SelfReportChoices({ studies, ...rest }: { studies: MyStudy[]; preselected: number | null; withdrawals: Withdrawals }) {
+  const choices = studies.filter((study) => study.closingDay == null || study.today.studyDay <= addDays(study.closingDay, 1));
+  if (choices.length === 0) {
+    return <p>수동 인증을 낼 수 있는 스터디가 없어요. 닫힌 스터디에는 낼 수 없어요.</p>;
+  }
+  return <SelfReportForm studies={choices} {...rest} />;
 }
 
 interface Submitted {
@@ -184,7 +195,10 @@ function SelfReportForm({
   const selected = studies.find((study) => String(study.id) === studyId);
   const today = selected?.today.studyDay;
   const yesterday = useYesterdayOpen(selected);
-  const studyDay = yesterday.open && yesterdayPick === yesterday.studyDay ? yesterday.studyDay : today;
+  // 닫힌 스터디에는 오늘로 낼 수 없다. 닫히는 날이었던 어제의 유예가 남았으면 어제로만 낸다 (S23)
+  const over = selected !== undefined && closingPhase(selected, today) === 'CLOSED';
+  const studyDay =
+    yesterday.open && (over || yesterdayPick === yesterday.studyDay) ? yesterday.studyDay : over ? undefined : today;
 
   const withdraw = useMutation({
     // 204라 본문이 없다. 성공인지만 본다. 아래 목록의 같은 줄도 다시 받기를 기다리지 않고 철회함이 된다
@@ -250,7 +264,7 @@ function SelfReportForm({
     const link = evidenceUrl.trim();
     const note = memo.trim();
     if (selected === undefined || studyDay === undefined) {
-      setInvalid('스터디를 골라 주세요.');
+      setInvalid(over ? OVER_NOTICE : '스터디를 골라 주세요.');
       return;
     }
     if (!isProblemNo(problemNo.trim())) {
@@ -329,17 +343,20 @@ function SelfReportForm({
           <fieldset className="field">
             <legend>날짜</legend>
             <div className="choice-row">
-              <label>
-                <input
-                  type="radio"
-                  name="self-report-day"
-                  checked={studyDay === today}
-                  onChange={() => {
-                    setYesterdayPick(null);
-                  }}
-                />{' '}
-                {`오늘 (${formatStudyDay(today)})`}
-              </label>
+              {over ? null : (
+                <label>
+                  <input
+                    type="radio"
+                    name="self-report-day"
+                    checked={studyDay === today}
+                    onChange={() => {
+                      setYesterdayPick(null);
+                    }}
+                  />{' '}
+                  {`오늘 (${formatStudyDay(today)})`}
+                </label>
+              )}
+              {over && !yesterday.open ? <p className="muted">{OVER_NOTICE}</p> : null}
               {yesterday.open ? (
                 <label>
                   <input

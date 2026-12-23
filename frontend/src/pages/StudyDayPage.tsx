@@ -10,6 +10,7 @@ import { ExternalLink } from '../components/ExternalLink';
 import { ErrorNotice, Loading, StaleNotice } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
 import { problemTitle } from '../solves/solveText';
+import { ClosingNotice } from '../studies/closing';
 import { dayStatusLabel, progressText, recentSolvesCut } from '../studies/myDay';
 import { ShareButtons } from '../share/ShareButtons';
 import { shareCardQueryKey, studyDayQueryKey, studyDetailQueryKey, studyQueryKey } from '../studies/queries';
@@ -109,6 +110,8 @@ function StudyDayView({
   const mine = day.members.find((member) => member.userId === meId);
   const clock = (instant: string) => formatDayClock(instant, day.studyDay, study.timezone);
   const { done, remaining, exempt } = day.summary;
+  // 닫히는 날 뒤의 날인지 (S23). 지난 날 상세는 스터디가 닫혔어도 그날이 닫히는 날까지면 평소대로 보인다
+  const over = study.closingDay != null && day.studyDay > study.closingDay;
   return (
     <section className="page study-day">
       <div className="page-head">
@@ -116,7 +119,7 @@ function StudyDayView({
           <p className="kicker">{`${TITLES[kind]} · ${formatStudyDay(day.studyDay)}`}</p>
           <h1>{study.name}</h1>
         </div>
-        {day.today && study.myRole === 'OWNER' && study.mode === 'GROUP' ? <ShareButtons studyId={study.id} type="today" /> : null}
+        {day.today && !over && study.myRole === 'OWNER' && study.mode === 'GROUP' ? <ShareButtons studyId={study.id} type="today" /> : null}
       </div>
       <p className="study-links">
         <Link to={`/studies/${String(study.id)}`}>스터디 정보</Link>
@@ -131,14 +134,15 @@ function StudyDayView({
         {day.today ? `마감 ${clock(day.endsAt)} · 유예 ${clock(day.graceEndsAt)}까지 ` : `마감 ${clock(day.endsAt)} `}
         <span className="muted">{timeZoneNote(study.timezone)}</span>
       </p>
-      {!day.inSeason ? (
+      {day.today || over ? <ClosingNotice study={study} studyDay={day.studyDay} /> : null}
+      {over ? null : !day.inSeason ? (
         <p className="notice">기수 밖의 날이라 아무도 판정하지 않아요.</p>
       ) : day.restDay ? (
         <p className="notice">쉬는 날이에요. 이날은 아무도 실패로 판정하지 않아요.</p>
       ) : null}
       <p className="day-summary">{`완료 ${String(done)}명 · 남음 ${String(remaining)}명 · 면제 ${String(exempt)}명`}</p>
       {study.mode === 'GROUP' && mine?.result === 'FAIL' ? <MyFailure study={study} day={day} mine={mine} /> : null}
-      {day.today && mine !== undefined ? <MyToday study={study} day={day} mine={mine} stale={stale} /> : null}
+      {day.today && !over && mine !== undefined ? <MyToday study={study} day={day} mine={mine} stale={stale} /> : null}
       <section className="stack" aria-labelledby="members-heading">
         <h2 id="members-heading">멤버</h2>
         <ul className="member-list" aria-label="멤버별 현황">

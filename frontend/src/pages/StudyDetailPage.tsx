@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { api, ApiError, unwrap, type Schemas } from '../api/client';
 import { ErrorNotice, Loading, STALE_DETAIL, StaleNotice } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
+import { ClosingNotice, closingPhase } from '../studies/closing';
 import { parseStudyId, studyQueryKey, useStudyDetail } from '../studies/queries';
 import { RuleApplyNote, RuleSummary, UpcomingRules } from '../studies/RuleVersions';
 import { formatStudyDay, timeZoneNote } from '../studies/ruleText';
@@ -20,6 +21,7 @@ const SEASON_STATUS_LABEL: Record<Study['season']['status'], string> = {
   ACTIVE: '진행 중',
   SETTLING: '정산 중',
   CLOSED: '끝남',
+  CANCELLED: '시작 안 함',
 };
 
 /**
@@ -86,6 +88,7 @@ function StudyDetailView({
         </div>
       </div>
       {stale ? <StaleNotice text={STALE_DETAIL} onRetry={onRetry} retrying={retrying} /> : null}
+      <ClosingNotice study={study} />
       <ul className="study-facts">
         <li>{MODE_LABEL[study.mode]}</li>
         <li>{`${String(season.seq)}기 ${formatStudyDay(season.startDay)} ~ ${formatStudyDay(season.endDay)} · ${SEASON_STATUS_LABEL[season.status]}`}</li>
@@ -105,15 +108,18 @@ function StudyDetailView({
         ) : null}
       </div>
       <section className="stack" aria-labelledby="current-rule-heading">
-        <h2 id="current-rule-heading">지금 규칙</h2>
+        <h2 id="current-rule-heading">{study.status === 'CLOSED' ? '마지막 규칙' : '지금 규칙'}</h2>
         <RuleSummary rule={study.rule} />
         <p className="muted">{timeZoneNote(study.timezone)}</p>
       </section>
-      <section className="stack" aria-labelledby="upcoming-rule-heading">
-        <h2 id="upcoming-rule-heading">예정된 규칙 변경</h2>
-        <UpcomingRules study={study} />
-        <RuleApplyNote />
-      </section>
+      {/* 닫는 중이거나 닫힌 스터디는 규칙을 바꿀 수 없고 예정된 변경도 쓰이지 않는다 (S23) */}
+      {closingPhase(study) === 'OPEN' ? (
+        <section className="stack" aria-labelledby="upcoming-rule-heading">
+          <h2 id="upcoming-rule-heading">예정된 규칙 변경</h2>
+          <UpcomingRules study={study} />
+          <RuleApplyNote />
+        </section>
+      ) : null}
       <LeaveStudy study={study} />
     </section>
   );

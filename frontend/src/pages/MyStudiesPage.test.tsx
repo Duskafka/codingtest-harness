@@ -305,4 +305,24 @@ describe('내 스터디 (화면 2)', () => {
     expect(screen.getByRole('link', { name: 'GitHub로 로그인' })).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  it('S23: 닫는 중인 스터디는 오늘 상태와 함께 오늘까지라고, 닫힌 스터디는 닫힌 날을 보여 준다', async () => {
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/studies': studyPage([
+        study(1, '오늘 닫는 스터디', { closingDay: '2026-11-30' }),
+        study(2, '닫힌 스터디', { closingDay: '2026-11-29', today: myToday({ status: 'NOT_JUDGED' }) }),
+      ]),
+    });
+
+    renderRoute('/');
+
+    const closing = within(await screen.findByRole('link', { name: /오늘 닫는 스터디/ }));
+    expect(closing.getByText('오늘까지')).toBeTruthy();
+    expect(closing.getByText('남음')).toBeTruthy();
+    const closed = within(screen.getByRole('link', { name: /^닫힌 스터디/ }));
+    expect(closed.getByText('닫힘')).toBeTruthy();
+    expect(closed.getByText('11월 29일에 닫힌 스터디예요.')).toBeTruthy();
+    expect(closed.queryByText('판정하지 않는 날')).toBeNull();
+  });
 });

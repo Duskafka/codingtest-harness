@@ -243,4 +243,27 @@ describe('스터디 상세 (/studies/{id}, 규칙 변경 알림의 화면 경로
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(screen.getByRole('heading', { name: '스터디 상세' })).toBeTruthy();
   });
+
+  it('S23: 닫기를 예약하면 멤버에게 닫히는 날을 알리고 예정된 규칙 변경 칸을 숨긴다', async () => {
+    installFakeApi(detailApi({ ...memberStudy, closingDay: '2026-12-12' }));
+
+    renderRoute(DETAIL);
+
+    expect(await screen.findByText(/12월 12일까지 하고 닫히는 스터디예요/)).toBeTruthy();
+    expect(screen.queryByRole('region', { name: '예정된 규칙 변경' })).toBeNull();
+    expect(screen.getByRole('button', { name: '스터디 나가기' })).toBeTruthy();
+  });
+
+  it('S23: 닫힌 스터디는 닫혔다고 알리고 마지막 규칙을 보여 준다. 시작하지 않은 기수는 시작 안 함이다', async () => {
+    installFakeApi(
+      detailApi({ ...memberStudy, status: 'CLOSED', closingDay: '2026-12-05', season: { ...memberStudy.season, status: 'CANCELLED' } }),
+    );
+
+    renderRoute(DETAIL);
+
+    expect(await screen.findByText(/닫힌 스터디예요. 12월 5일까지의 풀이만 세요/)).toBeTruthy();
+    expect(screen.getByRole('region', { name: '마지막 규칙' })).toBeTruthy();
+    expect(screen.getByText(/시작 안 함/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: '정산' })).toBeTruthy();
+  });
 });
