@@ -1,6 +1,8 @@
 package com.duskafka.studybot.verification.web;
 
 import com.duskafka.studybot.auth.LoginUser;
+import com.duskafka.studybot.common.ratelimit.RateLimitedRequest;
+import com.duskafka.studybot.common.ratelimit.RequestRateLimiter;
 import com.duskafka.studybot.verification.ProblemRef;
 import com.duskafka.studybot.verification.service.NewSelfReport;
 import com.duskafka.studybot.verification.service.SelfReportService;
@@ -26,11 +28,14 @@ class SelfReportController {
 
 	private final SelfReportService selfReportService;
 
-	/** 수동 인증 제출 (바로 인정). 201과 수동 인증. */
+	private final RequestRateLimiter rateLimiter;
+
+	/** 수동 인증 제출 (바로 인정). 201과 수동 인증. 너무 자주 보내면 429 (S25). */
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	SelfReportResponse submit(@AuthenticationPrincipal LoginUser loginUser, @PathVariable long studyId,
 			@Valid @RequestBody SelfReportRequest request) {
+		this.rateLimiter.check(RateLimitedRequest.SELF_REPORT, loginUser.userId());
 		NewSelfReport report = new NewSelfReport(request.studyDay(),
 				new ProblemRef(request.platform(), request.problemNo()), request.evidenceUrl(), request.memo());
 		return SelfReportResponse.from(this.selfReportService.submit(studyId, loginUser.userId(), report));

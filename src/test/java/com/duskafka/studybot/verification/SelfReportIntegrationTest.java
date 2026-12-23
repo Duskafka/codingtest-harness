@@ -8,6 +8,7 @@ import static org.awaitility.Awaitility.await;
 
 import com.duskafka.studybot.IntegrationTest;
 import com.duskafka.studybot.MutableClock;
+import com.duskafka.studybot.RateLimitedRequests;
 import com.duskafka.studybot.TestApi;
 import com.duskafka.studybot.progress.StudyDayRows;
 import com.duskafka.studybot.progress.StudyDayRows.StudyDaySolveRow;
@@ -58,6 +59,8 @@ class SelfReportIntegrationTest {
 	private static final LocalDate NOV_21 = LocalDate.of(2026, 11, 21);
 
 	private static final LocalDate NOV_29 = LocalDate.of(2026, 11, 29);
+
+	private static final long MISSING_STUDY = Long.MAX_VALUE;
 
 	@Autowired
 	private MockMvcTester mvc;
@@ -541,6 +544,27 @@ class SelfReportIntegrationTest {
 
 		assertThat(rows.solvedCount(studyId, alice, NOV_20)).isEqualTo(1);
 		assertThat(memberOf(today(alice, studyId), alice).get("status").asString()).isEqualTo("NOT_JUDGED");
+	}
+
+	// --- 요청 수 제한 (S25) ---
+
+	@Test
+	@DisplayName("S25: 수동 인증을 1분에 20번 넘게 보내면 429 TOO_MANY_REQUESTS이고 아무것도 남지 않는다. 그동안 다른 사용자는 받고, 시간이 지나면 다시 받는다 (9.7)")
+	void tooManySubmissionsAreRejectedUntilTimePasses() {
+		long alice = rows.newUser("s25-report-a");
+		long bob = rows.newUser("s25-report-b");
+		TestStudy study = rows.standardStudy(alice);
+		rows.join(study.studyId(), bob, NOV_1);
+		RateLimitedRequests.useUp(() -> submit(alice, MISSING_STUDY, report(NOV_20, "1000")));
+
+		MvcTestResult rejected = submit(alice, study.studyId(), report(NOV_20, "1000"));
+
+		RateLimitedRequests.assertRejected(rejected);
+		assertThat(selfReportCount(study.studyId(), alice)).isZero();
+		assertThat(solveRecordCount(alice)).isZero();
+		assertThat(submit(bob, study.studyId(), report(NOV_20, "1000"))).as("다른 사용자").hasStatus(HttpStatus.CREATED);
+		clock.advance(Duration.ofSeconds(RateLimitedRequests.SECONDS_PER_REQUEST));
+		assertThat(submit(alice, study.studyId(), report(NOV_20, "1000"))).as("시간이 지난 뒤").hasStatus(HttpStatus.CREATED);
 	}
 
 	// --- 철회 ---
