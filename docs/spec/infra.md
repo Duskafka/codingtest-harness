@@ -123,7 +123,7 @@ sequenceDiagram
 **Cloudflare 설정**
 
 - **Bot Fight Mode 끄기.** 경로별 예외를 둘 수 없어서 GitHub·디스코드 웹훅까지 막을 수 있음 [S52]
-- 요청 수 제한 규칙 (무료 1개)은 `/api/*`에만 적용하고 `/webhooks/*`는 제외 [S51]
+- 요청 수 제한 규칙 (무료 1개)은 `/api/*`에만 적용하고 `/webhooks/*`는 제외 [S51]. IP마다 10초에 100번까지 받고, 넘으면 10초 동안 막아요 (사람이 정함, 2026-12-23 PR #134 "10초에 100번")
 - 정적 파일 캐시 (`sw.js`와 `index.html`은 제외), 'Always Use HTTPS', HSTS
 - 공격받을 때 쓸 'Under Attack' 모드 위치 미리 확인
 - `/admin/*`은 Cloudflare Access로 보호
@@ -244,7 +244,7 @@ flowchart LR
 - 디스코드 웹훅 URL과 푸시 구독 주소 검증 (T27, T28)
 - 레포 전체 비밀 검사 (gitleaks 등) 통과
 - Supabase: Data API 꺼짐, SSL 강제, IP 제한 확인
-- Cloudflare: Bot Fight Mode 꺼짐, 웹훅 경로 정상 수신, `/admin` Access 적용
+- Cloudflare: Bot Fight Mode 꺼짐, `/api/*` 요청 수 제한 규칙 켜짐(9.5), 웹훅 경로 정상 수신, `/admin` Access 적용
 - 배포 후에도 로그인 유지 (D22), 롤백 1회 연습
 - 백업 복구 연습 1회 성공
 - 예산 알림, 헬스체크, 백업 실패 알림 실제 수신 확인

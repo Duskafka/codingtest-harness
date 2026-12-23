@@ -122,7 +122,7 @@ flowchart TD
 | 세션 | Spring Session JDBC (D22) | 확정 (OD-01, 결정 제안서 002) |
 | 스케줄러 잠금 | ShedLock (JDBC) | 확정 (4.1). 첫 스케줄러 단계(S12)에서 추가 |
 | API 명세 | springdoc-openapi (Boot 4 지원 계열) | 확정 (4.4) |
-| 요청 수 제한 | Bucket4j 등 (9.7) | 구현 단계에서 판단 기록 |
+| 요청 수 제한 | Bucket4j 8 (`bucket4j_jdk17-core`), 센 수는 앱 메모리에 둠 (9.7) | 확정 (S25 PR #133 판단 기록, 사람이 스펙 반영을 정함 2026-12-23) |
 | 웹 푸시 | zerodep-web-push-java 2.1.5 (VAPID 헤더·암호문만 받고 요청은 JDK `HttpClient`로 보냄) | 확정 (OD-11, 결정 제안서 009). S13에서 추가 |
 | Redis | 쓰지 않음 (계획서) | OD-03 |
 | QueryDSL | 쓰지 않음, 조회 전용 DTO 쿼리 (계획서) | OD-04 |
