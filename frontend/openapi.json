@@ -1031,6 +1031,62 @@
         "tags" : [ "study-day-controller" ]
       }
     },
+    "/api/studies/{studyId}/days/{date}/self-reports" : {
+      "get" : {
+        "operationId" : "selfReports",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "path",
+          "name" : "date",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "minimum" : 0
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 50,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelRecentSolveResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "study-day-controller" ]
+      }
+    },
     "/api/studies/{studyId}/exemptions" : {
       "post" : {
         "operationId" : "use",
@@ -2649,6 +2705,21 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/MyStudyResponse"
+            }
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ]
+      },
+      "PagedModelRecentSolveResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/RecentSolveResponse"
             }
           },
           "page" : {

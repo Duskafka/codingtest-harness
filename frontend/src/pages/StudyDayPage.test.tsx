@@ -1,6 +1,6 @@
 import { focusManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Schemas } from '../api/client';
 import { browser } from '../browser';
 import type { KakaoSdk } from '../share/kakao';
@@ -9,6 +9,7 @@ import {
   exemptionResponse,
   me,
   recentSolve,
+  selfReportPage,
   shareCard,
   studyDayStatus,
   studyDetail,
@@ -1194,5 +1195,152 @@ describe('이의로 가는 길 (S22 만들 것 10)', () => {
     renderRoute(TODAY);
 
     expect((await screen.findByRole('link', { name: '반대하기' })).getAttribute('href')).toBe('/studies/1/appeals?day=2026-12-12&report=5');
+  });
+});
+
+describe('그날의 수동 인증 모두 보기 (R7, 사람이 정함 2026-12-22 "S23 전에 작은 PR")', () => {
+  const DAY_PATH = '/studies/1/days/2026-12-11';
+  const DAY = 'GET /api/studies/1/days/2026-12-11';
+  const REPORTS = 'GET /api/studies/1/days/2026-12-11/self-reports';
+  const JUDGED_AT = '2026-12-11T15:35:00Z';
+  const OPEN = { name: '수동 인증 모두 보기' };
+
+  /** 센 풀이는 51개인데 최근 풀이에는 서버가 자른 50개만 온 날. */
+  function crowdedDay(overrides: Partial<Schemas['StudyDayStatusResponse']> = {}) {
+    return studyDayStatus({
+      studyDay: '2026-12-11',
+      today: false,
+      members: [
+        dayMember(me.id, me.githubLogin, { result: 'SUCCESS', status: 'DONE', solvedCount: 1, judgedAt: JUDGED_AT }),
+        dayMember(8, 'octo-friend', { result: 'SUCCESS', status: 'DONE', solvedCount: 50, judgedAt: JUDGED_AT }),
+      ],
+      recentSolves: Array.from({ length: 50 }, (_, index) => recentSolve({ problemNo: String(2000 + index) })),
+      ...overrides,
+    });
+  }
+
+  function report(id: number, problemNo: string, overrides: Partial<Schemas['RecentSolveResponse']> = {}) {
+    return recentSolve({
+      problemNo,
+      title: null,
+      source: 'SELF_REPORT',
+      selfReport: { id, evidenceUrl: `https://example.com/submit/${String(id)}` },
+      ...overrides,
+    });
+  }
+
+  async function reportRows() {
+    return within(await screen.findByRole('list', { name: '그날의 수동 인증' })).getAllByRole('listitem');
+  }
+
+  beforeEach(() => {
+    vi.spyOn(browser, 'now').mockReturnValue(Date.parse('2026-12-12T03:00:00Z'));
+  });
+
+  it('R7: 풀이가 많아 최근 풀이에 다 나오지 않으면, 눌러서 그날의 수동 인증을 모두 보고 반대할 수 있다', async () => {
+    const fake = installFakeApi({
+      ...dayApi(),
+      [DAY]: crowdedDay(),
+      [REPORTS]: selfReportPage([report(5, '1000'), report(6, '1001', { userId: me.id, login: me.githubLogin })]),
+    });
+    renderRoute(DAY_PATH);
+
+    const open = await screen.findByRole('button', OPEN);
+    expect(screen.getByText(/최근 풀이는 일부만 보여요/)).toBeTruthy();
+    // 누르기 전에는 부르지 않는다
+    expect(fake.requests.some((request) => request.url.includes('self-reports'))).toBe(false);
+    fireEvent.click(open);
+
+    const [other, mine] = await reportRows();
+    if (other === undefined || mine === undefined) {
+      throw new Error('수동 인증이 두 개가 아니에요');
+    }
+    expect(within(other).getByText('octo-friend')).toBeTruthy();
+    expect(within(other).getByRole('link', { name: '증거 링크' }).getAttribute('href')).toBe('https://example.com/submit/5');
+    expect(within(other).getByRole('link', { name: '반대하기' }).getAttribute('href')).toBe('/studies/1/appeals?day=2026-12-11&report=5');
+    expect(within(mine).queryByRole('link', { name: '반대하기' })).toBeNull();
+    expect(screen.queryByRole('button', OPEN)).toBeNull();
+  });
+
+  it('S22: 최근 풀이가 그날 풀이의 전부이거나 혼자 쓰는 스터디면 모두 보기가 없다', async () => {
+    installFakeApi({
+      ...dayApi(),
+      [DAY]: crowdedDay({ members: [dayMember(8, 'octo-friend', { status: 'DONE', solvedCount: 50 })] }),
+    });
+    const all = renderRoute(DAY_PATH);
+    await screen.findByRole('list', { name: '최근 풀이' });
+    expect(screen.queryByRole('button', OPEN)).toBeNull();
+    all.unmount();
+
+    installFakeApi({ ...dayApi(studyDayStatus(), { ...ownerStudy, mode: 'SOLO' }), [DAY]: crowdedDay() });
+    renderRoute(DAY_PATH);
+    await screen.findByRole('list', { name: '최근 풀이' });
+    expect(screen.queryByRole('button', OPEN)).toBeNull();
+  });
+
+  it('S22: 계정을 삭제한 멤버의 센 수만 남은 날에는 최근 풀이가 잘렸다고 하지 않는다', async () => {
+    // 계정 삭제는 풀이를 지우고 센 수는 남긴다 (security.md 9.8). 그날 풀이가 적으면 잘린 것이 아니다
+    installFakeApi({ ...dayApi(), [DAY]: crowdedDay({ recentSolves: [recentSolve({ problemNo: '2000' })] }) });
+
+    renderRoute(DAY_PATH);
+
+    await screen.findByRole('list', { name: '최근 풀이' });
+    expect(screen.queryByRole('button', OPEN)).toBeNull();
+    expect(screen.queryByText(/최근 풀이는 일부만 보여요/)).toBeNull();
+  });
+
+  it('S22: 오늘 현황에서도 오늘 날짜의 수동 인증을 모두 볼 수 있다', async () => {
+    installFakeApi({
+      ...dayApi(crowdedDay({ studyDay: '2026-12-12', today: true })),
+      'GET /api/studies/1/days/2026-12-12/self-reports': selfReportPage([report(5, '1000')]),
+    });
+    renderRoute(TODAY);
+
+    fireEvent.click(await screen.findByRole('button', OPEN));
+
+    const [row] = await reportRows();
+    expect(row?.textContent).toContain('백준 1000');
+    expect(screen.getByRole('link', { name: '반대하기' }).getAttribute('href')).toBe('/studies/1/appeals?day=2026-12-12&report=5');
+  });
+
+  it('S22: 한 페이지를 넘으면 더 보기로 이어 받고, 겹쳐 온 것은 한 번만 보여 준다', async () => {
+    const fake = installFakeApi({
+      ...dayApi(),
+      [DAY]: crowdedDay(),
+      [REPORTS]: (request: Request) =>
+        json(
+          new URL(request.url).searchParams.get('page') === '1'
+            ? selfReportPage([report(6, '1001'), report(5, '1000')], 1, 2)
+            : selfReportPage([report(7, '1002'), report(6, '1001')], 0, 2),
+        ),
+    });
+    renderRoute(DAY_PATH);
+    fireEvent.click(await screen.findByRole('button', OPEN));
+    expect(await reportRows()).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole('button', { name: '수동 인증 더 보기' }));
+
+    await waitFor(async () => {
+      expect(await reportRows()).toHaveLength(3);
+    });
+    expect(screen.queryByRole('button', { name: '수동 인증 더 보기' })).toBeNull();
+    expect(fake.requests.filter((request) => request.url.includes('self-reports'))).toHaveLength(2);
+  });
+
+  it('S22: 수동 인증이 없으면 없다고, 받지 못하면 다시 눌러 받게 한다', async () => {
+    let failing = true;
+    installFakeApi({
+      ...dayApi(),
+      [DAY]: crowdedDay(),
+      [REPORTS]: () => (failing ? problem(500, '잠시 뒤 다시 시도해 주세요.') : json(selfReportPage([]))),
+    });
+    renderRoute(DAY_PATH);
+    fireEvent.click(await screen.findByRole('button', OPEN));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+
+    failing = false;
+    fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
+
+    expect(await screen.findByText('이날 센 수동 인증이 없어요.')).toBeTruthy();
   });
 });

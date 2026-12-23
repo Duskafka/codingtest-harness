@@ -16,6 +16,7 @@ import {
   useAppealDetail,
   useAppeals,
   useCorrectionDeadline,
+  useDayReport,
   useDecideAppeal,
   useFileAppeal,
   type Decision,
@@ -29,6 +30,7 @@ import { RequireLogin } from '../components/RequireLogin';
 import { HTTP_LINK, LINK_ERROR, LINK_MAX } from '../httpLink';
 import { nameOf } from '../ledger/amounts';
 import { problemTitle } from '../solves/solveText';
+import { hasMoreSolves } from '../studies/myDay';
 import { parseStudyId, useStudyDetail } from '../studies/queries';
 import { formatInstant, formatStudyDay, timeZoneNote } from '../studies/ruleText';
 import { StudyNotFound } from '../studies/StudyNotFound';
@@ -473,22 +475,28 @@ function judgmentHint(
 /** 다른 멤버의 수동 인증에 대한 반대 (R7). 대상은 그날 상세에서 고르고, 여기서는 누구의 무엇인지 확인한다. */
 function ObjectionForm({ study, day, reportId, onFiled }: { study: Study; day: string; reportId: number; onFiled: () => void }) {
   const status = useAppealDay(study.id, day);
+  const recent = status.data?.recentSolves.find((candidate) => candidate.selfReport?.id === reportId);
+  // 최근 풀이는 50개까지라 (S10 PR 판단 기록), 센 수가 더 많으면 그날의 수동 인증에서 찾는다
+  const lookingFurther = status.data !== undefined && recent === undefined && hasMoreSolves(status.data);
+  const older = useDayReport(study.id, day, reportId, lookingFurther);
   if (status.isPending) {
     return <Loading />;
   }
   if (status.isLoadingError) {
     return <ErrorNotice error={status.error} fallback="반대할 수동 인증을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요." />;
   }
-  const solve = status.data.recentSolves.find((candidate) => candidate.selfReport?.id === reportId);
-  if (solve === undefined) {
-    // 서버는 그날 센 풀이 중 최근 것만 준다 (api.md 4.4). 센 수가 더 많으면 목록에서 밀려난 것일 수 있다
-    const partial = status.data.members.reduce((sum, member) => sum + member.solvedCount, 0) > status.data.recentSolves.length;
+  const solve = recent ?? older.data;
+  if (solve == null) {
+    // 네트워크가 끊겨 멈춰 있어도 아직 찾아보지 못한 것이다
+    if (lookingFurther && older.isPending) {
+      return <Loading />;
+    }
     return (
       <p>
         반대할 수동 인증을 찾지 못했어요.{' '}
-        {partial
-          ? '그날 풀이가 많아 최근 것만 불러와서 빠졌거나, 그사이 철회했을 수 있어요.'
-          : '그사이 철회했을 수 있어요.'}{' '}
+        {older.isError
+          ? '그날 풀이가 많아 최근 것만 불러와서 빠졌거나, 그사이 철회했을 수 있어요. 잠시 뒤 다시 열어 주세요.'
+          : '그사이 철회했거나 반대가 인정돼 세지 않을 수 있어요.'}{' '}
         <Link to={`/studies/${String(study.id)}/days/${day}`}>그날 상세로</Link>
       </p>
     );

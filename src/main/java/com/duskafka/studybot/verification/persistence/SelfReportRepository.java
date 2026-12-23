@@ -6,6 +6,8 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -95,6 +97,22 @@ public interface SelfReportRepository extends JpaRepository<SelfReport, Long> {
 			""")
 	List<UserReportCount> countAcceptedByUser(@Param("studyId") long studyId, @Param("fromDay") LocalDate fromDay,
 			@Param("toDay") LocalDate toDay);
+
+	/**
+	 * 한 스터디의 한 스터디 일에 낸, 지금 인정된 수동 인증을 늦게 낸 것부터 (그날의 수동 인증, R7, S22). 인정된 수동 인증은 늘 그날에 센 상태다
+	 * ({@link #countAcceptedByUser}). 같은 시각에 낸 것은 ID로 순서를 고정한다. 페이지를 넘기는 사이 새로 내거나
+	 * 철회하면 한 줄이 겹치거나 빠질 수 있다.
+	 */
+	@Query("""
+			select new com.duskafka.studybot.verification.persistence.AcceptedReportRow(r.id, r.userId, r.platform,
+				r.problemNo, s.title, s.receivedAt, r.evidenceUrl)
+			from SelfReport r join SolveRecord s on s.id = r.solveRecordId
+			where r.studyId = :studyId and r.studyDay = :studyDay
+				and r.status = com.duskafka.studybot.verification.persistence.SelfReportStatus.ACCEPTED
+			order by s.receivedAt desc, r.id desc
+			""")
+	Page<AcceptedReportRow> findAcceptedOn(@Param("studyId") long studyId, @Param("studyDay") LocalDate studyDay,
+			Pageable pageable);
 
 	/** 이 사용자의 수동 인증을 모두 지운다 (계정 삭제, 5.16). 풀이 기록을 가리키므로 풀이 기록보다 먼저 지운다. */
 	@Modifying(flushAutomatically = true)

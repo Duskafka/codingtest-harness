@@ -1,15 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { api, ApiError, unwrap, type Schemas } from '../api/client';
 import { appealsPath, filingDeadline, isPast } from '../appeals/appealText';
-import { useCorrectionDeadline } from '../appeals/queries';
+import { useCorrectionDeadline, useDayReports } from '../appeals/queries';
 import { useMe } from '../auth/useMe';
 import { browser } from '../browser';
 import { ExternalLink } from '../components/ExternalLink';
 import { ErrorNotice, Loading, StaleNotice } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
 import { problemTitle } from '../solves/solveText';
-import { dayStatusLabel, progressText } from '../studies/myDay';
+import { dayStatusLabel, progressText, recentSolvesCut } from '../studies/myDay';
 import { ShareButtons } from '../share/ShareButtons';
 import { shareCardQueryKey, studyDayQueryKey, studyDetailQueryKey, studyQueryKey } from '../studies/queries';
 import { StudyNotFound } from '../studies/StudyNotFound';
@@ -363,7 +364,21 @@ function ObjectLink({ study, day, solve, meId }: { study: Study; day: Day; solve
   return <Link to={appealsPath(study.id, { day: day.studyDay, reportId: solve.selfReport.id })}>반대하기</Link>;
 }
 
-/** 그날 센 풀이 중 최근 것 (서버가 50개까지, 수신 시각이 늦은 것부터). 수동 인증은 증거 링크를 모든 멤버가 본다 (사람이 정함 2026-12-22). */
+/** 풀이 한 줄. 수동 인증은 증거 링크를 모든 멤버가 본다 (사람이 정함 2026-12-22). */
+function SolveRow({ study, day, solve, meId }: { study: Study; day: Day; solve: Solve; meId: number | undefined }) {
+  return (
+    <li className="solve-feed-item">
+      <span className="solve-feed-title">{problemTitle(solve.platform, solve.problemNo, solve.title)}</span>
+      {solve.source === 'SELF_REPORT' ? <span className="badge badge-quiet">수동 인증</span> : null}
+      <span className="solve-feed-who">{solve.login}</span>
+      <span className="hint">{formatInstant(solve.receivedAt, study.timezone)}</span>
+      {solve.selfReport?.evidenceUrl != null ? <ExternalLink href={solve.selfReport.evidenceUrl}>증거 링크</ExternalLink> : null}
+      <ObjectLink study={study} day={day} solve={solve} meId={meId} />
+    </li>
+  );
+}
+
+/** 그날 센 풀이 중 최근 것 (서버가 50개까지, 수신 시각이 늦은 것부터). 다 나오지 않았으면 수동 인증을 모두 볼 길을 준다. */
 function RecentSolves({ study, day, meId }: { study: Study; day: Day; meId: number | undefined }) {
   return (
     <section className="stack" aria-labelledby="recent-heading">
@@ -373,18 +388,95 @@ function RecentSolves({ study, day, meId }: { study: Study; day: Day; meId: numb
       ) : (
         <ul className="solve-feed" aria-label="최근 풀이">
           {day.recentSolves.map((solve) => (
-            <li key={`${String(solve.userId)}-${solve.platform}-${solve.problemNo}`} className="solve-feed-item">
-              <span className="solve-feed-title">{problemTitle(solve.platform, solve.problemNo, solve.title)}</span>
-              {solve.source === 'SELF_REPORT' ? <span className="badge badge-quiet">수동 인증</span> : null}
-              <span className="solve-feed-who">{solve.login}</span>
-              <span className="hint">{formatInstant(solve.receivedAt, study.timezone)}</span>
-              {solve.selfReport?.evidenceUrl != null ? <ExternalLink href={solve.selfReport.evidenceUrl}>증거 링크</ExternalLink> : null}
-              <ObjectLink study={study} day={day} solve={solve} meId={meId} />
-            </li>
+            <SolveRow
+              key={`${String(solve.userId)}-${solve.platform}-${solve.problemNo}`}
+              study={study}
+              day={day}
+              solve={solve}
+              meId={meId}
+            />
           ))}
         </ul>
       )}
+      {study.mode === 'GROUP' && recentSolvesCut(day) ? <AllReports key={day.studyDay} study={study} day={day} meId={meId} /> : null}
     </section>
+  );
+}
+
+/**
+ * 최근 풀이에서 빠진 수동 인증에도 반대할 수 있게 (R7) 그날의 수동 인증을 모두 보여 준다. 누르면 불러온다 (사람이 정함 2026-12-22 "S23 전에
+ * 작은 PR"). 혼자 쓰는 스터디는 반대가 없어 두지 않는다 (R15).
+ */
+function AllReports({ study, day, meId }: { study: Study; day: Day; meId: number | undefined }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <p className="hint">최근 풀이는 일부만 보여요. 수동 인증은 모두 볼 수 있어요.</p>
+      <div className="actions">
+        <button
+          type="button"
+          className="button button-quiet"
+          aria-expanded={open}
+          onClick={() => {
+            setOpen(!open);
+          }}
+        >
+          {open ? '수동 인증 접기' : '수동 인증 모두 보기'}
+        </button>
+      </div>
+      {open ? <ReportList study={study} day={day} meId={meId} /> : null}
+    </>
+  );
+}
+
+function ReportList({ study, day, meId }: { study: Study; day: Day; meId: number | undefined }) {
+  const reports = useDayReports(study.id, day.studyDay);
+  return (
+    <>
+      {reports.isLoadingError || reports.isRefetchError ? (
+        <StaleNotice
+          text={
+            reports.isLoadingError
+              ? '그날의 수동 인증을 불러오지 못했어요.'
+              : '수동 인증을 새로 불러오지 못했어요. 아래는 마지막으로 받은 내용이라 지금과 다를 수 있어요.'
+          }
+          onRetry={() => {
+            void reports.refetch();
+          }}
+          retrying={reports.isFetching}
+        />
+      ) : null}
+      {reports.isPending ? (
+        <Loading />
+      ) : reports.isLoadingError ? null : reports.data.length === 0 ? (
+        <p className="muted">이날 센 수동 인증이 없어요.</p>
+      ) : (
+        <ul className="solve-feed" aria-label="그날의 수동 인증">
+          {reports.data.map((solve) => (
+            <SolveRow key={solve.selfReport?.id} study={study} day={day} solve={solve} meId={meId} />
+          ))}
+        </ul>
+      )}
+      {reports.hasNextPage ? (
+        <div className="more">
+          <button
+            type="button"
+            className="button button-quiet"
+            onClick={() => {
+              void reports.fetchNextPage();
+            }}
+            disabled={reports.isFetchingNextPage}
+          >
+            수동 인증 더 보기
+          </button>
+          {reports.isFetchNextPageError && !reports.isFetchingNextPage ? (
+            <span className="notice-inline" role="alert">
+              더 불러오지 못했어요. 수동 인증 더 보기를 다시 눌러 주세요.
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+    </>
   );
 }
 

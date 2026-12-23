@@ -202,6 +202,15 @@ export function recentSolve(overrides: Partial<Schemas['RecentSolveResponse']> =
   } satisfies Schemas['RecentSolveResponse'];
 }
 
+/** 그날의 수동 인증 한 페이지 (GET …/days/{date}/self-reports). 한 줄의 모양은 최근 풀이와 같다. */
+export function selfReportPage(
+  content: Schemas['RecentSolveResponse'][],
+  page = 0,
+  totalPages = 1,
+): Schemas['PagedModelRecentSolveResponse'] {
+  return { content, page: { size: 50, number: page, totalElements: content.length, totalPages } };
+}
+
 /** 공유 카드 (GET …/share-card?type=today, 5.9 '카드 예시'). */
 export function shareCard(overrides: Partial<Schemas['ShareCardResponse']> = {}) {
   return {

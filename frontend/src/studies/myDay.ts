@@ -15,6 +15,22 @@ export interface MyDay {
   timeZoneNote: string | undefined;
 }
 
+/** 서버가 최근 풀이를 자르는 개수 (서버의 `StudyDayStatusService.RECENT_SOLVES_LIMIT`, S10 PR 판단 기록). */
+const RECENT_SOLVES_LIMIT = 50;
+
+/**
+ * 그날 센 수가 최근 풀이보다 많은지. 최근 풀이가 잘렸거나, 계정을 삭제한 멤버의 센 수만 남은 날이다 (계정 삭제는 풀이를 지우고 센 수는
+ * 남긴다, security.md 9.8).
+ */
+export function hasMoreSolves(day: Pick<Schemas['StudyDayStatusResponse'], 'members' | 'recentSolves'>): boolean {
+  return day.members.reduce((sum, member) => sum + member.solvedCount, 0) > day.recentSolves.length;
+}
+
+/** 최근 풀이가 잘려서 빠진 풀이가 있는지. */
+export function recentSolvesCut(day: Pick<Schemas['StudyDayStatusResponse'], 'members' | 'recentSolves'>): boolean {
+  return day.recentSolves.length >= RECENT_SOLVES_LIMIT && hasMoreSolves(day);
+}
+
 /** 멤버 일 하나의 상태. 목록의 `today`(MyTodayResponse)와 현황의 `members[]`(MemberResponse)가 같은 이름을 쓴다 (api.md 4.4). */
 export type DayState = Pick<Schemas['MemberResponse'], 'status' | 'exemptReason' | 'result'>;
 
