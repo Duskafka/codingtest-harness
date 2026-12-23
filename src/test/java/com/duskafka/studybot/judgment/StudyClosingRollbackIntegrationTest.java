@@ -53,6 +53,23 @@ class StudyClosingRollbackIntegrationTest extends StudyClosingTestSupport {
 		}
 	}
 
+	@Test
+	@DisplayName("S23 (R14 예외, 5.16): 되돌린 동안 닫히는 날을 판정하기 전에 계정 삭제로 닫힌 스터디는, 다시 올릴 때 예약으로 닫힌 것으로 바뀌지 않는다")
+	void accountDeletionDuringTheRollbackIsNotAScheduledClosing() throws IOException {
+		LedgerStudy study = study("s23-rollback-deleted", "FINE");
+		close(study);
+		run("closing-before-rollback.sql");
+		// 옛 버전의 계정 삭제는 상태만 바꾸고 닫히는 날은 그대로 둔다.
+		jdbc.sql("update studybot.studies set status = 'CLOSED' where id = :id").param("id", study.studyId()).update();
+
+		run("closing-after-rollback.sql");
+		run("closing-after-rollback.sql");
+
+		assertThat(status(study.studyId())).isEqualTo("CLOSED");
+		assertThat(closingDay(study.studyId())).isNull();
+		assertThat(season(study.studyId(), 2).status()).isEqualTo("CANCELLED");
+	}
+
 	private void run(String file) throws IOException {
 		jdbc.sql(Files.readString(Path.of("deploy", "db", file))).update();
 	}
