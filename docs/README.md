@@ -65,7 +65,7 @@
 | 부록 D | `spec/pseudocode.md` |
 | [S번호] | `spec/references.md` |
 | D번호, OD번호, 'ADR-00N' | `decisions/README.md` |
-| S01~S25 | `steps/` (S18~S25는 P2) |
+| S01~S30 | `steps/` (S18~S25는 P2, S26~S30은 P3) |
 | H-NN | `steps/README.md`의 '사람 할 일' |
 
 ## 나중에 생길 폴더
