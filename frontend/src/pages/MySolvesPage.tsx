@@ -175,12 +175,12 @@ function SelfReportForm({
   preselected: number | null;
   withdrawals: Withdrawals;
 }) {
-  const [studyId, setStudyId] = useState(() => {
-    if (preselected !== null && studies.some((study) => study.id === preselected)) {
-      return String(preselected);
-    }
-    return studies.length === 1 && studies[0] ? String(studies[0].id) : '';
-  });
+  const onlyStudyId = studies.length === 1 && studies[0] ? String(studies[0].id) : '';
+  const [picked, setPicked] = useState(() =>
+    preselected !== null && studies.some((study) => study.id === preselected) ? String(preselected) : onlyStudyId,
+  );
+  // 고른 스터디가 목록에 없으면(닫혀서 빠짐 등) 하나뿐인 스터디로 두고, 여럿이면 다시 고르게 한다
+  const studyId = studies.some((study) => String(study.id) === picked) ? picked : onlyStudyId;
   // 고른 어제(유예 중인 전날)의 날짜. 목록을 다시 받아 오늘이 바뀌면 새 어제와 달라져 저절로 오늘로 돌아간다
   const [yesterdayPick, setYesterdayPick] = useState<string | null>(null);
   const [platform, setPlatform] = useState<Platform>('BOJ');
@@ -327,7 +327,7 @@ function SelfReportForm({
             id="self-report-study"
             value={studyId}
             onChange={(event) => {
-              setStudyId(event.target.value);
+              setPicked(event.target.value);
               setYesterdayPick(null);
             }}
           >

@@ -118,7 +118,7 @@ abstract class StudyClosingTestSupport {
 
 	protected void judgeAt(LedgerStudy study, Instant at) {
 		clock.setInstant(at);
-		batch.judgeStudy(study.studyId());
+		assertThat(batch.judgeStudy(study.studyId()).errors()).as("판정 배치 오류").isZero();
 	}
 
 	/** push로 받은 풀이를 배정한다. 받은 시각은 준 값이고 처리는 지금이다. */

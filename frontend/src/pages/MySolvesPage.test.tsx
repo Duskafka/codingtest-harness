@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { Schemas } from '../api/client';
 import { browser } from '../browser';
@@ -422,6 +422,64 @@ describe('수동 인증 (화면 7, R7)', () => {
     const form = await screen.findByRole('region', { name: '수동 인증' });
     expect(await within(form).findByText(/수동 인증을 낼 수 있는 스터디가 없어요/)).toBeTruthy();
     expect(within(form).queryByRole('button', { name: '수동 인증 내기' })).toBeNull();
+  });
+
+  it('S23: 고른 스터디가 닫혀 목록에서 빠지면 하나 남은 스터디로 바꾸고, 그 스터디로 낼 수 있다', async () => {
+    const closed = { ...evening, closingDay: '2026-12-11' };
+    let list = [morning, closed];
+    const fake = installFakeApi({
+      ...solvesApi([pending]),
+      'GET /api/studies': () => json(studyPage(list)),
+      'POST /api/studies/1/self-reports': () => json(selfReport(33), 201),
+    });
+    const { queryClient } = renderRoute('/solves');
+    const form = await screen.findByRole('region', { name: '수동 인증' });
+    const select = await within(form).findByLabelText<HTMLSelectElement>('스터디');
+    fireEvent.change(select, { target: { value: '2' } });
+    expect(select.value).toBe('2');
+
+    list = [morning, { ...closed, today: myToday({ studyDay: '2026-12-13', endsAt: '2026-12-13T15:00:00Z' }) }];
+    await act(() => queryClient.invalidateQueries({ queryKey: ['studies'] }));
+
+    await within(form).findByLabelText('오늘 (12월 12일)');
+    expect(within(form).queryByRole('option', { name: '저녁 스터디' })).toBeNull();
+    fireEvent.change(within(form).getByLabelText('문제 번호'), { target: { value: '1000' } });
+    fireEvent.click(within(form).getByRole('button', { name: '수동 인증 내기' }));
+    await within(form).findByText(/수동 인증을 냈어요: .* 알고리즘 아침반/);
+    expect(fake.requests.filter((request) => request.method === 'POST')).toHaveLength(1);
+  });
+
+  it('S23: 고른 스터디가 빠지고 둘 이상 남으면 다시 고르게 한다', async () => {
+    const closed = { ...evening, closingDay: '2026-12-11' };
+    const third = study(3, '주말 스터디', { today: morning.today });
+    let list = [morning, closed, third];
+    installFakeApi({ ...solvesApi([]), 'GET /api/studies': () => json(studyPage(list)) });
+    const { queryClient } = renderRoute('/solves');
+    const form = await screen.findByRole('region', { name: '수동 인증' });
+    const select = await within(form).findByLabelText<HTMLSelectElement>('스터디');
+    fireEvent.change(select, { target: { value: '2' } });
+
+    list = [morning, { ...closed, today: myToday({ studyDay: '2026-12-13', endsAt: '2026-12-13T15:00:00Z' }) }, third];
+    await act(() => queryClient.invalidateQueries({ queryKey: ['studies'] }));
+
+    await waitFor(() => {
+      expect(select.value).toBe('');
+    });
+    expect(Array.from(select.options).map((option) => option.textContent)).toEqual(['스터디를 고르세요', '알고리즘 아침반', '주말 스터디']);
+  });
+
+  it('S23: 하나뿐이라 골라진 스터디는 목록에 스터디가 늘어도 그대로다', async () => {
+    let list = [morning];
+    installFakeApi({ ...solvesApi([]), 'GET /api/studies': () => json(studyPage(list)) });
+    const { queryClient } = renderRoute('/solves');
+    const form = await screen.findByRole('region', { name: '수동 인증' });
+    const select = await within(form).findByLabelText<HTMLSelectElement>('스터디');
+
+    list = [morning, evening];
+    await act(() => queryClient.invalidateQueries({ queryKey: ['studies'] }));
+
+    await within(form).findByRole('option', { name: '저녁 스터디' });
+    expect(select.value).toBe('1');
   });
 
   describe('유예 중인 전날 (R4·R7)', () => {

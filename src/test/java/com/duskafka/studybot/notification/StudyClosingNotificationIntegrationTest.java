@@ -128,7 +128,7 @@ class StudyClosingNotificationIntegrationTest {
 		remindAt(NOV_21);
 		assertThat(notifications.ofStudy(study.studyId(), "REMINDER")).as("판정 전 (ACTIVE)").isEmpty();
 
-		batch.judgeStudy(study.studyId());
+		assertThat(batch.judgeStudy(study.studyId()).errors()).as("판정 배치 오류").isZero();
 		assertThat(jdbc.sql("select status from studybot.studies where id = :id")
 			.param("id", study.studyId())
 			.query(String.class)
