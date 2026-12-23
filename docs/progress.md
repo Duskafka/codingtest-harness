@@ -4,8 +4,8 @@
 
 ## 2026-12-23 S22 후속 PR #121 스펙 변경 제안 1~5 반영 (docs PR, 단계 진행 아님)
 - 한 일: #121 스펙 변경 제안 1~5 반영. api.md 4.4(새 조회 `GET /api/studies/{id}/days/{date}/self-reports`, `recentSolves[]`는 50개까지)와 4.5 권한 표, product.md 2.6 화면 6과 `/studies/{id}/days/{날짜}`의 '수동 인증 모두 보기', processes/5.06 '만들 것'. 제안 밖으로 `processes/README.md`의 5.6 줄. 전체 기록이 16개가 되어 가장 오래된 전체 기록(#97)을 한 줄로 줄임
-- 상태: 문서만 바꿈(빌드 확인 안 함, CI가 돎). 새 문장은 master의 코드(`StudyDayController`, `DaySelfReportService`, `StudyDayStatusService`, `StudyDayPage`)와 대조함. spec-reviewer '수정 필요'(낮음 3) 모두 반영: 혼자 쓰기 문장의 근거(R15), 절차 색인의 5.6 줄, 더한 `P2` 표시를 PR에 적기
-- 사람이 정한 것 (2026-12-23, 지시 "문서 pr 올려"): 5개를 모두 스펙에 반영하는 문서 PR을 올릴지 묻는 말에 대한 답. 조회를 따로 더하는 것은 2026-12-22 선택창 "S23 전에 작은 PR (Recommended)"(아래 #121 기록)
+- 상태: 문서만 바꿈(빌드 확인 안 함, CI가 돎). 새 문장은 master의 코드(`StudyDayController`, `DaySelfReportService`, `StudyDayStatusService`, `StudyDayPage`)와 대조함. spec-reviewer '수정 필요'(낮음 3) 모두 반영: 혼자 쓰기 문장의 근거(R15), 절차 색인의 5.6 줄, 더한 `P2` 표시를 PR에 적기. CodeRabbit 2개도 반영: 페이지를 넘기는 사이 한 줄이 겹치거나 빠질 수 있음(api.md 4.4), #97 요약의 CSP 주소 이름
+- 사람이 정한 것 (2026-12-23, 지시 "문서 pr 올려"): 5개를 모두 스펙에 반영하는 문서 PR을 올릴지 묻는 말에 대한 답. 조회를 따로 더하는 것은 2026-12-22 선택창 "S23 전에 작은 PR (Recommended)"(아래 #121 기록). PR #122 리뷰는 2026-12-23 지시 "리뷰를 반영해"
 - 다음: 이 PR 검토·병합(사람) → 새 세션에서 S23
 - 막힌 것: 없음
 - PR: #122
@@ -165,7 +165,7 @@
 - PR: #97 (docs PR #98)
 
 ## 2026-12-16 S16 마지막 묶음: 카카오톡 공유 (세션 7, S16 완료)
-- 요약: 화면 6 방장 공유 칸에 '카카오톡으로 공유'(`src/share/kakao.ts`, SDK 2.8.5와 SRI, 텍스트 템플릿), 받은 지 2분 넘은 카드는 보내지 않음, 키 `VITE_KAKAO_JAVASCRIPT_KEY`가 없으면 복사만, CSP에 카카오 주소 둘, S16 '완료'. 프론트 366개 통과. 사람이 정함: 2026-12-16 지시 "S16 마지막 묶음을 시작해" 뒤 세션 선택지(모두 Recommended): 키 넣기 "저장소 변수", 메시지 "텍스트 템플릿", 브랜치 "feat/S16-kakao-share". 남은 사람 할 일 H-06. PR #97
+- 요약: 화면 6 방장 공유 칸에 '카카오톡으로 공유'(`src/share/kakao.ts`, SDK 2.8.5와 SRI, 텍스트 템플릿), 받은 지 2분 넘은 카드는 보내지 않음, 키 `VITE_KAKAO_JAVASCRIPT_KEY`가 없으면 복사만, CSP에 `https://kapi.kakao.com`(`connect-src`)과 `https://sharer.kakao.com`(`form-action`)을 더함, S16 '완료'. 프론트 366개 통과. 사람이 정함: 2026-12-16 지시 "S16 마지막 묶음을 시작해" 뒤 세션 선택지(모두 Recommended): 키 넣기 "저장소 변수", 메시지 "텍스트 템플릿", 브랜치 "feat/S16-kakao-share". 남은 사람 할 일 H-06. PR #97
 
 ## 2026-12-16 S16 PR #95 열린 질문 반영 (docs PR, 단계 진행 아님)
 - 요약: PR #95 열린 질문 1 반영(security.md 9.7과 `docs/steps/backlog-p2-p3.md`의 요청 수 제한 대상에서 '테스트 알림'을 뺌. 기기 안에서만 띄워 서버 요청이 없음). 문서만. 사람이 정함: 2026-12-16 지시 "열린 질문 정해서 docs pr하자 선택지와 장단점 알려줘" 뒤 세션 선택지(모두 Recommended): "(가) 두 곳에서 빼기", 브랜치 "docs/s16-test-notification-limit". PR #96
