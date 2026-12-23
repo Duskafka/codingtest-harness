@@ -87,6 +87,19 @@ class RequestRateLimiterTest {
 	}
 
 	@Test
+	@DisplayName("S25: 서버 시계가 뒤로 가도 알려 준 시간 뒤에는 다시 받고, 한도보다 더 받지는 않는다")
+	void clockMovingBackwardsDoesNotExtendTheWait() {
+		accepted(RateLimitedRequest.APPEAL, ALICE);
+
+		clock.advance(Duration.ofHours(-1));
+		assertThat(retryAfter()).isEqualTo("3");
+		clock.advance(Duration.ofSeconds(3));
+		assertThat(accepted(RateLimitedRequest.APPEAL, ALICE)).as("3초 뒤").isEqualTo(1);
+		clock.advance(Duration.ofMinutes(1));
+		assertThat(accepted(RateLimitedRequest.APPEAL, ALICE)).as("1분 더").isEqualTo(20);
+	}
+
+	@Test
 	@DisplayName("S25: 사용자마다, 요청 종류마다 따로 센다")
 	void countsPerUserAndRequest() {
 		assertThat(accepted(RateLimitedRequest.SELF_REPORT, ALICE)).isEqualTo(20);

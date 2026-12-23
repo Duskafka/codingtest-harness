@@ -9,13 +9,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.TimeUnit;
 import org.springframework.stereotype.Component;
 
 /**
  * 로그인한 사용자가 같은 요청을 몰아 보내지 못하게 한다 (S25, security.md 9.7 '남용 방지'). 요청 종류와 사용자마다 토큰 버킷 하나로 세고,
- * 넘으면 429다 ({@link TooManyRequestsException}). 받아들인 요청뿐 아니라 404·409로 끝날 요청도 센다. 컨트롤러 메서드에 오기 전에 끝난 요청
- * (로그인 안 함 401, CSRF 403, 본문 검증 400)은 세지 않는다.
+ * 넘으면 429다 ({@link TooManyRequestsException}). 컨트롤러 메서드에 들어온 요청은 400·404·409로 끝나도 센다 (예: 이의 신청의 대상이
+ * 빠지거나 겹친 400). 그 전에 끝난 요청(로그인 안 함 401, CSRF 403, {@code @Valid} 본문 검증 400)은 세지 않는다.
  *
  * <p>버킷은 이 서버의 메모리에 둔다. 앱은 한 대이고 Redis는 쓰지 않는다 (OD-03). 재시작하면 처음부터 다시 센다. 버킷은 로그인한 사용자 수에
  * 요청 종류 수를 곱한 만큼만 생기므로 비우지 않는다.
@@ -64,20 +63,36 @@ public class RequestRateLimiter {
 	}
 
 	/**
-	 * 버킷이 시스템 시계 대신 주입된 {@link Clock}으로 시간을 읽게 한다. 시계가 뒤로 가면 마지막으로 채운 시각을 다시 지날 때까지 차지 않는다.
-	 * 한도보다 더 받는 일은 없다.
+	 * 버킷이 시스템 시계 대신 주입된 {@link Clock}으로 시간을 읽게 한다. 시각이 아니라 {@code Clock}이 앞으로 간 만큼만 더한 시간을 준다.
+	 * Bucket4j는 시간이 뒤로 가면 마지막으로 채운 시각을 다시 지날 때까지 채우지 않아서, 서버 시계를 뒤로 맞추면 한도를 다 쓴 사용자가 그만큼 더
+	 * 막히기 때문이다 (PR #133 CodeRabbit 리뷰).
 	 */
-	private record ClockTimeMeter(Clock clock) implements TimeMeter {
+	private static final class ClockTimeMeter implements TimeMeter {
+
+		private final Clock clock;
+
+		private Instant lastRead;
+
+		private long elapsedNanos;
+
+		private ClockTimeMeter(Clock clock) {
+			this.clock = clock;
+			this.lastRead = clock.instant();
+		}
 
 		@Override
-		public long currentTimeNanos() {
+		public synchronized long currentTimeNanos() {
 			Instant now = this.clock.instant();
-			return TimeUnit.SECONDS.toNanos(now.getEpochSecond()) + now.getNano();
+			if (now.isAfter(this.lastRead)) {
+				this.elapsedNanos += Duration.between(this.lastRead, now).toNanos();
+			}
+			this.lastRead = now;
+			return this.elapsedNanos;
 		}
 
 		@Override
 		public boolean isWallClockBased() {
-			return true;
+			return false;
 		}
 
 	}
