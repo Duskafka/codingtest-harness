@@ -1691,6 +1691,48 @@
         "tags" : [ "share-card-controller" ]
       }
     },
+    "/api/studies/{studyId}/stats" : {
+      "get" : {
+        "operationId" : "stats",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "query",
+          "name" : "userId",
+          "required" : false,
+          "schema" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          }
+        }, {
+          "in" : "query",
+          "name" : "month",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MemberStatsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "member-stats-controller" ]
+      }
+    },
     "/api/studies/{studyId}/today" : {
       "get" : {
         "operationId" : "today",
@@ -1936,6 +1978,46 @@
           }
         },
         "required" : [ "id", "platform", "problemNo" ]
+      },
+      "CalendarDayResponse" : {
+        "type" : "object",
+        "properties" : {
+          "notJudgedReason" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "BEFORE_JUDGING", "AFTER_LEAVING", "OUTSIDE_SEASON", null ]
+          },
+          "result" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "SUCCESS", "FAIL", "EXEMPT_REST", "EXEMPT_TICKET", null ]
+          },
+          "studyDay" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        },
+        "required" : [ "studyDay" ]
+      },
+      "CalendarResponse" : {
+        "type" : "object",
+        "properties" : {
+          "days" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CalendarDayResponse"
+            }
+          },
+          "firstMonth" : {
+            "type" : "string"
+          },
+          "month" : {
+            "type" : "string"
+          },
+          "today" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        },
+        "required" : [ "days", "firstMonth", "month", "today" ]
       },
       "ChannelResponse" : {
         "type" : "object",
@@ -2584,6 +2666,43 @@
         },
         "required" : [ "active", "exemptionUsed", "login", "role", "solvedCount", "status", "userId" ]
       },
+      "MemberStatsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "avatarUrl" : {
+            "type" : [ "string", "null" ]
+          },
+          "calendar" : {
+            "$ref" : "#/components/schemas/CalendarResponse"
+          },
+          "currentStreak" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "login" : {
+            "type" : "string"
+          },
+          "longestStreak" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "platforms" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PlatformResponse"
+            }
+          },
+          "studyId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "userId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "calendar", "currentStreak", "login", "longestStreak", "platforms", "studyId", "userId" ]
+      },
       "MySolveResponse" : {
         "type" : "object",
         "properties" : {
@@ -2654,6 +2773,10 @@
             "type" : [ "string", "null" ],
             "format" : "date"
           },
+          "currentStreak" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
           "id" : {
             "type" : "integer",
             "format" : "int64"
@@ -2676,7 +2799,7 @@
             "$ref" : "#/components/schemas/MyTodayResponse"
           }
         },
-        "required" : [ "id", "mode", "myRole", "name", "timezone", "today" ]
+        "required" : [ "currentStreak", "id", "mode", "myRole", "name", "timezone", "today" ]
       },
       "MyTodayResponse" : {
         "type" : "object",
@@ -2990,6 +3113,19 @@
           }
         },
         "required" : [ "content", "page" ]
+      },
+      "PlatformResponse" : {
+        "type" : "object",
+        "properties" : {
+          "count" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "platform" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "count", "platform" ]
       },
       "ReanalysisRequest" : {
         "type" : "object",

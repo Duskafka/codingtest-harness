@@ -246,7 +246,7 @@ class MemberStatsIntegrationTest {
 	// --- 플랫폼 분포 ---
 
 	@Test
-	@DisplayName("S26: 플랫폼 분포는 이 스터디에서 센 풀이를 달과 상관없이 모두 센다. 수동 인증은 넣고 확인 대기, 다른 스터디, 다른 멤버의 풀이는 뺀다")
+	@DisplayName("S26: 플랫폼 분포는 이 스터디에서 센 풀이를 달과 상관없이 모두, 많은 것부터 센다. 수동 인증은 넣고 확인 대기, 다른 스터디, 다른 멤버의 풀이는 뺀다")
 	void platformsCountSolvesCountedInThisStudy() {
 		long alice = rows.newUser("s26-platforms");
 		TestStudy study = rows.standardStudy(alice);
@@ -255,21 +255,23 @@ class MemberStatsIntegrationTest {
 		clock.setInstant(seoul(nov(2), 12, 0));
 		assignSolve(rows.githubSolve(alice, "PROGRAMMERS", "42576", "완주하지 못한 선수", clock.instant()), alice, "PROGRAMMERS",
 				"42576");
-		assignSolve(rows.githubSolve(alice, "BOJ", "1000", "A+B", clock.instant()), alice, "BOJ", "1000");
-		assignSolve(rows.githubSolve(bob, "SWEA", "1206", "View", clock.instant()), bob, "SWEA", "1206");
+		assignSolve(rows.githubSolve(alice, "PROGRAMMERS", "42577", "전화번호 목록", clock.instant()), alice, "PROGRAMMERS",
+				"42577");
+		assignSolve(rows.githubSolve(alice, "LEETCODE", "1", "Two Sum", clock.instant()), alice, "LEETCODE", "1");
+		assignSolve(rows.githubSolve(bob, "LEETCODE", "2", "Add Two Numbers", clock.instant()), bob, "LEETCODE", "2");
 		clock.setInstant(seoul(nov(3), 12, 0));
-		// 수동 인증
+		// 수동 인증도 센 풀이다
 		assignSolve(rows.solve(alice, "BOJ", "1001", clock.instant()), alice, "BOJ", "1001");
 		rows.pendingSolve(alice, clock.instant(), "solutions/unknown/Main.java");
 		// 이 뒤에 가입한 스터디의 풀이는 이 스터디 분포에 두 번 세지 않는다.
 		TestStudy other = rows.standardStudy(alice);
 		clock.setInstant(seoul(LocalDate.of(2026, 12, 1), 12, 0));
 
-		assertThat(platformsOf(stats(alice, study.studyId()))).containsExactly("BOJ 2", "PROGRAMMERS 1");
+		assertThat(platformsOf(stats(alice, study.studyId()))).containsExactly("PROGRAMMERS 2", "BOJ 1", "LEETCODE 1");
 		assertThat(platformsOf(stats(alice, study.studyId(), "month", "2026-10"))).as("고른 달과 상관없이 누적")
-			.containsExactly("BOJ 2", "PROGRAMMERS 1");
+			.containsExactly("PROGRAMMERS 2", "BOJ 1", "LEETCODE 1");
 		assertThat(platformsOf(stats(alice, other.studyId()))).isEmpty();
-		assertThat(platformsOf(stats(alice, study.studyId(), "userId", Long.toString(bob)))).containsExactly("SWEA 1");
+		assertThat(platformsOf(stats(alice, study.studyId(), "userId", Long.toString(bob)))).containsExactly("LEETCODE 1");
 	}
 
 	// --- 다른 멤버의 통계와 권한 ---

@@ -176,7 +176,7 @@ public interface MemberDayRepository extends JpaRepository<MemberDay, Long> {
 	List<MemberDayRow> findDayRows(@Param("studyId") long studyId, @Param("studyDay") LocalDate studyDay);
 
 	/**
-	 * 한 사용자의 여러 스터디 멤버 일 (내 스터디 목록의 오늘 상태, S16). 스터디마다 오늘이 달라(시간대·기준 시각) 날짜 구간으로 읽고 부르는
+	 * 한 사용자의 여러 스터디 멤버 일 (내 스터디 목록의 오늘 상태, S16. 통계의 달력, S26). 스터디마다 오늘이 달라(시간대·기준 시각) 날짜 구간으로 읽고 부르는
 	 * 쪽이 (스터디, 스터디 일)로 고른다. 조회 전용 DTO로 읽고 잠그지 않는다.
 	 */
 	@Query("""
@@ -187,6 +187,35 @@ public interface MemberDayRepository extends JpaRepository<MemberDay, Long> {
 			""")
 	List<MyMemberDayRow> findMyDayRows(@Param("userId") long userId, @Param("studyIds") Collection<Long> studyIds,
 			@Param("from") LocalDate from, @Param("to") LocalDate to);
+
+	/**
+	 * 한 사용자의 스트릭을 스터디마다 센다 (domain-rules 3.1, S26). 성공과 실패로 판정된 날만 읽고, 실패를 만날 때마다 구간을 나눠 구간마다 성공을 센다.
+	 * 마지막 구간의 수가 지금 스트릭, 가장 큰 수가 가장 긴 스트릭이다. 면제·판정 전·기수 밖인 날은 읽지 않으니 세지도 끊지도 않는다. 성공이나 실패가 없는
+	 * 스터디는 빠진다. 스터디 수와 상관없이 쿼리 한 번이고, UNIQUE {@code (study_id, user_id, study_day)} 인덱스를 쓴다.
+	 *
+	 * @param studyIds 스터디 ID들
+	 * @param fromDays 스터디마다 세기 시작하는 스터디 일. {@code studyIds}와 같은 순서, 같은 길이
+	 */
+	@Query(value = """
+			with decided as (
+				select m.study_id, m.result,
+					count(*) filter (where m.result = 'FAIL') over (partition by m.study_id order by m.study_day) as run
+				from unnest(cast(:studyIds as bigint[]), cast(:fromDays as date[])) as counted (study_id, from_day)
+				join studybot.member_days m
+					on m.study_id = counted.study_id and m.user_id = :userId and m.study_day >= counted.from_day
+				where m.result in ('SUCCESS', 'FAIL')
+			), runs as (
+				select study_id, run, count(*) filter (where result = 'SUCCESS') as successes
+				from decided
+				group by study_id, run
+			)
+			select study_id as "studyId", (array_agg(successes order by run desc))[1] as "current",
+				max(successes) as "longest"
+			from runs
+			group by study_id
+			""", nativeQuery = true)
+	List<StreakRow> findStreaks(@Param("userId") long userId, @Param("studyIds") Long[] studyIds,
+			@Param("fromDays") LocalDate[] fromDays);
 
 	/**
 	 * 면제권을 쓴 시각을 남긴다 (5.7, S11 만들 것 5). 이미 썼으면 바꾸지 않는다. 행을 잠근 뒤에 부른다.
@@ -287,6 +316,17 @@ public interface MemberDayRepository extends JpaRepository<MemberDay, Long> {
 		long getId();
 
 		LocalDate getStudyDay();
+
+	}
+
+	/** 한 스터디에서 센 스트릭 ({@link #findStreaks}). */
+	interface StreakRow {
+
+		long getStudyId();
+
+		long getCurrent();
+
+		long getLongest();
 
 	}
 

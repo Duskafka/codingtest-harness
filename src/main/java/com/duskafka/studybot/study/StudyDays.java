@@ -110,6 +110,17 @@ public class StudyDays {
 	}
 
 	/**
+	 * 스터디 일 하나 동안 멤버였던 멤버십만 고른다: 그날이 끝나기 전에 가입했고 그날이 시작하기 전에 탈퇴하지 않았다. 이미 읽은 멤버십으로 여러 스터디나
+	 * 여러 날을 볼 때 쓴다. {@code MembershipRepository#findMembersDuring}과 같은 조건이다.
+	 */
+	static List<Membership> during(List<Membership> memberships, Instant startsAt, Instant endsAt) {
+		return memberships.stream()
+			.filter(membership -> membership.getJoinedAt().isBefore(endsAt)
+					&& (membership.getLeftAt() == null || !membership.getLeftAt().isBefore(startsAt)))
+			.toList();
+	}
+
+	/**
 	 * 멤버십(ID 순서)을 사용자마다 하나로 합친다. 자리는 처음 멤버십, 역할은 나중 멤버십이다. 멤버십 중 하나라도 그날을 판정하면 판정하고, 하나라도
 	 * 탈퇴하지 않았으면 지금 멤버다. 판정 대상({@link JudgingDays})도 이것으로 고른다.
 	 */

@@ -100,9 +100,30 @@ public interface StudyDaySolveRepository extends JpaRepository<StudyDaySolve, Lo
 	List<MemberDayRepository.UserCount> countByUser(@Param("studyId") long studyId, @Param("fromDay") LocalDate fromDay,
 			@Param("toDay") LocalDate toDay);
 
+	/**
+	 * 한 멤버가 이 스터디에서 센 풀이 수를 플랫폼마다 (통계의 플랫폼 분포, S26). 기간을 나누지 않고 모두 센다. 많은 것부터, 같으면 플랫폼 이름 순서다.
+	 * UNIQUE 인덱스의 앞부분 {@code (study_id, user_id)}를 쓴다.
+	 */
+	@Query(value = """
+			select platform as "platform", count(*) as "count" from studybot.study_day_solves
+			where study_id = :studyId and user_id = :userId
+			group by platform
+			order by count(*) desc, platform
+			""", nativeQuery = true)
+	List<PlatformCount> countByPlatform(@Param("studyId") long studyId, @Param("userId") long userId);
+
 	/** 이 사용자가 센 풀이를 모든 스터디에서 지운다 (계정 삭제, 5.16). 멤버 일의 센 수는 고치지 않는다(판정 근거로 남김). */
 	@Modifying(flushAutomatically = true)
 	@Query(value = "delete from studybot.study_day_solves where user_id = :userId", nativeQuery = true)
 	int deleteByUserId(@Param("userId") long userId);
+
+	/** 플랫폼마다 센 수 ({@link #countByPlatform}). */
+	interface PlatformCount {
+
+		String getPlatform();
+
+		long getCount();
+
+	}
 
 }
