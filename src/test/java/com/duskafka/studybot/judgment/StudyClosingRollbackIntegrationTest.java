@@ -54,6 +54,36 @@ class StudyClosingRollbackIntegrationTest extends StudyClosingTestSupport {
 	}
 
 	@Test
+	@DisplayName("S23: 다시 올린 새 버전이 먼저 떠서 SQL을 돌리기 전에 판정 배치가 돌아도, 다음 기수의 시작일 전이면 닫던 스터디는 닫히고 다음 기수는 시작하지 않는다")
+	void newVersionMayRunBeforeTheSql() throws IOException {
+		LedgerStudy reserved = study("s23-rollback-early", "FINE");
+		close(reserved);
+		LedgerStudy closed = closedStudy("s23-rollback-early-closed", "FINE");
+		run("closing-before-rollback.sql");
+		jdbc.sql("update studybot.studies set last_judged_day = :day where id = :id")
+			.param("day", NOV_22)
+			.param("id", reserved.studyId())
+			.update();
+		jdbc.sql("update studybot.seasons set status = 'SETTLING', settling_started_at = :at where id = :id")
+			.param("at", Timestamp.from(JUDGE_AT))
+			.param("id", reserved.seasonId())
+			.update();
+
+		for (LedgerStudy study : new LedgerStudy[] { reserved, closed }) {
+			judgeAt(study, seoul(NOV_22.plusDays(2), 0, 40));
+			assertThat(status(study.studyId())).isEqualTo("CLOSED");
+			judgeAt(study, seoul(NOV_29, 10, 0));
+			assertThat(season(study.studyId(), 1).status()).isEqualTo("CLOSED");
+			assertThat(season(study.studyId(), 2).status()).as("시작일이 지나도 시작하지 않는다").isEqualTo("SCHEDULED");
+		}
+		run("closing-after-rollback.sql");
+
+		assertThat(season(reserved.studyId(), 2).status()).isEqualTo("CANCELLED");
+		assertThat(season(closed.studyId(), 2).status()).isEqualTo("CANCELLED");
+		assertThat(ledger.entries(reserved.studyId())).as("닫히는 날 뒤에는 벌금이 없다").isEmpty();
+	}
+
+	@Test
 	@DisplayName("S23 (R14 예외, 5.16): 되돌린 동안 닫히는 날을 판정하기 전에 계정 삭제로 닫힌 스터디는, 다시 올릴 때 예약으로 닫힌 것으로 바뀌지 않는다")
 	void accountDeletionDuringTheRollbackIsNotAScheduledClosing() throws IOException {
 		LedgerStudy study = study("s23-rollback-deleted", "FINE");

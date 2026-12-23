@@ -7,8 +7,8 @@ type Study = Schemas['StudyDetailResponse'];
 export type ClosingPhase = 'OPEN' | 'CLOSING' | 'CLOSED';
 
 /**
- * 닫히는 날(`closingDay`)과 오늘 스터디 일로 본 상태. 서버는 닫히는 날을 판정한 뒤에 `status`를 CLOSED로 바꾸지만, 닫히는 날이 끝나면
- * 판정 전이어도 닫힌 스터디로 다룬다. 오늘 스터디 일을 모르면 `status`만 본다. 날짜는 yyyy-MM-dd라 글자 비교가 날짜 비교와 같다.
+ * 닫히는 날(`closingDay`)과 오늘 스터디 일로 본 상태. 닫히는 날이 끝나면 판정 전이어도 닫힌 스터디다. 스터디 상세의 `status`는 서버가 그때부터
+ * CLOSED로 준다. 내 스터디 목록에는 `status`가 없어 오늘 스터디 일로 가린다. 날짜는 yyyy-MM-dd라 글자 비교가 날짜 비교와 같다.
  */
 export function closingPhase(
   study: { closingDay?: string | null | undefined; status?: Study['status'] },

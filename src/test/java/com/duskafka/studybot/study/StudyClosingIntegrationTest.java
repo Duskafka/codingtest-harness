@@ -165,6 +165,26 @@ class StudyClosingIntegrationTest extends StudyTestSupport {
 	}
 
 	@Test
+	@DisplayName("S23: 닫히는 날이 끝나면 판정 전이라 저장된 상태가 ACTIVE여도 상세의 status는 CLOSED다. 닫히는 날에는 ACTIVE다")
+	void detailIsClosedOnceTheClosingDayEnds() {
+		Study study = studyWithMember("over-detail");
+		setClock(DURING_NOV_25);
+		assertThat(close(study.owner(), study.id())).hasStatus(HttpStatus.OK);
+		String path = "/api/studies/" + study.id();
+		assertThat(json(get(study.member(), path)).get("status").asString()).isEqualTo("ACTIVE");
+
+		setClock(NOV_26_STARTS);
+
+		assertThat(json(get(study.member(), path)).get("status").asString()).isEqualTo("CLOSED");
+		assertThat(json(patchJson(study.owner(), path, "{\"name\":\"새 이름\"}")).get("status").asString()).as("이름 바꾸기 응답")
+			.isEqualTo("CLOSED");
+		assertThat(jdbc.sql("select status from studybot.studies where id = :id")
+			.param("id", study.id())
+			.query(String.class)
+			.single()).as("저장된 상태는 판정 배치가 바꾼다").isEqualTo("ACTIVE");
+	}
+
+	@Test
 	@DisplayName("S23: 1기가 시작하기 전에 예약하면 1기도 시작하지 않는 상태가 되고, 취소하면 돌아온다")
 	void closingBeforeTheFirstSeason() {
 		Study study = studyWithMember("before-first");

@@ -118,9 +118,9 @@ class StudyClosingConcurrencyIntegrationTest extends StudyClosingTestSupport {
 		clock.setInstant(seoul(NOV_20, 0, 40));
 
 		try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-			Future<?> judging = executor.submit(() -> batch.judgeStudy(study.studyId()));
+			Future<JudgmentSummary> judging = executor.submit(() -> batch.judgeStudy(study.studyId()));
 			Future<Integer> closing = executor.submit(() -> schedule(study));
-			judging.get(30, TimeUnit.SECONDS);
+			assertThat(judging.get(30, TimeUnit.SECONDS).errors()).as("판정 배치 오류").isZero();
 			assertThat(closing.get(30, TimeUnit.SECONDS)).isEqualTo(200);
 		}
 
@@ -139,10 +139,10 @@ class StudyClosingConcurrencyIntegrationTest extends StudyClosingTestSupport {
 		clock.setInstant(JUDGE_AT);
 
 		try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-			Future<?> first = executor.submit(() -> batch.judgeStudy(study.studyId()));
-			Future<?> second = executor.submit(() -> batch.judgeStudy(study.studyId()));
-			first.get(30, TimeUnit.SECONDS);
-			second.get(30, TimeUnit.SECONDS);
+			Future<JudgmentSummary> first = executor.submit(() -> batch.judgeStudy(study.studyId()));
+			Future<JudgmentSummary> second = executor.submit(() -> batch.judgeStudy(study.studyId()));
+			assertThat(first.get(30, TimeUnit.SECONDS).errors()).as("판정 배치 오류").isZero();
+			assertThat(second.get(30, TimeUnit.SECONDS).errors()).as("판정 배치 오류").isZero();
 		}
 
 		assertThat(status(study.studyId())).isEqualTo("CLOSED");

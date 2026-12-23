@@ -114,6 +114,7 @@ class StudyClosingJudgmentIntegrationTest extends StudyClosingTestSupport {
 		LedgerStudy study = closedStudy("s23-full-run", "FINE");
 		clock.setInstant(CONFIRMED);
 
+		// 오류 수는 보지 않는다. 전체 실행은 같은 DB에 다른 테스트가 규칙 없이 남긴 스터디까지 센다.
 		batch.run();
 
 		assertThat(season(study.studyId(), 1).status()).isEqualTo("CLOSED");

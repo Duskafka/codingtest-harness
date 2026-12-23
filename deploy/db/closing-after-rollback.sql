@@ -1,7 +1,8 @@
 -- S23 이전 버전으로 롤백했던 동안 멈춘 스터디 닫기를 이어 준다 (S23, R14, 결정 제안서 018).
 --
--- S23 이전 버전으로 롤백했다가 다시 올리기 직전과 그때 만든 백업을 복원했을 때만 쓴다. 앱을 멈춘 채 돌린다. deploy/README.md 'S23 이전 버전으로
--- 롤백할 때'와 docs/ops/runbooks/restore.md 4번에서 마이그레이션 계정으로 돌린다.
+-- S23 이전 버전으로 롤백했다가 다시 올려 새 버전이 뜬 뒤에 돌린다. 먼저 돌리면, 새 버전이 헬스 검사에 실패해 배포 스크립트가 옛 버전을 다시 띄울
+-- 때 옛 버전이 CANCELLED를 읽고 멈춘다. 롤백한 동안 만든 백업을 복원하고 S23 이후 버전을 띄울 때는 띄우기 전에 돌린다. deploy/README.md 'S23 이전 버전으로 롤백할
+-- 때'와 docs/ops/runbooks/restore.md 4번에서 마이그레이션 계정으로 돌린다.
 --
 --   psql "<접속 주소, user=studybot_migrator…>" -v ON_ERROR_STOP=1 -f deploy/db/closing-after-rollback.sql
 --
