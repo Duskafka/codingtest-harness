@@ -104,8 +104,8 @@ function WeekView({ metrics, loading }: { metrics: Metrics; loading: boolean }) 
       <MetricSection id="tech-metrics" title="기술 지표" rows={TECH_ROWS} metrics={byKey} />
       <FunnelSection funnel={metrics.funnel} weekEnd={metrics.weekEnd} />
       <p className="hint">
-        한 주는 서울 시각으로 월요일부터 일요일까지예요. 판정과 마감 전 알림은 그 주의 스터디 일로 세요. &lsquo;기록 없음&rsquo;은 재기
-        시작하기 전이거나 90일이 지나 알림 기록을 지운 주예요.
+        한 주는 서울 시각으로 월요일부터 일요일까지예요. 판정과 마감 전 알림은 그 주의 스터디 일로 세요. p95는 시간
+        구간으로 어림한 값이에요. &lsquo;기록 없음&rsquo;은 재기 시작하기 전이거나 90일이 지나 알림 기록을 지운 주예요.
       </p>
     </div>
   );
