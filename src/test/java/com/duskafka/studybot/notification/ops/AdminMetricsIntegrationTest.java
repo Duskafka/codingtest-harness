@@ -12,6 +12,7 @@ import com.duskafka.studybot.common.ops.DailyStat;
 import com.duskafka.studybot.common.ops.OpsMetricKey;
 import com.duskafka.studybot.github.GithubConnectionRows;
 import com.duskafka.studybot.github.GithubConnectionRows.TestUser;
+import com.duskafka.studybot.notification.DiscordStub;
 import com.duskafka.studybot.notification.NotificationRows;
 import com.duskafka.studybot.progress.StudyDayRows;
 import java.sql.Timestamp;
@@ -413,7 +414,7 @@ class AdminMetricsIntegrationTest {
 	// --- 응답 ---
 
 	@Test
-	@DisplayName("S24: 응답에 보내지 못한 운영 알림 수가 있다")
+	@DisplayName("S24: 응답에 보내지 못한 운영 알림 수가 있고, 운영 채널 웹훅 주소는 없다 (9.6)")
 	void showsUnsentAlerts() {
 		clock.setInstant(seoul(LocalDate.of(2020, 4, 13), 9, 0));
 		LocalDate week = LocalDate.of(2020, 4, 6);
@@ -426,7 +427,9 @@ class AdminMetricsIntegrationTest {
 					('INBOX_DEAD', :key || ':3', 'm', 'SENT', now(), now(), now())
 				""").param("key", key).update();
 		try {
-			assertThat(metrics(week).get("unsentAlerts").asLong() - before).isEqualTo(2);
+			JsonNode body = metrics(week);
+			assertThat(body.get("unsentAlerts").asLong() - before).isEqualTo(2);
+			assertThat(body.toString()).doesNotContain(DiscordStub.opsWebhook().token()).doesNotContain("/webhooks/");
 		}
 		finally {
 			jdbc.sql("delete from studybot.ops_alerts where dedupe_key like :key || ':%'").param("key", key).update();
