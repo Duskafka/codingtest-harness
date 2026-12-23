@@ -538,6 +538,17 @@
           }
         }, {
           "in" : "query",
+          "name" : "source",
+          "required" : false,
+          "schema" : {
+            "type" : [ "array", "null" ],
+            "items" : {
+              "type" : "string",
+              "enum" : [ "GITHUB", "SELF_REPORT", "RECOVERY" ]
+            }
+          }
+        }, {
+          "in" : "query",
           "name" : "page",
           "required" : false,
           "schema" : {
