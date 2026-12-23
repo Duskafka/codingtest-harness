@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { api, ApiError, unwrap, type Schemas } from '../api/client';
 import { ErrorNotice, Loading, STALE_DETAIL, StaleNotice } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
+import { statsPath } from '../stats/queries';
 import { ClosingNotice, closingPhase } from '../studies/closing';
 import { parseStudyId, studyQueryKey, useStudyDetail } from '../studies/queries';
 import { RuleApplyNote, RuleSummary, UpcomingRules } from '../studies/RuleVersions';
@@ -97,6 +98,9 @@ function StudyDetailView({
       <div className="actions">
         <Link className="button button-quiet" to={`/studies/${String(study.id)}/today`}>
           오늘 현황
+        </Link>
+        <Link className="button button-quiet" to={statsPath(study.id)}>
+          기록
         </Link>
         <Link className="button button-quiet" to={`/studies/${String(study.id)}/settlement`}>
           정산

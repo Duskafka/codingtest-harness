@@ -306,6 +306,24 @@ describe('내 스터디 (화면 2)', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('S26: 카드마다 내 지금 스트릭을 숫자로 보여 준다. 0일과 닫힌 스터디도 보인다 (product.md 2.3)', async () => {
+    const { requests } = installFakeApi({
+      'GET /api/me': me,
+      'GET /api/studies': studyPage([
+        study(1, '이어 온 스터디', { currentStreak: 12 }),
+        study(2, '끊긴 스터디', { currentStreak: 0 }),
+        study(3, '닫힌 스터디', { currentStreak: 3, closingDay: '2026-11-29', today: myToday({ status: 'NOT_JUDGED' }) }),
+      ]),
+    });
+
+    renderRoute('/');
+
+    expect(within(await screen.findByRole('link', { name: /이어 온 스터디/ })).getByText('연속 12일')).toBeTruthy();
+    expect(within(screen.getByRole('link', { name: /끊긴 스터디/ })).getByText('연속 0일')).toBeTruthy();
+    expect(within(screen.getByRole('link', { name: /닫힌 스터디/ })).getByText('연속 3일')).toBeTruthy();
+    expect(requests.some((request) => request.url.includes('/stats'))).toBe(false);
+  });
+
   it('S23: 닫는 중인 스터디는 오늘 상태와 함께 오늘까지라고, 닫힌 스터디는 닫힌 날을 보여 준다', async () => {
     installFakeApi({
       'GET /api/me': me,

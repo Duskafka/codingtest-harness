@@ -1071,6 +1071,31 @@ describe('오늘 현황에서 상세·설정으로', () => {
   });
 });
 
+describe('오늘 현황에서 기록으로 (S26, 사람이 정함 2026-12-23)', () => {
+  it('S26: 기록 링크는 내 기록으로, 멤버 이름은 그 멤버의 기록으로 간다. 나간 멤버의 이름은 링크가 아니다', async () => {
+    installFakeApi(
+      dayApi(
+        studyDayStatus({
+          members: [
+            dayMember(me.id, me.githubLogin),
+            dayMember(8, 'octo-friend'),
+            dayMember(9, 'octo-left', { active: false }),
+          ],
+        }),
+      ),
+    );
+
+    renderRoute(TODAY);
+
+    expect((await screen.findByRole('link', { name: '기록' })).getAttribute('href')).toBe('/studies/1/stats');
+    expect(screen.getByRole('link', { name: 'octo-friend' }).getAttribute('href')).toBe('/studies/1/stats?user=8');
+    const mine = within(memberRow(me.githubLogin));
+    await mine.findByText('나');
+    expect(mine.getByRole('link', { name: me.githubLogin }).getAttribute('href')).toBe('/studies/1/stats');
+    expect(within(memberRow('octo-left')).queryByRole('link')).toBeNull();
+  });
+});
+
 describe('이의로 가는 길 (S22 만들 것 10)', () => {
   const DAY_PATH = '/studies/1/days/2026-12-11';
   const DAY = 'GET /api/studies/1/days/2026-12-11';

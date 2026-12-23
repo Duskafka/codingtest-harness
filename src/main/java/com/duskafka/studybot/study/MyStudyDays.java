@@ -88,16 +88,21 @@ public class MyStudyDays {
 		Instant startsAt = calendar.startOf(day);
 		Instant endsAt = calendar.startOf(day.plusDays(1));
 		boolean inSeason = seasons.stream().anyMatch(season -> season.contains(day));
-		// 그날 멤버였던 멤버십: 그날이 끝나기 전에 가입했고 그날이 시작하기 전에 탈퇴하지 않았다 (MembershipRepository#findMembersDuring과 같은 조건)
-		List<Membership> during = memberships.stream()
-			.filter(membership -> membership.getJoinedAt().isBefore(endsAt)
-					&& (membership.getLeftAt() == null || !membership.getLeftAt().isBefore(startsAt)))
-			.toList();
+		List<Membership> during = StudyDays.during(memberships, startsAt, endsAt);
 		boolean judged = StudyDays.rosterOf(during, day, inSeason).stream().anyMatch(RosterMember::judged);
 		StudyRule rule = StudyTimeline.ruleOn(rules, day);
 		boolean restDay = StudyCalendar.of(calendar.ruleFor(day)).isRestDay(day);
 		return new MyStudyDay(row.id(), row.name(), row.mode(), row.role(), study.zoneId().getId(), day, startsAt, endsAt,
-				rule.getDailyGoal(), restDay, judged, study.getClosingDay());
+				rule.getDailyGoal(), restDay, judged, study.getClosingDay(), judgedFromOf(memberships));
+	}
+
+	/** 지금 멤버십이 판정을 시작하는 날. 목록에는 탈퇴하지 않은 내 스터디만 있어서 늘 하나 있다 (부분 UNIQUE). */
+	private static LocalDate judgedFromOf(List<Membership> memberships) {
+		return memberships.stream()
+			.filter(membership -> membership.getLeftAt() == null)
+			.map(Membership::getJudgedFrom)
+			.findFirst()
+			.orElseThrow(() -> new IllegalStateException("내 스터디 목록에 지금 멤버십이 없는 스터디가 있어요"));
 	}
 
 	/**
@@ -115,10 +120,11 @@ public class MyStudyDays {
 	 * @param restDay 그날 규칙의 쉬는 요일인지
 	 * @param judged 나를 그날 판정하는지 (R9 '판정 대상')
 	 * @param closingDay 닫히는 날 (S23). 닫기를 예약하지 않았으면 {@code null}. {@code studyDay}가 이날 뒤면 닫힌 스터디다
+	 * @param judgedFrom 지금 멤버십이 판정을 시작하는 스터디 일 (R14). 스트릭은 이날부터 센다 (3.1 '다시 가입하면 처음부터', S26)
 	 */
 	public record MyStudyDay(long studyId, String name, StudyMode mode, MembershipRole role, String timezone,
 			LocalDate studyDay, Instant startsAt, Instant endsAt, int dailyGoal, boolean restDay, boolean judged,
-			@Nullable LocalDate closingDay) {
+			@Nullable LocalDate closingDay, LocalDate judgedFrom) {
 	}
 
 }

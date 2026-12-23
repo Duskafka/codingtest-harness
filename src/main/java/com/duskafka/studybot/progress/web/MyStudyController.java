@@ -47,17 +47,18 @@ class MyStudyController {
 	 * 내 스터디 목록의 한 줄 (S05 모양 + {@code today}). 프론트가 쓰는 계약이라 PR 판단 기록 '꼭 봐 주세요'. {@code timezone}은 스터디
 	 * 상세의 {@code timezone}과 같은 값이다. 화면 2가 마감을 그 스터디 일 00:00부터 센 시각(24:00)으로 보여 준다 (product.md 2.6 마감
 	 * 표기, 사람이 정함 2026-12-12 "목록에 timezone을 더하고 제안", S16 후속 PR 스펙 변경 제안). {@code closingDay}는 스터디 상세의
-	 * {@code closingDay}와 같은 값이다. {@code today.studyDay}가 이날 뒤면 닫힌 스터디다 (S23).
+	 * {@code closingDay}와 같은 값이다. {@code today.studyDay}가 이날 뒤면 닫힌 스터디다 (S23). {@code currentStreak}은 이 스터디에서 요청한 사람의 지금 스트릭이다
+	 * (S26, product.md 2.3 '숫자만'). 통계({@code /stats})의 같은 이름과 같은 값이다.
 	 */
 	record MyStudyResponse(long id, String name, StudyMode mode, MembershipRole myRole, String timezone,
-			MyTodayResponse today, @Nullable LocalDate closingDay) {
+			MyTodayResponse today, @Nullable LocalDate closingDay, int currentStreak) {
 
 		static MyStudyResponse from(MyStudyToday item) {
 			MyStudyDay study = item.study();
 			return new MyStudyResponse(study.studyId(), study.name(), study.mode(), study.role(), study.timezone(),
 					new MyTodayResponse(study.studyDay(), item.progress().status(), item.progress().exemptReason(),
 							item.result(), item.solvedCount(), study.dailyGoal(), study.endsAt()),
-					study.closingDay());
+					study.closingDay(), item.currentStreak());
 		}
 
 	}

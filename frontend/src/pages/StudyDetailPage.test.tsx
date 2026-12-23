@@ -121,6 +121,14 @@ describe('스터디 상세 (/studies/{id}, 규칙 변경 알림의 화면 경로
     expect(settings.getAttribute('href')).toBe('/studies/1/settings');
   });
 
+  it('S26: 기록 링크가 있다 (사람이 정함 2026-12-23)', async () => {
+    installFakeApi(detailApi());
+
+    renderRoute(DETAIL);
+
+    expect((await screen.findByRole('link', { name: '기록' })).getAttribute('href')).toBe('/studies/1/stats');
+  });
+
   it('S16: 멤버는 한 번 더 물은 뒤 스터디를 나가고 홈으로 간다. 그 스터디의 캐시는 지운다 (DELETE /api/studies/{id}/members/me)', async () => {
     const fake = installFakeApi(
       detailApi(memberStudy, { 'DELETE /api/studies/1/members/me': () => new Response(null, { status: 204 }) }),
