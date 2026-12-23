@@ -98,13 +98,14 @@
 - 목록 API는 전부 페이지네이션해요 (Supabase egress 보호, 9.4).
 - **내 스터디 목록 (`GET /api/studies`):** 한 줄마다 요청한 사람의 오늘 멤버 일 `today: {studyDay, status, exemptReason, result, solvedCount, dailyGoal, endsAt}`가 있어요. 값의 뜻은 현황(`/today`)의 같은 이름과 같아요 (`status`·`exemptReason`·`result`·`solvedCount`는 `members[]`, `studyDay`·`dailyGoal`·`endsAt`은 최상위). 화면 2(내 스터디)의 '오늘 내 상태'가 카드마다 `/today`를 부르지 않게 해요 (egress, 9.4). 사람이 정함, 2026-12-01 S16 PR #44 스펙 변경 제안 1. `exemptReason`은 면제일 때 까닭(`REST_DAY`·`TICKET`)이고 아니면 `null`이에요. 화면 2가 면제를 '쉬는 날'과 '면제권 사용'으로 나눠 보여 줘요 (사람이 정함, 2026-12-01 S16 후속 PR #46 스펙 변경 제안 1). 한 줄의 `timezone`은 스터디 시간대이고, 스터디 상세의 `timezone`과 같은 IANA 이름이에요. 화면 2가 마감을 '마감 표기'(product.md 2.6)대로 `24:00`처럼 보일 때 써요 (사람이 정함, 2026-12-12 S16 후속 PR #82 스펙 변경 제안 1).
     - `closingDay` (P2): 닫히는 날이에요. 방장이 닫기를 예약하지 않았으면 `null`이에요 (R14). `today.studyDay`가 이날보다 뒤면 닫힌 스터디예요. 닫힌 스터디도 목록에 있어요 (PR #123 스펙 변경 제안 11, 사람이 스펙 반영을 정함 2026-12-23).
+    - 스트릭 (P3): 한 줄마다 요청한 사람의 그 스터디 지금 스트릭(domain-rules 3.1)이 있어요. 화면 2(내 스터디)의 카드가 보여 줘요. 다른 멤버의 스트릭은 넣지 않고, 오늘 현황(`/today`)은 그대로예요. 이름과 모양은 S26 PR에서 정해요 (사람이 정함 2026-12-23, PR #136 열린 질문 "화면 2 내 카드에 내 숫자만").
 - **내 풀이 (`GET /api/me/solves`):** `status`는 선택이고, 풀이 기록 상태(`CONFIRMED`·`PENDING_IDENTIFICATION`·`IGNORED`) 하나로 걸러요. 모르는 값은 400이에요. `from`·`to`·페이지와 함께 쓸 수 있어요. 화면 7번은 확인 대기만 모아 볼 때 `status=PENDING_IDENTIFICATION`을 써요 (사람이 정함, 2026-11-26 S10 PR #26).
     - `source`는 선택이고, 풀이 출처(`GITHUB`·`SELF_REPORT`·`RECOVERY`)로 걸러요. `source=GITHUB&source=RECOVERY`처럼 여러 번 쓰면 그 출처들을 함께 줘요. 없으면 모두 주고, 모르는 값은 400이에요. `status`·`from`·`to`·페이지와 함께 쓸 수 있어요 (PR #133 스펙 변경 제안 2, 사람이 스펙 반영을 정함 2026-12-23). 화면 5의 '테스트 커밋 확인'이 `GITHUB`와 `RECOVERY`로 써요 (사람이 정함, 2026-12-23 S25 세션 "함께 보여 주기")
     - 출처가 `SELF_REPORT`인 줄에는 수동 인증 `selfReport: {id, studyId, studyDay, status}`가 있고, 아니면 `null`이에요. 화면 7이 목록에서 수동 인증을 철회할 때(`DELETE /api/studies/{id}/self-reports/{rid}`에 `studyId`와 `id`를 넣어) 써요. `status`는 수동 인증 상태(`ACCEPTED`·`WITHDRAWN` 등, 3.4)예요 (사람이 정함, 2026-12-12 S16 PR #80 스펙 변경 제안 2).
 - **설치된 레포 목록 (`GET /api/me/github/repositories`):** 앞의 1,000개까지 보여 줘요. `page`는 0부터예요. `(page + 1) × size`가 1,000을 넘는 페이지는 400이에요. 사람이 정함, 2026-12-08 S16 PR #65 스펙 변경 제안 2.
 - **수동 인증 (`/api/studies/{id}/self-reports`, R7, S11):**
     - 제출 본문은 `studyDay`(오늘 또는 유예 중 전날), `platform`, `problemNo`, `evidenceUrl`(선택, `http`·`https`, 2000자까지), `memo`(선택, 500자까지)예요. 201과 `{id, studyId, studyDay, platform, problemNo, evidenceUrl, memo, status, createdAt}`을 줘요.
-    - 기한 밖 날·형식 오류·`http`·`https`가 아닌 링크는 400, 멤버가 아니면 404예요.
+    - 기한 밖 날·형식 오류·`http`·`https`가 아닌 링크는 400, 멤버가 아니면 404예요. P3 예외: 이어가기에서 그만한 멤버는 탈퇴한 뒤에도 유예 중인 전날(이전 기수 마지막 날) 수동 인증을 낼 수 있어요 (R14 '이어가기에서 그만한 멤버', 사람이 정함 2026-12-23, PR #136 리뷰 뒤 선택창 "유예 풀이는 셈, 이의는 지금대로"). 응답 모양과 철회는 S27에서 정해요.
     - 철회는 204예요. 남의 것·다른 스터디의 것·없는 것, 지금 그 스터디의 멤버가 아니면 404예요.
     - 승인 API(위 표 '미정' 세 줄)는 '승인 필요' 모드에 필요한 계약으로 열어 둬요 (알려진 충돌 6번). 맡을 단계와, 승인할 때 그날이 이미 판정됐으면 어떻게 할지는 정하지 않았어요.
 - **면제권 (`/api/studies/{id}/exemptions`, R8, OD-09, S11):**
@@ -220,6 +221,11 @@
         - `receivedSolves[]`는 판정 정정일 때 신청자가 그날과 다음 날에 GitHub으로 보낸 풀이 `{source, identified, platform, problemNo, title, receivedAt}`예요. 받은 순서이고, 많으면 늦게 받은 50개만 줘요. 반대면 비어 있어요. `source`가 `RECOVERY`면 누락 복구로 받은 풀이예요 (5.12). `identified`가 거짓이면 확인 대기이고 `platform`·`problemNo`가 `null`이에요.
     - 기한 조회: `{fileBy}`예요. 그날 내 판정의 정정을 신청할 수 있는 끝 시각(R11 '기한의 기준')이고, 지났어도 그대로 줘요. 실패한 날이 아니거나 혼자 쓰기 스터디면 `null`이에요.
     - 결정: 방장만이에요. 방장이 아닌 멤버는 403이에요. 본문은 `{decision: "ACCEPTED" | "REJECTED"}`이고, 200과 닫힌 이의예요. 이 스터디에 없는 이의는 404예요 (T19).
+- **P3에서 사람이 정한 것 (2026-12-23, PR #136 열린 질문):** 응답 모양은 각 단계 PR에서 정해요.
+    - 통계 (`GET /api/studies/{id}/stats`, S26): 멤버는 다른 멤버의 통계도 봐요. 멤버끼리 정렬하거나 순위를 매기지 않아요 (product.md 2.4). 멤버가 아니면 다른 조회처럼 404예요 ("멤버 모두, 순위는 없이")
+    - 이어가기 응답 (`POST /api/studies/{id}/seasons/next/confirm`, S27): 질문 뒤부터 이전 기수 마지막 날이 끝날 때까지 몇 번이든 바꿀 수 있고, 그 뒤 응답은 409예요. 방장과 혼자 쓰기 스터디에는 묻지 않아요 (R13, "마지막 날 끝까지 바꿀 수 있음", "방장·혼자 쓰기는 묻지 않음")
+    - 카카오톡 공유 결과 (`POST /webhooks/kakao-share`, S29): 요청 확인에 쓰는 키(infra.md 9.6)가 없어도 앱은 떠요. 그때는 이 웹훅을 받지 않고 방장 공유율은 비어 있어요 ("두되 없으면 기능만 꺼짐")
+    - 디스코드 `/현황` (5.15, S30): 어느 스터디인지 명령 인자로 골라요. 내 스터디가 하나뿐이면 생략할 수 있어요 ("명령 인자로 고름"). 응답은 부른 사람에게만 보여요 (ephemeral, 같은 날 CodeRabbit 지적 뒤 선택창 "부른 사람에게만")
 - **관리자 도구 (`/admin/**`, 5.17, S15):** 로그인하지 않았으면 401, 허용 목록에 없으면 403이에요. 상태를 바꾸는 요청은 다른 요청처럼 CSRF 토큰이 필요해요 (결정 012). 아래 요청·응답은 S15 PR #39에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함 2026-11-29).
     - 다시 처리: `{inboxId, status, attempts, lastError}`. 없는 행 404, 실패한 행이 아니면 409 `INBOX_NOT_FAILED`, 원본을 지웠으면(14일) 409 `INBOX_PAYLOAD_PURGED`.
         - P2 (S18): 대상은 `FAILED`·`DEAD` 행이고, 같은 요청 안에서 처리해요. 응답은 처리한 결과라 `status`에 `DEAD`가 나올 수 있어요. 409 `INBOX_NOT_FAILED`의 뜻은 '`FAILED`·`DEAD`가 아님'이고 이름은 그대로예요 (같은 요청에서 처리는 사람이 정함 2026-12-18 S18 세션 "같은 요청에서 처리". 응답 모양은 PR #101 판단 기록 1, 사람이 스펙 반영을 정함 2026-12-20). 처리 세부는 5.17 P2예요.
