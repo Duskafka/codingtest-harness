@@ -230,7 +230,7 @@
         - 응답: `{weekStart, weekEnd, complete, metrics[], funnel, unsentAlerts}`. `complete`는 그 주가 끝났는지, `unsentAlerts`는 운영 채널로 보내지 못했거나 아직 보내지 않은 알림 수예요 (9.9).
         - `metrics[]`는 `{key, value, numerator, denominator}`이고, 화면에 나오는 지표가 늘 모두 들어 있어요 (다음 기수 이어가기율은 P3라 없어요). `value`는 비율이면 0~1, 시간이면 ms, 아니면 개수예요. `numerator`는 비율에만 있어요. `denominator`는 비율의 분모이거나, 시간·쿼리 수를 잰 횟수예요. 지표의 뜻은 10.1·10.2예요.
             - `value`가 `null`일 때 `denominator`가 0이면 대상이 없는 것, `denominator`도 `null`이면 그 주의 값을 알 수 없는 것이에요 (10.3). 방장 공유율은 P3 전까지 분모만 있어요 (10.1).
-        - `funnel`은 `{invitationOpensSince, steps[]}`이고, `steps[]`는 `{step, count, base, ratio}`예요. `base`는 견주는 앞 단계의 수이고, 견줄 것이 없으면(초대 열기 단계, 초대 열기를 센 적이 없을 때의 로그인 단계) `base`와 `ratio`가 `null`이에요. `base`가 0이면 `ratio`만 `null`이에요. `invitationOpensSince`는 초대 열기를 처음 센 날(서울)이고, 그 주 끝까지 센 적이 없으면 `null`이에요 (10.1 '전환 깔때기').
+        - `funnel`은 `{invitationOpensSince, steps[]}`이고, `steps[]`는 `{step, count, base, ratio}`예요. `base`는 견주는 수예요. 보통 앞 단계의 `count`와 같은데 둘은 달라요: 가입의 `base`는 처음 로그인한 때를 가리지 않은 전체 로그인 수이고(로그인의 `count`는 초대 열기를 처음 센 날부터만 셈), 7일 유지의 `base`는 가입한 지 7일이 지난 사람 수예요. 견줄 것이 없으면(초대 열기 단계, 초대 열기를 센 적이 없을 때의 로그인 단계) `base`와 `ratio`가 `null`이에요. `base`가 0이면 `ratio`만 `null`이에요. `invitationOpensSince`는 초대 열기를 처음 센 날(서울)이고, 그 주 끝까지 센 적이 없으면 `null`이에요 (10.1 '전환 깔때기').
 
 ## 4.5 로그인과 권한
 

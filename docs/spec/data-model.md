@@ -99,7 +99,7 @@ erDiagram
 | `appeals`                                     | P2   | id, study_id, type(JUDGMENT/SELF_REPORT_OBJECTION), self_report_id, member_day_id, requested_by, target_user_id, reason, evidence_url, status, owner_related, result_before, result_after, replaced, created_at, decided_by, decided_at | 대상별 OPEN 이의는 1개 (부분 UNIQUE). 아래 '이의 테이블' |
 | `penalty_ledger`                              | P2   | id, study_id, season_id, user_id, entry_type(CHARGE/REVERSAL/PAYMENT/DEPOSIT/REFUND), amount, member_day_id, appeal_id, memo, created_by, created_at, idempotency_key                                             | **idempotency_key UNIQUE**. 추가만 가능 (UPDATE·DELETE 권한도 회수, 계정 삭제가 지우는 `memo` 열만 예외). 아래 '원장 테이블' |
 | `settlements`                                 | P2   | id, study_id, period_type(WEEK/SEASON), period_start, period_end, snapshot(JSONB), created_at                                                                                                                     | **(study_id, period_type, period_start) UNIQUE** → 같은 기간의 정산은 하나. 아래 '정산 테이블' |
-| `ops_alerts`                                  | P2   | id, kind, dedupe_key, message, status(PENDING/SENDING/SENT/FAILED), attempts, next_attempt_at, locked_until, sent_at, last_error, created_at | **dedupe_key UNIQUE** → 같은 일을 두 번 알리지 않음 (9.9). 아래 '운영 테이블' |
+| `ops_alerts`                                  | P2   | id, kind, dedupe_key, message, status(PENDING/SENDING/SENT/FAILED), attempts, next_attempt_at, locked_until, sent_at, last_error, created_at | **dedupe_key UNIQUE** → 같은 일의 알림 중복 생성 방지 (9.9. 발송은 드물게 두 번 갈 수 있음). 아래 '운영 테이블' |
 | `ops_daily_stats`                             | P2   | day, metric, bucket, count, total, max_value | (metric, day, bucket) 기본키. 앱이 잰 값의 하루 합계 (10.2). 아래 '운영 테이블' |
 | `invitation_opens`                            | P2   | invitation_id, day, opens | (invitation_id, day) 기본키. 초대 링크를 연 횟수, 사람별 기록 없음 (10.1). 아래 '운영 테이블' |
 | `discord_links`                               | P3   | user_id, discord_user_id, linked_at                                                                                                                                                                               | discord_user_id UNIQUE                                                         |
@@ -293,7 +293,7 @@ erDiagram
         - `locked_until`은 `SENDING`일 때만, `sent_at`은 `SENT`일 때만, 그리고 늘 있어요.
 - `ops_daily_stats`
     - 앱이 직접 잰 값의 하루(서울 날짜) 합계예요. 앱 메모리의 지표는 배포하면 사라져서 주 단위로 볼 수 없어요.
-    - 앱이 메모리에 모았다가 1분마다, 그리고 꺼질 때 더해요. 서버가 갑자기 죽으면 마지막 1분쯤은 빠져요.
+    - 앱이 메모리에 모았다가 1분마다, 그리고 꺼질 때 더해요. DB에 쓰지 못하면 모은 값을 두었다가 다음에 다시 더해요. 서버가 갑자기 죽으면 마지막으로 더한 뒤의 값이 빠져요. 보통은 마지막 1분쯤이고, DB에 쓰지 못하던 중이었으면 더 길어요.
     - `metric`은 코드의 이름이고 CHECK가 없어요. `bucket`은 시간을 잰 지표에서 그 값이 들어가는 구간의 위 끝(ms)이고, 그 밖의 지표는 0이에요. p95를 이 구간으로 어림해요.
     - CHECK: `bucket >= 0`, `count > 0`, `total >= 0`, `max_value >= 0`
 - `invitation_opens`
