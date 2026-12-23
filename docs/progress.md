@@ -3,13 +3,13 @@
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
 ## 2026-12-23 S25 PR #133 스펙 변경 제안 1~4 반영 (docs PR, 단계 진행 아님)
-- 한 일: #133 스펙 변경 제안 4개를 모두 반영. security 9.7(제한 값, 하루 5건은 R7, 초대 미리보기에는 걸지 않음), api.md 4.4(`source`, 429 `TOO_MANY_REQUESTS`와 `Retry-After`, 무엇을 세는지), architecture 기술 스택(Bucket4j 8, 앱 메모리), product 2.6 화면 5와 `/github`(재전송으로 받은 커밋도 보임). 전체 기록이 16개가 되어 가장 오래된 전체 기록(S20 docs PR)을 한 줄로 줄임
-- 상태: 문서만 바꿈(빌드 확인 안 함, CI가 돎). 새 문장은 master의 코드(`RequestRateLimiter`, `TooManyRequestsException`, 컨트롤러 셋, `MySolveController`, `GithubConnectPage`)와 대조함. spec-reviewer '수정 필요'(중간 1, 낮음 3) 중 3개 반영: 초대 미리보기를 뺀 이유(Cloudflare 무료 규칙도 IP로만 셈), 화면 5 문장의 출처, 무엇을 세는지가 제안 밖에서 온 것임을 밝힘
+- 한 일: #133 스펙 변경 제안 4개를 모두 반영. security 9.7(제한 값, 하루 5건은 R7, 초대 미리보기에는 걸지 않음), api.md 4.4(`source`, 429 `TOO_MANY_REQUESTS`와 `Retry-After`, 무엇을 세는지), architecture 기술 스택(Bucket4j 8, 앱 메모리), product 2.6 화면 5와 `/github`(재전송으로 받은 커밋도 보임). Cloudflare `/api/*` 요청 수 제한 규칙의 값(infra 9.5)과, 그 규칙을 거는 일을 H-07·9.10·`deploy/README.md`에 더함. 전체 기록이 16개가 되어 가장 오래된 전체 기록(S20 docs PR)을 한 줄로 줄임
+- 상태: 문서만 바꿈(빌드 확인 안 함, CI가 돎). 새 문장은 master의 코드(`RequestRateLimiter`, `TooManyRequestsException`, 컨트롤러 셋, `MySolveController`, `GithubConnectPage`)와 대조함. spec-reviewer '수정 필요'(중간 1, 낮음 3) 중 3개 반영: 초대 미리보기를 뺀 이유(Cloudflare 무료 규칙도 IP로만 셈), 화면 5 문장의 출처, 무엇을 세는지가 제안 밖에서 온 것임을 밝힘. Cloudflare 규칙을 더한 뒤 2차 '수정 필요'(중간 1, 낮음 3, PR 본문과 기록)도 모두 반영
 - 사람이 정한 것 (2026-12-23, 지시 "둘 다 네야"): 제가 물은 "제안 4개를 모두 반영할까요?"(제한 값은 "한꺼번에 20번, 그 뒤 3초에 1번")와 "초대 미리보기에는 지금처럼 제한을 걸지 않을까요?"의 답. 브랜치 `docs/s25-rate-limit-spec-changes`와 PR도 같은 질문에 적음. 제안에 없던 세부(무엇을 세는지는 #133 판단 기록, 화면 5의 최근 5개)는 같은 날 승인하신 계획에 적어 둠
   - PR을 연 뒤 같은 날 (지시 "정할 것의 선택지와 장단점을 가져와 내가 선택할게" 뒤 선택창, 모두 Recommended): 초대 미리보기는 고친 이유를 보고 다시 "걸지 않음", Cloudflare `/api/*` 규칙(9.5)이 배포 안내에 없던 것은 "세 곳 모두 더하기"(H-07·9.10은 이 PR, `deploy/README.md`는 작은 PR), 값은 "10초에 100번", 이 PR은 "지켜보며 고쳐서 push"
-- 다음: 이 PR과 `deploy/README.md` PR 검토·병합(사람) → P3 단계 펼치기(백로그)
+- 다음: #134 → #135 순서로 검토·병합(사람) → P3 단계 펼치기(백로그)
 - 막힌 것: 없음
-- PR: #134, #000
+- PR: #134, #135
 
 ## 2026-12-23 S25 남용 방지와 내 풀이 출처 필터 (세션 1/1, S25 완료)
 - 한 일: 초대 수락·수동 인증·이의 신청에 사용자별 요청 수 제한(`common.ratelimit`, Bucket4j 8.23.0, 앱 메모리). 넘으면 429 `TOO_MANY_REQUESTS`와 `Retry-After`. `GET /api/me/solves`에 `source`(여러 번 쓸 수 있음), 화면 5가 `GITHUB`·`RECOVERY`만 요청해 수동 인증이 쌓여도 받은 커밋이 보임. 전체 기록이 16개가 되어 가장 오래된 전체 기록(S20)을 한 줄로 줄임
