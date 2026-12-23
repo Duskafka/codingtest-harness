@@ -47,7 +47,7 @@ recordSolve(user, problem, receivedAt, source):    -- push·누락 복구. 수�
         if insert study_day_solves(plan.study, user, day, problem) on conflict do nothing:
             member_days.solvedCount = count(study_day_solves where study, user, day)
             if correcting:
-                rejudge(target)                    -- judgment가 구현한 LateSolveRejudgment, 같은 트랜잭션 (결정 015). R9로 다시 판정해 결과가 바뀌면 result_source = LATE_SOLVE, judged_at 그대로, version + 1
+                rejudge(target)                    -- judgment가 구현한 LateSolveRejudgment, 같은 트랜잭션 (결정 015). 이미 SUCCESS면 그대로 둠 (R4). 아니면 R9로 다시 판정해 결과가 바뀌면 result_source = LATE_SOLVE, judged_at 그대로, version + 1
 ```
 
 `assignStudyDay`의 늦은 풀이 줄과 `recordSolve`의 정정 경로는 S18 PR #101 구현(`StudyDayAssigner`, `AssignmentPlan#decide`)대로예요 (R4 '늦게 처리된 풀이' 사람이 정함 2026-12-17·18·20, 의사코드 반영은 사람이 정함 2026-12-20 PR #102 CodeRabbit 리뷰 뒤 세션 선택지 "Add it here").
@@ -202,12 +202,16 @@ decideAppeal(appeal, accept):
         md = member_days by appeal (version 포함)
         if accept and appeal.type == JUDGMENT and md.result == FAIL:
             md.result = SUCCESS, md.resultSource = APPEAL
-            insert ledger(REVERSAL, chargedAmount(md), key = "APPEAL:" + appeal.id)
-        if accept and appeal.type == SELF_REPORT_OBJECTION:
-            report.status = REJECTED, md.solvedCount 다시 계산
-            if md.result == SUCCESS and md.solvedCount < goal:
-                md.result = FAIL
-                insert ledger(CHARGE, fine, key = "APPEAL:" + appeal.id)
+            if 되돌릴 CHARGE가 있음:                      -- 벌금 방식 '없음'이나 백필 전이면 없음 (R10)
+                insert ledger(REVERSAL, chargedAmount(md), key = "APPEAL:" + appeal.id)
+        if accept and appeal.type == SELF_REPORT_OBJECTION and report.status == ACCEPTED:   -- 본인이 이미 철회했으면 바꿀 것이 없음 (R11)
+            report.status = REJECTED
+            replaced = 같은 문제의 GitHub 풀이가 대신 셈 (R7)
+            md.solvedCount 다시 계산
+            if md.result == SUCCESS and not replaced and md.solvedCount < goal:
+                md.result = 면제권을 쓴 날 ? EXEMPT_TICKET : FAIL, md.resultSource = APPEAL
+                if md.result == FAIL and 그날 규칙의 벌금 방식 != NONE:
+                    insert ledger(CHARGE, fine, key = "APPEAL:" + appeal.id)
         appeal.status = accept ? ACCEPTED : REJECTED
     -- version 충돌이면 예외 → 409 → 다시 시도
 ```
