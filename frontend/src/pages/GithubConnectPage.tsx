@@ -32,8 +32,7 @@ const recentSolvesQueryKey = ['me', 'solves', 'recent'] as const;
 const SETUP_POLL_INTERVAL_MS = 3000;
 const SETUP_POLL_LIMIT_MS = 60_000;
 
-/** 테스트 커밋 확인에 쓸 내 풀이 수. 최근 것부터 이만큼 받아 GitHub로 받은 것만 {@link RECENT_COMMITS_SHOWN}개까지 보여 준다. */
-const RECENT_SOLVES_FETCHED = 20;
+/** 테스트 커밋 확인에 보여 줄 커밋 수. 최근 것부터다. */
 const RECENT_COMMITS_SHOWN = 5;
 
 /** 백준허브 (references.md [S41]). */
@@ -455,13 +454,19 @@ function Connected({
 /**
  * 테스트 커밋 확인 (2.5 '연결 직후 테스트 커밋 확인 화면'). push 웹훅으로 받은 최근 풀이를 보여 준다. 문제를 알아보지 못한 커밋은
  * 확인 대기로 보이고, 내 풀이(화면 7)에서 문제를 지정한다 (사람이 정함 2026-12-06 "내 풀이 최근 기록 보여 주기").
+ * 웹훅을 놓쳐 나중에 복구한 커밋(`RECOVERY`)도 받은 커밋이라 함께 보여 준다 (사람이 정함 2026-12-23 S25 세션 "함께 보여 주기").
+ * 출처는 서버가 거른다. 받은 뒤 고르면 수동 인증이 쌓였을 때 커밋이 안 보인다 (S25).
  */
 function TestCommits() {
   const solves = useQuery({
     queryKey: recentSolvesQueryKey,
     queryFn: async () =>
-      unwrap(await api.GET('/api/me/solves', { params: { query: { size: RECENT_SOLVES_FETCHED } } })),
-    select: (page) => page.content.filter((solve) => solve.source === 'GITHUB').slice(0, RECENT_COMMITS_SHOWN),
+      unwrap(
+        await api.GET('/api/me/solves', {
+          params: { query: { source: ['GITHUB', 'RECOVERY'], size: RECENT_COMMITS_SHOWN } },
+        }),
+      ),
+    select: (page) => page.content.slice(0, RECENT_COMMITS_SHOWN),
   });
   return (
     <section className="stack" aria-labelledby="test-commits">

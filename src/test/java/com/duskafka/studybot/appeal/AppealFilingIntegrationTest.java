@@ -3,6 +3,7 @@ package com.duskafka.studybot.appeal;
 import static com.duskafka.studybot.progress.StudyDayRows.seoul;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.duskafka.studybot.RateLimitedRequests;
 import com.duskafka.studybot.TestApi;
 import com.duskafka.studybot.ledger.LedgerRows;
 import com.duskafka.studybot.ledger.LedgerRows.LedgerStudy;
@@ -27,6 +28,8 @@ import tools.jackson.databind.JsonNode;
 class AppealFilingIntegrationTest extends AppealTestSupport {
 
 	private static final Duration THREE_DAYS = Duration.ofHours(72);
+
+	private static final long MISSING_STUDY = Long.MAX_VALUE;
 
 	// --- 받는 것 ---
 
@@ -337,6 +340,25 @@ class AppealFilingIntegrationTest extends AppealTestSupport {
 		filedId(fileJudgment(study.memberId(), study.studyId(), DAY));
 		assertThat(ledger.entries(study.studyId(), study.memberId())).extracting(LedgerRows.Entry::type)
 			.containsExactly("CHARGE", "REVERSAL", "CHARGE");
+	}
+
+	// --- 요청 수 제한 (S25) ---
+
+	@Test
+	@DisplayName("S25: 이의를 한꺼번에 20번 넘게 신청하면 429 TOO_MANY_REQUESTS이고 이의가 생기지 않는다. 그동안 다른 사용자는 받고, 시간이 지나면 다시 받는다 (9.7)")
+	void tooManyFilingsAreRejectedUntilTimePasses() {
+		LedgerStudy study = study("s25-appeal", "FINE");
+		long other = addMember(study, "s25-appeal-other");
+		judge(study);
+		RateLimitedRequests.useUp(() -> fileJudgment(study.memberId(), MISSING_STUDY, DAY));
+
+		MvcTestResult rejected = fileJudgment(study.memberId(), study.studyId(), DAY);
+
+		RateLimitedRequests.assertRejected(rejected);
+		assertThat(ok(list(study.ownerId(), study.studyId())).get("content")).isEmpty();
+		filedId(fileJudgment(other, study.studyId(), DAY));
+		clock.advance(Duration.ofSeconds(RateLimitedRequests.SECONDS_PER_REQUEST));
+		filedId(fileJudgment(study.memberId(), study.studyId(), DAY));
 	}
 
 	// --- 입력 ---

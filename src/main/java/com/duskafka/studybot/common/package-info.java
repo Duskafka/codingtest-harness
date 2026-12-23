@@ -1,4 +1,4 @@
 /**
- * Clock, StudyCalendar(시간 계산), 오류 형식, 보안 유틸. 모든 모듈이 쓰고, 다른 모듈에 의존하지 않는다 (docs/spec/architecture.md 4.2).
+ * Clock, StudyCalendar(시간 계산), 오류 형식, 요청 수 제한, 보안 유틸. 모든 모듈이 쓰고, 다른 모듈에 의존하지 않는다 (docs/spec/architecture.md 4.2).
  */
 package com.duskafka.studybot.common;

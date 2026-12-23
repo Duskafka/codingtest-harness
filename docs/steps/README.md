@@ -41,7 +41,7 @@
 | [S22](S22-appeal.md) | 이의 | P2 | S11, S19, S20 | OD-12 (확정 2026-12-17) | — | 완료 |
 | [S23](S23-member-removal-study-close.md) | 멤버 내보내기와 스터디 닫기 | P2 | S15, S16 | — | — | 완료 |
 | [S24](S24-ops-metrics-alerts.md) | 운영 지표 화면과 운영 채널 알림 | P2 | S18, S19, S22 | — | H-13 | 완료 |
-| [S25](S25-rate-limit-solve-source.md) | 남용 방지와 내 풀이 출처 필터 | P2 | S22 | — | — | 대기 |
+| [S25](S25-rate-limit-solve-source.md) | 남용 방지와 내 풀이 출처 필터 | P2 | S22 | — | — | 완료 |
 
 결정을 기다리는 동안 할 수 있는 순서: **S01 → S02 → S03 → S06**(OD-05·OD-06이 정해지면) → S04 …
 

@@ -7,9 +7,14 @@ import com.duskafka.studybot.progress.StudyDayAssignment;
 import com.duskafka.studybot.verification.ProblemRef;
 import com.duskafka.studybot.verification.persistence.MySolveRow;
 import com.duskafka.studybot.verification.persistence.SolveRecordRepository;
+import com.duskafka.studybot.verification.persistence.SolveSource;
 import com.duskafka.studybot.verification.persistence.SolveStatus;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -53,11 +58,21 @@ public class MySolveService {
 	 * @param from 이 시각부터 (포함). {@code null}이면 처음부터
 	 * @param to 이 시각 전까지 (뺌). {@code null}이면 끝까지
 	 * @param status 이 상태만 (예: 확인 대기). {@code null}이면 모두 (사람이 정함, 2026-11-26 "status 필터 추가")
+	 * @param sources 이 출처들만 (예: 화면 5의 받은 커밋은 GitHub와 누락 복구). {@code null}이거나 비었으면 모두 (S25)
 	 */
 	@Transactional(readOnly = true)
 	public Page<MySolveRow> mySolves(long userId, @Nullable Instant from, @Nullable Instant to,
-			@Nullable SolveStatus status, int page, int size) {
-		return this.solveRecords.findMine(userId, from, to, status, PageRequest.of(page, size));
+			@Nullable SolveStatus status, @Nullable List<SolveSource> sources, int page, int size) {
+		return this.solveRecords.findMine(userId, from, to, status, sourcesOrAll(sources), PageRequest.of(page, size));
+	}
+
+	/** 겹친 값과 빈 값(요청의 {@code source=}는 {@code null}로 올 수 있음)을 뺀 출처. 남는 것이 없으면 모두다. */
+	private static Set<SolveSource> sourcesOrAll(@Nullable List<@Nullable SolveSource> sources) {
+		Set<SolveSource> wanted = EnumSet.noneOf(SolveSource.class);
+		if (sources != null) {
+			sources.stream().filter(Objects::nonNull).forEach(wanted::add);
+		}
+		return wanted.isEmpty() ? EnumSet.allOf(SolveSource.class) : wanted;
 	}
 
 	/**

@@ -260,6 +260,74 @@ class MySolveIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("S25·T19: source로 출처를 거른다. 여러 번 쓰면 그 출처들을 함께 준다. 남의 풀이는 나오지 않는다")
+	void filtersBySource() {
+		long alice = rows.newUser("s25-source");
+		long bob = rows.newUser("s25-source-other");
+		long github = rows.githubSolve(alice, "BOJ", "1000", "A+B", seoul(NOV_20, 9, 0));
+		long recovered = recoveredSolve(alice, "1001", seoul(NOV_20, 10, 0));
+		long selfReport = rows.solve(alice, "BOJ", "1002", seoul(NOV_20, 11, 0));
+		rows.githubSolve(bob, "BOJ", "1000", "A+B", seoul(NOV_20, 9, 0));
+		recoveredSolve(bob, "1001", seoul(NOV_20, 10, 0));
+		rows.solve(bob, "BOJ", "1002", seoul(NOV_20, 11, 0));
+
+		JsonNode githubOnly = TestApi.json(mySolves(alice, "?source=GITHUB"));
+		JsonNode selfReportOnly = TestApi.json(mySolves(alice, "?source=SELF_REPORT"));
+		JsonNode received = TestApi.json(mySolves(alice, "?source=GITHUB&source=RECOVERY"));
+
+		assertThat(ids(githubOnly)).containsExactly(github);
+		assertThat(githubOnly.get("page").get("totalElements").asLong()).isEqualTo(1);
+		assertThat(ids(selfReportOnly)).containsExactly(selfReport);
+		assertThat(ids(received)).containsExactly(recovered, github);
+		assertThat(received.get("page").get("totalElements").asLong()).isEqualTo(2);
+	}
+
+	@Test
+	@DisplayName("S25: source는 status·from·to·페이지와 함께 쓸 수 있고, 전체 수도 거른 뒤의 수다")
+	void sourceCombinesWithOtherFilters() {
+		long alice = rows.newUser("s25-source-combined");
+		rows.pendingSolve(alice, seoul(NOV_20, 8, 0), "before/Main.java");
+		long first = rows.pendingSolve(alice, seoul(NOV_20, 9, 0), "first/Main.java");
+		markRecovered(rows.pendingSolve(alice, seoul(NOV_20, 9, 30), "recovered/Main.java"));
+		long second = rows.pendingSolve(alice, seoul(NOV_20, 10, 0), "second/Main.java");
+		rows.githubSolve(alice, "BOJ", "1000", "A+B", seoul(NOV_20, 11, 0));
+		rows.solve(alice, "BOJ", "1001", seoul(NOV_20, 11, 30));
+		rows.pendingSolve(alice, seoul(NOV_20, 12, 0), "after/Main.java");
+
+		JsonNode secondPage = TestApi.json(api.getWithParams(alice, "/api/me/solves", "source", "GITHUB", "status",
+				"PENDING_IDENTIFICATION", "from", "2026-11-20T09:00:00+09:00", "to", "2026-11-20T12:00:00+09:00", "page",
+				"1", "size", "1"));
+
+		assertThat(second).isGreaterThan(first);
+		assertThat(ids(secondPage)).containsExactly(first);
+		assertThat(secondPage.get("page").get("totalElements").asLong()).isEqualTo(2);
+	}
+
+	@Test
+	@DisplayName("S25: 모르는 source는 400이고 대소문자를 가린다(아는 값과 함께 와도 같다). 빈 source는 거르지 않은 것과 같다 (status와 같은 규칙)")
+	void unknownSourceIsRejected() {
+		long alice = rows.newUser("s25-bad-source");
+		long solve = rows.solve(alice, "BOJ", "1000", seoul(NOV_20, 9, 0));
+
+		for (String query : List.of("?source=GITLAB", "?source=github", "?source=GITHUB&source=GITLAB")) {
+			assertThat(mySolves(alice, query)).as(query).hasStatus(HttpStatus.BAD_REQUEST)
+				.hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+		}
+		assertThat(ids(TestApi.json(mySolves(alice, "?source=")))).containsExactly(solve);
+		assertThat(ids(TestApi.json(mySolves(alice, "?source=&source=")))).containsExactly(solve);
+	}
+
+	private long recoveredSolve(long userId, String problemNo, Instant receivedAt) {
+		return markRecovered(rows.githubSolve(userId, "BOJ", problemNo, "제목 " + problemNo, receivedAt));
+	}
+
+	/** GitHub 풀이 기록을 누락 복구로 받은 것(출처 {@code RECOVERY}, S19)으로 바꾼다. */
+	private long markRecovered(long solveId) {
+		jdbc.sql("update studybot.solve_records set source = 'RECOVERY' where id = :id").param("id", solveId).update();
+		return solveId;
+	}
+
+	@Test
 	@DisplayName("내 풀이: 날짜 형식이 틀리면 400, 로그인하지 않으면 401")
 	void rejectsBadRangeAndAnonymous() {
 		long alice = rows.newUser("s10-bad-range");

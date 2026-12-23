@@ -2,6 +2,7 @@ package com.duskafka.studybot.study;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.duskafka.studybot.RateLimitedRequests;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -329,6 +330,27 @@ class InvitationIntegrationTest extends StudyTestSupport {
 		String token = createInvitation(owner, studyId, null).get("token").asString();
 
 		assertThat(withCsrf(mvc.post().uri("/api/invitations/{token}/accept", token))).hasStatus(HttpStatus.UNAUTHORIZED);
+	}
+
+	@Test
+	@DisplayName("S25: 초대 수락을 한꺼번에 20번 넘게 보내면 429 TOO_MANY_REQUESTS이고 가입되지 않는다. 그동안 다른 사용자는 받고, 시간이 지나면 다시 받는다 (9.7)")
+	void tooManyAcceptsAreRejectedUntilTimePasses() {
+		TestUser owner = newUser("s25-accept-owner");
+		TestUser joiner = newUser("s25-accept-joiner");
+		TestUser other = newUser("s25-accept-other");
+		long studyId = createStudy(owner, "GROUP");
+		String token = createInvitation(owner, studyId, null).get("token").asString();
+		String missingToken = "A".repeat(token.length());
+		RateLimitedRequests.useUp(() -> accept(joiner, missingToken));
+
+		MvcTestResult rejected = accept(joiner, token);
+
+		RateLimitedRequests.assertRejected(rejected);
+		assertThat(membershipsOf(studyId, joiner)).isEmpty();
+		assertThat(accept(other, token)).as("다른 사용자").hasStatus(HttpStatus.OK);
+		clock.advance(Duration.ofSeconds(RateLimitedRequests.SECONDS_PER_REQUEST));
+		assertThat(accept(joiner, token)).as("시간이 지난 뒤").hasStatus(HttpStatus.OK);
+		assertThat(membershipsOf(studyId, joiner)).hasSize(1);
 	}
 
 	private LocalDate judgedFromOf(long studyId, TestUser user) {

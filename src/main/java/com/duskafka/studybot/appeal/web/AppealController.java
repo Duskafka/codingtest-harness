@@ -9,6 +9,8 @@ import com.duskafka.studybot.appeal.web.AppealResponses.AppealFilingPeriodRespon
 import com.duskafka.studybot.appeal.web.AppealResponses.AppealResponse;
 import com.duskafka.studybot.appeal.web.DecideAppealRequest.Decision;
 import com.duskafka.studybot.auth.LoginUser;
+import com.duskafka.studybot.common.ratelimit.RateLimitedRequest;
+import com.duskafka.studybot.common.ratelimit.RequestRateLimiter;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -45,15 +47,18 @@ class AppealController {
 
 	private final AppealQueryService queryService;
 
+	private final RequestRateLimiter rateLimiter;
+
 	/**
 	 * 이의 신청. 201과 새 이의. 내 수동 인증에 반대하면 403이다. 거절은 409의 {@code code}로 구분한다: {@code SOLO_STUDY_NO_APPEALS},
 	 * {@code APPEAL_DAY_NOT_JUDGED}, {@code APPEAL_PERIOD_ENDED}, {@code APPEAL_DAY_NOT_FAILED},
-	 * {@code SELF_REPORT_NOT_ACCEPTED}, {@code APPEAL_ALREADY_OPEN}.
+	 * {@code SELF_REPORT_NOT_ACCEPTED}, {@code APPEAL_ALREADY_OPEN}. 너무 자주 보내면 429 (S25).
 	 */
 	@PostMapping
 	@ResponseStatus(HttpStatus.CREATED)
 	AppealResponse file(@AuthenticationPrincipal LoginUser loginUser, @PathVariable long studyId,
 			@Valid @RequestBody FileAppealRequest request) {
+		this.rateLimiter.check(RateLimitedRequest.APPEAL, loginUser.userId());
 		return AppealResponse.from(this.filingService.file(studyId, loginUser.userId(), request.toNewAppeal()));
 	}
 

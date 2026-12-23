@@ -2,12 +2,14 @@ package com.duskafka.studybot.verification.web;
 
 import com.duskafka.studybot.auth.LoginUser;
 import com.duskafka.studybot.verification.ProblemRef;
+import com.duskafka.studybot.verification.persistence.SolveSource;
 import com.duskafka.studybot.verification.persistence.SolveStatus;
 import com.duskafka.studybot.verification.service.MySolveService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.time.OffsetDateTime;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.web.PagedModel;
@@ -39,17 +41,20 @@ class MySolveController {
 	 * @param to 이 시각 전까지 (뺌). 형식은 {@code from}과 같다. 없으면 끝까지
 	 * @param status 이 상태만 ({@code CONFIRMED}, {@code PENDING_IDENTIFICATION}, {@code IGNORED}). 없으면 모두. 확인 대기만 모아 보는
 	 * 데 쓴다 (사람이 정함, 2026-11-26 "status 필터 추가")
+	 * @param source 이 출처만 ({@code GITHUB}, {@code SELF_REPORT}, {@code RECOVERY}). {@code source=GITHUB&source=RECOVERY}처럼 여러
+	 * 번 쓰면 그 출처들을 함께 준다. 없으면 모두 (S25)
 	 */
 	@GetMapping
 	PagedModel<MySolveResponse> list(@AuthenticationPrincipal LoginUser loginUser,
 			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) @Nullable OffsetDateTime from,
 			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) @Nullable OffsetDateTime to,
 			@RequestParam(required = false) @Nullable SolveStatus status,
+			@RequestParam(required = false) @Nullable List<SolveSource> source,
 			@RequestParam(defaultValue = "0") @Min(0) int page,
 			@RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int size) {
 		return new PagedModel<>(this.mySolveService
 			.mySolves(loginUser.userId(), from == null ? null : from.toInstant(), to == null ? null : to.toInstant(), status,
-					page, size)
+					source, page, size)
 			.map(MySolveResponse::from));
 	}
 

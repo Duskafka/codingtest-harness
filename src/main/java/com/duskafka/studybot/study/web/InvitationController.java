@@ -1,6 +1,8 @@
 package com.duskafka.studybot.study.web;
 
 import com.duskafka.studybot.auth.LoginUser;
+import com.duskafka.studybot.common.ratelimit.RateLimitedRequest;
+import com.duskafka.studybot.common.ratelimit.RequestRateLimiter;
 import com.duskafka.studybot.study.InvitationOpens;
 import com.duskafka.studybot.study.service.InvitationService;
 import com.duskafka.studybot.study.service.InvitationService.InvitationPreview;
@@ -33,6 +35,8 @@ class InvitationController {
 
 	private final InvitationOpens invitationOpens;
 
+	private final RequestRateLimiter rateLimiter;
+
 	/** 초대 만들기 (권한: 방장). 201. 토큰 원문은 이 응답에만 있다. */
 	@PostMapping("/api/studies/{studyId}/invitations")
 	@ResponseStatus(HttpStatus.CREATED)
@@ -64,9 +68,10 @@ class InvitationController {
 		return InvitationPreviewResponse.from(preview);
 	}
 
-	/** 초대 수락 (권한: 로그인). 이미 멤버여도 200과 같은 본문이다. */
+	/** 초대 수락 (권한: 로그인). 이미 멤버여도 200과 같은 본문이다. 너무 자주 보내면 429 (S25). */
 	@PostMapping("/api/invitations/{token}/accept")
 	AcceptInvitationResponse accept(@AuthenticationPrincipal LoginUser loginUser, @PathVariable String token) {
+		this.rateLimiter.check(RateLimitedRequest.INVITATION_ACCEPT, loginUser.userId());
 		return AcceptInvitationResponse.from(this.invitationService.accept(token, loginUser.userId()));
 	}
 
