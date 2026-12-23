@@ -261,6 +261,50 @@ class MyStudyTodayIntegrationTest {
 		assertThat(forMany).isEqualTo(forFew);
 	}
 
+	@Test
+	@DisplayName("S26: 목록의 한 줄에 그 스터디에서 요청한 사람의 지금 스트릭이 있다. 다른 멤버의 값은 없고, 판정한 날이 없으면 0이다")
+	void currentStreakIsMineInEachStudy() {
+		long alice = rows.newUser("s26-list-alice");
+		TestStudy first = rows.standardStudy(alice);
+		TestStudy second = rows.standardStudy(alice);
+		TestStudy third = rows.standardStudy(alice);
+		TestStudy rejoined = rows.standardStudy(alice);
+		long bob = rows.newUser("s26-list-bob");
+		rows.join(first.studyId(), bob, NOV_1);
+		for (LocalDate day = NOV_1; !day.isAfter(NOV_19); day = day.plusDays(1)) {
+			rows.markJudged(first.studyId(), bob, day, "SUCCESS");
+			rows.markJudged(rejoined.studyId(), alice, day, "SUCCESS");
+		}
+		rows.markJudged(first.studyId(), alice, NOV_1, "FAIL");
+		rows.markJudged(first.studyId(), alice, NOV_19.minusDays(1), "SUCCESS");
+		rows.markJudged(first.studyId(), alice, NOV_19, "SUCCESS");
+		rows.markJudged(second.studyId(), alice, NOV_19.minusDays(1), "SUCCESS");
+		rows.markJudged(second.studyId(), alice, NOV_19, "FAIL");
+		rows.leave(rejoined.membershipId(), seoul(NOV_19.minusDays(2), 12, 0));
+		rows.join(rejoined.studyId(), alice, seoul(NOV_19.minusDays(1), 12, 0), NOV_19);
+
+		assertThat(streakOf(alice, first.studyId())).as("실패 뒤 성공 이틀").isEqualTo(2);
+		assertThat(streakOf(alice, second.studyId())).as("어제 실패").isZero();
+		assertThat(streakOf(alice, third.studyId())).as("판정한 날이 없음").isZero();
+		assertThat(streakOf(alice, rejoined.studyId())).as("다시 가입한 뒤 하루").isEqualTo(1);
+		assertThat(streakOf(bob, first.studyId())).isEqualTo(19);
+		for (JsonNode item : list(alice).get("content")) {
+			assertThat(item.propertyNames()).as("다른 멤버의 스트릭이나 순위가 없다")
+				.containsExactlyInAnyOrder("id", "name", "mode", "myRole", "timezone", "today", "closingDay",
+						"currentStreak");
+		}
+	}
+
+	private int streakOf(long userId, long studyId) {
+		return list(userId).get("content")
+			.valueStream()
+			.filter(item -> item.get("id").asLong() == studyId)
+			.findFirst()
+			.orElseThrow()
+			.get("currentStreak")
+			.asInt();
+	}
+
 	private long statementsForList(long userId, int expectedStudies) {
 		statistics.clear();
 		statistics.setStatisticsEnabled(true);
