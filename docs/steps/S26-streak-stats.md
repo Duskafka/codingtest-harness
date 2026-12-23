@@ -5,7 +5,7 @@
 | 항목 | 내용 |
 |---|---|
 | 단계 | P3 |
-| 선행 | S12, S16 |
+| 선행 | S12, S16, S18, S22 |
 | 결정 게이트 | 없음 |
 | 사람 할 일 | 없음 |
 | T번호 | T19 |
@@ -19,9 +19,9 @@
 - `docs/spec/product.md`: 2.1 사용자 표의 멤버·혼자 하는 사람 줄, 2.3 '기록' 줄, 2.4 (랭킹을 메인으로 하지 않음), 2.5 전환 깔때기의 '가입 → 7일 유지', 2.6 화면 13
 - `docs/spec/domain-rules.md`: R8, R9, R14 (탈퇴·재가입), 3.4 멤버 일 상태도
 - `docs/spec/glossary.md`: `JudgmentResult`, `MemberDayStatus`, `ExemptReason`
-- `docs/spec/data-model.md`: 4.3 `member_days`·`solve_records`·`self_reports`·`memberships` 행, '멤버 일 테이블'
-- `docs/spec/api.md`: 4.4 `GET /api/studies/{id}/stats` 줄과 오류 응답 규칙, 4.5 권한 표
-- `docs/spec/architecture.md`: 4.2 모듈 구조와 규칙 ('진실의 원천은 DB 상태')
+- `docs/spec/data-model.md`: 4.3 `member_days`·`study_day_solves`·`solve_records`·`self_reports`·`memberships` 행, '멤버 일 테이블'
+- `docs/spec/api.md`: 4.4 `GET /api/studies/{id}/stats`·`GET /api/studies`·`GET …/today` 줄과 오류 응답 규칙, 4.5 권한 표
+- `docs/spec/architecture.md`: 4.2 모듈 구조와 규칙 ('진실의 원천은 DB 상태', 화살표. progress → verification은 없어요)
 - `docs/spec/processes/5.10-daily-judgment.md`: 주의할 것
 - `docs/spec/processes/5.16-account-deletion.md`: 그림과 주의할 것의 '남기는 것' (풀이 기록·수동 인증은 지우고 멤버 일은 남겨요)
 - `docs/spec/frontend.md`
@@ -29,8 +29,8 @@
 ## 만들 것
 
 1. **스트릭:** 멤버 일의 판정 결과(`JudgmentResult`)로 지금 스트릭과 가장 긴 스트릭을 센다. 무엇을 이어진 날로 셀지(면제, 쉬는 날, 아직 판정 전인 오늘, 기수 밖 날, 기수 경계, 탈퇴 뒤 재가입)는 아래 '판단 기록이 필요한 곳'이에요.
-2. **통계 조회:** `GET /api/studies/{id}/stats` (멤버, api.md 4.4). 스트릭, 달력(기간 안의 날마다 결과), 플랫폼 분포(풀이의 `platform`)를 돌려준다.
-3. **화면 13 기록·통계:** 스트릭, 달력, 플랫폼 분포 (product 2.6). 오늘 현황(화면 6)이나 스터디 상세에서 들어간다. `frontend/openapi.json` 갱신.
+2. **통계 조회:** `GET /api/studies/{id}/stats` (멤버, api.md 4.4). 스트릭, 달력(기간 안의 날마다 결과), 플랫폼 분포(풀이의 `platform`)를 돌려준다. 어느 모듈에 두고 어느 테이블(`study_day_solves`·`solve_records`)로 셀지는 '판단 기록'이에요.
+3. **화면 13 기록·통계:** 스트릭, 달력, 플랫폼 분포 (product 2.6). 어디서 들어가는지는 '판단 기록'이에요. `frontend/openapi.json` 갱신.
 
 ## 만들지 않을 것
 
@@ -43,7 +43,7 @@
 - [ ] 고정 `Clock`에서 성공·실패·면제·쉬는 날·판정 전 날이 섞인 데이터로, 지금 스트릭과 가장 긴 스트릭이 손으로 센 값과 같다 (셈법은 사람이 정한 대로)
 - [ ] 늦게 처리된 풀이(R4)나 이의(R11)로 판정이 바뀌면 다음 조회의 스트릭과 달력에 반영된다 (4.2 '진실의 원천은 DB 상태')
 - [ ] 달력은 판정한 날의 결과와, 판정하지 않는 날(기수 밖, 가입 전, 탈퇴 뒤)을 구분해 보여 준다
-- [ ] 플랫폼 분포는 문제가 정해진 풀이만 센다 (어떤 풀이를 셀지는 '판단 기록')
+- [ ] 플랫폼 분포가 고정 데이터로 손 계산한 값과 같다 (어떤 풀이를 셀지는 '판단 기록')
 - [ ] 받을 수 없는 기간 값은 400이다
 - [ ] T19: 멤버가 아닌 스터디의 통계는 404다. 다른 멤버의 통계를 볼 수 있는지는 사람이 정한 대로다
 - [ ] 화면 13에서 스트릭·달력·플랫폼 분포를 보는 흐름을 실제로 눌러 본 기록이 PR에 있다
@@ -60,6 +60,8 @@
 - 다른 멤버의 통계를 볼 수 있는지 (권한 표는 '멤버'만 적어요. 내 것만 / 스터디 멤버 모두. PR 열린 질문)
 - 스트릭을 저장할지, 조회할 때 계산할지. 계산하면 쿼리 수와 기간
 - 달력 기간(기수, 달, 날짜 범위)과 최대 길이
-- 플랫폼 분포에 수동 인증(`self_reports`)과 확인 대기·`IGNORED` 풀이를 넣는지, 기간을 어떻게 나눌지
+- 플랫폼 분포를 무엇으로 셀지: progress의 `study_day_solves`(그 스터디에서 센 풀이, R5)면 progress 안에서 끝나요. `solve_records`(verification)를 읽으려면 progress → verification 화살표가 4.2에 없어요 (스펙 변경 제안). 수동 인증과 확인 대기·`IGNORED` 풀이를 넣는지, 기간을 어떻게 나눌지
+- 2.3 '스트릭(P1은 숫자만)': P1에서 숫자를 만들지 않았어요 (코드에 없어요). 화면 2(오늘 내 상태)나 화면 6에 지금 스트릭 숫자를 보일지, `GET /api/studies`·`GET …/today` 응답에 더할지 (PR 열린 질문)
+- 나간 멤버나 내보내진 멤버가 그 스터디의 자기 기록을 볼 수 있는지 (지금 규칙으로는 멤버가 아니면 404)
 - 응답 모양 ('꼭 봐 주세요')
-- 화면 13의 경로 (2.6 '화면 경로'에 없어요. 단계 PR에서 정하고 사람이 그 PR에서 확인, PR #100 결정 5의 선례)
+- 화면 13의 경로와 들어가는 곳 (2.6 '화면 경로'에 없어요. 단계 PR에서 정하고 사람이 그 PR에서 확인, PR #100 결정 5의 선례)
