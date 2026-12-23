@@ -60,6 +60,7 @@ class AdminNotificationRetryIntegrationTest {
 	void setUp() {
 		api = new TestApi(mvc, jdbc);
 		notifications = new NotificationRows(jdbc);
+		notifications.expireLeftovers();
 		StudyDayRows rows = new StudyDayRows(jdbc);
 		admin = AdminUsers.adminUserId(jdbc);
 		user = rows.newUser("s24-retry");

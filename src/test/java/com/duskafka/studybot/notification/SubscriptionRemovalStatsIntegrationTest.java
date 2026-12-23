@@ -38,6 +38,7 @@ class SubscriptionRemovalStatsIntegrationTest {
 	@DisplayName("S24: 410을 받아 지운 구독만 센다. 받은 구독은 세지 않는다")
 	void countsRemovedSubscriptions() {
 		NotificationRows notifications = new NotificationRows(jdbc);
+		notifications.expireLeftovers();
 		StudyDayRows rows = new StudyDayRows(jdbc);
 		long user = rows.newUser("s24-removed");
 		long studyId = rows.newStudy(StudyDayRows.SEOUL);
