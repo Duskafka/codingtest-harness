@@ -40,7 +40,8 @@ import tools.jackson.databind.JsonNode;
  * S24 만들 것 1: 주간 지표와 전환 깔때기의 계산 (metrics.md 10.1·10.2, product 2.5). 손으로 만든 데이터의 기대값을 관리자 API의 응답으로 본다.
  *
  * <p>한 주는 서울 월요일~일요일이다 (사람이 정함 2026-12-23 "한 주씩 고르기"). 공유 DB에 다른 테스트가 남긴 데이터(2025년 뒤)와 섞이지 않게 테스트마다
- * 2020년의 다른 주를 쓴다. 깔때기는 그 주 끝까지 누적이라 더 앞선 2013년을 쓴다.
+ * 2020년의 다른 주를 쓴다. 깔때기는 그 주 끝까지 누적이라 더 앞선 2013년을 쓴다. 연결을 끊은 사람의 테스트는 2014년이고,
+ * 앞서 쌓인 수에 영향받지 않게 전후의 차이로 센다.
  */
 @IntegrationTest
 class AdminMetricsIntegrationTest {
@@ -401,6 +402,25 @@ class AdminMetricsIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("S24: 레포 연결을 끊은 사람도 GitHub 연결 단계에 계속 센다")
+	void funnelKeepsUnlinkedUsers() {
+		LocalDate week = LocalDate.of(2014, 6, 2);
+		clock.setInstant(seoul(week.plusWeeks(1), 9, 0));
+		long linkedBefore = linkedCount(week);
+		GithubConnectionRows github = new GithubConnectionRows(jdbc);
+		TestUser user = github.newUser("s24-funnel-unlinked", seoul(week, 9, 0));
+		rows.join(rows.newStudy(SEOUL), user.id(), seoul(week, 10, 0), week.plusDays(1));
+		link(github, user, seoul(week, 11, 0));
+		assertThat(linkedCount(week) - linkedBefore).isEqualTo(1);
+
+		jdbc.sql("update studybot.linked_repositories set status = 'INACTIVE' where user_id = :user")
+			.param("user", user.id())
+			.update();
+
+		assertThat(linkedCount(week) - linkedBefore).isEqualTo(1);
+	}
+
+	@Test
 	@DisplayName("S24: 초대 열기를 세기 전의 주는 로그인 단계의 비율이 없다. 열기는 0번이다")
 	void funnelBeforeOpensWereRecorded() {
 		clock.setInstant(Instant.parse("2012-06-01T00:00:00Z"));
@@ -456,6 +476,17 @@ class AdminMetricsIntegrationTest {
 			.isEqualTo(numerator);
 		assertThat(metric.get("denominator").isNull() ? null : metric.get("denominator").asLong()).as(key + " 분모")
 			.isEqualTo(denominator);
+	}
+
+	private long linkedCount(LocalDate week) {
+		return metrics(week).get("funnel")
+			.get("steps")
+			.valueStream()
+			.filter(step -> step.get("step").asString().equals("REPO_LINKED"))
+			.findFirst()
+			.orElseThrow()
+			.get("count")
+			.asLong();
 	}
 
 	private void setSource(long solveId, String source) {

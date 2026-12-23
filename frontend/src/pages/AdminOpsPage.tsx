@@ -247,7 +247,8 @@ function FunnelSection({ funnel, weekEnd }: { funnel: Schemas['Funnel']; weekEnd
       </dl>
       <p className="hint">
         초대 링크는 사람이 아니라 연 횟수라 한 사람이 여러 번 열면 여러 번 세요. 그래서 로그인 비율은 어림이에요. 탈퇴한 계정은
-        모든 단계에서 빠져요. 푸시 구독이나 레포 연결을 지운 사람은 그 단계에서 빠져요.
+        모든 단계에서 빠져요. 푸시 구독이 모두 지워진 사람은 알림 허용에서 빠지고, 레포 연결은 끊어도 계속
+        세요.
       </p>
     </section>
   );

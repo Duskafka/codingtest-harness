@@ -208,6 +208,9 @@ describe('운영 지표 (/admin/ops)', () => {
     expect(await row('알림 허용')).toMatch(/6명.*가입 12명의 50%/);
     expect(await row('7일 유지')).toMatch(/0명.*가입한 지 7일이 지난 사람이 없어요/);
     expect(screen.getByText(/탈퇴한 계정은 모든 단계에서 빠져요/)).toBeTruthy();
+    expect(
+      screen.getByText(/푸시 구독이 모두 지워진 사람은 알림 허용에서 빠지고, 레포 연결은 끊어도 계속 세요/),
+    ).toBeTruthy();
   });
 
   it('S24: 운영 채널로 보내지 못한 알림이 있으면 알린다', async () => {
