@@ -92,7 +92,7 @@ env 파일을 셋으로 나눈 건 컨테이너가 자기 비밀만 보게 하�
    sudo install -o 10001 -g 10001 -m 400 <내려받은 키>.pem /etc/studybot/secrets/github-app-private-key.pem
    ```
 
-7. **env 파일:** 예시를 복사하고 값을 채워요. 각 값의 뜻은 예시 파일의 주석과 9.6 '비밀 관리'에 있어요. 앱은 VAPID 키, 디스코드 암호화 키, 화면 주소가 없거나 틀리면 뜨지 않아요.
+7. **env 파일:** 예시를 복사하고 값을 채워요. 각 값의 뜻은 예시 파일의 주석과 9.6 '비밀 관리'에 있어요. 앱은 VAPID 키, 디스코드 암호화 키, 앱용 운영 채널 웹훅 주소(`STUDYBOT_OPS_DISCORD_WEBHOOK_URL`, S24), 화면 주소가 없거나 틀리면 뜨지 않아요.
 
    ```bash
    for f in app tunnel ops; do sudo install -m 600 /opt/studybot/repo/deploy/env/$f.env.example /etc/studybot/$f.env; done
@@ -105,7 +105,7 @@ env 파일을 셋으로 나눈 건 컨테이너가 자기 비밀만 보게 하�
    echo 'age1…' | sudo tee /etc/studybot/backup-recipients.txt
    ```
 
-9. **Cloudflare Tunnel:** Zero Trust에서 Tunnel을 만들고(대시보드 관리 방식) 토큰을 `tunnel.env`에 넣어요. 공개 호스트 이름은 운영 도메인 → 서비스 `http://web:8080`이에요(cloudflared가 같은 Docker 네트워크에서 `web`을 찾아요). `/admin/*`에는 Cloudflare Access를 걸어요(api.md 4.5, 결정 012). Bot Fight Mode는 꺼요(9.10, 웹훅이 막혀요).
+9. **Cloudflare Tunnel:** Zero Trust에서 Tunnel을 만들고(대시보드 관리 방식) 토큰을 `tunnel.env`에 넣어요. 공개 호스트 이름은 운영 도메인 → 서비스 `http://web:8080`이에요(cloudflared가 같은 Docker 네트워크에서 `web`을 찾아요). `/admin/*`에는 Cloudflare Access를 걸어요(api.md 4.5, 결정 012). 운영 지표 화면 `/admin/ops`도 여기에 들어가요(S24). Bot Fight Mode는 꺼요(9.10, 웹훅이 막혀요).
 10. **R2:** 백업 버킷을 만들고 규칙 두 개를 걸어요. 둘 다 접두사 `studybot/`에 걸어요(사람이 정함, 2026-12-05 "잠금 29일 + 수명 주기 30일").
     - **수명 주기(Object lifecycle rules):** 올린 지 30일 지난 객체를 지워요(9.6). 보통 만료 뒤 24시간 안에 지워져요.
     - **버킷 잠금(Bucket lock rules):** 기간 29일(Age). 이 기간에는 어떤 키로도 객체를 지우거나 덮어쓰지 못하고, 수명 주기보다 우선해요. 잠금을 하루 짧게 둬서 두 규칙이 부딪히지 않아요.
