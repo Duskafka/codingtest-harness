@@ -1926,7 +1926,8 @@
           "name" : {
             "type" : "string",
             "maxLength" : 50,
-            "minLength" : 1
+            "minLength" : 1,
+            "pattern" : "[^\\x00]*"
           },
           "rule" : {
             "anyOf" : [ {
@@ -3256,12 +3257,13 @@
             "type" : [ "string", "null" ],
             "maxLength" : 2000,
             "minLength" : 0,
-            "pattern" : "[Hh][Tt][Tt][Pp][Ss]?://\\S+"
+            "pattern" : "[Hh][Tt][Tt][Pp][Ss]?://[^\\s\\x00]+"
           },
           "memo" : {
             "type" : [ "string", "null" ],
             "maxLength" : 500,
-            "minLength" : 0
+            "minLength" : 0,
+            "pattern" : "[^\\x00]*"
           },
           "platform" : {
             "type" : "string",
@@ -3777,7 +3779,8 @@
           "name" : {
             "type" : [ "string", "null" ],
             "maxLength" : 50,
-            "minLength" : 1
+            "minLength" : 1,
+            "pattern" : "[^\\x00]*"
           },
           "ownerUserId" : {
             "type" : [ "integer", "null" ],

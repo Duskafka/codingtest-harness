@@ -35,6 +35,19 @@ class StudySettingsIntegrationTest extends StudyTestSupport {
 	}
 
 	@Test
+	@DisplayName("S05: 새 이름에 NUL 문자가 있으면 400이고 이름은 그대로다 (PostgreSQL의 TEXT에 넣을 수 없음)")
+	void nulCharacterInNewNameIsRejected() {
+		TestUser owner = newUser("rename-nul");
+		long studyId = createStudy(owner, "GROUP");
+		String before = json(get(owner, "/api/studies/" + studyId)).get("name").asString();
+
+		MvcTestResult result = patchJson(owner, "/api/studies/" + studyId, "{\"name\": \"x\\u0000y\"}");
+
+		assertThat(result).hasStatus(HttpStatus.BAD_REQUEST).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+		assertThat(json(get(owner, "/api/studies/" + studyId)).get("name").asString()).isEqualTo(before);
+	}
+
+	@Test
 	@DisplayName("S05: 방장이 멤버에게 위임하면 역할이 서로 바뀌고 스터디의 방장도 바뀐다")
 	void ownerDelegatesToMember() {
 		TestUser owner = newUser("delegate-owner");
