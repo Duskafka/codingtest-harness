@@ -99,6 +99,9 @@ erDiagram
 | `appeals`                                     | P2   | id, study_id, type(JUDGMENT/SELF_REPORT_OBJECTION), self_report_id, member_day_id, requested_by, target_user_id, reason, evidence_url, status, owner_related, result_before, result_after, replaced, created_at, decided_by, decided_at | 대상별 OPEN 이의는 1개 (부분 UNIQUE). 아래 '이의 테이블' |
 | `penalty_ledger`                              | P2   | id, study_id, season_id, user_id, entry_type(CHARGE/REVERSAL/PAYMENT/DEPOSIT/REFUND), amount, member_day_id, appeal_id, memo, created_by, created_at, idempotency_key                                             | **idempotency_key UNIQUE**. 추가만 가능 (UPDATE·DELETE 권한도 회수, 계정 삭제가 지우는 `memo` 열만 예외). 아래 '원장 테이블' |
 | `settlements`                                 | P2   | id, study_id, period_type(WEEK/SEASON), period_start, period_end, snapshot(JSONB), created_at                                                                                                                     | **(study_id, period_type, period_start) UNIQUE** → 같은 기간의 정산은 하나. 아래 '정산 테이블' |
+| `ops_alerts`                                  | P2   | id, kind, dedupe_key, message, status(PENDING/SENDING/SENT/FAILED), attempts, next_attempt_at, locked_until, sent_at, last_error, created_at | **dedupe_key UNIQUE** → 같은 일의 알림 중복 생성 방지 (9.9. 발송은 드물게 두 번 갈 수 있음). 아래 '운영 테이블' |
+| `ops_daily_stats`                             | P2   | day, metric, bucket, count, total, max_value | (metric, day, bucket) 기본키. 앱이 잰 값의 하루 합계 (10.2). 아래 '운영 테이블' |
+| `invitation_opens`                            | P2   | invitation_id, day, opens | (invitation_id, day) 기본키. 초대 링크를 연 횟수, 사람별 기록 없음 (10.1). 아래 '운영 테이블' |
 | `discord_links`                               | P3   | user_id, discord_user_id, linked_at                                                                                                                                                                               | discord_user_id UNIQUE                                                         |
 
 **GitHub 연결 테이블 (S07)**
@@ -275,6 +278,28 @@ erDiagram
         - 이름은 넣지 않아요. 보여 줄 때 `users`에서 찾아서, 계정을 삭제하면 지난 정산에서도 익명이 돼요 (5.16, 9.8).
     - CHECK: `period_type`은 위 두 가지, `period_end >= period_start`
 
+**운영 테이블 (S24)**
+
+세 테이블 모두 개인정보가 없고 사용자 ID 열도 두지 않아요 (V20, 결정 제안서 019, PR #130 스펙 변경 제안 3, 사람이 스펙 반영을 정함 2026-12-23).
+
+- `ops_alerts`
+    - 운영 채널로 보낼 알림이에요. 알림마다의 기준과 문구는 9.9예요. 사용자 알림(`notifications`)과 섞지 않아요. 발송 성공률 같은 지표에 들어가지 않게 하려는 거예요.
+    - `status`: `PENDING`(보낼 차례, 다시 보낼 것 포함), `SENDING`(발송기가 가져감), `SENT`(보냄), `FAILED`(웹훅을 쓸 수 없거나 디스코드가 거절해 그만둠)
+    - 만든 지(`created_at`) 90일이 지난 행은 정리 작업이 지워요.
+    - CHECK
+        - `kind`는 `INBOX_DEAD`, `RECOVERY_GAVE_UP`, `JUDGMENT_FAILED`, `JUDGMENT_DELAYED`, `NOTIFICATION_FAILURES`, `IDENTIFICATION_FAILURES`예요.
+        - `status`는 위 네 가지이고, `attempts`는 0 이상이에요.
+        - `message`는 1~200자예요. 여러 알림을 디스코드 메시지 하나로 묶어도 본문 한도를 넘지 않게 해요.
+        - `locked_until`은 `SENDING`일 때만, `sent_at`은 `SENT`일 때만, 그리고 늘 있어요.
+- `ops_daily_stats`
+    - 앱이 직접 잰 값의 하루(서울 날짜) 합계예요. 앱 메모리의 지표는 배포하면 사라져서 주 단위로 볼 수 없어요.
+    - 앱이 메모리에 모았다가 1분마다, 그리고 꺼질 때 더해요. DB에 쓰지 못하면 모은 값을 두었다가 다음에 다시 더해요. 서버가 갑자기 죽으면 마지막으로 더한 뒤의 값이 빠져요. 보통은 마지막 1분쯤이고, DB에 쓰지 못하던 중이었으면 더 길어요.
+    - `metric`은 코드의 이름이고 CHECK가 없어요. `bucket`은 시간을 잰 지표에서 그 값이 들어가는 구간의 위 끝(ms)이고, 그 밖의 지표는 0이에요. p95를 이 구간으로 어림해요.
+    - CHECK: `bucket >= 0`, `count > 0`, `total >= 0`, `max_value >= 0`
+- `invitation_opens`
+    - (초대, 서울 날짜)마다 로그인하지 않은 사람이 초대 미리보기를 연 횟수예요 (사람이 정함 2026-12-23 S24 세션 "링크·날짜별, 로그인 전만"). 횟수를 남기지 못해도 미리보기는 그대로 보여 줘요.
+    - `invitation_id`는 초대예요(FK). CHECK: `opens > 0`
+
 **인덱스 (먼저 만들 것)**
 
 - `member_days (study_id, study_day)`: 오늘 현황, 판정 배치
@@ -286,6 +311,7 @@ erDiagram
 - `penalty_ledger (member_day_id) WHERE member_day_id IS NOT NULL`: 판정 정정이 그날의 CHARGE를 찾고, 백필이 이미 옮긴 날을 거름 (S20)
 - `appeals (study_id, id)`: 이의함 / `appeals (created_at) WHERE status = 'OPEN'`: 자동 기각 / `appeals (requested_by)`, `appeals (target_user_id)`, `appeals (self_report_id) WHERE self_report_id IS NOT NULL`: 계정 삭제 (S22)
 - `memberships (user_id)`: 내 스터디 목록
+- `ops_alerts (next_attempt_at) WHERE status IN ('PENDING', 'SENDING')`: 운영 알림 발송 (S24)
 
 **마이그레이션 원칙**
 

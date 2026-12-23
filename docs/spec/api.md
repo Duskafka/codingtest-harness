@@ -57,6 +57,8 @@
 | `POST /admin/solves/reanalysis`                  | 확인 대기 풀이 다시 분석 (5.4, 5.17)     | 관리자    | P1   |
 | `GET /admin/notifications?status=&type=&studyId=&userId=&page=&size=` | 알림 발송 상태 조회 (5.17) | 관리자 | P1 |
 | `POST /admin/ledger/backfill`                    | P1 기간의 실패를 원장으로 옮기기 (5.11, 5.17) | 관리자 | P2 |
+| `POST /admin/notifications/{id}/retry`           | 실패한 알림 다시 보내기 (5.17)           | 관리자    | P2   |
+| `GET /admin/metrics?week=`                       | 한 주의 운영 지표와 전환 깔때기 (5.17, 10장) | 관리자 | P2 |
 | `POST /api/studies/{id}/appeals`                 | 이의 신청                                | 멤버      | P2   |
 | `GET /api/studies/{id}/appeals?status=&page=&size=` | 이의함 목록                           | 멤버 (볼 수 있는 것만) | P2 |
 | `GET /api/studies/{id}/appeals/{aid}`            | 이의 상세                                | 멤버 (볼 수 있는 것만) | P2 |
@@ -87,7 +89,8 @@
         - `SOLO_STUDY_NO_APPEALS`: 혼자 쓰기 스터디 (R15) / `APPEAL_DAY_NOT_JUDGED`: 아직 판정하지 않았거나 판정하지 않는 날의 판정 정정 / `APPEAL_DAY_NOT_FAILED`: 실패가 아닌 날의 판정 정정 / `APPEAL_PERIOD_ENDED`: 신청 기한이 지남 / `APPEAL_ALREADY_OPEN`: 같은 대상에 열린 이의가 있음. 반대할 수동 인증이 인정 상태가 아니면 위 `SELF_REPORT_NOT_ACCEPTED` (이의 신청, R11)
         - `APPEAL_CLOSED`: 이미 끝났거나 신청한 지 7일이 지남 / `APPEAL_DAY_CHANGED`: 결정하는 사이 그날의 풀이나 판정이 바뀜(`version` 충돌), 다시 결정하면 됨 (이의 결정, 5.12)
         - `STUDY_CLOSED`: 닫혔거나 닫히는 날이 끝난 스터디 (닫기 예약·취소, 새 초대, 규칙 변경, 내보내기, 수동 인증 제출, 면제권 사용·취소). 닫힌 스터디의 초대 수락은 이 `code` 없이 410이에요 / `STUDY_CLOSING`: 닫기를 예약한 스터디, 취소하면 다시 할 수 있음 (초대 수락, 새 초대, 규칙 변경) / `REMOVED_FROM_STUDY`: 방장이 내보낸 사람 (초대 수락) / `OWNER_CANNOT_BE_REMOVED`: 방장 자신 (내보내기, R14)
-    - S11의 값과 응답 모양은 S11 PR #29에서 정했어요 (`code` 이름은 에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-26). 디스코드·공유 카드의 값은 S14 PR #37에서 정했어요 (같은 방식, 2026-11-28). 원장의 값은 S20 PR #115에서, 주간 공유 카드의 값은 S21 PR #117에서, 이의의 값은 S22 PR #119에서 정했어요 (같은 방식, 2026-12-22). 닫기와 내보내기의 값은 S23 PR #123에서 정했어요 (같은 방식, 2026-12-23).
+        - `NOTIFICATION_NOT_FAILED`: `FAILED`가 아닌 알림 / `NOTIFICATION_EXPIRED`: 보낼 수 있는 시각이 지난 알림 (관리자의 실패한 알림 다시 보내기, 5.17)
+    - S11의 값과 응답 모양은 S11 PR #29에서 정했어요 (`code` 이름은 에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-26). 디스코드·공유 카드의 값은 S14 PR #37에서 정했어요 (같은 방식, 2026-11-28). 원장의 값은 S20 PR #115에서, 주간 공유 카드의 값은 S21 PR #117에서, 이의의 값은 S22 PR #119에서 정했어요 (같은 방식, 2026-12-22). 닫기와 내보내기의 값은 S23 PR #123에서, 알림 다시 보내기의 값은 S24 PR #130에서 정했어요 (같은 방식, 2026-12-23).
 - springdoc-openapi로 명세를 자동 생성하고, 이 명세로 프론트의 API 클라이언트를 만들어요 (7장). 사람이 정함, 2026-12-01 S16 PR #44 스펙 변경 제안 2:
     - 명세는 `frontend/openapi.json`으로 커밋해요. `OpenApiIntegrationTest`가 지금 명세와 비교해서 다르면 빌드가 실패해요. API를 바꾼 PR은 이 파일도 갱신해요 (`./gradlew test --tests 'com.duskafka.studybot.OpenApiIntegrationTest' -PupdateOpenApi=true`).
     - 요청·응답 record의 구성 요소는 jspecify `@Nullable`이 없으면 required, `@Nullable`만 있으면 null을 허용하는 선택 항목으로 명세에 적혀요 (`common.openapi`). 응답에서 null이 될 수 있는 값은 `@Nullable`을 붙여야 프론트 타입이 맞아요.
@@ -222,6 +225,12 @@
     - 다시 분석: 본문 `{"parserVersionBelow": N}`, 응답 `{parserVersion, examined, identified, unchanged, skipped}`. N이 1보다 작거나 지금 파서 버전보다 크거나 없으면 400.
     - 알림 조회: `{counts: {상태: 수}, items: [...], page, size, totalElements}`. 상태별 수는 상태 거르기만 빼고 세요. 내용(payload)과 중복 방지 키는 담지 않아요. 최근 것부터, size는 1~100.
     - 원장 백필 (P2, S20): 본문 없이 부르고, 응답은 200과 `{charged, skipped, failed}`예요. 이번에 옮긴 수, 옮기지 않은 수, 옮기다 오류가 난 수예요. 세부는 5.17 'P2 (S20)'이에요 (PR #115 판단 기록 8, 사람이 스펙 반영을 정함 2026-12-22).
+    - 실패한 알림 다시 보내기 (P2, S24): 본문 없이 부르고, 응답은 200과 되돌린 알림이에요. 모양은 알림 조회의 `items[]` 한 줄과 같아요. 없는 알림 404, `FAILED`가 아니면 409 `NOTIFICATION_NOT_FAILED`, 만료 시각이 지났으면 409 `NOTIFICATION_EXPIRED`. 세부는 5.17 'P2 (S24)'예요 (PR #130 스펙 변경 제안 2, 사람이 스펙 반영을 정함 2026-12-23).
+    - 운영 지표 (P2, S24): `week`는 그 주의 월요일(yyyy-MM-dd)이에요. 없으면 끝난 마지막 주예요. 날짜 형식이 틀리거나, 월요일이 아니거나, 아직 시작하지 않은 주면 400이에요. 진행 중인 주는 지금까지의 값이에요 (주를 고르는 것은 사람이 정함 2026-12-23 S24 세션 "한 주씩 고르기", 모양은 PR #130 스펙 변경 제안 2, 사람이 스펙 반영을 정함 2026-12-23).
+        - 응답: `{weekStart, weekEnd, complete, metrics[], funnel, unsentAlerts}`. `complete`는 그 주가 끝났는지, `unsentAlerts`는 운영 채널로 보내지 못했거나 아직 보내지 않은 알림 수예요 (9.9).
+        - `metrics[]`는 `{key, value, numerator, denominator}`이고, 화면에 나오는 지표가 늘 모두 들어 있어요 (다음 기수 이어가기율은 P3라 없어요). `value`는 비율이면 0~1, 시간이면 ms, 아니면 개수예요. `numerator`는 비율에만 있어요. `denominator`는 비율의 분모이거나, 시간·쿼리 수를 잰 횟수예요. 지표의 뜻은 10.1·10.2예요.
+            - `value`가 `null`일 때 `denominator`가 0이면 대상이 없는 것, `denominator`도 `null`이면 그 주의 값을 알 수 없는 것이에요 (10.3). 방장 공유율은 P3 전까지 분모만 있어요 (10.1).
+        - `funnel`은 `{invitationOpensSince, steps[]}`이고, `steps[]`는 `{step, count, base, ratio}`예요. `base`는 견주는 수예요. 보통 앞 단계의 `count`와 같은데 둘은 달라요: 가입의 `base`는 처음 로그인한 때를 가리지 않은 전체 로그인 수이고(로그인의 `count`는 초대 열기를 처음 센 날부터만 셈), 7일 유지의 `base`는 가입한 지 7일이 지난 사람 수예요. 견줄 것이 없으면(초대 열기 단계, 초대 열기를 센 적이 없을 때의 로그인 단계) `base`와 `ratio`가 `null`이에요. `base`가 0이면 `ratio`만 `null`이에요. `invitationOpensSince`는 초대 열기를 처음 센 날(서울)이고, 그 주 끝까지 센 적이 없으면 `null`이에요 (10.1 '전환 깔때기').
 
 ## 4.5 로그인과 권한
 
