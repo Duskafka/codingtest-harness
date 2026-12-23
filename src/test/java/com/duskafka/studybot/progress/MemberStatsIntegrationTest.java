@@ -107,6 +107,24 @@ class MemberStatsIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("S26: 성공·실패·쉬는 날·면제권·기수 밖·판정 전 오늘이 모두 섞여도 지금 스트릭과 가장 긴 스트릭이 손으로 센 값과 같다")
+	void everyKindOfDayMatchesHandCount() {
+		long alice = rows.newUser("s26-mixed");
+		long studyId = rows.newStudy(SEOUL);
+		rows.addRule(studyId, NOV_1, 1, LocalTime.MIDNIGHT, 30, "");
+		rows.addSeason(studyId, 1, NOV_1, nov(10));
+		// 11-11, 11-12는 기수 밖이다.
+		rows.addSeason(studyId, 2, nov(13), NOV_28);
+		rows.join(studyId, alice, NOV_1);
+		judged(studyId, alice, NOV_1, SUCCESS, FAIL, SUCCESS, REST, SUCCESS, TICKET, SUCCESS, SUCCESS, SUCCESS, SUCCESS);
+		judged(studyId, alice, nov(13), SUCCESS, FAIL, SUCCESS, REST, SUCCESS, TICKET, SUCCESS);
+		rows.putMemberDay(studyId, alice, NOV_20, 1, null, null);
+
+		// 가장 긴 것: 11-3, 5, 7, 8, 9, 10, 13. 지금: 11-15, 17, 19
+		assertStreaks(stats(alice, studyId), 3, 7);
+	}
+
+	@Test
 	@DisplayName("S26: 판정 전인 오늘은 목표를 채웠어도, 아직 못 풀었어도 지금 스트릭을 늘리지도 끊지도 않는다")
 	void todayBeforeJudgmentIsSkipped() {
 		long solved = rows.newUser("s26-today-solved");
@@ -196,6 +214,22 @@ class MemberStatsIntegrationTest {
 		// 11-19는 배치가 아직 판정하지 않았고 11-20은 오늘이다.
 		put(expected, nov(19), PENDING, PENDING);
 		assertThat(daysOf(calendar)).containsExactlyEntriesOf(expected);
+	}
+
+	@Test
+	@DisplayName("S26: 1기를 시작하기 전에 가입하면 가입한 날부터 1기 전날까지는 기수 밖이고, 그 앞만 가입 전이다")
+	void joiningBeforeTheFirstSeasonIsOutsideSeason() {
+		long alice = rows.newUser("s26-before-season");
+		long studyId = rows.newStudy(SEOUL);
+		rows.addRule(studyId, nov(6), 1, LocalTime.MIDNIGHT, 30, "");
+		rows.addSeason(studyId, 1, nov(6), NOV_28);
+		rows.join(studyId, alice, seoul(nov(3), 10, 0), nov(6));
+		judged(studyId, alice, nov(6), SUCCESS);
+
+		Map<LocalDate, String> expected = new TreeMap<>();
+		put(expected, nov(1), "BEFORE_JUDGING", "BEFORE_JUDGING", "OUTSIDE_SEASON", "OUTSIDE_SEASON", "OUTSIDE_SEASON",
+				SUCCESS);
+		assertThat(daysOf(stats(alice, studyId).get("calendar"))).containsAllEntriesOf(expected);
 	}
 
 	@Test

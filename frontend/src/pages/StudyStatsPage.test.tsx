@@ -91,7 +91,8 @@ describe('기록·통계 (화면 13, /studies/{id}/stats, 사람이 정함 2026-
     expect(dayCell(table, '12월 7일').textContent).toBe('7기수 밖');
     expect(dayCell(table, '12월 8일').textContent).toBe('8판정 전');
     expect(dayCell(table, '12월 8일').getAttribute('aria-current')).toBe('date');
-    expect(screen.getByText(/가입한 다음 날부터 판정해요/)).toBeTruthy();
+    // 1기 시작 전에 가입한 날은 '기수 밖'이라, 가입한 날이 어떤 이름으로 보이는지는 적지 않는다 (R9, R14)
+    expect(screen.getByText('가입한 다음 날부터, 기수 안의 날만 판정해요.')).toBeTruthy();
   });
 
   it('S26: 이전 달과 다음 달을 넘겨 본다. 스터디를 만든 달보다 앞과 이번 달보다 뒤로는 가지 않는다', async () => {
@@ -151,6 +152,35 @@ describe('기록·통계 (화면 13, /studies/{id}/stats, 사람이 정함 2026-
     fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
 
     expect(await screen.findByRole('table', { name: '2026년 12월' })).toBeTruthy();
+  });
+
+  it('S26: 고른 달을 다시 받지 못하면 받아 둔 달력을 남기고 옛 내용이라고 알린다', async () => {
+    let failing = false;
+    installFakeApi(
+      statsApi(({ month }) =>
+        month !== null && failing
+          ? problem(500, '서버 오류')
+          : memberStats({
+              calendar: {
+                month: month ?? '2027-01',
+                firstMonth: '2026-12',
+                today: '2027-01-02',
+                days: calendarDays(month ?? '2027-01', [{ result: 'SUCCESS' }]),
+              },
+            }),
+      ),
+    );
+    const { queryClient } = renderRoute(PATH);
+    fireEvent.click(await screen.findByRole('button', { name: '이전 달' }));
+    await screen.findByRole('table', { name: '2026년 12월' });
+
+    failing = true;
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['studies', 1] });
+    });
+
+    expect(await screen.findByText(/2026년 12월 기록을 새로 불러오지 못했어요/)).toBeTruthy();
+    expect(screen.getByRole('table', { name: '2026년 12월' })).toBeTruthy();
   });
 
   it('S26: ?user={번호}면 그 멤버의 기록을 보여 주고, 내 기록으로 갈 수 있다. 순위는 없다', async () => {

@@ -169,6 +169,16 @@ function MonthCalendar({ study, userId, current }: { study: Study; userId: numbe
           </button>
         </div>
       </div>
+      {/* 이번 달은 위의 기록과 같은 조회라 그쪽 안내로 충분하다 */}
+      {month !== null && picked.isRefetchError ? (
+        <StaleNotice
+          text={`${formatMonth(shown)} 기록을 새로 불러오지 못했어요. 아래는 마지막으로 받은 내용이라 지금과 다를 수 있어요.`}
+          onRetry={() => {
+            void picked.refetch();
+          }}
+          retrying={picked.isFetching}
+        />
+      ) : null}
       {picked.isLoadingError ? (
         <StaleNotice
           text={`${formatMonth(shown)} 기록을 불러오지 못했어요.`}
@@ -210,7 +220,7 @@ function CalendarTable({ days, today }: { days: CalendarDay[]; today: string }) 
         </tbody>
       </table>
       {days.some((day) => day.notJudgedReason === 'BEFORE_JUDGING') ? (
-        <p className="hint">가입한 다음 날부터 판정해요. 가입한 날도 &lsquo;가입 전&rsquo;으로 보여요.</p>
+        <p className="hint">가입한 다음 날부터, 기수 안의 날만 판정해요.</p>
       ) : null}
     </>
   );

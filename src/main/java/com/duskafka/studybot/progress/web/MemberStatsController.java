@@ -84,7 +84,7 @@ class MemberStatsController {
 	 *
 	 * @param studyDay 스터디 일
 	 * @param result 판정 결과. 있으면 판정한 날이다
-	 * @param notJudgedReason 판정하지 않는 까닭: {@code BEFORE_JUDGING}(가입 전과 가입한 날), {@code AFTER_LEAVING}(나간 뒤),
+	 * @param notJudgedReason 판정하지 않는 까닭: {@code BEFORE_JUDGING}(가입 전, 기수 안에서 가입한 날), {@code AFTER_LEAVING}(나간 뒤),
 	 * {@code OUTSIDE_SEASON}(기수 밖). {@code result}가 있으면 {@code null}
 	 */
 	record CalendarDayResponse(LocalDate studyDay, @Nullable JudgmentResult result,
