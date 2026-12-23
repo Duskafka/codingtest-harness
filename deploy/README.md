@@ -225,6 +225,8 @@ sudo docker run --rm -it -v /opt/studybot/repo/deploy/db:/db:ro \
 
 GHCR에서 되돌릴 커밋의 sha 태그 이미지에 prod 태그를 다시 붙여요 (9.2). **app과 web을 같은 커밋으로 둘 다** 옮겨요. 배포 타이머는 두 이미지의 커밋 라벨이 같을 때만 배포해요.
 
+**먼저 돌거나 대기 중인 master CI가 없는지 GitHub Actions에서 봐요.** 있으면 모두 끝나기를 기다리거나 취소한 뒤에 롤백해요. master 실행은 차례로 돌아서, 앞의 것을 취소하면 대기하던 것이 시작돼요. 롤백한 뒤에 CI가 끝나면 prod를 다시 새 버전으로 옮겨요.
+
 ```bash
 # 레포 쓰기 권한이 있는 PC에서 (docker login ghcr.io 뒤)
 SHA=<되돌릴 커밋 전체 sha>
@@ -233,6 +235,8 @@ docker buildx imagetools create --tag ghcr.io/duskafka/studybot-web:prod ghcr.io
 ```
 
 1분 안에 서버가 바꿔요. 그 짝이 전에 실패해 `images.failed.env`에 적혀 있으면 다시 시도하지 않으니 그 파일을 지워요. master에 다음 커밋이 병합되면 CI가 prod를 다시 옮겨요.
+
+롤백과 별개로, **옛 master 실행은 GitHub에서 다시 돌리지 않아요** (전체든 `publish`만이든). prod가 그 옛 커밋으로 되돌아가요. `publish`가 실패해 다시 돌릴 때는 master의 최신 커밋 실행만 골라요.
 
 ### S23 이전 버전으로 롤백할 때
 
