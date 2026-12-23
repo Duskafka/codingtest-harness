@@ -9,6 +9,7 @@ const MODE_LABELS: Record<Schemas['MyStudyResponse']['mode'], string> = { GROUP:
 /**
  * 내 스터디 목록의 카드 하나. 오늘 내 상태는 목록 응답의 `today`로 그린다 (api.md 4.4, 사람이 정함 2026-12-01 PR #44 스펙 변경
  * 제안 1). 스터디마다 오늘 현황을 따로 부르지 않는다. 닫힌 스터디는 목록에 남고, 오늘 내 상태 대신 닫힌 날을 보여 준다 (S23).
+ * 내 지금 스트릭은 카드마다 숫자로만 보인다 (S26, product.md 2.3 '숫자만'). 자세한 기록은 화면 13이다.
  */
 export function StudyCard({ study }: { study: Schemas['MyStudyResponse'] }) {
   const day = describeMyDay(study.today, study.timezone);
@@ -30,6 +31,7 @@ export function StudyCard({ study }: { study: Schemas['MyStudyResponse'] }) {
       ) : (
         <TodayLine day={day} />
       )}
+      <p className="study-streak">{`연속 ${String(study.currentStreak)}일`}</p>
     </Link>
   );
 }

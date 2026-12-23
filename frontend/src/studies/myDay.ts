@@ -51,13 +51,18 @@ const RESULT_LABELS: Record<NonNullable<DayState['result']>, DayLabel> = {
   EXEMPT_TICKET: { label: '면제권 사용', tone: 'neutral', counted: false },
 };
 
+/** 판정 결과의 이름. 기록(화면 13)의 달력도 쓴다. */
+export function resultLabel(result: NonNullable<DayState['result']>): DayLabel {
+  return RESULT_LABELS[result];
+}
+
 /**
  * 멤버 일의 상태 이름. 판정 결과가 있으면 상태보다 먼저 보여 준다 (S10 응답 설명: result가 있으면 status보다 먼저).
  * 내 스터디(화면 2)의 오늘 내 상태와 오늘 현황(화면 6)의 멤버 줄이 함께 쓴다.
  */
 export function dayStatusLabel(day: DayState): DayLabel {
   if (day.result != null) {
-    return RESULT_LABELS[day.result];
+    return resultLabel(day.result);
   }
   switch (day.status) {
     case 'DONE':

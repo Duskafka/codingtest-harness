@@ -34,6 +34,7 @@ export function study(id: number, name: string, overrides: Partial<Schemas['MySt
     myRole: 'MEMBER',
     timezone: 'Asia/Seoul',
     today: myToday(),
+    currentStreak: 0,
     ...overrides,
   } satisfies Schemas['MyStudyResponse'];
 }
@@ -458,4 +459,32 @@ export function objection(id: number, overrides: Partial<Schemas['AppealResponse
 
 export function appealPage(content: Schemas['AppealResponse'][], page = 0, totalPages = 1): Schemas['PagedModelAppealResponse'] {
   return { content, page: { size: 20, number: page, totalElements: content.length, totalPages } };
+}
+
+/** 그 달 1일부터 하루씩. 준 만큼만 만든다. 아무것도 주지 않은 날은 판정 전이다. */
+export function calendarDays(month: string, days: Partial<Omit<Schemas['CalendarDayResponse'], 'studyDay'>>[]) {
+  return days.map(
+    (day, index) =>
+      ({
+        studyDay: `${month}-${String(index + 1).padStart(2, '0')}`,
+        result: null,
+        notJudgedReason: null,
+        ...day,
+      }) satisfies Schemas['CalendarDayResponse'],
+  );
+}
+
+/** 한 멤버의 기록 (S26). 기본은 내 것이고, 오늘은 2026-12-02다. */
+export function memberStats(overrides: Partial<Schemas['MemberStatsResponse']> = {}) {
+  return {
+    studyId: 1,
+    userId: me.id,
+    login: me.githubLogin,
+    avatarUrl: null,
+    currentStreak: 0,
+    longestStreak: 0,
+    platforms: [],
+    calendar: { month: '2026-12', firstMonth: '2026-12', today: '2026-12-02', days: calendarDays('2026-12', [{}, {}]) },
+    ...overrides,
+  } satisfies Schemas['MemberStatsResponse'];
 }

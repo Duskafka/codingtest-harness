@@ -14,6 +14,7 @@ import { SettlementPage } from './pages/SettlementPage';
 import { StudyDayPage } from './pages/StudyDayPage';
 import { StudyDetailPage } from './pages/StudyDetailPage';
 import { StudySettingsPage } from './pages/StudySettingsPage';
+import { StudyStatsPage } from './pages/StudyStatsPage';
 
 /**
  * 화면 경로. 알림(웹 푸시)과 카드·디스코드 게시의 링크가 가리키는 경로(product.md 2.6 '화면 경로', S16 만들 것 6)와
@@ -39,6 +40,8 @@ export const routes: RouteObject[] = [
       // 오늘 현황 (화면 6)과 그날 상세. 면제권(화면 8)은 오늘 현황 안에 둔다 (사람이 정함 2026-12-12)
       { path: 'studies/:studyId/today', element: <StudyDayPage kind="today" /> },
       { path: 'studies/:studyId/days/:date', element: <StudyDayPage kind="day" /> },
+      // 기록·통계 (화면 13). 다른 멤버는 ?user={번호}. 경로는 사람이 정함 2026-12-23
+      { path: 'studies/:studyId/stats', element: <StudyStatsPage /> },
       // 정산 (화면 11). 경로는 사람이 정함 2026-12-21
       { path: 'studies/:studyId/settlement', element: <SettlementPage /> },
       // 이의함 (화면 12, 이의 알림의 경로). 경로는 사람이 정함 2026-12-22

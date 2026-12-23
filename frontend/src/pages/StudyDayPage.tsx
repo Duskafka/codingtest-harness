@@ -10,6 +10,7 @@ import { ExternalLink } from '../components/ExternalLink';
 import { ErrorNotice, Loading, StaleNotice } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
 import { problemTitle } from '../solves/solveText';
+import { statsPath } from '../stats/queries';
 import { ClosingNotice } from '../studies/closing';
 import { dayStatusLabel, progressText, recentSolvesCut } from '../studies/myDay';
 import { ShareButtons } from '../share/ShareButtons';
@@ -123,6 +124,7 @@ function StudyDayView({
       </div>
       <p className="study-links">
         <Link to={`/studies/${String(study.id)}`}>스터디 정보</Link>
+        <Link to={statsPath(study.id)}>기록</Link>
         <Link to={`/studies/${String(study.id)}/settlement`}>정산</Link>
         {study.mode === 'GROUP' ? <Link to={appealsPath(study.id)}>이의함</Link> : null}
         {study.myRole === 'OWNER' ? <Link to={`/studies/${String(study.id)}/settings`}>스터디 설정</Link> : null}
@@ -147,7 +149,7 @@ function StudyDayView({
         <h2 id="members-heading">멤버</h2>
         <ul className="member-list" aria-label="멤버별 현황">
           {day.members.map((member) => (
-            <MemberRow key={member.userId} member={member} day={day} isMe={member.userId === meId} />
+            <MemberRow key={member.userId} studyId={study.id} member={member} day={day} isMe={member.userId === meId} />
           ))}
         </ul>
       </section>
@@ -157,7 +159,7 @@ function StudyDayView({
   );
 }
 
-function MemberRow({ member, day, isMe }: { member: Member; day: Day; isMe: boolean }) {
+function MemberRow({ studyId, member, day, isMe }: { studyId: number; member: Member; day: Day; isMe: boolean }) {
   const { label, tone, counted } = dayStatusLabel(member);
   const fine = fineText(day.penaltyType, member);
   return (
@@ -169,7 +171,14 @@ function MemberRow({ member, day, isMe }: { member: Member; day: Day; isMe: bool
       )}
       <div className="member-main">
         <div className="member-head">
-          <span className="member-login">{member.login}</span>
+          {/* 나간 멤버의 기록은 볼 수 없다 (S26) */}
+          {member.active ? (
+            <Link className="member-login" to={isMe ? statsPath(studyId) : statsPath(studyId, member.userId)}>
+              {member.login}
+            </Link>
+          ) : (
+            <span className="member-login">{member.login}</span>
+          )}
           {isMe ? <span className="badge">나</span> : null}
           {member.role === 'OWNER' ? <span className="badge badge-quiet">방장</span> : null}
         </div>
