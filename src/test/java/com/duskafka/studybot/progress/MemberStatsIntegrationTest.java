@@ -199,6 +199,20 @@ class MemberStatsIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("S26: 판정 결과가 있는 날은 지금 기수·멤버십으로 보면 판정하지 않을 날이어도 결과를 보인다")
+	void resultWinsOverReason() {
+		long alice = rows.newUser("s26-result-first");
+		long studyId = rows.newStudy(SEOUL);
+		rows.addRule(studyId, NOV_1, 1, LocalTime.MIDNIGHT, 30, "");
+		rows.addSeason(studyId, 1, NOV_1, nov(10));
+		rows.join(studyId, alice, NOV_1);
+		judged(studyId, alice, nov(11), SUCCESS);
+
+		assertThat(daysOf(stats(alice, studyId).get("calendar"))).containsEntry(nov(11), SUCCESS)
+			.containsEntry(nov(12), "OUTSIDE_SEASON");
+	}
+
+	@Test
 	@DisplayName("S26: 지난 달을 고르면 그 달 1일부터 말일까지 준다. 스트릭은 고른 달과 상관없다")
 	void pastMonthIsWhole() {
 		long alice = rows.newUser("s26-past-month");
