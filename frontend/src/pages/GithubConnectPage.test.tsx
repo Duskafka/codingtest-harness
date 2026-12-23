@@ -55,6 +55,16 @@ function linkingApi(repositories = [algo, boj], linked: typeof linkedBoj | null 
   };
 }
 
+/** 내 풀이를 서버처럼 `source`로 거르고 `size`개까지만 준다 (S25). `source`가 없으면 모두, `size`가 없으면 20개다. */
+function solvesBySource(solves: ReturnType<typeof mySolve>[]) {
+  return (request: Request) => {
+    const query = new URL(request.url).searchParams;
+    const sources = query.getAll('source');
+    const matching = solves.filter((solve) => sources.length === 0 || sources.includes(solve.source));
+    return json(solvePage(matching.slice(0, Number(query.get('size') ?? 20))));
+  };
+}
+
 describe('GitHub 연결 (화면 5)', () => {
   it('S16: 설치 전이면 단계 안내(백준허브 → 풀이 레포 → App 설치)와 조직 레포 안내를 보여 준다 (2.6 화면 5, 5.2)', async () => {
     installFakeApi({ 'GET /api/me': me, 'GET /api/me/github/repositories': repositoriesResponse() });
@@ -257,7 +267,7 @@ describe('GitHub 연결 (화면 5)', () => {
   it('S16: 연결했으면 레포와 기본 브랜치, 최근 GitHub 커밋 기록(확인됨·확인 대기)을 보여 준다 (2.5 테스트 커밋 확인)', async () => {
     const fake = installFakeApi({
       ...linkingApi([boj], linkedBoj),
-      'GET /api/me/solves': solvePage([
+      'GET /api/me/solves': solvesBySource([
         mySolve(3, {
           platform: null,
           problemNo: null,
@@ -285,7 +295,30 @@ describe('GitHub 연결 (화면 5)', () => {
     expect(items[1]?.textContent).toContain('확인됨');
     expect(screen.queryByText(/A-B/)).toBeNull();
     const solves = fake.requests.find((request) => new URL(request.url).pathname === SOLVES);
-    expect(new URL(solves?.url ?? '').searchParams.get('size')).toBe('20');
+    expect(new URL(solves?.url ?? '').searchParams.get('size')).toBe('5');
+  });
+
+  it('S25: 수동 인증이 많이 쌓여도 GitHub 커밋을 보여 준다. 서버에 GITHUB·RECOVERY만 달라고 하고, 누락 복구로 받은 커밋도 보인다', async () => {
+    const fake = installFakeApi({
+      ...linkingApi([boj], linkedBoj),
+      'GET /api/me/solves': solvesBySource([
+        ...Array.from({ length: 25 }, (_, index) =>
+          mySolve(100 + index, { source: 'SELF_REPORT', problemNo: String(2000 + index), title: '수동 인증' }),
+        ),
+        mySolve(2, { source: 'RECOVERY', problemNo: '1001', title: 'A-B' }),
+        mySolve(1),
+      ]),
+    });
+
+    renderRoute('/github');
+
+    const list = await screen.findByRole('list', { name: '최근 받은 커밋' });
+    expect(within(list).getAllByRole('listitem').map((item) => item.querySelector('.commit-title')?.textContent)).toEqual([
+      '백준 1001 A-B',
+      '백준 1000 A+B',
+    ]);
+    const solves = fake.requests.find((request) => new URL(request.url).pathname === SOLVES);
+    expect(new URL(solves?.url ?? '').searchParams.getAll('source')).toEqual(['GITHUB', 'RECOVERY']);
   });
 
   it('S16: 최근 GitHub 커밋 기록은 5개까지만 보여 준다', async () => {
