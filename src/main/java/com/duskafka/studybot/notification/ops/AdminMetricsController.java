@@ -4,7 +4,7 @@ import com.duskafka.studybot.auth.LoginUser;
 import com.duskafka.studybot.common.error.BadRequestException;
 import com.duskafka.studybot.common.ops.OpsMetric;
 import com.duskafka.studybot.common.ops.OpsMetricSource;
-import com.duskafka.studybot.common.ops.OpsWeek;
+import com.duskafka.studybot.common.time.OpsWeek;
 import com.duskafka.studybot.notification.ops.ConversionFunnel.Funnel;
 import java.time.Clock;
 import java.time.DayOfWeek;

@@ -7,7 +7,7 @@ import com.duskafka.studybot.common.ops.FunnelSource;
 import com.duskafka.studybot.common.ops.OpsMetric;
 import com.duskafka.studybot.common.ops.OpsMetricKey;
 import com.duskafka.studybot.common.ops.OpsMetricSource;
-import com.duskafka.studybot.common.ops.OpsWeek;
+import com.duskafka.studybot.common.time.OpsWeek;
 import com.duskafka.studybot.notification.retention.NotificationRetention;
 import com.duskafka.studybot.progress.MemberDayResults;
 import com.duskafka.studybot.progress.MemberDayResults.Day;

@@ -3,7 +3,7 @@ package com.duskafka.studybot.judgment.ops;
 import com.duskafka.studybot.common.ops.OpsAlert;
 import com.duskafka.studybot.common.ops.OpsAlertKind;
 import com.duskafka.studybot.common.ops.OpsAlerts;
-import com.duskafka.studybot.common.ops.OpsWeek;
+import com.duskafka.studybot.common.time.OpsWeek;
 import java.time.Clock;
 import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;

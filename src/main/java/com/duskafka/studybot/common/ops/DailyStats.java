@@ -1,5 +1,6 @@
 package com.duskafka.studybot.common.ops;
 
+import com.duskafka.studybot.common.time.OpsWeek;
 import jakarta.annotation.PreDestroy;
 import java.time.Clock;
 import java.time.Duration;

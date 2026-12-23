@@ -6,7 +6,7 @@ import com.duskafka.studybot.common.ops.DailyStats.Totals;
 import com.duskafka.studybot.common.ops.OpsMetric;
 import com.duskafka.studybot.common.ops.OpsMetricKey;
 import com.duskafka.studybot.common.ops.OpsMetricSource;
-import com.duskafka.studybot.common.ops.OpsWeek;
+import com.duskafka.studybot.common.time.OpsWeek;
 import com.duskafka.studybot.study.StudyProfiles;
 import java.util.List;
 import lombok.RequiredArgsConstructor;

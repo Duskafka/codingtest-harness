@@ -93,7 +93,10 @@ class WebhookOpsAlertIntegrationTest extends WebhookTestSupport {
 
 		assertThat(inboxProcessor.process(id)).isEqualTo(InboxOutcome.DEAD);
 
-		assertThat(alerts.of(OpsAlertKind.INBOX_DEAD)).extracting(OpsAlertRow::dedupeKey).containsExactly("INBOX_DEAD:" + id);
+		assertThat(alerts.of(OpsAlertKind.INBOX_DEAD)).singleElement().satisfies(alert -> {
+			assertThat(alert.dedupeKey()).isEqualTo("INBOX_DEAD:" + id);
+			assertThat(alert.message()).contains("다시 처리할 수 없어요").doesNotContain("다시 처리하세요");
+		});
 	}
 
 	@Test

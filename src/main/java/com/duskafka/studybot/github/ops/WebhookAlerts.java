@@ -3,7 +3,7 @@ package com.duskafka.studybot.github.ops;
 import com.duskafka.studybot.common.ops.OpsAlert;
 import com.duskafka.studybot.common.ops.OpsAlertKind;
 import com.duskafka.studybot.common.ops.OpsAlerts;
-import com.duskafka.studybot.common.ops.OpsWeek;
+import com.duskafka.studybot.common.time.OpsWeek;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import lombok.RequiredArgsConstructor;
@@ -21,10 +21,19 @@ public class WebhookAlerts {
 
 	private final OpsAlerts alerts;
 
-	/** 수신함 행이 더 자동으로 다시 시도하지 않는 것이 됐다. */
+	/** 수신함 행이 더 자동으로 다시 시도하지 않는 것이 됐다. 관리자가 다시 처리할 수 있다. */
 	public void dead(long inboxId, String deliveryId, String eventType) {
+		dead(inboxId, deliveryId, eventType, "원인을 고친 뒤 다시 처리하세요");
+	}
+
+	/** 원본이 이미 지워져(R16) {@code DEAD}가 됐다. 관리자 재처리도 409 {@code INBOX_PAYLOAD_PURGED}라서 다시 처리하라고 하지 않는다. */
+	public void deadWithoutPayload(long inboxId, String deliveryId, String eventType) {
+		dead(inboxId, deliveryId, eventType, "원본을 지운 뒤라 다시 처리할 수 없어요");
+	}
+
+	private void dead(long inboxId, String deliveryId, String eventType, String whatToDo) {
 		this.alerts.raise(OpsAlert.of(OpsAlertKind.INBOX_DEAD, String.valueOf(inboxId), "웹훅 처리 실패(DEAD): 수신함 " + inboxId
-				+ ", GUID " + deliveryId + ", 이벤트 " + eventType + ". 원인을 고친 뒤 다시 처리하세요 (런북 webhook-replay)"));
+				+ ", GUID " + deliveryId + ", 이벤트 " + eventType + ". " + whatToDo + " (런북 webhook-replay)"));
 	}
 
 	/** 누락 복구가 이 전달의 재전송을 더 요청하지 않는다. */

@@ -2,6 +2,7 @@ package com.duskafka.studybot.judgment;
 
 import static com.duskafka.studybot.progress.StudyDayRows.seoul;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.duskafka.studybot.IntegrationTest;
 import com.duskafka.studybot.MutableClock;
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
@@ -136,6 +138,24 @@ class JudgmentOpsAlertIntegrationTest {
 		assertThat(judgments.result(study.studyId(), other, NOV_20)).isEqualTo("FAIL");
 	}
 
+	@Test
+	@DisplayName("S24: 스터디 목록을 읽지 못해 배치 전체가 실패해도 알린다. 이어져도 하루 한 번이다")
+	void runFailureRaisesOnceADay() {
+		clock.setInstant(seoul(NOV_21, 0, 40));
+		jdbc.sql("alter table studybot.studies rename to studies_away").update();
+		try {
+			assertThatThrownBy(batch::run).isInstanceOf(DataAccessException.class);
+			clock.setInstant(seoul(NOV_21, 0, 45));
+			assertThatThrownBy(batch::run).isInstanceOf(DataAccessException.class);
+		}
+		finally {
+			jdbc.sql("alter table studybot.studies_away rename to studies").update();
+		}
+
+		assertThat(alerts.of(OpsAlertKind.JUDGMENT_FAILED)).singleElement()
+			.satisfies(alert -> assertThat(alert.message()).contains("배치 전체"));
+	}
+
 	// --- 지연 ---
 
 	@Test
@@ -196,7 +216,51 @@ class JudgmentOpsAlertIntegrationTest {
 		assertThat(stats.totals(DailyStat.CAUGHT_UP_DAYS, NOV_22, NOV_22).count() - caughtUpBefore).isEqualTo(2);
 	}
 
+	@Test
+	@DisplayName("S24: 배치 시간은 판정한 날이 있던 실행만 잰다")
+	void measuresOnlyRunsThatJudged() {
+		TestStudy study = rows.standardStudy(rows.newUser("s24-batch-time"));
+		judgments.setLastJudgedDay(study.studyId(), NOV_19);
+		clock.setInstant(seoul(NOV_21, 0, 40));
+		stats.flush();
+		long before = stats.totals(DailyStat.JUDGMENT_RUN, NOV_21, NOV_21).count();
+
+		withOnlyActive(study, () -> {
+			assertThat(batch.run().judgedDays()).isEqualTo(1);
+			JudgmentSummary idle = batch.run();
+			assertThat(idle.judgedDays()).isZero();
+			assertThat(idle.errors()).isZero();
+		});
+		stats.flush();
+
+		assertThat(stats.totals(DailyStat.JUDGMENT_RUN, NOV_21, NOV_21).count() - before).isEqualTo(1);
+	}
+
 	// --- 도우미 ---
+
+	/** 공유 DB에 다른 테스트가 남긴 스터디를 잠시 닫아, 배치가 이 스터디만 판정하게 한다. 예약으로 닫힌 스터디는 배치가 보지만 판정할 날이 없다. */
+	private void withOnlyActive(TestStudy study, Runnable action) {
+		List<Long> others = jdbc.sql("select id from studybot.studies where status = 'ACTIVE' and id <> :id")
+			.param("id", study.studyId())
+			.query(Long.class)
+			.list();
+		setStatus(others, "CLOSED");
+		try {
+			action.run();
+		}
+		finally {
+			setStatus(others, "ACTIVE");
+		}
+	}
+
+	private void setStatus(List<Long> studyIds, String status) {
+		if (!studyIds.isEmpty()) {
+			jdbc.sql("update studybot.studies set status = :status where id in (:ids)")
+				.param("status", status)
+				.param("ids", studyIds)
+				.update();
+		}
+	}
 
 	/** 공유 DB에 다른 테스트가 남긴 스터디의 지연도 함께 알리니 이 스터디 것만 본다. */
 	private List<OpsAlertRow> of(OpsAlertKind kind, TestStudy study) {

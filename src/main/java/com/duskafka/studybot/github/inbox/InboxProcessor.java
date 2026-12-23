@@ -250,7 +250,7 @@ public class InboxProcessor {
 		if (payloadJson.isEmpty()) {
 			// 처리를 기다리던 중 14일이 지나 원본을 지웠다(R16). 다시 시도해도 처리할 수 없다 (S18 PR 판단 기록).
 			inbox.markDead(PAYLOAD_PURGED_ERROR);
-			this.opsAlerts.dead(claim.inboxId(), claim.deliveryId(), claim.eventType());
+			this.opsAlerts.deadWithoutPayload(claim.inboxId(), claim.deliveryId(), claim.eventType());
 			return new Processed.Dead(claim);
 		}
 		Handled handled = handle(inbox, payloadJson.get(), supplement);

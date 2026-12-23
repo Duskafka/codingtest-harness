@@ -1,4 +1,4 @@
-package com.duskafka.studybot.common.ops;
+package com.duskafka.studybot.common.time;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

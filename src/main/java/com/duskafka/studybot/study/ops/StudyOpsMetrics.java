@@ -5,7 +5,7 @@ import com.duskafka.studybot.common.ops.FunnelSource;
 import com.duskafka.studybot.common.ops.OpsMetric;
 import com.duskafka.studybot.common.ops.OpsMetricKey;
 import com.duskafka.studybot.common.ops.OpsMetricSource;
-import com.duskafka.studybot.common.ops.OpsWeek;
+import com.duskafka.studybot.common.time.OpsWeek;
 import com.duskafka.studybot.common.time.RuleVersionCalendar;
 import com.duskafka.studybot.study.SeasonStatus;
 import com.duskafka.studybot.study.persistence.Membership;

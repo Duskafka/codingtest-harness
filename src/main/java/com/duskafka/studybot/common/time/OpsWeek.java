@@ -1,4 +1,4 @@
-package com.duskafka.studybot.common.ops;
+package com.duskafka.studybot.common.time;
 
 import java.time.DayOfWeek;
 import java.time.Instant;

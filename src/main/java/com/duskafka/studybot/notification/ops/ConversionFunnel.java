@@ -2,7 +2,7 @@ package com.duskafka.studybot.notification.ops;
 
 import com.duskafka.studybot.common.ops.FunnelFact;
 import com.duskafka.studybot.common.ops.FunnelSource;
-import com.duskafka.studybot.common.ops.OpsWeek;
+import com.duskafka.studybot.common.time.OpsWeek;
 import com.duskafka.studybot.study.InvitationOpens;
 import java.time.Clock;
 import java.time.Duration;
