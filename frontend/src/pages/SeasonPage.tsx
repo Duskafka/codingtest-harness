@@ -289,7 +289,7 @@ function SummaryView({ study, summary }: { study: Study; summary: SeasonSummary 
           <dd>{`${summary.totalSolves.toLocaleString('ko-KR')}개`}</dd>
         </div>
         <div>
-          <dt>스터디에서 가장 긴 스트릭</dt>
+          <dt>스터디 가장 긴 스트릭</dt>
           <dd>{`${String(summary.longestStreak)}일`}</dd>
         </div>
         <div>

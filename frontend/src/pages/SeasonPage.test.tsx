@@ -173,7 +173,7 @@ describe('기수 요약 (화면 14, R13, 5.13, S27)', () => {
     expect(summary.getByText('12월 7일 ~ 1월 3일')).toBeTruthy();
     expect(summary.getByText('완주율').nextSibling?.textContent).toBe('67%3명 중 2명');
     expect(summary.getByText('총 풀이').nextSibling?.textContent).toBe('98개');
-    expect(summary.getByText('스터디에서 가장 긴 스트릭').nextSibling?.textContent).toBe('21일');
+    expect(summary.getByText('스터디 가장 긴 스트릭').nextSibling?.textContent).toBe('21일');
     expect(summary.getByText('내 가장 긴 스트릭').nextSibling?.textContent).toBe('18일');
     const rows = within(summary.getByRole('list', { name: '1기 정산' })).getAllByRole('listitem');
     expect(rows.map((row) => row.textContent)).toEqual([
