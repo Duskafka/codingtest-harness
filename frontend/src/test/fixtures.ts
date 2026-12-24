@@ -542,6 +542,10 @@ export function graceStudy(
   return { id, name, timezone: 'Asia/Seoul', studyDay: '2026-12-11', graceEndsAt: '2026-12-11T15:30:00Z', ...overrides };
 }
 
-export function gracePage(content: Schemas['GraceStudyResponse'][]): Schemas['PagedModelGraceStudyResponse'] {
-  return { content, page: { size: 50, number: 0, totalElements: content.length, totalPages: content.length === 0 ? 0 : 1 } };
+export function gracePage(
+  content: Schemas['GraceStudyResponse'][],
+  page = 0,
+  totalPages = content.length === 0 ? 0 : 1,
+): Schemas['PagedModelGraceStudyResponse'] {
+  return { content, page: { size: 50, number: page, totalElements: content.length, totalPages } };
 }

@@ -34,7 +34,7 @@ type Filter = 'ALL' | 'PENDING_IDENTIFICATION';
 
 /** 내 풀이 한 페이지의 크기 (서버 기본 20, 최대 50). */
 export const SOLVE_PAGE_SIZE = 20;
-/** 수동 인증 스터디 목록을 받는 한 쪽의 크기. 목록 API 한 쪽의 최대(50)다. */
+/** 수동 인증에서 고를 스터디 목록을 받는 한 쪽의 크기. 목록 API 한 쪽의 최대(50)다. */
 const STUDY_CHOICES_PAGE = 50;
 /** 수동 인증에서 고를 스터디 목록의 조회 키. 내 스터디 목록(화면 2)과 함께 다시 불러온다. */
 const studyChoicesQueryKey = [...myStudiesQueryKey, 'choices'] as const;
@@ -42,16 +42,25 @@ const studyChoicesQueryKey = [...myStudiesQueryKey, 'choices'] as const;
 const graceStudiesQueryKey = [...myStudiesQueryKey, 'grace'] as const;
 
 /**
- * 수동 인증에서 고를 스터디를 모두 받는다. 가입 수에 상한이 없어 첫 쪽(50개)의 totalPages만큼 나머지 쪽도 받는다
- * (CodeRabbit 리뷰: 51번째 스터디와 그 ?study=). 가입이 50개 이하면 요청은 한 번이다.
+ * 목록 API의 모든 쪽을 받는다. 스터디 수에 상한이 없어 첫 쪽(50개)의 totalPages만큼 나머지 쪽도 받는다 (CodeRabbit 리뷰: 51번째 스터디와 그
+ * ?study=). 50개 이하면 요청은 한 번이다.
  */
-async function loadStudyChoices(): Promise<MyStudy[]> {
-  const fetchPage = async (page: number) =>
-    unwrap(await api.GET('/api/studies', { params: { query: { page, size: STUDY_CHOICES_PAGE } } }));
+async function loadAllPages<T>(fetchPage: (page: number) => Promise<{ content: T[]; page: { totalPages: number } }>): Promise<T[]> {
   const first = await fetchPage(0);
-  const totalPages = first.page.totalPages;
-  const rest = await Promise.all(Array.from({ length: Math.max(0, totalPages - 1) }, (_, index) => fetchPage(index + 1)));
+  const rest = await Promise.all(Array.from({ length: Math.max(0, first.page.totalPages - 1) }, (_, index) => fetchPage(index + 1)));
   return [first, ...rest].flatMap((page) => page.content);
+}
+
+/** 수동 인증에서 고를 스터디: 가입한 스터디. */
+function loadStudyChoices(): Promise<MyStudy[]> {
+  return loadAllPages(async (page) => unwrap(await api.GET('/api/studies', { params: { query: { page, size: STUDY_CHOICES_PAGE } } })));
+}
+
+/** 수동 인증에서 고를 스터디: 이어가기에서 그만해 나갔지만 마지막 날의 유예가 남은 스터디 (S27, R14). */
+function loadGraceStudies(): Promise<GraceStudy[]> {
+  return loadAllPages(async (page) =>
+    unwrap(await api.GET('/api/me/grace-studies', { params: { query: { page, size: STUDY_CHOICES_PAGE } } })),
+  );
 }
 
 const DAY_CHANGED_NOTICE = '날짜가 바뀌었어요. 날짜를 확인하고 다시 내 주세요.';
@@ -139,58 +148,26 @@ function useRefreshAfterSolve() {
 function SelfReportSection({ preselected, withdrawals }: { preselected: number | null; withdrawals: Withdrawals }) {
   const studies = useQuery({ queryKey: studyChoicesQueryKey, queryFn: loadStudyChoices });
   // 그만해 막 나간 스터디는 평소에 비어 있다. 받지 못해도 가입한 스터디에는 낼 수 있게, 다시 시도하지 않고 없는 것으로 둔다
-  const grace = useQuery({
-    queryKey: graceStudiesQueryKey,
-    // 두 시간 안에 그만해 나간 스터디뿐이라 첫 쪽(50개)만 받는다
-    queryFn: async () =>
-      unwrap(await api.GET('/api/me/grace-studies', { params: { query: { page: 0, size: STUDY_CHOICES_PAGE } } })).content,
-    retry: false,
-  });
+  const grace = useQuery({ queryKey: graceStudiesQueryKey, queryFn: loadGraceStudies, retry: false });
   return (
     <section className="stack self-report" aria-labelledby="self-report-heading">
       <h2 id="self-report-heading">수동 인증</h2>
       <p className="muted">
         GitHub로 올리지 않은 풀이를 직접 알려요. 판정 전까지 낸 직후 안내나 아래 풀이 기록에서 철회할 수 있어요.
       </p>
-      {studies.isPending || grace.isPending ? (
+      {studies.isPending ? (
         <Loading />
       ) : studies.isError ? (
         <ErrorNotice error={studies.error} fallback="스터디 목록을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요." />
       ) : (
-        <SelfReportChoices
-          studies={studies.data}
-          left={grace.data ?? []}
+        <SelfReportForm
+          joined={studies.data}
+          left={grace.isPending ? null : (grace.data ?? [])}
           preselected={preselected}
           withdrawals={withdrawals}
         />
       )}
     </section>
-  );
-}
-
-/**
- * 닫힌 스터디는 고르지 못하게 뺀다. 닫히는 날의 유예 안에는 그날로 낼 수 있어 다음 날까지는 남긴다 (S23, R7).
- *
- * @param left 이어가기에서 그만해 나갔지만 마지막 날의 유예가 남은 스터디. 가입한 스터디가 없어도 낼 수 있다 (S27, R14)
- */
-function SelfReportChoices({
-  studies,
-  left,
-  ...rest
-}: {
-  studies: MyStudy[];
-  left: GraceStudy[];
-  preselected: number | null;
-  withdrawals: Withdrawals;
-}) {
-  const choices = studies.filter((study) => study.closingDay == null || study.today.studyDay <= addDays(study.closingDay, 1));
-  if (choices.length > 0 || left.length > 0) {
-    return <SelfReportForm studies={choices} left={left} {...rest} />;
-  }
-  return studies.length === 0 ? (
-    <p>가입한 스터디가 없어요. 스터디에 가입하면 수동 인증을 낼 수 있어요.</p>
-  ) : (
-    <p>수동 인증을 낼 수 있는 스터디가 없어요. 닫힌 스터디에는 낼 수 없어요.</p>
   );
 }
 
@@ -208,27 +185,44 @@ interface Submission {
   shown: MyStudy['today'] | null;
 }
 
+/**
+ * 수동 인증 폼과 그 결과. 고를 스터디가 없어지면 폼 대신 안내를 두고, 방금 낸 결과는 그대로 보여 준다 (CodeRabbit 리뷰: 하나뿐이던 스터디가 거절돼 목록에서
+ * 빠지며 까닭도 사라짐).
+ *
+ * @param joined 가입한 스터디. 닫힌 스터디는 고르지 못하게 뺀다. 닫히는 날의 유예 안에는 그날로 낼 수 있어 다음 날까지는 남긴다 (S23, R7)
+ * @param left 이어가기에서 그만해 나갔지만 마지막 날의 유예가 남은 스터디. 가입한 스터디가 없어도 낼 수 있다 (S27, R14). 아직 받는 중이면 null이고,
+ * 그동안에도 가입한 스터디에는 낼 수 있다
+ */
 function SelfReportForm({
-  studies,
+  joined,
   left,
   preselected,
   withdrawals,
 }: {
-  studies: MyStudy[];
-  left: GraceStudy[];
+  joined: MyStudy[];
+  left: GraceStudy[] | null;
   preselected: number | null;
   withdrawals: Withdrawals;
 }) {
+  const studies = joined.filter((study) => study.closingDay == null || study.today.studyDay <= addDays(study.closingDay, 1));
+  // 두 목록을 받는 사이 다시 가입했으면 둘 다에 있을 수 있다. 그러면 가입한 스터디로 본다
+  const leftStudies = (left ?? []).filter(({ id }) => !joined.some((study) => study.id === id));
   const choices = [
     ...studies.map(({ id, name }) => ({ id, label: name })),
-    ...left.map(({ id, name, studyDay: lastDay }) => ({ id, label: `${name} (${formatStudyDay(lastDay)}까지)` })),
+    ...leftStudies.map(({ id, name, studyDay: lastDay }) => ({ id, label: `${name} (${formatStudyDay(lastDay)}까지)` })),
   ];
+  const canPick = (id: string) => choices.some((choice) => String(choice.id) === id);
   const onlyStudyId = choices.length === 1 && choices[0] ? String(choices[0].id) : '';
-  const [picked, setPicked] = useState(() =>
-    preselected !== null && choices.some((choice) => choice.id === preselected) ? String(preselected) : onlyStudyId,
-  );
+  const linkedId = preselected === null ? '' : String(preselected);
+  // 주소의 스터디가 아직 목록에 없으면 나간 스터디일 수 있다. 다 받을 때까지 다른 스터디를 대신 골라 두지 않는다
+  const suggested = canPick(linkedId) ? linkedId : left === null && linkedId !== '' ? '' : onlyStudyId;
+  // 직접 고르거나 목록을 다 받기 전에는 null이다. 다 받으면 그때 골라 둔 것으로 정하고, 그 뒤로는 목록이 바뀌어도 그대로 둔다
+  const [picked, setPicked] = useState<string | null>(null);
+  if (picked === null && left !== null) {
+    setPicked(suggested);
+  }
   // 고른 스터디가 목록에 없으면(닫혀서 빠짐 등) 하나뿐인 스터디로 두고, 여럿이면 다시 고르게 한다
-  const studyId = choices.some((choice) => String(choice.id) === picked) ? picked : onlyStudyId;
+  const studyId = picked === null ? suggested : canPick(picked) ? picked : onlyStudyId;
   // 고른 어제(유예 중인 전날)의 날짜. 목록을 다시 받아 오늘이 바뀌면 새 어제와 달라져 저절로 오늘로 돌아간다
   const [yesterdayPick, setYesterdayPick] = useState<string | null>(null);
   const [platform, setPlatform] = useState<Platform>('BOJ');
@@ -244,7 +238,7 @@ function SelfReportForm({
   const today = selected?.today.studyDay;
   const memberYesterday = useYesterdayOpen(selected);
   // 이어가기에서 그만해 나간 스터디. 현황을 볼 수 없어(404) 그날의 내 상태는 확인하지 못하고, 낼 수 있는지는 서버가 가린다 (S27)
-  const leftStudy = left.find((study) => String(study.id) === studyId);
+  const leftStudy = leftStudies.find((study) => String(study.id) === studyId);
   const yesterday = leftStudy === undefined ? memberYesterday : { open: true as const, studyDay: leftStudy.studyDay };
   // 닫힌 스터디에는 오늘로 낼 수 없다. 닫히는 날이었던 어제의 유예가 남았으면 어제로만 낸다 (S23). 그만해 나간 스터디도 같다 (S27)
   const over = leftStudy !== undefined || (selected !== undefined && closingPhase(selected, today) === 'CLOSED');
@@ -346,37 +340,74 @@ function SelfReportForm({
     });
   };
 
+  const failure = !submit.isError ? null : submit.error instanceof StudyDayChanged ? (
+    <p className="notice notice-error" role="alert">
+      {DAY_CHANGED_NOTICE}
+    </p>
+  ) : submit.variables.shown === null && leftErrorText(submit.error, submit.variables.name) !== null ? (
+    <p className="notice notice-error" role="alert">
+      {leftErrorText(submit.error, submit.variables.name)}
+    </p>
+  ) : (
+    <SolveErrorNotice
+      error={submit.error}
+      fallback="수동 인증을 내지 못했어요. 다시 눌러 주세요."
+      appeal={
+        studies.find((study) => study.id === submit.variables.id)?.mode === 'GROUP'
+          ? { to: appealsPath(submit.variables.id, { day: submit.variables.body.studyDay }), label: '이의함에서 신청하기' }
+          : null
+      }
+    />
+  );
+
+  const result =
+    submitted === null ? null : (
+      <div className="notice notice-good stack" role="status">
+        {withdrawals.has(submitted.report.id) ? (
+          <p>수동 인증을 철회했어요.</p>
+        ) : (
+          <>
+            <p>
+              {`수동 인증을 냈어요: ${formatStudyDay(submitted.report.studyDay)} · ${submitted.studyName} · ${problemTitle(submitted.report.platform, submitted.report.problemNo, null)}`}
+            </p>
+            <div className="actions">
+              <button
+                type="button"
+                className="button button-quiet"
+                onClick={() => {
+                  withdraw.mutate(submitted.report);
+                }}
+                disabled={withdraw.isPending}
+              >
+                철회
+              </button>
+            </div>
+          </>
+        )}
+        {/* 안내에서 실패한 뒤 목록에서 철회했으면 실패 안내는 더 맞지 않는다 */}
+        {withdraw.isError && !withdrawals.has(submitted.report.id) ? (
+          <ErrorNotice error={withdraw.error} fallback="철회하지 못했어요. 다시 눌러 주세요." />
+        ) : null}
+      </div>
+    );
+  if (choices.length === 0) {
+    return (
+      <>
+        {result}
+        {failure}
+        {left === null ? (
+          <Loading />
+        ) : joined.length === 0 ? (
+          <p>가입한 스터디가 없어요. 스터디에 가입하면 수동 인증을 낼 수 있어요.</p>
+        ) : (
+          <p>수동 인증을 낼 수 있는 스터디가 없어요. 닫힌 스터디에는 낼 수 없어요.</p>
+        )}
+      </>
+    );
+  }
   return (
     <>
-      {submitted !== null ? (
-        <div className="notice notice-good stack" role="status">
-          {withdrawals.has(submitted.report.id) ? (
-            <p>수동 인증을 철회했어요.</p>
-          ) : (
-            <>
-              <p>
-                {`수동 인증을 냈어요: ${formatStudyDay(submitted.report.studyDay)} · ${submitted.studyName} · ${problemTitle(submitted.report.platform, submitted.report.problemNo, null)}`}
-              </p>
-              <div className="actions">
-                <button
-                  type="button"
-                  className="button button-quiet"
-                  onClick={() => {
-                    withdraw.mutate(submitted.report);
-                  }}
-                  disabled={withdraw.isPending}
-                >
-                  철회
-                </button>
-              </div>
-            </>
-          )}
-          {/* 안내에서 실패한 뒤 목록에서 철회했으면 실패 안내는 더 맞지 않는다 */}
-          {withdraw.isError && !withdrawals.has(submitted.report.id) ? (
-            <ErrorNotice error={withdraw.error} fallback="철회하지 못했어요. 다시 눌러 주세요." />
-          ) : null}
-        </div>
-      ) : null}
+      {result}
       <form className="form" onSubmit={onSubmit} noValidate>
         <div className="field">
           <label htmlFor="self-report-study">스터디</label>
@@ -388,12 +419,13 @@ function SelfReportForm({
               setYesterdayPick(null);
             }}
           >
-            {choices.length > 1 && studyId === '' ? <option value="">스터디를 고르세요</option> : null}
+            {studyId === '' ? <option value="">스터디를 고르세요</option> : null}
             {choices.map((choice) => (
               <option key={choice.id} value={String(choice.id)}>
                 {choice.label}
               </option>
             ))}
+            {left === null ? <option disabled>나간 스터디를 확인하는 중…</option> : null}
           </select>
         </div>
         {studyId !== '' ? (
@@ -496,27 +528,7 @@ function SelfReportForm({
             {invalid}
           </p>
         ) : null}
-        {submit.isError ? (
-          submit.error instanceof StudyDayChanged ? (
-            <p className="notice notice-error" role="alert">
-              {DAY_CHANGED_NOTICE}
-            </p>
-          ) : submit.variables.shown === null && leftErrorText(submit.error, submit.variables.name) !== null ? (
-            <p className="notice notice-error" role="alert">
-              {leftErrorText(submit.error, submit.variables.name)}
-            </p>
-          ) : (
-            <SolveErrorNotice
-              error={submit.error}
-              fallback="수동 인증을 내지 못했어요. 다시 눌러 주세요."
-              appeal={
-                studies.find((study) => study.id === submit.variables.id)?.mode === 'GROUP'
-                  ? { to: appealsPath(submit.variables.id, { day: submit.variables.body.studyDay }), label: '이의함에서 신청하기' }
-                  : null
-              }
-            />
-          )
-        ) : null}
+        {failure}
         <div className="actions">
           <button type="submit" className="button button-primary" disabled={submit.isPending}>
             수동 인증 내기

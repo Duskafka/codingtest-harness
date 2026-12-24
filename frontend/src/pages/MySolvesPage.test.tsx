@@ -751,6 +751,181 @@ describe('이어가기에서 그만해 나간 스터디의 마지막 날 (R14, �
     });
   });
 
+  it('S27: 하나뿐이던 나간 스터디가 404로 빠져 낼 스터디가 없어져도 까닭은 남는다 (CodeRabbit 리뷰)', async () => {
+    clock.mockReturnValue(IN_GRACE);
+    let studies = [graceStudy(9, '저녁 스터디')];
+    installFakeApi({
+      ...solvesApi([], []),
+      [GRACE]: () => json(gracePage(studies)),
+      'POST /api/studies/9/self-reports': () => {
+        studies = [];
+        return problem(404, '스터디를 찾을 수 없어요.');
+      },
+    });
+    renderRoute('/solves');
+    const report = await form();
+    fireEvent.change(await report.findByLabelText('문제 번호'), { target: { value: '1000' } });
+    fireEvent.click(report.getByRole('button', { name: '수동 인증 내기' }));
+
+    expect(await report.findByText(/가입한 스터디가 없어요/)).toBeTruthy();
+    expect(report.queryByRole('button', { name: '수동 인증 내기' })).toBeNull();
+    expect(report.getByRole('alert').textContent).toBe('저녁 스터디에는 더 낼 수 없어요. 유예가 끝났거나 스터디가 닫혔어요.');
+  });
+
+  it('S27: 낸 뒤 유예가 끝나 낼 스터디가 없어져도 낸 안내와 철회는 남는다', async () => {
+    clock.mockReturnValue(IN_GRACE);
+    let studies = [graceStudy(9, '저녁 스터디')];
+    installFakeApi({
+      ...solvesApi([], []),
+      [GRACE]: () => json(gracePage(studies)),
+      'POST /api/studies/9/self-reports': () => {
+        studies = [];
+        return json(selfReport(33, { studyId: 9, studyDay: '2026-12-11' }), 201);
+      },
+    });
+    renderRoute('/solves');
+    const report = await form();
+    fireEvent.change(await report.findByLabelText('문제 번호'), { target: { value: '1000' } });
+    fireEvent.click(report.getByRole('button', { name: '수동 인증 내기' }));
+
+    expect(await report.findByText(/가입한 스터디가 없어요/)).toBeTruthy();
+    expect(report.getByRole('status').textContent).toContain('수동 인증을 냈어요: 12월 11일 · 저녁 스터디 · 백준 1000');
+    expect(report.getByRole('button', { name: '철회' })).toBeTruthy();
+  });
+
+  it('S27: 유예가 남은 스터디도 50개를 넘으면 다음 쪽까지 받아 고를 수 있다 (목록 size 최대 50, CodeRabbit 리뷰)', async () => {
+    clock.mockReturnValue(IN_GRACE);
+    const first = Array.from({ length: 50 }, (_, index) => graceStudy(100 + index, `스터디 ${String(index + 1)}`));
+    const fake = installFakeApi({
+      ...solvesApi([], []),
+      [GRACE]: (request: Request) =>
+        json(new URL(request.url).searchParams.get('page') === '0' ? gracePage(first, 0, 2) : gracePage([graceStudy(200, '끝 스터디')], 1, 2)),
+    });
+    renderRoute('/solves?study=200');
+    const report = await form();
+
+    const select = await report.findByLabelText<HTMLSelectElement>('스터디');
+    expect(select.value).toBe('200');
+    expect(select.options).toHaveLength(51);
+    expect(
+      fake.requests
+        .map((request) => new URL(request.url))
+        .filter((url) => url.pathname === '/api/me/grace-studies')
+        .map((url) => url.search),
+    ).toEqual(['?page=0&size=50', '?page=1&size=50']);
+  });
+
+  it('S27: 두 목록을 받는 사이 다시 가입해 둘 다에 있으면 가입한 스터디로 본다 (CodeRabbit 리뷰)', async () => {
+    clock.mockReturnValue(IN_GRACE);
+    const fake = installFakeApi({
+      ...solvesApi([], [evening]),
+      [GRACE]: gracePage([graceStudy(2, '저녁 스터디')]),
+      'POST /api/studies/2/self-reports': () => json(selfReport(33, { studyId: 2 }), 201),
+    });
+    renderRoute('/solves');
+    const report = await form();
+
+    expect((await report.findByLabelText<HTMLInputElement>('오늘 (12월 12일)')).checked).toBe(true);
+    expect(report.getAllByRole('option', { name: /저녁 스터디/ }).map((option) => option.textContent)).toEqual(['저녁 스터디']);
+    fireEvent.change(report.getByLabelText('문제 번호'), { target: { value: '1000' } });
+    fireEvent.click(report.getByRole('button', { name: '수동 인증 내기' }));
+
+    await report.findByText(/수동 인증을 냈어요/);
+    expect(await bodyOf(fake, 'POST')).toEqual({ studyDay: '2026-12-12', platform: 'BOJ', problemNo: '1000' });
+  });
+
+  describe('나간 스터디를 아직 받는 중 (CodeRabbit 리뷰)', () => {
+    const CHECKING = '나간 스터디를 확인하는 중…';
+
+    /** 유예 목록의 응답을 테스트가 정한 때에 준다. */
+    function slowGrace(studies: Schemas['MyStudyResponse'][]) {
+      let respond: (response: Response) => void = () => undefined;
+      const fake = installFakeApi({
+        ...solvesApi([], studies),
+        [GRACE]: () =>
+          new Promise<Response>((resolve) => {
+            respond = resolve;
+          }),
+        'POST /api/studies/1/self-reports': () => json(selfReport(33), 201),
+      });
+      const arrive = (left: Schemas['GraceStudyResponse'][]) =>
+        act(async () => {
+          respond(json(gracePage(left)));
+          await Promise.resolve();
+        });
+      return { fake, arrive };
+    }
+
+    beforeEach(() => {
+      clock.mockReturnValue(IN_GRACE);
+    });
+
+    it('S27: 가입한 스터디에는 기다리지 않고 낼 수 있고, 목록에서 아직 확인하는 중이라고 알린다', async () => {
+      const { fake } = slowGrace([morning]);
+      renderRoute('/solves');
+      const report = await form();
+      fireEvent.change(await report.findByLabelText('문제 번호'), { target: { value: '1000' } });
+      expect(report.getByRole<HTMLOptionElement>('option', { name: CHECKING }).disabled).toBe(true);
+      fireEvent.click(report.getByRole('button', { name: '수동 인증 내기' }));
+
+      expect(await report.findByText('수동 인증을 냈어요: 12월 12일 · 알고리즘 아침반 · 백준 1000')).toBeTruthy();
+      expect(fake.requests.some((request) => new URL(request.url).pathname === '/api/studies/1/self-reports')).toBe(true);
+    });
+
+    it('S27: 나간 스터디가 오면 저절로 골라 둔 스터디 대신 다시 고르게 한다. 직접 고른 스터디와 쓰던 값은 그대로다', async () => {
+      const { arrive } = slowGrace([morning]);
+      const view = renderRoute('/solves');
+      const report = await form();
+      const select = await report.findByLabelText<HTMLSelectElement>('스터디');
+      expect(select.value).toBe('1');
+      fireEvent.change(report.getByLabelText('문제 번호'), { target: { value: '1000' } });
+
+      await arrive([graceStudy(9, '저녁 스터디')]);
+
+      expect(await report.findByRole('option', { name: '저녁 스터디 (12월 11일까지)' })).toBeTruthy();
+      expect(report.queryByRole('option', { name: CHECKING })).toBeNull();
+      expect(select.value).toBe('');
+      expect(report.getByLabelText<HTMLInputElement>('문제 번호').value).toBe('1000');
+      view.unmount();
+
+      const again = slowGrace([morning, evening]);
+      renderRoute('/solves');
+      const second = await form();
+      const picked = await second.findByLabelText<HTMLSelectElement>('스터디');
+      fireEvent.change(picked, { target: { value: '1' } });
+      await again.arrive([graceStudy(9, '주말 스터디')]);
+
+      await second.findByRole('option', { name: '주말 스터디 (12월 11일까지)' });
+      expect(picked.value).toBe('1');
+    });
+
+    it('S27: 주소의 스터디가 가입한 스터디에 없으면 다른 스터디를 대신 골라 두지 않고, 나간 스터디로 오면 고른다', async () => {
+      const { arrive } = slowGrace([morning]);
+      renderRoute('/solves?study=9');
+      const report = await form();
+      const select = await report.findByLabelText<HTMLSelectElement>('스터디');
+      expect(select.value).toBe('');
+      expect(select.selectedOptions[0]?.textContent).toBe('스터디를 고르세요');
+
+      await arrive([graceStudy(9, '저녁 스터디')]);
+
+      expect(await report.findByLabelText('어제 (12월 11일, 유예 중)')).toBeTruthy();
+      expect(select.value).toBe('9');
+    });
+
+    it('S27: 가입한 스터디가 없으면 다 받을 때까지 없다고 하지 않는다', async () => {
+      const { arrive } = slowGrace([]);
+      renderRoute('/solves');
+      const report = await form();
+      await screen.findByText('아직 받은 풀이가 없어요.');
+      expect(report.queryByText(/가입한 스터디가 없어요/)).toBeNull();
+
+      await arrive([]);
+
+      expect(await report.findByText(/가입한 스터디가 없어요/)).toBeTruthy();
+    });
+  });
+
   it('S27: 나간 스터디에는 이의를 낼 수 없어, 판정이 끝났다고 거절돼도 이의를 안내하지 않는다 (api.md 이의)', async () => {
     clock.mockReturnValue(IN_GRACE);
     installFakeApi({

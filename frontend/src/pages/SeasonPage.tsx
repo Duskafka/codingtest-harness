@@ -229,18 +229,31 @@ function Summary({ study, seq: raw }: { study: Study; seq: string | null }) {
       <Link to={seasonPath(study.id)}>가장 최근 기수 보기</Link>
     </p>
   );
+  // 요약이 없다고 받아 둔 것도 그새 달라졌을 수 있어, 다시 받지 못했으면 똑같이 알린다 (CodeRabbit 리뷰)
+  const stale = summary.isRefetchError ? (
+    <StaleNotice
+      text="기수 요약을 새로 불러오지 못했어요. 아래는 마지막으로 받은 내용이라 지금과 다를 수 있어요."
+      onRetry={() => {
+        void summary.refetch();
+      }}
+      retrying={summary.isFetching}
+    />
+  ) : null;
   if (!known || summary.data === null) {
     return (
-      <div className="empty">
-        {raw === null ? (
-          <p>아직 요약할 기수가 없어요. 기수가 끝나고 이의 기간 72시간이 지나 정산이 확정되면 여기서 볼 수 있어요.</p>
-        ) : (
-          <>
-            <p>그 기수의 요약이 없어요. 정산이 확정된 기수만 볼 수 있어요.</p>
-            {latest}
-          </>
-        )}
-      </div>
+      <>
+        {stale}
+        <div className="empty">
+          {raw === null ? (
+            <p>아직 요약할 기수가 없어요. 기수가 끝나고 이의 기간 72시간이 지나 정산이 확정되면 여기서 볼 수 있어요.</p>
+          ) : (
+            <>
+              <p>그 기수의 요약이 없어요. 정산이 확정된 기수만 볼 수 있어요.</p>
+              {latest}
+            </>
+          )}
+        </div>
+      </>
     );
   }
   if (summary.isLoadingError) {
@@ -256,15 +269,7 @@ function Summary({ study, seq: raw }: { study: Study; seq: string | null }) {
   }
   return (
     <>
-      {summary.isRefetchError ? (
-        <StaleNotice
-          text="기수 요약을 새로 불러오지 못했어요. 아래는 마지막으로 받은 내용이라 지금과 다를 수 있어요."
-          onRetry={() => {
-            void summary.refetch();
-          }}
-          retrying={summary.isFetching}
-        />
-      ) : null}
+      {stale}
       <SummaryView study={study} summary={summary.data} />
     </>
   );

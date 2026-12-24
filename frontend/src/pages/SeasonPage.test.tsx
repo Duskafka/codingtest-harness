@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from '../api/client';
 import { installFakeApi, json, problem } from '../test/fakeApi';
@@ -219,6 +219,26 @@ describe('기수 요약 (화면 14, R13, 5.13, S27)', () => {
     renderRoute(PATH);
 
     expect(await screen.findByText(/아직 요약할 기수가 없어요/)).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('S27: 확정된 기수가 없다고 받아 둔 뒤 다시 받지 못하면, 지금은 다를 수 있다고 알리고 다시 받을 길을 준다 (CodeRabbit 리뷰)', async () => {
+    let respond = notSettled;
+    installFakeApi(seasonApi(member, () => respond()));
+    const { queryClient } = renderRoute(PATH);
+    await screen.findByText(/아직 요약할 기수가 없어요/);
+
+    respond = () => problem(500, '서버 오류');
+    await act(() => queryClient.invalidateQueries({ queryKey: ['studies'] }));
+
+    const alert = within(await screen.findByRole('alert'));
+    expect(alert.getByText(/기수 요약을 새로 불러오지 못했어요/)).toBeTruthy();
+    expect(screen.getByText(/아직 요약할 기수가 없어요/)).toBeTruthy();
+
+    respond = () => json(seasonSummary());
+    fireEvent.click(alert.getByRole('button', { name: '다시 불러오기' }));
+
+    expect(await screen.findByRole('region', { name: '1기 요약' })).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
