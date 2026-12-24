@@ -1,11 +1,13 @@
 package com.duskafka.studybot.common.time;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * 규칙 버전이 여럿인 스터디의 스터디 일 계산 (R2, OD-08, S05). 시간 계산은 {@code common}의 이 패키지에서만 한다
@@ -19,7 +21,8 @@ import java.util.Objects;
  * <li>버전이 하나면 {@link StudyCalendar}와 같다. 하루 기준 시각은 {@link StudyCalendar#boundaryOf}로 센다(서머타임 처리 포함).</li>
  * <li>유예 구간과 판정 시각은 유예 구간이 시작되는 날의 규칙(바뀐 뒤)의 유예를 쓴다 (사람이 정함, 2026-11-24 "바꾼 뒤의 유예").
  * 날 D의 판정 시각은 {@code startOf(D+1) + D+1의 유예 + 10분}이다.</li>
- * <li>마감 전 알림 시각은 그날 규칙으로 센 마감에서 그날 규칙의 알림 오프셋을 뺀다 ({@link #reminderAt}, S13).</li>
+ * <li>마감 전 알림 시각은 그날 규칙으로 센 마감에서 그날 규칙의 알림 오프셋을 뺀다 ({@link #reminderAt}, S13). 두 번째 알림은 같은 마감에서 멤버가 정한 만큼
+ * 뺀다 ({@link #secondReminderAt}, S28).</li>
  * </ul>
  */
 public final class RuleVersionCalendar {
@@ -138,6 +141,17 @@ public final class RuleVersionCalendar {
 	 */
 	public Instant reminderAt(LocalDate studyDay) {
 		return startOf(studyDay.plusDays(1)).minus(ruleFor(studyDay).reminderOffset());
+	}
+
+	/**
+	 * 두 번째 알림 시각: 첫 알림과 같은 마감에서 멤버가 정한 만큼 뺀 시각 (S28 만들 것 1). 그날 첫 알림({@link #reminderAt})보다 늦지 않으면(같은 시각 포함)
+	 * 두 번째가 아니라서 빈 값이다. 첫 알림의 오프셋은 방장이 날마다 다르게 정할 수 있어(R2) 날마다 견준다.
+	 *
+	 * @param beforeDeadline 마감 얼마 전에 알릴지
+	 */
+	public Optional<Instant> secondReminderAt(LocalDate studyDay, Duration beforeDeadline) {
+		Instant second = startOf(studyDay.plusDays(1)).minus(beforeDeadline);
+		return second.isAfter(reminderAt(studyDay)) ? Optional.of(second) : Optional.empty();
 	}
 
 	/** 시각이 속한 스터디 일의 다음 스터디 일. 가입하면 이날부터 판정하고(R14), 규칙 변경은 이날부터 적용한다(R2). */

@@ -238,6 +238,33 @@ class RuleVersionCalendarTest {
 	}
 
 	@Test
+	@DisplayName("S28: 두 번째 알림 시각은 그날 규칙으로 센 마감에서 그 사람이 정한 만큼 뺀 시각이다")
+	void secondReminderIsCountedFromTheDeadline() {
+		RuleVersionCalendar calendar = RuleVersionCalendar.of(List.of(version("2026-11-21", ruleWithOffset("00:00", 120)),
+				version("2026-12-19", ruleWithOffset("02:00", 90))));
+
+		assertThat(calendar.secondReminderAt(day("2026-12-18"), Duration.ofMinutes(60)))
+			.contains(at("2026-12-18T23:00:00+09:00"));
+		// 새 첫날(26시간)은 12/20 02:00에 끝난다. 그 60분 전.
+		assertThat(calendar.secondReminderAt(SEASON_2, Duration.ofMinutes(60))).contains(at("2026-12-20T01:00:00+09:00"));
+	}
+
+	@Test
+	@DisplayName("S28: 그날 첫 알림보다 늦지 않은(같은 시각 포함) 두 번째 알림은 없다. 방장이 바꾼 오프셋은 그 버전의 날부터 견준다 (R2)")
+	void secondReminderMustBeLaterThanTheFirst() {
+		RuleVersionCalendar calendar = RuleVersionCalendar.of(List.of(version("2026-11-01", ruleWithOffset("00:00", 120)),
+				version("2026-11-21", ruleWithOffset("00:00", 60))));
+
+		assertThat(calendar.secondReminderAt(day("2026-11-20"), Duration.ofMinutes(119)))
+			.contains(at("2026-11-20T22:01:00+09:00"));
+		assertThat(calendar.secondReminderAt(day("2026-11-20"), Duration.ofMinutes(120))).isEmpty();
+		assertThat(calendar.secondReminderAt(day("2026-11-20"), Duration.ofMinutes(180))).isEmpty();
+		assertThat(calendar.secondReminderAt(day("2026-11-21"), Duration.ofMinutes(119))).isEmpty();
+		assertThat(calendar.secondReminderAt(day("2026-11-21"), Duration.ofMinutes(59)))
+			.contains(at("2026-11-21T23:01:00+09:00"));
+	}
+
+	@Test
 	@DisplayName("S05: 버전이 없거나, 적용 시작일이 겹치거나, 시간대가 다르면 만들 수 없다")
 	void rejectsInvalidVersions() {
 		assertThatIllegalArgumentException().isThrownBy(() -> RuleVersionCalendar.of(List.of()));
