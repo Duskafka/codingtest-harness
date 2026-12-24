@@ -45,6 +45,9 @@
 | 알림 | `Notification` | 종류와 `dedupeKey`는 5.8 표. 상태: `PENDING`, `SENDING`, `SENT`, `FAILED`, `SKIPPED`, `EXPIRED` |
 | 알림 채널 | `NotificationChannel` | `WEB_PUSH` (S13), `DISCORD` (S14, 스터디 디스코드 채널. 받는 사람 없음) |
 | 푸시 구독 | `PushSubscription` | `endpoint` UNIQUE |
+| 개인 알림 설정 | `NotificationSettings` | 사람마다 한 벌. 아래 둘을 담아요. 행이 없으면 둘 다 꺼짐이에요 (P3, S28, 결정 021. 이름은 PR #142 스펙 변경 제안 9, 사람이 스펙 반영을 정함 2026-12-24) |
+| 두 번째 알림 | `secondReminderMinutes` | 마감 몇 분 전에 한 번 더 알릴지. 꺼져 있으면 비어 있어요. 알림 종류는 `REMINDER` 그대로이고 키 끝에 `:second`가 붙어요 (5.8, P3) |
+| 방해 금지 시간 | `quietHours` (`QuietHours`) | 시작은 넣고 끝은 빼요. 알림이 속한 스터디의 시간대로 세요 (5.8, P3) |
 
 ## 단계 표시
 

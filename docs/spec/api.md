@@ -71,6 +71,8 @@
 | `GET /api/studies/{id}/seasons/summary?seq=`     | 정산이 확정된 기수의 요약                | 멤버      | P3   |
 | `GET /api/me/grace-studies?page=&size=`          | 그만해 나갔지만 마지막 날의 유예가 남은 스터디 | 로그인 | P3 |
 | `GET /api/studies/{id}/stats?userId=&month=`     | 스트릭·통계                              | 멤버      | P3   |
+| `GET /api/me/notification-settings`              | 내 알림 설정 (두 번째 알림, 방해 금지 시간) | 로그인 | P3   |
+| `PUT /api/me/notification-settings`              | 내 알림 설정 바꾸기                      | 로그인    | P3   |
 | `POST /webhooks/discord`                         | 디스코드 명령 수신                       | 서명      | P3   |
 | `POST /webhooks/kakao-share`                     | 카톡 공유 결과 수신 (선택)               | 확인 헤더 | P3   |
 | `GET /actuator/health`                           | 헬스체크 (외부 노출은 이것만)            | 공개      | P1   |
@@ -245,6 +247,10 @@
         - `settlement`: `{createdAt, members[]}`이고, 정산이 없는 기수면 `null`이에요. `members[]`는 `{userId, login, active, deleted, amountOwed, amountRefundable}`이고, 위 정산의 `period=SEASON`에 있는 그 기수의 `members[]`에서 `change`를 뺀 값과 같아요. 원장의 `balances[]`와 달리 그 기수 하나의 금액이에요.
         - `previousSeq`·`nextSeq`: 요약을 볼 수 있는 앞·뒤 기수의 번호이고, 없으면 `null`이에요.
     - 유예가 남은 스터디 (`GET /api/me/grace-studies`, S27): 이어가기에서 그만해 나갔지만 마지막 날의 유예가 끝나지 않은 스터디예요 (R14). 평소에는 비어 있고, 다시 가입한 스터디는 빼요. 200과 Spring `PagedModel`이고, `content[]`는 `{id, name, timezone, studyDay, graceEndsAt}`예요. `studyDay`는 수동 인증을 낼 수 있는 마지막 날이고, `graceEndsAt` 전까지 낼 수 있어요. `page`는 0부터(기본 0), `size`는 기본 20·최대 50이고 범위 밖이면 400이에요
+    - 개인 알림 설정 (`GET`·`PUT /api/me/notification-settings`, S28): 두 번째 알림과 방해 금지 시간이에요 (5.8, "멤버마다 개인 설정", "개인 설정, 끝난 뒤 보냄"). 사람마다 한 벌이고, 경로에 사용자 ID가 없어서 자기 것만 다뤄요 (T19). 아래 요청·응답은 S28 PR #142에서 정한 모양이에요 (판단 기록 1, 스펙 변경 제안 5, 사람이 스펙 반영을 정함 2026-12-24)
+        - 모양: `{secondReminderMinutes, quietHours: {start, end}}`. `secondReminderMinutes`는 마감 몇 분 전인지(10~180)이고, `start`·`end`는 `HH:mm`이에요. 꺼져 있으면 그 값이 `null`이에요. 저장한 적이 없으면 둘 다 `null`이에요.
+        - 바꾸기: 본문이 같은 모양이고, 전체를 바꿔요. 뺀 항목은 꺼짐이에요. 200과 저장한 값을 줘요.
+        - `secondReminderMinutes`가 범위 밖이거나, `start`·`end` 중 하나만 있거나, 둘이 같거나, 시각이 `HH:mm`이 아니면 400이에요. 소수와 빈 문자열은 화면만 막아요. 서버는 원장 금액 말고 다른 정수 값처럼 `30.5`를 30으로, `""`를 꺼짐으로 받아요.
     - 카카오톡 공유 결과 (`POST /webhooks/kakao-share`, S29): 요청 확인에 쓰는 키(infra.md 9.6)가 없어도 앱은 떠요. 그때는 이 웹훅을 받지 않고 방장 공유율은 비어 있어요 ("두되 없으면 기능만 꺼짐")
     - 디스코드 `/현황` (5.15, S30): 어느 스터디인지 명령 인자로 골라요. 내 스터디가 하나뿐이면 생략할 수 있어요 ("명령 인자로 고름"). 응답은 부른 사람에게만 보여요 (ephemeral, 같은 날 CodeRabbit 지적 뒤 선택창 "부른 사람에게만")
 - **관리자 도구 (`/admin/**`, 5.17, S15):** 로그인하지 않았으면 401, 허용 목록에 없으면 403이에요. 상태를 바꾸는 요청은 다른 요청처럼 CSRF 토큰이 필요해요 (결정 012). 아래 요청·응답은 S15 PR #39에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함 2026-11-29).
@@ -309,3 +315,4 @@ sequenceDiagram
 | 납부·보증금·환급 기록            | –      | –                          | ✓   |                   |
 | 멤버 내보내기, 방장 위임         | –      | –                          | ✓   |                   |
 | 스터디 닫기 예약·취소 (P2)       | –      | –                          | ✓   |                   |
+| 개인 알림 설정 보기·바꾸기 (P3)  | –      | 본인                       | 본인 | 스터디가 없어도 로그인했으면 됨 (4.4) |

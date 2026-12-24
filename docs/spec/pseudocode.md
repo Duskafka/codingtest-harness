@@ -158,6 +158,19 @@ every minute with ShedLock:                          -- 생성
             if study.discordEnabled: insert notifications(DISCORD_STATUS, study, day, expiresAt = cal.startOf(day + 1)) on conflict do nothing
         study.lastRemindedDay = day
 
+every minute with ShedLock:                          -- 두 번째 알림 생성 (P3, 결정 제안서 021)
+  for study in activeStudies where 두 번째 알림을 켠 멤버가 있음:
+    day = cal.studyDayOf(now)
+    if study.lastRemindedDay != day: continue         -- 그날 첫 알림을 만든 뒤에만
+    transaction:
+        for m in (위 첫 알림과 같은 대상) where m이 두 번째 알림을 켬:
+            at = cal.startOf(day + 1) - m.secondReminderMinutes
+            if at <= cal.reminderAt(day) or now < at: continue         -- 첫 알림보다 늦을 때만
+            first = notifications(REMINDER, m, day)                    -- 없을 수 있음 (첫 알림 때는 남지 않았던 멤버)
+            if first.status in (PENDING, SENDING, EXPIRED): continue   -- 첫 알림이 대신함. 만료됐으면 두 번째도 같은 마감이라 보내지 못함
+            if first.status == SENT and first.sentAt >= at: continue   -- 두 번째 시각이 되고 나서야 나갔음
+            insert notifications(REMINDER, m, day, key = first의 키 + ":second", expiresAt = cal.startOf(day + 1)) on conflict do nothing
+
 every 5 seconds:                                      -- 발송
     rows = select from notifications
            where status = PENDING and nextAttemptAt <= now
@@ -165,12 +178,15 @@ every 5 seconds:                                      -- 발송
     for n in rows:
         n.status = SENDING, n.lockedUntil = now + 2m  -- 먼저 커밋
         if now >= n.expiresAt:            n.status = EXPIRED; continue
+        if n has a user and now is in n.user's quiet hours:       -- P3. n.study의 시간대로 셈. 설정을 저장하는 중이면 기다렸다가 그 뒤의 시각으로 방해 금지와 만료를 봄
+            n.status = PENDING, n.nextAttemptAt = n.heldUntil = 방해 금지가 끝나는 시각; continue   -- 시도 횟수는 그대로
         if n.channel is DISCORD and not n.study.discordEnabled:   -- 해제했거나 404·401·403으로 꺼짐 (S14)
             if n is DAILY_RESULT:                     -- 결과는 방장 웹 푸시로 대신 (사람이 정함 2026-11-28)
                 insert notifications(DAILY_RESULT, WEB_PUSH, owner, n.day, key = n.key + ":owner",
                                      expiresAt = n.expiresAt) on conflict do nothing
             n.status = SKIPPED; continue
         if n is REMINDER and (solved or exempted or left the study): n.status = SKIPPED; continue
+        if n is the second REMINDER and n.user turned it off: n.status = SKIPPED; continue            -- P3
         if n is RULE_CHANGED and a newer RULE_CHANGED exists for (n.study, n.user): n.status = SKIPPED; continue
         if n has a user and n.user is no longer a member of n.study: n.status = SKIPPED; continue
         r = send(n)                               -- 웹 푸시는 받는 사람의 구독(기기)마다 보내고 모아서 정함 (5.8 '기기 여럿')
