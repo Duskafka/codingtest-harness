@@ -53,20 +53,15 @@ public class StudyContinuations {
 	}
 
 	/**
-	 * 지금 질문을 보낼 멤버. 질문 기간이 아니거나 물을 멤버가 없으면 빈 값이다.
-	 *
-	 * <p>질문이 열린 뒤 가입한 멤버는 뺀다. 화면에서는 답할 수 있다 (S27 판단 기록). 질문이 열린 뒤 방장을 위임해 멤버가 된 옛 방장은 들어간다. 이미 질문을
-	 * 만든 멤버인지는 여기서 모른다. 답할 때까지 계속 들어 있으니 부르는 쪽이 알림의 키로 거른다.
+	 * 지금 질문을 보낼 멤버({@link #unanswered}). 질문 기간이 아니거나 물을 멤버가 없으면 빈 값이다. 이미 질문을 만든 멤버인지는 여기서 모른다. 답할 때까지
+	 * 계속 들어 있으니 부르는 쪽이 알림의 키로 거른다.
 	 */
 	@Transactional(readOnly = true)
 	public Optional<DueQuestion> due(long studyId) {
 		Instant now = this.clock.instant();
 		Study study = studyOf(studyId);
 		return openQuestion(study, now).flatMap(question -> {
-			List<Long> userIds = unanswered(studyId, question, now)
-				.filter(membership -> !membership.getJoinedAt().isAfter(question.opensAt()))
-				.map(Membership::getUserId)
-				.toList();
+			List<Long> userIds = unanswered(studyId, question, now).map(Membership::getUserId).toList();
 			return userIds.isEmpty() ? Optional.empty()
 					: Optional.of(new DueQuestion(studyId, study.getName(), question.seasonSeq(), question.lastDay(),
 							question.closesAt(), userIds));
@@ -74,8 +69,8 @@ public class StudyContinuations {
 	}
 
 	/**
-	 * 그 기수의 질문을 이 사람에게 아직 보낼 까닭이 있는지 (발송 직전 재확인, 5.8). 그새 답했거나, 나갔거나, 방장이 됐거나, 방장이 닫기를 예약했으면
-	 * 거짓이다.
+	 * 그 기수의 질문을 이 사람에게 아직 보낼 까닭이 있는지 (발송 직전 재확인, 5.8). 그새 답했거나, 나갔거나(다시 가입했어도), 방장이 됐거나, 방장이 닫기를
+	 * 예약했으면 거짓이다.
 	 *
 	 * @param lastDay 질문한 기수의 마지막 날
 	 */
@@ -98,12 +93,16 @@ public class StudyContinuations {
 				calendar);
 	}
 
-	/** 방장이 아니고 아직 답하지 않은 멤버, 멤버십 ID 순서. */
+	/**
+	 * 방장이 아니고 아직 답하지 않은 멤버, 멤버십 ID 순서. 질문이 열린 뒤 가입한 멤버는 뺀다. 나갔다가 그때 다시 가입했어도 같다. 화면에서는 답할 수 있다 (S27
+	 * 판단 기록). 질문이 열린 뒤 방장을 위임해 멤버가 된 옛 방장은 들어간다.
+	 */
 	private Stream<Membership> unanswered(long studyId, ContinuationQuestion question, Instant now) {
 		Set<Long> answered = this.answerStore.answeredMembershipIds(question.seasonId());
 		return this.membershipRepository.findAllActive(studyId, now)
 			.stream()
-			.filter(membership -> !membership.isOwner() && !answered.contains(membership.getId()));
+			.filter(membership -> !membership.isOwner() && !membership.getJoinedAt().isAfter(question.opensAt())
+					&& !answered.contains(membership.getId()));
 	}
 
 	private Study studyOf(long studyId) {

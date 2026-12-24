@@ -362,6 +362,25 @@ class SeasonQuestionIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("S27: 보내기 전에 나갔다가 다시 가입했으면 질문이 열린 뒤 가입한 멤버라 SKIPPED다. 화면에서는 답할 수 있다 (CodeRabbit 리뷰)")
+	void rejoinedMemberIsSkipped() {
+		Asked study = study("s27-skip-rejoined");
+		String endpoint = subscribe(study.aliceId());
+		askAt(study, ASK_AT);
+		assertThat(api.delete(study.aliceId(), "/api/studies/{id}/members/me", study.studyId()))
+			.hasStatus(HttpStatus.NO_CONTENT);
+		Instant joinedAgain = ASK_AT.plusSeconds(60);
+		rows.join(study.studyId(), study.aliceId(), joinedAgain, NOV_21.plusDays(1));
+		clock.setInstant(joinedAgain);
+
+		dispatcher.run();
+
+		assertThat(statusOf(study, study.aliceId())).isEqualTo("SKIPPED");
+		assertThat(WebPushStub.requestsTo(endpoint)).isEmpty();
+		assertThat(answer(study, study.aliceId(), "CONTINUE")).isEqualTo(200);
+	}
+
+	@Test
 	@DisplayName("S27: 보내기 전에 방장이 닫기를 예약했으면 다음 기수가 없으니 SKIPPED다 (R14)")
 	void closingReservedBeforeSendingIsSkipped() {
 		Asked study = study("s27-skip-closing");
@@ -373,6 +392,24 @@ class SeasonQuestionIntegrationTest {
 
 		assertThat(statusOf(study, study.aliceId())).isEqualTo("SKIPPED");
 		assertThat(WebPushStub.requestsTo(endpoint)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("S27: 보내기 전에 닫기를 예약해 건너뛴 질문은 예약을 취소해도 다시 보내지 않는다. 화면에서는 답할 수 있다 (CodeRabbit 리뷰)")
+	void skippedQuestionIsNotSentAfterCancelling() {
+		Asked study = study("s27-skip-cancelled");
+		String endpoint = subscribe(study.aliceId());
+		askAt(study, ASK_AT);
+		assertThat(api.postJson(study.ownerId(), "/api/studies/{id}/closing", "{}", study.studyId())).hasStatus(HttpStatus.OK);
+		dispatcher.run();
+		assertThat(api.delete(study.ownerId(), "/api/studies/{id}/closing", study.studyId())).hasStatus(HttpStatus.OK);
+
+		askAt(study, ASK_AT.plusSeconds(60));
+		dispatcher.run();
+
+		assertThat(statusOf(study, study.aliceId())).isEqualTo("SKIPPED");
+		assertThat(WebPushStub.requestsTo(endpoint)).isEmpty();
+		assertThat(answer(study, study.aliceId(), "STOP")).isEqualTo(200);
 	}
 
 	private String subscribe(long userId) {
