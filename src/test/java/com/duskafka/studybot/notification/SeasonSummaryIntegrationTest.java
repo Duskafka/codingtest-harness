@@ -252,18 +252,10 @@ class SeasonSummaryIntegrationTest {
 	@Test
 	@DisplayName("S27: 스트릭은 다시 가입하면 처음부터 센다. 그 기수의 마지막 멤버십이 판정을 시작한 날부터다 (3.1)")
 	void streakRestartsWhenRejoined() {
-		LedgerStudy study = ledger.study("s27-sum-rejoin", "NONE", 1000);
+		LedgerStudy study = fourteenDayStreak("s27-sum-rejoin");
 		long studyId = study.studyId();
-		notifications.setOwner(studyId, study.ownerId());
 		rows.leave(study.membershipId(), seoul(day(10), 12, 0));
 		rows.join(studyId, study.memberId(), seoul(day(10), 13, 0), day(11));
-		for (int day = 1; day <= 14; day++) {
-			rows.putMemberDay(studyId, study.memberId(), day(day), 1, "SUCCESS", null);
-		}
-		for (int day = 15; day <= 27; day++) {
-			rows.putMemberDay(studyId, study.memberId(), day(day), 0, "FAIL", null);
-		}
-		settlements.setLastJudgedDay(studyId, NOV_27);
 		judgeAt(studyId, LAST_DAY_JUDGED);
 		judgeAt(studyId, CONFIRMED);
 
@@ -275,23 +267,50 @@ class SeasonSummaryIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("S27: 기수의 마지막 날에 다시 가입했으면 그 멤버십은 이 기수에 판정받은 날이 없어, 스트릭은 판정받은 앞 멤버십으로 센다 (3.1, CodeRabbit 리뷰)")
-	void streakWhenRejoinedOnTheLastDay() {
-		LedgerStudy study = ledger.study("s27-sum-rejoin-last", "NONE", 1000);
+	@DisplayName("S27: 기수의 마지막 날에 다시 가입했으면 이 기수의 스트릭은 0이다. 다시 가입하면 처음부터 세고, 새 멤버십은 다음 기수부터 판정받는다 (3.1 '나간 날 바로 다시 가입해도 같아요', spec-reviewer)")
+	void streakIsZeroWhenRejoinedOnTheLastDay() {
+		LedgerStudy study = fourteenDayStreak("s27-sum-rejoin-last");
 		long studyId = study.studyId();
-		notifications.setOwner(studyId, study.ownerId());
 		rows.leave(study.membershipId(), seoul(NOV_28, 12, 0));
 		rows.join(studyId, study.memberId(), seoul(NOV_28, 13, 0), NOV_29);
-		for (int day = 1; day <= 27; day++) {
-			rows.putMemberDay(studyId, study.memberId(), day(day), day <= 14 ? 1 : 0, day <= 14 ? "SUCCESS" : "FAIL", null);
-		}
-		settlements.setLastJudgedDay(studyId, NOV_27);
 		judgeAt(studyId, LAST_DAY_JUDGED);
 		judgeAt(studyId, CONFIRMED);
 
-		assertThat(TestApi.json(summary(studyId, study.memberId())).path("myLongestStreak").asInt()).as("11/1~11/14")
-			.isEqualTo(14);
+		JsonNode mine = TestApi.json(summary(studyId, study.memberId()));
+
+		assertThat(mine.get("myLongestStreak").intValue()).as("11/1~11/14는 앞 멤버십의 날이다. 이 기수에 판정받은 날은 있어 null이 아니다").isZero();
+		assertThat(mine.get("longestStreak").intValue()).as("스터디 최고값").isZero();
+		assertThat(longestInStats(studyId, study.memberId())).as("통계(S26)와 같다").isZero();
 		assertThat(pushedUsers(studyId)).as("이 기수에 판정받은 날이 있고 지금 멤버다").contains(study.memberId());
+	}
+
+	@Test
+	@DisplayName("S27: 기수가 끝난 뒤에 다시 가입하면 지난 기수의 스트릭은 그대로다. 그 기수가 끝날 때의 멤버십으로 세고, 끝나는 순간의 재가입도 끝난 뒤다")
+	void streakStaysWhenRejoinedAfterTheSeason() {
+		LedgerStudy study = fourteenDayStreak("s27-sum-rejoin-after");
+		long studyId = study.studyId();
+		clock.setInstant(seoul(NOV_28, 10, 0));
+		stop(studyId, study.memberId());
+		rows.join(studyId, study.memberId(), seoul(NOV_29, 0, 0), NOV_30);
+		judgeAt(studyId, LAST_DAY_JUDGED);
+		judgeAt(studyId, CONFIRMED);
+
+		JsonNode mine = TestApi.json(summary(studyId, study.memberId()));
+
+		assertThat(mine.path("myLongestStreak").asInt()).as("11/1~11/14").isEqualTo(14);
+		assertThat(mine.path("longestStreak").asInt()).isEqualTo(14);
+	}
+
+	/** 멤버가 11/1~11/14에 성공하고 11/15~11/27에 실패한 1기. 마지막 날은 아직 판정하지 않았다. */
+	private LedgerStudy fourteenDayStreak(String prefix) {
+		LedgerStudy study = ledger.study(prefix, "NONE", 1000);
+		notifications.setOwner(study.studyId(), study.ownerId());
+		for (int day = 1; day <= 27; day++) {
+			rows.putMemberDay(study.studyId(), study.memberId(), day(day), day <= 14 ? 1 : 0, day <= 14 ? "SUCCESS" : "FAIL",
+					null);
+		}
+		settlements.setLastJudgedDay(study.studyId(), NOV_27);
+		return study;
 	}
 
 	@Test

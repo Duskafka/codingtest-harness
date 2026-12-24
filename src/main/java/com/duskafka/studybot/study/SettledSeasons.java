@@ -14,6 +14,7 @@ import com.duskafka.studybot.study.service.SeasonCompletions.SeasonCompletion;
 import com.duskafka.studybot.study.service.StudyTimeline;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,23 +68,28 @@ public class SettledSeasons {
 		return new SeasonTurnout(completion.starters(), completion.completers().size(), judgedIn(season, calendar));
 	}
 
-	/** 기수 안에서 여러 번 가입했으면 마지막 멤버십 하나만이다. 스트릭을 그때부터 다시 세기 때문이다 (3.1). */
+	/**
+	 * 기수에 판정받은 날이 하루라도 있는 사람. 여러 번 가입했으면 기수가 끝나기 전에 가입한 마지막 멤버십으로 센다. 다시 가입하면 스트릭을 처음부터 세고, 나간 날 바로 다시
+	 * 가입해도 같기 때문이다 (3.1). 기수가 끝난 뒤의 탈퇴와 재가입은 지난 기수의 값을 바꾸지 않는다.
+	 */
 	private List<SeasonMember> judgedIn(Season season, RuleVersionCalendar calendar) {
 		Set<Long> active = Set
 			.copyOf(this.membershipRepository.findActiveUserIds(season.getStudyId(), this.clock.instant()));
+		Set<Long> judged = new HashSet<>();
 		Map<Long, SeasonMember> members = new LinkedHashMap<>();
 		for (Membership membership : this.membershipRepository.findMembersDuring(season.getStudyId(),
 				calendar.startOf(season.getStartDay()), calendar.startOf(season.getEndDay().plusDays(1)))) {
+			long userId = membership.getUserId();
 			LocalDate judgedFrom = membership.getJudgedFrom().isBefore(season.getStartDay()) ? season.getStartDay()
 					: membership.getJudgedFrom();
 			// 판정을 시작하기 전에 나갔거나 다음 기수부터 판정받는 멤버십은 이 기수에 판정받은 날이 없다
 			if (!judgedFrom.isAfter(season.getEndDay()) && membership.isMemberDuring(calendar.startOf(judgedFrom),
 					calendar.startOf(judgedFrom.plusDays(1)))) {
-				members.put(membership.getUserId(), new SeasonMember(membership.getUserId(), judgedFrom,
-						active.contains(membership.getUserId())));
+				judged.add(userId);
 			}
+			members.put(userId, new SeasonMember(userId, judgedFrom, active.contains(userId)));
 		}
-		return List.copyOf(members.values());
+		return members.values().stream().filter(member -> judged.contains(member.userId())).toList();
 	}
 
 	/**
@@ -122,7 +128,8 @@ public class SettledSeasons {
 	 * 기수에 판정받은 날이 있는 사람.
 	 *
 	 * @param userId 사용자 ID
-	 * @param judgedFrom 이 기수에서 판정을 시작한 날. 기수 안에서 다시 가입했으면 다시 가입한 뒤의 날이다
+	 * @param judgedFrom 스트릭을 세기 시작하는 날: 마지막 멤버십이 판정을 시작하는 날 (기수보다 앞이면 기수 첫날). 기수의 마지막 날에 다시 가입했으면 기수보다 뒤라 셀 날이
+	 * 없다
 	 * @param active 지금도 이 스터디의 멤버인지
 	 */
 	public record SeasonMember(long userId, LocalDate judgedFrom, boolean active) {
