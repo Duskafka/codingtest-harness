@@ -589,4 +589,82 @@ class QuietHoursIntegrationTest {
 		assertThat(WebPushStub.requestsTo(member.endpoint())).isEmpty();
 	}
 
+	// --- 저장을 기다리는 사이 시각이 지날 때 (CodeRabbit #142) ---
+
+	/** {@code from}에 보낼 차례가 됐는데 설정을 저장하는 중이라 기다리고, 저장이 {@code to}에 이 방해 금지로 끝난다. */
+	private void dispatchWaitingForASave(Member member, Instant from, Instant to, @Nullable String start,
+			@Nullable String end) throws Exception {
+		clock.setInstant(from);
+		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+			Future<Integer> run = new TransactionTemplate(transactionManager).execute(status -> {
+				jdbc.sql("""
+						update studybot.notification_settings
+						set quiet_start = cast(:start as time), quiet_end = cast(:end as time)
+						where user_id = :userId
+						""").param("start", start).param("end", end).param("userId", member.userId()).update();
+				Future<Integer> dispatch = executor.submit(dispatcher::run);
+				await().atMost(Duration.ofSeconds(10))
+					.until(() -> new LockWaiters(jdbc).on("notification_settings") == 1);
+				clock.setInstant(to);
+				return dispatch;
+			});
+			run.get(30, TimeUnit.SECONDS);
+		}
+	}
+
+	@Test
+	@DisplayName("S28: 저장을 기다리는 사이 방해 금지가 시작되면 미룬다 (기다리기 전 시각으로 정하지 않음)")
+	void quietHoursStartingDuringTheWaitHoldTheNotification() throws Exception {
+		Member member = member("s28-wait-start");
+		settings.quietHours(member.userId(), "01:00", "07:00");
+		long id = reminderAt22(member);
+
+		dispatchWaitingForASave(member, seoul(NOV_20, 22, 29), seoul(NOV_20, 22, 30), "22:30", "23:30");
+
+		assertHeldUntil(id, seoul(NOV_20, 23, 30));
+		assertThat(WebPushStub.requestsTo(member.endpoint())).isEmpty();
+	}
+
+	@Test
+	@DisplayName("S28: 저장을 기다리는 사이 만료된 알림은 EXPIRED이고 보내지 않는다")
+	void notificationExpiringDuringTheWaitIsNotSent() throws Exception {
+		Member member = member("s28-wait-expire");
+		settings.quietHours(member.userId(), "01:00", "07:00");
+		long id = reminderAt22(member);
+
+		dispatchWaitingForASave(member, seoul(NOV_20, 23, 59), seoul(NOV_21, 0, 0), null, null);
+
+		assertThat(notifications.byId(id).status()).isEqualTo("EXPIRED");
+		assertThat(WebPushStub.requestsTo(member.endpoint())).isEmpty();
+	}
+
+	@Test
+	@DisplayName("S28: 저장을 기다리는 사이 발송 중 잠금이 만료되면 보내지 않고 남겨 둔다 (다른 발송기가 가져갈 수 있음)")
+	void lockExpiringDuringTheWaitLeavesTheNotification() throws Exception {
+		Member member = member("s28-wait-lock");
+		settings.quietHours(member.userId(), "01:00", "07:00");
+		long id = reminderAt22(member);
+
+		dispatchWaitingForASave(member, seoul(NOV_20, 22, 10), seoul(NOV_20, 22, 12), null, null);
+
+		assertThat(notifications.byId(id).status()).isEqualTo("SENDING");
+		assertThat(WebPushStub.requestsTo(member.endpoint())).isEmpty();
+	}
+
+	@Test
+	@DisplayName("S28: 저장을 기다리다 두 번째 알림 시각이 지나서야 나간 첫 알림은 두 번째를 대신한다 (보낸 시각을 기다린 뒤로 남김)")
+	void firstReminderSentAfterTheWaitCoversTheSecond() throws Exception {
+		Member member = member("s28-wait-second");
+		settings.quietHours(member.userId(), "01:00", "07:00");
+		settings.secondReminder(member.userId(), 60);
+		long id = reminderAt22(member);
+
+		dispatchWaitingForASave(member, seoul(NOV_20, 22, 59), seoul(NOV_20, 23, 0), null, null);
+		secondGenerator.remindStudy(member.studyId());
+
+		assertThat(notifications.byId(id).status()).isEqualTo("SENT");
+		assertThat(notifications.byId(id).sentAt()).isEqualTo(seoul(NOV_20, 23, 0));
+		assertThat(notifications.ofStudy(member.studyId(), "REMINDER")).as("첫 알림 하나").hasSize(1);
+	}
+
 }

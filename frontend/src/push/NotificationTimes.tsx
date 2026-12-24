@@ -25,11 +25,15 @@ interface Form {
   end: string;
 }
 
-/** 내 알림 설정. 로그아웃하면 'me'로 시작하는 다른 조회처럼 지워진다 (RootLayout). */
-const notificationSettingsQuery = queryOptions({
-  queryKey: ['me', 'notification-settings'],
-  queryFn: async () => unwrap(await api.GET('/api/me/notification-settings')),
-});
+/**
+ * 내 알림 설정. 로그아웃하면 'me'로 시작하는 다른 조회처럼 지워진다 (RootLayout). 다른 탭에서 계정이 바뀌었을 때 앞 사람의 값을 보이지
+ * 않게 사람마다 따로 둔다.
+ */
+const notificationSettingsQuery = (userId: number) =>
+  queryOptions({
+    queryKey: ['me', 'notification-settings', userId],
+    queryFn: async () => unwrap(await api.GET('/api/me/notification-settings')),
+  });
 
 function formOf(settings: Settings): Form {
   const quiet = settings.quietHours ?? null;
@@ -81,8 +85,8 @@ function problemOf(form: Form): string | null {
  * 알림 시간 (화면 10, S28): 두 번째 알림과 방해 금지 시간. 기기가 아니라 사람마다 한 벌이고 내 모든 스터디에 적용한다.
  * 그래서 이 브라우저가 알림을 받을 수 없어도 정할 수 있다.
  */
-export function NotificationTimes() {
-  const settings = useQuery(notificationSettingsQuery);
+export function NotificationTimes({ userId }: { userId: number }) {
+  const settings = useQuery(notificationSettingsQuery(userId));
   return (
     <section className="settings-section" aria-labelledby="times-heading">
       <h2 id="times-heading">알림 시간</h2>
@@ -105,13 +109,15 @@ export function NotificationTimes() {
           </div>
         </div>
       ) : null}
-      {settings.data !== undefined ? <TimesForm saved={formOf(settings.data)} /> : null}
+      {settings.data !== undefined ? <TimesForm key={userId} userId={userId} saved={formOf(settings.data)} /> : null}
     </section>
   );
 }
 
-function TimesForm({ saved }: { saved: Form }) {
+/** 사람이 바뀌면 부르는 쪽이 key로 새로 만든다. 앞 사람이 고치던 값을 지금 사람의 설정으로 저장하지 않게 한다. */
+function TimesForm({ userId, saved }: { userId: number; saved: Form }) {
   const queryClient = useQueryClient();
+  const { queryKey } = notificationSettingsQuery(userId);
   // 고치기 시작한 뒤의 값. 고치지 않았으면 null이고 서버에서 받은 값을 보여 준다. 고치는 중에 다시 받아도 덮지 않는다
   const [draft, setDraft] = useState<Form | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -120,8 +126,8 @@ function TimesForm({ saved }: { saved: Form }) {
     mutationFn: async (body: SettingsRequest) => unwrap(await api.PUT('/api/me/notification-settings', { body })),
     onSuccess: async (updated) => {
       // 저장하기 전에 보낸 조회가 늦게 와서 옛 값으로 되돌리지 않게 한다
-      await queryClient.cancelQueries({ queryKey: notificationSettingsQuery.queryKey });
-      queryClient.setQueryData(notificationSettingsQuery.queryKey, updated);
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData(queryKey, updated);
       setDraft(null);
     },
   });

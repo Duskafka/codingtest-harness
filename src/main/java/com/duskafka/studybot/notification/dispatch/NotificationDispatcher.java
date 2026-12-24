@@ -138,18 +138,18 @@ public class NotificationDispatcher {
 
 	private void process(ClaimedNotification notification) {
 		Instant now = this.clock.instant();
-		if (!now.isBefore(notification.token())) {
-			log.warn("잠금이 만료돼 보내지 않고 남겨 둬요: notification={}", notification.id());
-			return;
-		}
-		if (!now.isBefore(notification.expiresAt())) {
-			finish(notification, NotificationStatus.EXPIRED, 0, null, now);
+		if (isOver(notification, now)) {
 			return;
 		}
 		SendResult result;
 		try {
 			// 재확인보다 먼저 본다. 미룬 알림은 방해 금지가 끝난 뒤 다시 확인하고 보낸다
-			if (heldByQuietHours(notification, now)) {
+			if (heldByQuietHours(notification)) {
+				return;
+			}
+			// 받는 사람이 설정을 저장하는 중이면 위에서 그 끝을 기다린다. 그사이 만료됐을 수 있어 다시 보고, 보낸 시각도 기다린 뒤로 남긴다
+			now = this.clock.instant();
+			if (isOver(notification, now)) {
 				return;
 			}
 			if (!stillWanted(notification)) {
@@ -169,9 +169,22 @@ public class NotificationDispatcher {
 		}
 	}
 
+	/** 발송 중 잠금이나 알림이 만료돼 더 볼 것이 없는지. 잠금이 만료됐으면 손대지 않고, 알림이 만료됐으면 EXPIRED로 끝낸다. */
+	private boolean isOver(ClaimedNotification notification, Instant now) {
+		if (!now.isBefore(notification.token())) {
+			log.warn("잠금이 만료돼 보내지 않고 남겨 둬요: notification={}", notification.id());
+			return true;
+		}
+		if (!now.isBefore(notification.expiresAt())) {
+			finish(notification, NotificationStatus.EXPIRED, 0, null, now);
+			return true;
+		}
+		return false;
+	}
+
 	/** 방해 금지 시간이라 지금 보내지 않는지 (S28). 미룬 시각은 {@link QuietHoursGate}가 남긴다. */
-	private boolean heldByQuietHours(ClaimedNotification notification, Instant now) {
-		return switch (this.quietHours.check(notification, now)) {
+	private boolean heldByQuietHours(ClaimedNotification notification) {
+		return switch (this.quietHours.check(notification)) {
 			case OPEN -> false;
 			case HELD -> {
 				count("HELD", null);

@@ -41,7 +41,7 @@ function Settings({ userId }: { userId: number }) {
       <h1>알림 설정</h1>
       <p className="muted">아직 못 푼 날의 마감 전 알림과 규칙 변경 같은 스터디 알림을 이 기기로 받아요.</p>
       <ThisDevice userId={userId} device={device} />
-      <NotificationTimes />
+      <NotificationTimes userId={userId} />
       <DeviceListSection userId={userId} devices={devices} thisDeviceId={device.stored?.subscriptionId ?? null} />
     </section>
   );

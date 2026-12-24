@@ -312,7 +312,7 @@ class SecondReminderIntegrationTest {
 
 	@ParameterizedTest(name = "첫 알림 {0} {1} → {2}개")
 	@CsvSource({ "PENDING,, 0", "SENDING,, 0", "SENT, 22:59, 1", "SENT, 23:00, 0", "SENT, 23:20, 0", "FAILED,, 1",
-			"SKIPPED,, 1" })
+			"SKIPPED,, 1", "EXPIRED,, 0" })
 	@DisplayName("S28: 첫 알림이 아직 기다리는 중이면 만들지 않고, 두 번째 알림 시각이 지나서야 나갔으면 그것으로 대신한다 (거의 같은 알림 둘이 함께 가지 않게)")
 	void waitsForTheFirstReminder(String status, @Nullable LocalTime sentAt, int expected) {
 		Enabled member = enabled("s28-first-" + status.toLowerCase());

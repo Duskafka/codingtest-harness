@@ -94,16 +94,16 @@ class SecondReminderWriter {
 
 	/**
 	 * 첫 알림이 두 번째를 대신하는지. 첫 알림이 아직 기다리는 중이거나(방해 금지, 재시도) 두 번째 시각이 지나서야 나갔으면, 거의 같은 알림 둘이 잇달아 가지 않게 두 번째를
-	 * 만들지 않는다. 기다리던 첫 알림이 끝내 가지 못하면(실패·건너뜀) 다음 실행에서 만든다.
+	 * 만들지 않는다. 기다리던 첫 알림이 끝내 가지 못하면(실패·건너뜀) 다음 실행에서 만든다. 만료됐으면 만들지 않는다. 둘의 만료가 같은 마감이라 만들어도 보내지 못한다.
 	 */
 	private static boolean firstCovers(@Nullable AddedNotification first, Instant secondAt) {
 		if (first == null) {
 			return false;
 		}
 		return switch (first.status()) {
-			case PENDING, SENDING -> true;
+			case PENDING, SENDING, EXPIRED -> true;
 			case SENT -> first.sentAt() != null && !first.sentAt().isBefore(secondAt);
-			case FAILED, SKIPPED, EXPIRED -> false;
+			case FAILED, SKIPPED -> false;
 		};
 	}
 

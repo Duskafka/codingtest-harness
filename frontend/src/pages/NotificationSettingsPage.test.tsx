@@ -920,6 +920,31 @@ describe('알림 시간: 두 번째 알림과 방해 금지 시간 (화면 10, S
     expect(quiet(section).checked).toBe(false);
   });
 
+  it('S28: 고치는 중에 다른 탭에서 계정이 바뀌면 앞 사람이 고치던 값을 버리고 지금 사람의 설정을 보여 준다 (CodeRabbit #142)', async () => {
+    const { section, queryClient } = await openTimes(OFF);
+    fireEvent.click(second(section));
+    change(minutes(section), '25');
+
+    vi.mocked(fetch).mockImplementation((request) => {
+      const path = new URL((request as Request).url).pathname;
+      if (path === '/api/me') {
+        return Promise.resolve(json({ ...me, id: me.id + 1, githubLogin: 'octo-other' }));
+      }
+      return Promise.resolve(
+        json(path === PATH ? { secondReminderMinutes: 100, quietHours: null } : devicePage([])),
+      );
+    });
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['me'] });
+    });
+
+    expect(await screen.findByText('octo-other')).toBeTruthy();
+    const now = within(await screen.findByRole('region', { name: '알림 시간' }));
+    await now.findByRole('button', { name: '알림 시간 저장' });
+    expect(minutes(now).value).toBe('100');
+    expect(saveButton(now).disabled).toBe(true);
+  });
+
   it('S28: 저장하기 전에 보낸 조회가 늦게 와도 저장한 값을 옛 값으로 되돌리지 않는다', async () => {
     const late: { answer?: (response: Response) => void } = {};
     let slow = false;
