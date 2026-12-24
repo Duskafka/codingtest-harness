@@ -12,17 +12,27 @@
 --    옛 버전은 상태만 바꾸고 예약은 남겨 둔다.
 -- 3. 닫히는 날까지 판정했는데 열려 있는 스터디를 닫는다.
 --
+-- 앱이 떠 있는 채로 돌려도 된다. 앱처럼 스터디 행을 먼저 잠그고(결정 제안서 006) 그 뒤에 스터디와 기수를 읽는다. 그래서 돌리는 사이 방장이 닫기 예약을
+-- 취소해도 서로 기다리고, 나중 것이 앞의 결과를 보고 정한다. 잠그지 않으면 예약은 취소됐는데 다음 기수가 CANCELLED로 남아 아무도 판정하지 않는다. 한 트랜잭션이
+-- 되도록 DO 하나로 쓴다.
+--
 -- 여러 번 돌려도 결과가 같다.
 -- src/test/java/com/duskafka/studybot/judgment/StudyClosingRollbackIntegrationTest.java가 이 파일을 그대로 돌려 확인한다.
-UPDATE studybot.seasons se
-SET status = 'CANCELLED'
-FROM studybot.studies s
-WHERE s.id = se.study_id AND s.closing_day IS NOT NULL AND se.status = 'SCHEDULED' AND se.start_day > s.closing_day;
+DO $$
+BEGIN
+	PERFORM s.id FROM studybot.studies s WHERE s.closing_day IS NOT NULL ORDER BY s.id FOR NO KEY UPDATE;
 
-UPDATE studybot.studies
-SET closing_day = NULL
-WHERE status = 'CLOSED' AND closing_day IS NOT NULL AND (last_judged_day IS NULL OR last_judged_day < closing_day);
+	UPDATE studybot.seasons se
+	SET status = 'CANCELLED'
+	FROM studybot.studies s
+	WHERE s.id = se.study_id AND s.closing_day IS NOT NULL AND se.status = 'SCHEDULED' AND se.start_day > s.closing_day;
 
-UPDATE studybot.studies
-SET status = 'CLOSED'
-WHERE status = 'ACTIVE' AND closing_day <= last_judged_day;
+	UPDATE studybot.studies
+	SET closing_day = NULL
+	WHERE status = 'CLOSED' AND closing_day IS NOT NULL AND (last_judged_day IS NULL OR last_judged_day < closing_day);
+
+	UPDATE studybot.studies
+	SET status = 'CLOSED'
+	WHERE status = 'ACTIVE' AND closing_day <= last_judged_day;
+END
+$$;

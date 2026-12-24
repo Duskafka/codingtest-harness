@@ -1,16 +1,29 @@
 package com.duskafka.studybot.judgment;
 
+import static com.duskafka.studybot.progress.StudyDayRows.NOV_28;
 import static com.duskafka.studybot.progress.StudyDayRows.seoul;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.awaitility.Awaitility.await;
 
+import com.duskafka.studybot.judgment.JudgmentRows.SeasonRow;
 import com.duskafka.studybot.ledger.LedgerRows.LedgerStudy;
+import com.duskafka.studybot.ledger.LockWaiters;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.Duration;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** S23 이전 버전으로 롤백할 때와 다시 올릴 때 돌리는 SQL ({@code deploy/README.md} '수동 롤백'). */
 class StudyClosingRollbackIntegrationTest extends StudyClosingTestSupport {
@@ -98,6 +111,43 @@ class StudyClosingRollbackIntegrationTest extends StudyClosingTestSupport {
 		assertThat(status(study.studyId())).isEqualTo("CLOSED");
 		assertThat(closingDay(study.studyId())).isNull();
 		assertThat(season(study.studyId(), 2).status()).isEqualTo("CANCELLED");
+	}
+
+	@ParameterizedTest(name = "SQL이 먼저: {0}")
+	@ValueSource(booleans = { true, false })
+	@DisplayName("S23 (결정 제안서 006): 다시 올린 뒤의 SQL과 방장의 닫기 예약 취소가 겹쳐도, 다음 기수가 취소된 채로 남지 않는다")
+	void cancellingTheClosingWhileTheSqlRuns(boolean sqlFirst) throws Exception {
+		LedgerStudy study = study("s23-rollback-cancel", "NONE");
+		close(study);
+		run("closing-before-rollback.sql");
+		String sql = Files.readString(Path.of("deploy", "db", "closing-after-rollback.sql"));
+		Runnable running = () -> jdbc.sql(sql).update();
+		Runnable cancelling = () -> assertThat(api.delete(study.ownerId(), "/api/studies/{id}/closing", study.studyId()))
+			.as("닫기 예약 취소")
+			.hasStatus(HttpStatus.OK);
+
+		overlap(sqlFirst ? running : cancelling, sqlFirst ? cancelling : running);
+
+		assertThat(closingDay(study.studyId())).isNull();
+		assertThat(judgments.seasons(study.studyId())).extracting(SeasonRow::seq, SeasonRow::endDay, SeasonRow::status)
+			.containsExactly(tuple(1, NOV_28, "ACTIVE"), tuple(2, DEC_26, "SCHEDULED"));
+	}
+
+	/**
+	 * 앞엣것을 커밋하기 전에 뒤엣것을 시작하고, 뒤엣것이 끝나거나 잠금을 기다리면 앞엣것을 커밋한다. SQL 파일은 앞의 주석이 길어 {@code pg_stat_activity}가 자른
+	 * 글(1,024바이트)에 본문이 없어서, 어느 쿼리가 기다리는지는 가리지 않는다.
+	 */
+	private void overlap(Runnable first, Runnable second) throws Exception {
+		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+			Future<?> later = new TransactionTemplate(transactionManager).execute(status -> {
+				first.run();
+				Future<?> running = executor.submit(second);
+				await().atMost(Duration.ofSeconds(10))
+					.until(() -> running.isDone() || new LockWaiters(jdbc).on("") == 1);
+				return running;
+			});
+			later.get(30, TimeUnit.SECONDS);
+		}
 	}
 
 	private void run(String file) throws IOException {
