@@ -25,7 +25,8 @@
 | 멤버 일 | `MemberDay` | 멤버 × 스터디 일. 진행 상황과 판정 결과 |
 | 판정 결과 | `JudgmentResult` | `SUCCESS`, `FAIL`, `EXEMPT_REST`(쉬는 날), `EXEMPT_TICKET`(면제권). 미판정은 `null`. 기수 밖인 날은 판정하지 않아 결과가 없어요 (R9, OD-07) |
 | 현황 상태 | `MemberDayStatus` | `DONE`(완료), `REMAINING`(남음), `EXEMPT`(면제), `NOT_JUDGED`(그날 판정 대상 아님). 판정 전에도 지금 센 수로 정하고, 판정 결과(`JudgmentResult`)와는 따로예요 (S10) |
-| 스트릭 | `streak` | 뜻은 3.1 (P3, 사람이 정함 2026-12-23, PR #136 열린 질문 "실패만 끊기"). 지금 스트릭과 가장 긴 스트릭이 있어요 |
+| 스트릭 | `streak` | 뜻은 3.1 (P3, 사람이 정함 2026-12-23, PR #136 열린 질문 "실패만 끊기"). 지금 스트릭(`currentStreak`)과 가장 긴 스트릭(`longestStreak`)이 있어요 (이름은 PR #137 스펙 변경 제안 4, 사람이 스펙 반영을 정함 2026-12-23) |
+| 판정하지 않는 까닭 | `NotJudgedReason` | 통계의 달력에서 판정하지 않는 날의 까닭: `BEFORE_JUDGING`(가입 전, 기수 안에서 가입한 날), `AFTER_LEAVING`(나간 뒤 다시 가입하기 전), `OUTSIDE_SEASON`(멤버였지만 기수 밖. 1기를 시작하기 전에 가입한 날도 여기예요) (S26, P3. PR #137 스펙 변경 제안 4, 사람이 스펙 반영을 정함 2026-12-23) |
 | 면제 이유 | `ExemptReason` | `REST_DAY`(쉬는 날), `TICKET`(면제권). 현황 상태가 `EXEMPT`일 때만 있어요 (S10) |
 | 풀이 기록 | `SolveRecord` | 출처: `GITHUB`, `SELF_REPORT`, `RECOVERY`. 상태: `CONFIRMED`, `PENDING_IDENTIFICATION`(확인 대기), `IGNORED` |
 | 스터디별 집계 | `StudyDaySolve` | R5 유니크 제약을 거는 곳 |
