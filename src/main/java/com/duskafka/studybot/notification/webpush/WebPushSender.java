@@ -229,6 +229,8 @@ public class WebPushSender implements NotificationSender {
 			case "DAILY_RESULT" -> "j";
 			case "DISCORD_DISABLED" -> "x";
 			case "WEEKLY_SETTLEMENT" -> "w";
+			case "SEASON_CONTINUE" -> "q";
+			case "SEASON_SUMMARY" -> "m";
 			default -> "n";
 		};
 		String topic = prefix + notification.studyId();

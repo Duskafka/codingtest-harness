@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.duskafka.studybot.notification.persistence.NotificationQueue.ClaimedNotification;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -24,8 +27,25 @@ class WebPushTopicTest {
 			.isEqualTo(WebPushSender.topicOf(notification(102, "RULE_CHANGED")));
 	}
 
+	@Test
+	@DisplayName("S27: 이어가기 질문과 기수 요약은 Topic이 달라 서로 덮지 않고, 기수가 다르면 같은 종류끼리도 덮지 않는다")
+	void seasonNotificationsDoNotReplaceEachOther() {
+		LocalDate firstSeasonEnd = LocalDate.of(2026, 11, 28);
+		LocalDate secondSeasonEnd = LocalDate.of(2026, 12, 26);
+
+		assertThat(Stream
+			.of(notification(1, "SEASON_CONTINUE", firstSeasonEnd), notification(2, "SEASON_CONTINUE", secondSeasonEnd),
+					notification(3, "SEASON_SUMMARY", firstSeasonEnd), notification(4, "SEASON_SUMMARY", secondSeasonEnd))
+			.map(WebPushSender::topicOf)).doesNotHaveDuplicates()
+			.allSatisfy(topic -> assertThat(topic).matches("[A-Za-z0-9_-]{1,32}"));
+	}
+
 	private static ClaimedNotification notification(long id, String type) {
-		return new ClaimedNotification(id, type, "WEB_PUSH", 7, 3L, null, "{}", 0, NOW.plusSeconds(60), NOW);
+		return notification(id, type, null);
+	}
+
+	private static ClaimedNotification notification(long id, String type, @Nullable LocalDate studyDay) {
+		return new ClaimedNotification(id, type, "WEB_PUSH", 7, 3L, studyDay, "{}", 0, NOW.plusSeconds(60), NOW);
 	}
 
 }

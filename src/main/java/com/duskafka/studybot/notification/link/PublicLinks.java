@@ -67,6 +67,11 @@ public class PublicLinks {
 		return "/studies/" + studyId + "/appeals";
 	}
 
+	/** 화면 14 경로: 이어가기와 가장 최근 기수 요약 (같은 출처, 웹 푸시 payload, S27). */
+	public static String seasonPath(long studyId) {
+		return "/studies/" + studyId + "/season";
+	}
+
 	/** 스터디 설정 화면 경로 (같은 출처, 웹 푸시 payload). */
 	public static String settingsPath(long studyId) {
 		return "/studies/" + studyId + "/settings";

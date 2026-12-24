@@ -10,6 +10,7 @@ import com.duskafka.studybot.notification.persistence.StudyChannelRepository;
 import com.duskafka.studybot.notification.result.OwnerPushFallback;
 import com.duskafka.studybot.progress.ReminderTargets;
 import com.duskafka.studybot.study.StudyAccess;
+import com.duskafka.studybot.study.StudyContinuations;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
@@ -70,6 +71,8 @@ public class NotificationDispatcher {
 
 	private final StudyAccess studyAccess;
 
+	private final StudyContinuations continuations;
+
 	private final StudyChannelRepository studyChannels;
 
 	private final OwnerPushFallback ownerPushFallback;
@@ -81,13 +84,14 @@ public class NotificationDispatcher {
 	private final Clock clock;
 
 	NotificationDispatcher(NotificationQueue queue, NotificationRepository notifications,
-			ReminderTargets reminderTargets, StudyAccess studyAccess, StudyChannelRepository studyChannels,
-			OwnerPushFallback ownerPushFallback, List<NotificationSender> senders, MeterRegistry meterRegistry,
-			Clock clock) {
+			ReminderTargets reminderTargets, StudyAccess studyAccess, StudyContinuations continuations,
+			StudyChannelRepository studyChannels, OwnerPushFallback ownerPushFallback, List<NotificationSender> senders,
+			MeterRegistry meterRegistry, Clock clock) {
 		this.queue = queue;
 		this.notifications = notifications;
 		this.reminderTargets = reminderTargets;
 		this.studyAccess = studyAccess;
+		this.continuations = continuations;
 		this.studyChannels = studyChannels;
 		this.ownerPushFallback = ownerPushFallback;
 		this.senders = new EnumMap<>(NotificationChannel.class);
@@ -161,7 +165,8 @@ public class NotificationDispatcher {
 	 * 사람에게 가는 그 밖의 알림은 받는 사람이 아직 멤버인지 본다. 규칙 알림은 같은 사람에게 더 새 규칙 알림이 있으면 옛 정보라 보내지 않는다
 	 * (예: 변경 알림이 재시도로 밀린 사이 취소됨. 에이전트 판단, S13 PR 판단 기록). 디스코드 스터디 채널 알림(받는 사람 없음, S14)은 그 스터디의
 	 * 디스코드가 아직 켜져 있을 때만 보낸다(해제했거나 404·401·403으로 꺼졌으면 SKIPPED). 꺼졌으면 결과 알림과 주간 정산은 방장 웹 푸시로 대신 넣는다
-	 * ({@link OwnerPushFallback}. 결과는 사람이 정함 2026-11-28, 주간 정산은 2026-12-22 S21 세션).
+	 * ({@link OwnerPushFallback}. 결과는 사람이 정함 2026-11-28, 주간 정산은 2026-12-22 S21 세션). 이어가기 질문은 받는 사람이 아직 답하지 않은
+	 * 멤버이고 다음 기수가 있을 때만 보낸다 (S27).
 	 */
 	private boolean stillWanted(ClaimedNotification notification) {
 		if (NotificationChannel.DISCORD.name().equals(notification.channel())) {
@@ -178,6 +183,10 @@ public class NotificationDispatcher {
 		}
 		if (userId == null) {
 			return true;
+		}
+		if (NotificationType.SEASON_CONTINUE.name().equals(notification.type())) {
+			return notification.studyDay() != null
+					&& this.continuations.isStillAsked(notification.studyId(), userId, notification.studyDay());
 		}
 		if (NotificationType.RULE_CHANGED.name().equals(notification.type())
 				&& this.notifications.existsNewerRuleNotice(notification.studyId(), userId, notification.id())) {

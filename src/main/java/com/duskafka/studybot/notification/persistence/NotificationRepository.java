@@ -2,6 +2,8 @@ package com.duskafka.studybot.notification.persistence;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -38,6 +40,10 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 			@Param("userId") @Nullable Long userId, @Param("studyDay") @Nullable LocalDate studyDay,
 			@Param("dedupeKey") String dedupeKey, @Param("payload") String payload, @Param("expiresAt") Instant expiresAt,
 			@Param("now") Instant now);
+
+	/** 이 {@code dedupe_key}들 중 이미 있는 것 (S27). 하나 이상을 준다. */
+	@Query(value = "select dedupe_key from studybot.notifications where dedupe_key in (:keys)", nativeQuery = true)
+	Set<String> findExistingKeys(@Param("keys") Collection<String> keys);
 
 	/** 잠금이 만료된 발송 중 행을 발송 대기로 되돌린다 (5.8 '별도 정리', 상태도 'SENDING → PENDING: 잠금 만료'). 시도 횟수는 그대로다. */
 	@Transactional

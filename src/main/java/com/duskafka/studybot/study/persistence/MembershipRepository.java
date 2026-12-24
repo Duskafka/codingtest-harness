@@ -39,6 +39,10 @@ public interface MembershipRepository extends JpaRepository<Membership, Long> {
 			+ "for update", nativeQuery = true)
 	Optional<Long> lockActive(@Param("studyId") long studyId, @Param("userId") long userId, @Param("now") Instant now);
 
+	/** 스터디의 탈퇴하지 않은 멤버십, ID 순서 (이어가기 질문을 받을 멤버, S27). */
+	@Query("select m from Membership m where m.studyId = :studyId and" + ACTIVE + "order by m.id")
+	List<Membership> findAllActive(@Param("studyId") long studyId, @Param("now") Instant now);
+
 	/** 스터디의 탈퇴하지 않은 멤버의 사용자 ID, 멤버십 ID 순서 (규칙 변경 알림 S13 만들 것 4, 지난 날 현황의 {@code active} S16). */
 	@Query("select m.userId from Membership m where m.studyId = :studyId and" + ACTIVE + "order by m.id")
 	List<Long> findActiveUserIds(@Param("studyId") long studyId, @Param("now") Instant now);
