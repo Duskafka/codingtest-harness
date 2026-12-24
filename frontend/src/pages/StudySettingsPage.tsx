@@ -493,8 +493,8 @@ function DiscordSection({ studyId }: { studyId: number }) {
     <section className="settings-section" aria-labelledby="discord-heading">
       <h2 id="discord-heading">디스코드 채널</h2>
       <p className="muted">
-        등록하면 마감 전 현황, 판정 결과, 주간 정산을 이 채널에 자동으로 올려요. 디스코드 채널 설정의 연동 → 웹후크에서 만든 주소를 붙여
-        넣어요.
+        등록하면 마감 전 현황, 판정 결과, 주간 정산, 기수 요약을 이 채널에 자동으로 올려요. 디스코드 채널 설정의 연동 → 웹후크에서 만든
+        주소를 붙여 넣어요.
       </p>
       {status.isPending ? <Loading /> : null}
       {status.isError && channel !== undefined ? (

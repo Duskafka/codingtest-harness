@@ -9,6 +9,8 @@ import { browser } from '../browser';
 import { ExternalLink } from '../components/ExternalLink';
 import { ErrorNotice, Loading, StaleNotice } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
+import { ContinuationNotice } from '../seasons/ContinuationNotice';
+import { seasonPath } from '../seasons/queries';
 import { problemTitle } from '../solves/solveText';
 import { statsPath } from '../stats/queries';
 import { ClosingNotice } from '../studies/closing';
@@ -126,6 +128,7 @@ function StudyDayView({
         <Link to={`/studies/${String(study.id)}`}>스터디 정보</Link>
         <Link to={statsPath(study.id)}>기록</Link>
         <Link to={`/studies/${String(study.id)}/settlement`}>정산</Link>
+        <Link to={seasonPath(study.id)}>기수 요약</Link>
         {study.mode === 'GROUP' ? <Link to={appealsPath(study.id)}>이의함</Link> : null}
         {study.myRole === 'OWNER' ? <Link to={`/studies/${String(study.id)}/settings`}>스터디 설정</Link> : null}
       </p>
@@ -137,6 +140,7 @@ function StudyDayView({
         <span className="muted">{timeZoneNote(study.timezone)}</span>
       </p>
       {day.today || over ? <ClosingNotice study={study} studyDay={day.studyDay} /> : null}
+      {day.today ? <ContinuationNotice study={study} /> : null}
       {over ? null : !day.inSeason ? (
         <p className="notice">기수 밖의 날이라 아무도 판정하지 않아요.</p>
       ) : day.restDay ? (

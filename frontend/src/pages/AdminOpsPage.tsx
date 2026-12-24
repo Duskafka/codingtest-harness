@@ -149,6 +149,12 @@ const PRODUCT_ROWS: Row[] = [
   { key: 'JUDGMENT_CORRECTION_RATIO', label: '판정 정정률', format: percent, detail: outOf('판정', '건') },
   { key: 'SEASON_COMPLETION', label: '기수 완주율', format: percent, detail: outOf('그 주에 끝난 기수의 시작 멤버', '명') },
   {
+    key: 'SEASON_CONTINUATION',
+    label: '다음 기수 이어가기율',
+    format: percent,
+    detail: outOf('그 주에 끝난 기수를 완주한 질문 대상(방장 뺌)', '명'),
+  },
+  {
     key: 'OWNER_SHARE_RATIO',
     label: '방장 공유율',
     format: percent,
@@ -272,6 +278,8 @@ const NOTIFICATION_LABELS: Record<string, string> = {
   DISCORD_DISABLED: '디스코드 꺼짐',
   WEEKLY_SETTLEMENT: '주간 정산',
   APPEAL: '이의 알림',
+  SEASON_CONTINUE: '이어가기 질문',
+  SEASON_SUMMARY: '기수 요약',
 };
 
 const CHANNEL_LABELS: Record<string, string> = { WEB_PUSH: '웹 푸시', DISCORD: '디스코드' };

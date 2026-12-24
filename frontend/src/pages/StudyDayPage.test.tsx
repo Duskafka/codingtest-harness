@@ -5,6 +5,7 @@ import type { Schemas } from '../api/client';
 import { browser } from '../browser';
 import type { KakaoSdk } from '../share/kakao';
 import {
+  continuation,
   dayMember,
   exemptionResponse,
   me,
@@ -1367,6 +1368,54 @@ describe('그날의 수동 인증 모두 보기 (R7, 사람이 정함 2026-12-22
     fireEvent.click(screen.getByRole('button', { name: '다시 불러오기' }));
 
     expect(await screen.findByText('이날 센 수동 인증이 없어요.')).toBeTruthy();
+  });
+
+  describe('이어가기 질문 안내 (S27, R13)', () => {
+    it('S27: 질문이 열려 있고 답하지 않았으면 언제 끝나는지와 답할 곳을 안내한다', async () => {
+      installFakeApi(dayApi(studyDayStatus(), { ...memberStudy, continuation: continuation({ lastDay: '2026-12-15' }) }));
+
+      renderRoute(TODAY);
+
+      const notice = await screen.findByText(/1기는 12월 15일에 끝나요. 다음 기수도 이어갈지 알려 주세요/);
+      expect(notice.textContent).toContain('답하지 않으면 이어가요.');
+      expect(within(notice).getByRole('link', { name: '답하기' }).getAttribute('href')).toBe('/studies/1/season');
+    });
+
+    it('S27: 그만하기로 했으면 언제까지인지와 바꿀 곳을 안내하고, 이어가기로 했으면 안내하지 않는다', async () => {
+      installFakeApi(dayApi(studyDayStatus(), { ...memberStudy, continuation: continuation({ answer: 'STOP' }) }));
+      const { unmount } = renderRoute(TODAY);
+
+      const notice = await screen.findByText(/1월 3일까지 하고 이 스터디를 그만하기로 했어요/);
+      expect(within(notice).getByRole('link', { name: '바꾸기' }).getAttribute('href')).toBe('/studies/1/season');
+      unmount();
+
+      installFakeApi(dayApi(studyDayStatus(), { ...memberStudy, continuation: continuation({ answer: 'CONTINUE' }) }));
+      renderRoute(TODAY);
+
+      await screen.findByRole('heading', { name: '알고리즘 아침반', level: 1 });
+      expect(screen.queryByText(/다음 기수도 이어갈지|그만하기로 했어요/)).toBeNull();
+    });
+
+    it('S27: 질문이 없는 때(방장 포함)와 지난 날 상세에는 안내가 없고, 기수 요약으로 가는 링크만 있다', async () => {
+      const asked = { ...memberStudy, continuation: continuation() };
+      installFakeApi({
+        ...dayApi(studyDayStatus(), ownerStudy),
+        'GET /api/studies/1/days/2026-12-11': studyDayStatus({ studyDay: '2026-12-11', today: false }),
+      });
+      const { unmount } = renderRoute(TODAY);
+      expect((await screen.findByRole('link', { name: '기수 요약' })).getAttribute('href')).toBe('/studies/1/season');
+      expect(screen.queryByText(/이어갈지/)).toBeNull();
+      unmount();
+
+      installFakeApi({
+        ...dayApi(studyDayStatus(), asked),
+        'GET /api/studies/1/days/2026-12-11': studyDayStatus({ studyDay: '2026-12-11', today: false }),
+      });
+      renderRoute('/studies/1/days/2026-12-11');
+
+      expect(await screen.findByText('그날 상세 · 12월 11일')).toBeTruthy();
+      expect(screen.queryByText(/이어갈지/)).toBeNull();
+    });
   });
 
   describe('스터디 닫기 (S23, R14)', () => {

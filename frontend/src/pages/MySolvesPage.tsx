@@ -28,6 +28,7 @@ import { myStudiesQueryKey } from './MyStudiesPage';
 type Solve = Schemas['MySolveResponse'];
 type SolveSelfReport = NonNullable<Solve['selfReport']>;
 type MyStudy = Schemas['MyStudyResponse'];
+type GraceStudy = Schemas['GraceStudyResponse'];
 type SelfReport = Schemas['SelfReportResponse'];
 type Filter = 'ALL' | 'PENDING_IDENTIFICATION';
 
@@ -37,6 +38,8 @@ export const SOLVE_PAGE_SIZE = 20;
 const STUDY_CHOICES_PAGE = 50;
 /** 수동 인증에서 고를 스터디 목록의 조회 키. 내 스터디 목록(화면 2)과 함께 다시 불러온다. */
 const studyChoicesQueryKey = [...myStudiesQueryKey, 'choices'] as const;
+/** 이어가기에서 그만해 막 나간 스터디의 조회 키. 내 스터디 목록과 함께 다시 불러온다. */
+const graceStudiesQueryKey = [...myStudiesQueryKey, 'grace'] as const;
 
 /**
  * 수동 인증에서 고를 스터디를 모두 받는다. 가입 수에 상한이 없어 첫 쪽(50개)의 totalPages만큼 나머지 쪽도 받는다
@@ -61,6 +64,8 @@ class StudyDayChanged extends Error {
   }
 }
 const OVER_NOTICE = '닫힌 스터디라 수동 인증을 낼 수 없어요.';
+/** 그만해 나간 스터디의 마지막 날로 낼 수 없는 까닭. 서버 안내(409 PREVIOUS_DAY_NOT_OPEN)는 오늘로 내라고 하는데, 나간 스터디에는 오늘이 없다. */
+const LAST_DAY_NOT_OPEN = '마지막 날은 이미 목표를 채웠거나, 면제권을 썼거나, 쉬는 날이거나, 판정하지 않는 날이라 더 낼 수 없어요.';
 /** 메모 길이 (api.md 4.4 '수동 인증'). */
 const MEMO_MAX = 500;
 
@@ -133,32 +138,58 @@ function useRefreshAfterSolve() {
 
 function SelfReportSection({ preselected, withdrawals }: { preselected: number | null; withdrawals: Withdrawals }) {
   const studies = useQuery({ queryKey: studyChoicesQueryKey, queryFn: loadStudyChoices });
+  // 그만해 막 나간 스터디는 평소에 비어 있다. 받지 못해도 가입한 스터디에는 낼 수 있게, 다시 시도하지 않고 없는 것으로 둔다
+  const grace = useQuery({
+    queryKey: graceStudiesQueryKey,
+    queryFn: async () => unwrap(await api.GET('/api/me/grace-studies')).studies,
+    retry: false,
+  });
   return (
     <section className="stack self-report" aria-labelledby="self-report-heading">
       <h2 id="self-report-heading">수동 인증</h2>
       <p className="muted">
         GitHub로 올리지 않은 풀이를 직접 알려요. 판정 전까지 낸 직후 안내나 아래 풀이 기록에서 철회할 수 있어요.
       </p>
-      {studies.isPending ? (
+      {studies.isPending || grace.isPending ? (
         <Loading />
       ) : studies.isError ? (
         <ErrorNotice error={studies.error} fallback="스터디 목록을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요." />
-      ) : studies.data.length === 0 ? (
-        <p>가입한 스터디가 없어요. 스터디에 가입하면 수동 인증을 낼 수 있어요.</p>
       ) : (
-        <SelfReportChoices studies={studies.data} preselected={preselected} withdrawals={withdrawals} />
+        <SelfReportChoices
+          studies={studies.data}
+          left={grace.data ?? []}
+          preselected={preselected}
+          withdrawals={withdrawals}
+        />
       )}
     </section>
   );
 }
 
-/** 닫힌 스터디는 고르지 못하게 뺀다. 닫히는 날의 유예 안에는 그날로 낼 수 있어 다음 날까지는 남긴다 (S23, R7). */
-function SelfReportChoices({ studies, ...rest }: { studies: MyStudy[]; preselected: number | null; withdrawals: Withdrawals }) {
+/**
+ * 닫힌 스터디는 고르지 못하게 뺀다. 닫히는 날의 유예 안에는 그날로 낼 수 있어 다음 날까지는 남긴다 (S23, R7).
+ *
+ * @param left 이어가기에서 그만해 나갔지만 마지막 날의 유예가 남은 스터디. 가입한 스터디가 없어도 낼 수 있다 (S27, R14)
+ */
+function SelfReportChoices({
+  studies,
+  left,
+  ...rest
+}: {
+  studies: MyStudy[];
+  left: GraceStudy[];
+  preselected: number | null;
+  withdrawals: Withdrawals;
+}) {
   const choices = studies.filter((study) => study.closingDay == null || study.today.studyDay <= addDays(study.closingDay, 1));
-  if (choices.length === 0) {
-    return <p>수동 인증을 낼 수 있는 스터디가 없어요. 닫힌 스터디에는 낼 수 없어요.</p>;
+  if (choices.length > 0 || left.length > 0) {
+    return <SelfReportForm studies={choices} left={left} {...rest} />;
   }
-  return <SelfReportForm studies={choices} {...rest} />;
+  return studies.length === 0 ? (
+    <p>가입한 스터디가 없어요. 스터디에 가입하면 수동 인증을 낼 수 있어요.</p>
+  ) : (
+    <p>수동 인증을 낼 수 있는 스터디가 없어요. 닫힌 스터디에는 낼 수 없어요.</p>
+  );
 }
 
 interface Submitted {
@@ -166,21 +197,36 @@ interface Submitted {
   studyName: string;
 }
 
+/** 낼 수동 인증 하나. 내는 사이 스터디가 목록에서 빠질 수 있어 이름과 종류를 함께 둔다. */
+interface Submission {
+  id: number;
+  name: string;
+  body: Schemas['SelfReportRequest'];
+  /** 화면에 보인 오늘. 그만해 나간 스터디에는 오늘이 없어 null이다 */
+  shown: MyStudy['today'] | null;
+}
+
 function SelfReportForm({
   studies,
+  left,
   preselected,
   withdrawals,
 }: {
   studies: MyStudy[];
+  left: GraceStudy[];
   preselected: number | null;
   withdrawals: Withdrawals;
 }) {
-  const onlyStudyId = studies.length === 1 && studies[0] ? String(studies[0].id) : '';
+  const choices = [
+    ...studies.map(({ id, name }) => ({ id, label: name })),
+    ...left.map(({ id, name, studyDay: lastDay }) => ({ id, label: `${name} (${formatStudyDay(lastDay)}까지)` })),
+  ];
+  const onlyStudyId = choices.length === 1 && choices[0] ? String(choices[0].id) : '';
   const [picked, setPicked] = useState(() =>
-    preselected !== null && studies.some((study) => study.id === preselected) ? String(preselected) : onlyStudyId,
+    preselected !== null && choices.some((choice) => choice.id === preselected) ? String(preselected) : onlyStudyId,
   );
   // 고른 스터디가 목록에 없으면(닫혀서 빠짐 등) 하나뿐인 스터디로 두고, 여럿이면 다시 고르게 한다
-  const studyId = studies.some((study) => String(study.id) === picked) ? picked : onlyStudyId;
+  const studyId = choices.some((choice) => String(choice.id) === picked) ? picked : onlyStudyId;
   // 고른 어제(유예 중인 전날)의 날짜. 목록을 다시 받아 오늘이 바뀌면 새 어제와 달라져 저절로 오늘로 돌아간다
   const [yesterdayPick, setYesterdayPick] = useState<string | null>(null);
   const [platform, setPlatform] = useState<Platform>('BOJ');
@@ -194,9 +240,12 @@ function SelfReportForm({
 
   const selected = studies.find((study) => String(study.id) === studyId);
   const today = selected?.today.studyDay;
-  const yesterday = useYesterdayOpen(selected);
-  // 닫힌 스터디에는 오늘로 낼 수 없다. 닫히는 날이었던 어제의 유예가 남았으면 어제로만 낸다 (S23)
-  const over = selected !== undefined && closingPhase(selected, today) === 'CLOSED';
+  const memberYesterday = useYesterdayOpen(selected);
+  // 이어가기에서 그만해 나간 스터디. 현황을 볼 수 없어(404) 그날의 내 상태는 확인하지 못하고, 낼 수 있는지는 서버가 가린다 (S27)
+  const leftStudy = left.find((study) => String(study.id) === studyId);
+  const yesterday = leftStudy === undefined ? memberYesterday : { open: true as const, studyDay: leftStudy.studyDay };
+  // 닫힌 스터디에는 오늘로 낼 수 없다. 닫히는 날이었던 어제의 유예가 남았으면 어제로만 낸다 (S23). 그만해 나간 스터디도 같다 (S27)
+  const over = leftStudy !== undefined || (selected !== undefined && closingPhase(selected, today) === 'CLOSED');
   const studyDay =
     yesterday.open && (over || yesterdayPick === yesterday.studyDay) ? yesterday.studyDay : over ? undefined : today;
 
@@ -215,11 +264,11 @@ function SelfReportForm({
     },
   });
   const submit = useMutation({
-    mutationFn: async ({ id, body, shown }: { id: number; body: Schemas['SelfReportRequest']; shown: MyStudy['today'] }) => {
+    mutationFn: async ({ id, body, shown }: Submission) => {
       // 화면에 보인 오늘이 끝났으면(기기 시계 기준) 목록을 다시 받는다. 오늘이 바뀌었으면 옛 날짜로 보내지 않고 새 오늘을 보여 준다.
       // 끝난 날은 '오늘'이라는 이름표와 달리 유예 중인 전날(R7)이라, 낸 사람이 어느 날을 뜻했는지 다시 고르게 한다.
       // 기기 시계가 앞서 오늘이 그대로이거나, 목록에 고른 스터디가 없으면(다른 곳에서 나감 등) 그대로 내서 서버가 가린다 (CodeRabbit 리뷰)
-      if (browser.now() >= Date.parse(shown.endsAt)) {
+      if (shown !== null && browser.now() >= Date.parse(shown.endsAt)) {
         const fresh = await queryClient.query({
           queryKey: studyChoicesQueryKey,
           queryFn: loadStudyChoices,
@@ -236,15 +285,15 @@ function SelfReportForm({
       setSubmitted(null);
       withdraw.reset();
     },
-    onSuccess: async (report) => {
-      setSubmitted({ report, studyName: selected?.name ?? '' });
+    onSuccess: async (report, { name }) => {
+      setSubmitted({ report, studyName: name });
       setProblemNo('');
       setEvidenceUrl('');
       setMemo('');
       setYesterdayPick(null);
       await refresh();
     },
-    onError: (error, { id }) => {
+    onError: (error, { id, shown }) => {
       // 전날은 이제 R4가 보내지 않는다(그새 목표를 채움 등). 서버 안내대로 오늘로 돌리고, 어제 선택지를 다시 확인한다 (R7).
       // 안내가 늦지 않게 기다리지 않고, 풀이 목록은 바뀌지 않았으니 어제 확인만 다시 한다
       if (error instanceof ApiError && error.code === 'PREVIOUS_DAY_NOT_OPEN') {
@@ -256,6 +305,10 @@ function SelfReportForm({
       if (error instanceof ApiError && error.status === 400) {
         void queryClient.invalidateQueries({ queryKey: studyChoicesQueryKey });
       }
+      // 그만해 나간 스터디의 유예가 끝났다. 더 고르지 못하게 목록을 다시 받는다 (S27)
+      if (shown === null && error instanceof ApiError && error.status === 404) {
+        void queryClient.invalidateQueries({ queryKey: graceStudiesQueryKey });
+      }
     },
   });
 
@@ -263,7 +316,8 @@ function SelfReportForm({
     event.preventDefault();
     const link = evidenceUrl.trim();
     const note = memo.trim();
-    if (selected === undefined || studyDay === undefined) {
+    const target = selected ?? leftStudy;
+    if (target === undefined || studyDay === undefined) {
       setInvalid(over ? OVER_NOTICE : '스터디를 골라 주세요.');
       return;
     }
@@ -277,8 +331,9 @@ function SelfReportForm({
     }
     setInvalid(null);
     submit.mutate({
-      id: selected.id,
-      shown: selected.today,
+      id: target.id,
+      name: target.name,
+      shown: selected?.today ?? null,
       body: {
         studyDay,
         platform,
@@ -331,19 +386,19 @@ function SelfReportForm({
               setYesterdayPick(null);
             }}
           >
-            {studies.length > 1 && selected === undefined ? <option value="">스터디를 고르세요</option> : null}
-            {studies.map((study) => (
-              <option key={study.id} value={String(study.id)}>
-                {study.name}
+            {choices.length > 1 && studyId === '' ? <option value="">스터디를 고르세요</option> : null}
+            {choices.map((choice) => (
+              <option key={choice.id} value={String(choice.id)}>
+                {choice.label}
               </option>
             ))}
           </select>
         </div>
-        {today !== undefined ? (
+        {studyId !== '' ? (
           <fieldset className="field">
             <legend>날짜</legend>
             <div className="choice-row">
-              {over ? null : (
+              {over || today === undefined ? null : (
                 <label>
                   <input
                     type="radio"
@@ -371,6 +426,9 @@ function SelfReportForm({
                 </label>
               ) : null}
             </div>
+            {leftStudy !== undefined ? (
+              <p className="hint">{`그만해서 나간 스터디예요. ${formatInstant(leftStudy.graceEndsAt)}까지 마지막 날로만 낼 수 있어요.`}</p>
+            ) : null}
           </fieldset>
         ) : null}
         <div className="field-row">
@@ -439,6 +497,10 @@ function SelfReportForm({
             <p className="notice notice-error" role="alert">
               {DAY_CHANGED_NOTICE}
             </p>
+          ) : submit.variables.shown === null && leftErrorText(submit.error, submit.variables.name) !== null ? (
+            <p className="notice notice-error" role="alert">
+              {leftErrorText(submit.error, submit.variables.name)}
+            </p>
           ) : (
             <SolveErrorNotice
               error={submit.error}
@@ -459,6 +521,20 @@ function SelfReportForm({
       </form>
     </>
   );
+}
+
+/**
+ * 그만해 나간 스터디에 내지 못한 까닭 중 서버나 공통 안내의 문장이 맞지 않는 것 (S27). 유예가 끝나면 멤버가 아니라 404이고, 이의를 신청하거나 오늘로 낼 수
+ * 없다. 나머지는 null이다.
+ */
+function leftErrorText(error: unknown, studyName: string): string | null {
+  if (!(error instanceof ApiError)) {
+    return null;
+  }
+  if (error.status === 404 || error.code === 'STUDY_DAY_JUDGED') {
+    return `유예가 끝나서 ${studyName}에는 더 낼 수 없어요.`;
+  }
+  return error.code === 'PREVIOUS_DAY_NOT_OPEN' ? LAST_DAY_NOT_OPEN : null;
 }
 
 /** 어제 확인 조회 키의 이름. 스터디 키 아래에 둔다. */

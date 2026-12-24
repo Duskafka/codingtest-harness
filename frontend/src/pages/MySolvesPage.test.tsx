@@ -2,8 +2,10 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import type { Schemas } from '../api/client';
 import { browser } from '../browser';
+import { createQueryClient } from '../queryClient';
 import {
   dayMember,
+  graceStudy,
   me,
   mySolve,
   myToday,
@@ -605,6 +607,148 @@ describe('수동 인증 (화면 7, R7)', () => {
       });
       expect(yesterdayChecks).toBe(2);
     });
+  });
+});
+
+describe('이어가기에서 그만해 나간 스터디의 마지막 날 (R14, 사람이 정함 2026-12-24 S27 세션 "내 풀이에서 고르게")', () => {
+  const GRACE = 'GET /api/me/grace-studies';
+  /** 마지막 날 12/11이 끝나고 유예(00:30까지) 중인 12/12 00:10이다. */
+  const IN_GRACE = Date.parse('2026-12-11T15:10:00Z');
+
+  async function form() {
+    return within(await screen.findByRole('region', { name: '수동 인증' }));
+  }
+
+  it('S27: 유예가 남았으면 스터디 목록에 더해, 마지막 날인 어제로만 낸다', async () => {
+    clock.mockReturnValue(IN_GRACE);
+    const fake = installFakeApi({
+      ...solvesApi([], [morning]),
+      [GRACE]: { studies: [graceStudy(9, '저녁 스터디')] },
+      'POST /api/studies/9/self-reports': () => json(selfReport(33, { studyId: 9, studyDay: '2026-12-11' }), 201),
+    });
+    renderRoute('/solves');
+    const report = await form();
+    await report.findByRole('option', { name: '저녁 스터디 (12월 11일까지)' });
+
+    fireEvent.change(report.getByLabelText('스터디'), { target: { value: '9' } });
+
+    expect(report.getByLabelText<HTMLInputElement>('어제 (12월 11일, 유예 중)').checked).toBe(true);
+    expect(report.queryByLabelText(/^오늘/)).toBeNull();
+    expect(report.getByText(/그만해서 나간 스터디예요. 12월 12일 오전 12:30까지 마지막 날로만 낼 수 있어요/)).toBeTruthy();
+    fireEvent.change(report.getByLabelText('문제 번호'), { target: { value: '1000' } });
+    fireEvent.click(report.getByRole('button', { name: '수동 인증 내기' }));
+
+    expect(await report.findByText('수동 인증을 냈어요: 12월 11일 · 저녁 스터디 · 백준 1000')).toBeTruthy();
+    expect(report.getByRole('button', { name: '철회' })).toBeTruthy();
+    expect(await bodyOf(fake, 'POST')).toEqual({ studyDay: '2026-12-11', platform: 'BOJ', problemNo: '1000' });
+    // 나간 스터디의 현황은 볼 수 없다 (404)
+    expect(fake.requests.some((request) => request.url.includes('/studies/9/days'))).toBe(false);
+  });
+
+  it('S27: 가입한 스터디가 하나도 없어도 유예가 남은 스터디에는 낼 수 있다', async () => {
+    clock.mockReturnValue(IN_GRACE);
+    installFakeApi({ ...solvesApi([], []), [GRACE]: { studies: [graceStudy(9, '저녁 스터디')] } });
+    renderRoute('/solves');
+
+    const report = await form();
+
+    expect(await report.findByLabelText('어제 (12월 11일, 유예 중)')).toBeTruthy();
+    expect(report.queryByText(/가입한 스터디가 없어요/)).toBeNull();
+  });
+
+  it('S27: 유예가 남은 스터디를 불러오지 못해도 가입한 스터디에는 조용히 그대로 낼 수 있다', async () => {
+    const fake = installFakeApi({
+      ...solvesApi([], [morning]),
+      [GRACE]: () => problem(500, '서버 오류'),
+      'POST /api/studies/1/self-reports': () => json(selfReport(33), 201),
+    });
+    renderRoute('/solves', createQueryClient());
+    const report = await form();
+    fireEvent.change(await report.findByLabelText('문제 번호'), { target: { value: '1000' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(report.getByRole('button', { name: '수동 인증 내기' }));
+
+    expect(await report.findByText(/수동 인증을 냈어요/)).toBeTruthy();
+    expect(fake.requests.filter((request) => request.url.endsWith('/grace-studies')).length).toBeGreaterThan(0);
+  });
+
+  it('S27: 화면을 연 채 마지막 날이 끝나 스터디 목록에서 빠져도, 보이던 그날로 그대로 낸다', async () => {
+    let over = false;
+    const tomorrow = { today: myToday({ studyDay: '2026-12-13', endsAt: '2026-12-13T15:00:00Z' }) };
+    const fake = installFakeApi({
+      ...solvesApi([]),
+      'GET /api/studies': () => json(studyPage(over ? [{ ...morning, ...tomorrow }] : [morning, evening])),
+      [GRACE]: () =>
+        json({ studies: over ? [graceStudy(2, '저녁 스터디', { studyDay: '2026-12-12', graceEndsAt: '2026-12-12T15:30:00Z' })] : [] }),
+      'POST /api/studies/2/self-reports': () => json(selfReport(33, { studyId: 2, studyDay: '2026-12-12' }), 201),
+    });
+    renderRoute('/solves?study=2');
+    const report = await form();
+    fireEvent.change(await report.findByLabelText('문제 번호'), { target: { value: '1000' } });
+
+    over = true;
+    clock.mockReturnValue(Date.parse('2026-12-12T15:05:00Z'));
+    fireEvent.click(report.getByRole('button', { name: '수동 인증 내기' }));
+
+    expect(await report.findByText('수동 인증을 냈어요: 12월 12일 · 저녁 스터디 · 백준 1000')).toBeTruthy();
+    expect(await bodyOf(fake, 'POST')).toEqual({ studyDay: '2026-12-12', platform: 'BOJ', problemNo: '1000' });
+    expect(await report.findByRole('option', { name: '저녁 스터디 (12월 12일까지)' })).toBeTruthy();
+  });
+
+  it('S27: 마지막 날의 목표를 이미 채웠으면(409) 나간 스터디에 없는 오늘로 내라고 하지 않고 까닭만 알린다', async () => {
+    clock.mockReturnValue(IN_GRACE);
+    installFakeApi({
+      ...solvesApi([], []),
+      [GRACE]: { studies: [graceStudy(9, '저녁 스터디')] },
+      'POST /api/studies/9/self-reports': () => problem(409, '늦은 풀이를 받지 않아요. 오늘로 내 주세요.', 'PREVIOUS_DAY_NOT_OPEN'),
+    });
+    renderRoute('/solves');
+    const report = await form();
+    fireEvent.change(await report.findByLabelText('문제 번호'), { target: { value: '1000' } });
+    fireEvent.click(report.getByRole('button', { name: '수동 인증 내기' }));
+
+    const alert = await report.findByRole('alert');
+    expect(alert.textContent).toContain('마지막 날은 이미 목표를 채웠거나');
+    expect(alert.textContent).not.toContain('오늘로');
+  });
+
+  it('S27: 내는 사이 유예가 끝나 404가 오면 까닭을 알리고 목록에서 뺀다', async () => {
+    clock.mockReturnValue(IN_GRACE);
+    let studies = [graceStudy(9, '저녁 스터디')];
+    installFakeApi({
+      ...solvesApi([], [morning]),
+      [GRACE]: () => json({ studies }),
+      'POST /api/studies/9/self-reports': () => {
+        studies = [];
+        return problem(404, '스터디를 찾을 수 없어요.');
+      },
+    });
+    renderRoute('/solves?study=9');
+    const report = await form();
+    expect((await report.findByLabelText<HTMLSelectElement>('스터디')).value).toBe('9');
+    fireEvent.change(report.getByLabelText('문제 번호'), { target: { value: '1000' } });
+    fireEvent.click(report.getByRole('button', { name: '수동 인증 내기' }));
+
+    expect((await report.findByRole('alert')).textContent).toBe('유예가 끝나서 저녁 스터디에는 더 낼 수 없어요.');
+    await waitFor(() => {
+      expect(report.queryByRole('option', { name: /저녁 스터디/ })).toBeNull();
+    });
+  });
+
+  it('S27: 나간 스터디에는 이의를 낼 수 없어, 판정이 끝났다고 거절돼도 이의를 안내하지 않는다 (api.md 이의)', async () => {
+    clock.mockReturnValue(IN_GRACE);
+    installFakeApi({
+      ...solvesApi([], []),
+      [GRACE]: { studies: [graceStudy(9, '저녁 스터디')] },
+      'POST /api/studies/9/self-reports': () => problem(409, '판정이 끝났어요.', 'STUDY_DAY_JUDGED'),
+    });
+    renderRoute('/solves');
+    const report = await form();
+    fireEvent.change(await report.findByLabelText('문제 번호'), { target: { value: '1000' } });
+    fireEvent.click(report.getByRole('button', { name: '수동 인증 내기' }));
+
+    expect((await report.findByRole('alert')).textContent).toBe('유예가 끝나서 저녁 스터디에는 더 낼 수 없어요.');
+    expect(screen.queryByRole('link', { name: '이의함에서 신청하기' })).toBeNull();
   });
 });
 
