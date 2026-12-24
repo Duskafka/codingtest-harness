@@ -18,23 +18,28 @@ import com.duskafka.studybot.notification.DiscordStub.Webhook;
 import com.duskafka.studybot.notification.NotificationRows.NotificationRow;
 import com.duskafka.studybot.notification.dispatch.NotificationDispatcher;
 import com.duskafka.studybot.progress.StudyDayRows;
+import com.duskafka.studybot.study.StudySeasons;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -75,6 +80,9 @@ class SeasonSummaryIntegrationTest {
 
 	@Autowired
 	private DailyJudgmentBatch judgment;
+
+	@Autowired
+	private StudySeasons studySeasons;
 
 	@Autowired
 	private NotificationDispatcher dispatcher;
@@ -674,38 +682,137 @@ class SeasonSummaryIntegrationTest {
 
 	// --- 동시성 ---
 
-	@Test
-	@DisplayName("S27: 정산 확정과 멤버의 계정 삭제가 겹쳐도 서로 기다리지 않는다. 삭제하는 사람의 알림만 만들지 않는다 (결정 제안서 011)")
-	void settlementDoesNotDeadlockWithAccountDeletion() throws Exception {
+	@ParameterizedTest(name = "정산 확정이 먼저: {0}")
+	@ValueSource(booleans = { true, false })
+	@DisplayName("S27 (결정 제안서 011): 정산 확정과 멤버의 계정 삭제가 겹쳐도 교착 없이 둘 다 끝난다. 삭제가 먼저면 그 사람의 알림은 만들지 않는다")
+	void settlementAndAccountDeletion(boolean settlementFirst) {
 		People people = handCountedStudy("s27-sum-race");
-		clock.setInstant(CONFIRMED);
 
-		try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-			List<Future<?>> runs = new TransactionTemplate(transactionManager).execute(status -> {
-				// 확정이 스터디 행을 잡은 채 기수 행에서 기다리게 한다 (늦은 풀이 정정과 같은 잠금)
-				jdbc.sql("select id from studybot.seasons where id = :id for share")
-					.param("id", people.seasonId())
-					.query(Long.class)
-					.single();
-				Future<?> settling = executor.submit(() -> judgment.judgeStudy(people.studyId()));
-				awaitWaiters("update studybot.seasons");
-				// 계정 삭제는 사용자 행을 잡고 스터디 행을 기다린다
-				Future<?> deleting = executor
-					.submit(() -> assertThat(api.delete(people.carol(), "/api/me")).hasStatus(HttpStatus.OK));
-				awaitWaiters("studybot.studies");
-				return List.of(settling, deleting);
-			});
-			for (Future<?> run : runs) {
-				run.get(30, TimeUnit.SECONDS);
-			}
-		}
+		MvcTestResult deletion = settleWhileDeleting(people, people.carol(), settlementFirst);
 
-		assertThat(pushedUsers(people.studyId())).containsExactly(people.owner());
+		assertThat(deletion).as("계정 삭제").hasStatus(HttpStatus.OK);
 		assertThat(settlements.ofStudy(people.studyId(), "SEASON")).as("정산은 확정됐다").hasSize(1);
+		assertThat(pushedUsers(people.studyId()))
+			.isEqualTo(settlementFirst ? List.of(people.owner(), people.carol()) : List.of(people.owner()));
 	}
 
-	private void awaitWaiters(String query) {
-		await().atMost(Duration.ofSeconds(10)).until(() -> new LockWaiters(jdbc).on(query) == 1);
+	@ParameterizedTest(name = "정산 확정이 먼저: {0}")
+	@ValueSource(booleans = { true, false })
+	@DisplayName("S27 (5.8 '빠지는 건 안 돼요'): 다른 스터디의 방장이라 계정 삭제가 409로 거절된 멤버도, 겹친 정산 확정의 요약 알림을 받는다")
+	void settlementAndRejectedAccountDeletion(boolean settlementFirst) {
+		People people = handCountedStudy("s27-sum-race-rejected");
+		long ownedStudyId = rows.newStudy(StudyDayRows.SEOUL);
+		rows.joinAsOwner(ownedStudyId, people.carol(), NOV_1);
+		rows.join(ownedStudyId, rows.newUser("s27-sum-other-member"), NOV_1);
+
+		MvcTestResult deletion = settleWhileDeleting(people, people.carol(), settlementFirst);
+
+		assertThat(deletion).as("계정 삭제").hasStatus(HttpStatus.CONFLICT);
+		assertThat(TestApi.json(deletion).path("code").asString("(없음)")).isEqualTo("OWNS_STUDY");
+		assertThat(settlements.ofStudy(people.studyId(), "SEASON")).as("정산은 확정됐다").hasSize(1);
+		assertThat(pushedUsers(people.studyId())).containsExactly(people.owner(), people.carol());
+	}
+
+	@ParameterizedTest(name = "그 사람이 계정을 삭제하는 중: {0}")
+	@ValueSource(booleans = { false, true })
+	@DisplayName("S27: 정산 확정이 스터디 행을 기다리는 사이 다시 가입한 멤버도 요약을 받는다. 그 사람이 벌써 계정을 삭제하는 중이면 기다리지 않고 뺀다")
+	void memberWhoRejoinsWhileTheSettlementWaits(boolean deletingAccount) {
+		People people = handCountedStudy("s27-sum-race-back");
+		// 가입 INSERT의 FK도 사용자 행을 잡아서, 나갔던 멤버십을 되살려 다시 가입한 것을 흉내 낸다
+		long rejoined = rows.join(people.studyId(), people.alice(), seoul(NOV_30, 10, 0), DEC_1);
+		rows.leave(rejoined, seoul(NOV_30, 11, 0));
+		clock.setInstant(CONFIRMED);
+
+		// 실패하면 바깥 트랜잭션의 잠금이 풀린 뒤에 실행기를 닫아야 끝난다. 그래서 실행기를 바깥에 둔다
+		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+			new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+				if (deletingAccount) {
+					jdbc.sql("select id from studybot.users where id = :id for update")
+						.param("id", people.alice())
+						.query(Long.class)
+						.single();
+				}
+				prepareWhile(executor, people,
+						() -> jdbc.sql("update studybot.memberships set left_at = null where id = :id")
+							.param("id", rejoined)
+							.update());
+			});
+		}
+
+		assertThat(pushedUsers(people.studyId())).isEqualTo(deletingAccount ? List.of(people.owner(), people.carol())
+				: List.of(people.owner(), people.alice(), people.carol()));
+	}
+
+	@Test
+	@DisplayName("S27 (R13): 스터디 행을 기다리는 사이 72시간이 지난 기수는 다음 실행이 확정한다. 멤버의 사용자 행을 먼저 잡지 않은 채로는 확정하지 않는다")
+	void seasonThatBecomesDueWhileWaitingIsSettledByTheNextRun() {
+		People people = handCountedStudy("s27-sum-race-due");
+		clock.setInstant(CONFIRMED.minusSeconds(1));
+
+		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+			prepareWhile(executor, people, () -> clock.setInstant(CONFIRMED));
+		}
+
+		assertThat(settlements.ofStudy(people.studyId(), "SEASON")).isEmpty();
+		assertThat(pushedUsers(people.studyId())).isEmpty();
+		studySeasons.prepare(people.studyId());
+		assertThat(settlements.ofStudy(people.studyId(), "SEASON")).hasSize(1);
+		assertThat(pushedUsers(people.studyId())).containsExactly(people.owner(), people.carol());
+	}
+
+	/**
+	 * 스터디 행을 잠근 채 정산 확정과 계정 삭제를 정한 순서로 기다리게 하고 푼다. 확정만 겹치게 하려고 판정 배치가 아니라 기수 준비만 부른다.
+	 *
+	 * @return 계정 삭제의 응답
+	 */
+	private MvcTestResult settleWhileDeleting(People people, long deletedUserId, boolean settlementFirst) {
+		clock.setInstant(CONFIRMED);
+		CompletableFuture<Void> settling = new CompletableFuture<>();
+		CompletableFuture<MvcTestResult> deleting = new CompletableFuture<>();
+		try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+			Runnable settle = () -> settling.completeAsync(() -> prepare(people), executor);
+			Runnable delete = () -> deleting.completeAsync(() -> api.delete(deletedUserId, "/api/me"), executor);
+			lockingStudy(people, () -> {
+				(settlementFirst ? settle : delete).run();
+				awaitWaiters(1);
+				(settlementFirst ? delete : settle).run();
+				awaitWaiters(2);
+			});
+			settling.orTimeout(20, TimeUnit.SECONDS).join();
+			return deleting.orTimeout(20, TimeUnit.SECONDS).join();
+		}
+	}
+
+	/** 스터디 행을 잠근 채 기수 준비가 기다리게 하고, {@code change}를 커밋하며 푼다. 바깥 트랜잭션이 잡은 잠금은 그대로다. */
+	private void prepareWhile(ExecutorService executor, People people, Runnable change) {
+		CompletableFuture<Void> preparing = new CompletableFuture<>();
+		lockingStudy(people, () -> {
+			preparing.completeAsync(() -> prepare(people), executor);
+			awaitWaiters(1);
+			change.run();
+		});
+		preparing.orTimeout(20, TimeUnit.SECONDS).join();
+	}
+
+	private @Nullable Void prepare(People people) {
+		studySeasons.prepare(people.studyId());
+		return null;
+	}
+
+	private void lockingStudy(People people, Runnable whileLocked) {
+		TransactionTemplate blocker = new TransactionTemplate(transactionManager);
+		blocker.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+		blocker.executeWithoutResult(status -> {
+			jdbc.sql("select id from studybot.studies where id = :id for no key update")
+				.param("id", people.studyId())
+				.query(Long.class)
+				.single();
+			whileLocked.run();
+		});
+	}
+
+	private void awaitWaiters(int count) {
+		await().atMost(Duration.ofSeconds(10)).until(() -> new LockWaiters(jdbc).on("") == count);
 	}
 
 }

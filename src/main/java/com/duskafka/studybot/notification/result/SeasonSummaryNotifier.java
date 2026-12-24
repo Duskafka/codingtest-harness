@@ -38,7 +38,8 @@ import org.springframework.transaction.annotation.Transactional;
  * </ul>
  *
  * <p>확정은 스터디 행을 잠그고 한다. 계정 삭제는 사용자 행을 먼저 잠그고 스터디 행을 기다리니, 여기서 받는 사람의 행을 기다리면 서로 기다린다 (결정 제안서 011).
- * 그래서 기다리지 않고 잡아 보고, 계정을 삭제하는 중인 사람은 건너뛴다.
+ * 그래서 확정하는 쪽이 멤버의 사용자 행을 스터디 행보다 먼저 잡아 둔다 ({@code StudySeasons#prepare}). 그 뒤에 들어온 멤버만 여기서 기다리지 않고 잡아 보고,
+ * 벌써 계정을 삭제하는 중이면 뺀다.
  */
 @Component
 @RequiredArgsConstructor
