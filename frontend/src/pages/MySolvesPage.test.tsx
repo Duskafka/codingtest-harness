@@ -872,6 +872,29 @@ describe('이어가기에서 그만해 나간 스터디의 마지막 날 (R14, �
       expect(fake.requests.some((request) => new URL(request.url).pathname === '/api/studies/1/self-reports')).toBe(true);
     });
 
+    it('S27: 낸 뒤에는 나간 스터디도 다시 받되 기다리지 않아, 처음 받는 중이든 다시 받는 중이든 곧바로 하나 더 낼 수 있다', async () => {
+      const { fake, arrive } = slowGrace([morning]);
+      const asked = () => fake.requests.filter((request) => new URL(request.url).pathname === '/api/me/grace-studies').length;
+      renderRoute('/solves');
+      const report = await form();
+      const submitOne = async () => {
+        fireEvent.change(await report.findByLabelText('문제 번호'), { target: { value: '1000' } });
+        const button = report.getByRole<HTMLButtonElement>('button', { name: '수동 인증 내기' });
+        fireEvent.click(button);
+        await report.findByText(/수동 인증을 냈어요/);
+        await waitFor(() => {
+          expect(button.disabled).toBe(false);
+        });
+      };
+
+      await submitOne();
+      expect(asked()).toBe(1);
+
+      await arrive([]);
+      await submitOne();
+      expect(asked()).toBe(2);
+    });
+
     it('S27: 나간 스터디가 오면 저절로 골라 둔 스터디 대신 다시 고르게 한다. 직접 고른 스터디와 쓰던 값은 그대로다', async () => {
       const { arrive } = slowGrace([morning]);
       const view = renderRoute('/solves');

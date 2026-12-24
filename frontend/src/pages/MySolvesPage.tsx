@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { matchQuery, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type SyntheticEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ApiError, api, unwrap, type Schemas } from '../api/client';
@@ -134,13 +134,18 @@ function asWithdrawn(solve: Solve): Solve {
     : { ...solve, status: 'IGNORED', selfReport: { ...solve.selfReport, status: 'WITHDRAWN' } };
 }
 
-/** 풀이·수동 인증이 바뀌면 내 풀이와 스터디 현황(내 스터디 목록 포함)을 다시 불러온다. */
+/**
+ * 풀이·수동 인증이 바뀌면 내 풀이와 스터디 현황(내 스터디 목록 포함)을 다시 불러온다. 나간 스터디 목록은 평소에 비어 있으니 다시 불러오되 기다리지
+ * 않는다 (CodeRabbit 리뷰: 이 목록이 늦으면 낸 뒤에도 '수동 인증 내기'가 잠겨 있음).
+ */
 function useRefreshAfterSolve() {
   const queryClient = useQueryClient();
+  const graceStudies = { queryKey: graceStudiesQueryKey };
   return async () => {
+    void queryClient.invalidateQueries(graceStudies);
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: solvesQueryKey }),
-      queryClient.invalidateQueries({ queryKey: ['studies'] }),
+      queryClient.invalidateQueries({ queryKey: ['studies'], predicate: (query) => !matchQuery(graceStudies, query) }),
     ]);
   };
 }
