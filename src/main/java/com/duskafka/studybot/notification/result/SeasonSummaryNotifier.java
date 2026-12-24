@@ -1,6 +1,5 @@
 package com.duskafka.studybot.notification.result;
 
-import com.duskafka.studybot.auth.UserDirectory;
 import com.duskafka.studybot.notification.card.Cards;
 import com.duskafka.studybot.notification.link.PublicLinks;
 import com.duskafka.studybot.notification.outbox.NotificationOutbox;
@@ -43,8 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
  * </ul>
  *
  * <p>확정은 스터디 행을 잠그고 한다. 계정 삭제는 사용자 행을 먼저 잠그고 스터디 행을 기다리니, 여기서 받는 사람의 행을 기다리면 서로 기다린다 (결정 제안서 011).
- * 그래서 확정하는 쪽이 멤버의 사용자 행을 스터디 행보다 먼저 잡아 둔다 ({@code StudySeasons#prepare}). 그 뒤에 들어온 멤버만 여기서 기다리지 않고 잡아 보고,
- * 벌써 계정을 삭제하는 중이면 뺀다.
+ * 그래서 확정하는 쪽이 지금 멤버의 사용자 행을 모두 잡았을 때만 확정한다 ({@code StudySeasons#prepare}). 여기서는 다시 잡지 않는다.
  */
 @Component
 @RequiredArgsConstructor
@@ -61,8 +59,6 @@ public class SeasonSummaryNotifier {
 
 	private final StudyChannelRepository studyChannels;
 
-	private final UserDirectory userDirectory;
-
 	private final NotificationOutbox outbox;
 
 	private final Clock clock;
@@ -78,7 +74,7 @@ public class SeasonSummaryNotifier {
 		Instant sendAt = now.atZone(study.zoneId()).with(SEND_TIME).toInstant();
 		Instant expiresAt = now.plus(TIME_TO_LIVE);
 		for (SeasonMember member : summary.members()) {
-			if (!member.active() || !this.userDirectory.tryHoldActive(member.userId())) {
+			if (!member.active()) {
 				continue;
 			}
 			this.outbox.addWebPush(new NewWebPush(NotificationType.SEASON_SUMMARY, event.studyId(), member.userId(),

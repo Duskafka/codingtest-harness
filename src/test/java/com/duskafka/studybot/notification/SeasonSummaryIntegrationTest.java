@@ -781,9 +781,7 @@ class SeasonSummaryIntegrationTest {
 	@DisplayName("S27 (5.8 '빠지는 건 안 돼요'): 다른 스터디의 방장이라 계정 삭제가 409로 거절된 멤버도, 겹친 정산 확정의 요약 알림을 받는다")
 	void settlementAndRejectedAccountDeletion(boolean settlementFirst) {
 		People people = handCountedStudy("s27-sum-race-rejected");
-		long ownedStudyId = rows.newStudy(StudyDayRows.SEOUL);
-		rows.joinAsOwner(ownedStudyId, people.carol(), NOV_1);
-		rows.join(ownedStudyId, rows.newUser("s27-sum-other-member"), NOV_1);
+		makeOwnerOfAnotherStudy(people.carol());
 
 		MvcTestResult deletion = settleWhileDeleting(people, people.carol(), settlementFirst);
 
@@ -793,34 +791,40 @@ class SeasonSummaryIntegrationTest {
 		assertThat(pushedUsers(people.studyId())).containsExactly(people.owner(), people.carol());
 	}
 
-	@ParameterizedTest(name = "그 사람이 계정을 삭제하는 중: {0}")
-	@ValueSource(booleans = { false, true })
-	@DisplayName("S27: 정산 확정이 스터디 행을 기다리는 사이 다시 가입한 멤버도 요약을 받는다. 그 사람이 벌써 계정을 삭제하는 중이면 기다리지 않고 뺀다")
-	void memberWhoRejoinsWhileTheSettlementWaits(boolean deletingAccount) {
+	@Test
+	@DisplayName("S27: 정산 확정이 스터디 행을 기다리는 사이 다시 가입한 멤버도 요약을 받는다")
+	void memberWhoRejoinsWhileTheSettlementWaits() {
 		People people = handCountedStudy("s27-sum-race-back");
-		// 가입 INSERT의 FK도 사용자 행을 잡아서, 나갔던 멤버십을 되살려 다시 가입한 것을 흉내 낸다
-		long rejoined = rows.join(people.studyId(), people.alice(), seoul(NOV_30, 10, 0), DEC_1);
-		rows.leave(rejoined, seoul(NOV_30, 11, 0));
+		long rejoined = formerMembership(people);
 		clock.setInstant(CONFIRMED);
 
-		// 실패하면 바깥 트랜잭션의 잠금이 풀린 뒤에 실행기를 닫아야 끝난다. 그래서 실행기를 바깥에 둔다
 		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-			new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-				if (deletingAccount) {
-					jdbc.sql("select id from studybot.users where id = :id for update")
-						.param("id", people.alice())
-						.query(Long.class)
-						.single();
-				}
-				prepareWhile(executor, people,
-						() -> jdbc.sql("update studybot.memberships set left_at = null where id = :id")
-							.param("id", rejoined)
-							.update());
-			});
+			prepareWhile(executor, people, () -> revive(rejoined));
 		}
 
-		assertThat(pushedUsers(people.studyId())).isEqualTo(deletingAccount ? List.of(people.owner(), people.carol())
-				: List.of(people.owner(), people.alice(), people.carol()));
+		assertThat(pushedUsers(people.studyId())).containsExactly(people.owner(), people.alice(), people.carol());
+	}
+
+	@ParameterizedTest(name = "삭제가 거절됨: {0}")
+	@ValueSource(booleans = { true, false })
+	@DisplayName("S27 (5.8 '빠지는 건 안 돼요'): 기다리는 사이 다시 가입한 멤버가 벌써 계정을 삭제하는 중이면, 삭제를 기다리지 않고 확정을 다음 실행으로 미룬다. 삭제가 거절됐으면 그 사람도 요약을 받는다")
+	void settlementIsPutOffWhileARejoinedMemberDeletesTheirAccount(boolean rejected) {
+		People people = handCountedStudy("s27-sum-race-back-deleting");
+		long rejoined = formerMembership(people);
+		if (rejected) {
+			makeOwnerOfAnotherStudy(people.alice());
+		}
+
+		MvcTestResult deletion = settleWhileDeleting(people, people.alice(), true,
+				() -> inNewTransaction(() -> revive(rejoined)));
+
+		assertThat(deletion).as("계정 삭제").hasStatus(rejected ? HttpStatus.CONFLICT : HttpStatus.OK);
+		assertThat(settlements.ofStudy(people.studyId(), "SEASON")).as("이번 실행은 확정하지 않는다").isEmpty();
+		assertThat(pushedUsers(people.studyId())).isEmpty();
+		studySeasons.prepare(people.studyId());
+		assertThat(settlements.ofStudy(people.studyId(), "SEASON")).as("다음 실행이 확정한다").hasSize(1);
+		assertThat(pushedUsers(people.studyId())).isEqualTo(rejected
+				? List.of(people.owner(), people.alice(), people.carol()) : List.of(people.owner(), people.carol()));
 	}
 
 	@Test
@@ -840,12 +844,37 @@ class SeasonSummaryIntegrationTest {
 		assertThat(pushedUsers(people.studyId())).containsExactly(people.owner(), people.carol());
 	}
 
+	/** 다른 멤버가 있는 스터디의 방장으로 만든다. 그래서 계정 삭제가 409로 거절된다. */
+	private void makeOwnerOfAnotherStudy(long userId) {
+		long ownedStudyId = rows.newStudy(StudyDayRows.SEOUL);
+		rows.joinAsOwner(ownedStudyId, userId, NOV_1);
+		rows.join(ownedStudyId, rows.newUser("s27-sum-other-member"), NOV_1);
+	}
+
+	/** alice가 다시 가입했다가 나간 멤버십. 가입 INSERT의 FK도 사용자 행을 잡아서, 겹치는 사이의 가입은 이것을 되살려 흉내 낸다. */
+	private long formerMembership(People people) {
+		long membershipId = rows.join(people.studyId(), people.alice(), seoul(NOV_30, 10, 0), DEC_1);
+		rows.leave(membershipId, seoul(NOV_30, 11, 0));
+		return membershipId;
+	}
+
+	private void revive(long membershipId) {
+		jdbc.sql("update studybot.memberships set left_at = null where id = :id").param("id", membershipId).update();
+	}
+
+	private MvcTestResult settleWhileDeleting(People people, long deletedUserId, boolean settlementFirst) {
+		return settleWhileDeleting(people, deletedUserId, settlementFirst, () -> {
+		});
+	}
+
 	/**
 	 * 스터디 행을 잠근 채 정산 확정과 계정 삭제를 정한 순서로 기다리게 하고 푼다. 확정만 겹치게 하려고 판정 배치가 아니라 기수 준비만 부른다.
 	 *
+	 * @param between 앞의 것이 기다리기 시작한 뒤, 뒤의 것을 부르기 전에 할 일
 	 * @return 계정 삭제의 응답
 	 */
-	private MvcTestResult settleWhileDeleting(People people, long deletedUserId, boolean settlementFirst) {
+	private MvcTestResult settleWhileDeleting(People people, long deletedUserId, boolean settlementFirst,
+			Runnable between) {
 		clock.setInstant(CONFIRMED);
 		CompletableFuture<Void> settling = new CompletableFuture<>();
 		CompletableFuture<MvcTestResult> deleting = new CompletableFuture<>();
@@ -855,6 +884,7 @@ class SeasonSummaryIntegrationTest {
 			lockingStudy(people, () -> {
 				(settlementFirst ? settle : delete).run();
 				awaitWaiters(1);
+				between.run();
 				(settlementFirst ? delete : settle).run();
 				awaitWaiters(2);
 			});
@@ -880,15 +910,19 @@ class SeasonSummaryIntegrationTest {
 	}
 
 	private void lockingStudy(People people, Runnable whileLocked) {
-		TransactionTemplate blocker = new TransactionTemplate(transactionManager);
-		blocker.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-		blocker.executeWithoutResult(status -> {
+		inNewTransaction(() -> {
 			jdbc.sql("select id from studybot.studies where id = :id for no key update")
 				.param("id", people.studyId())
 				.query(Long.class)
 				.single();
 			whileLocked.run();
 		});
+	}
+
+	private void inNewTransaction(Runnable work) {
+		TransactionTemplate transaction = new TransactionTemplate(transactionManager);
+		transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+		transaction.executeWithoutResult(status -> work.run());
 	}
 
 	private void awaitWaiters(int count) {
