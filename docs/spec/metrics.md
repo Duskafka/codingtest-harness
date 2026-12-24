@@ -31,7 +31,7 @@
     - 주간 활성 사용자는 확인 대기 풀이도 세고, 철회·거부된 풀이(`IGNORED`)는 빼요.
     - 자동·수동 인증 비율은 문제가 정해진 풀이(`CONFIRMED`)만 세요. 자동 인증은 출처가 `GITHUB`와 `RECOVERY`(누락 복구)인 풀이예요.
 - **판정으로 세는 지표**(활성 스터디 수, 일일 성공률, 판정 정정률)와 알림 전환율은 판정한 시각이 아니라 스터디 일(`study_day`)이 그 주에 있는 것을 세요. 판정한 시각으로 세면 일요일의 판정이 늘 다음 주로 넘어가요.
-    - 알림 전환율은 아래 쿼리 예시대로예요. 아직 판정하지 않은 날은 분모에만 들어가요.
+    - 알림 전환율은 아래 쿼리 예시대로예요. 아직 판정하지 않은 날은 분모에만 들어가요. 두 번째 알림(P3, 5.8)까지 받은 멤버 일도 하나로 세요 (PR #142 판단 기록 7, 스펙 변경 제안 7, 사람이 스펙 반영을 정함 2026-12-24).
     - 판정 정정률의 분자는 결과 출처가 `LATE_SOLVE`나 `APPEAL`인 판정이에요.
 - **기수 완주율**은 그 주에 끝난 기수로 세요. 시작하지 않고 취소된 기수(`CANCELLED`)는 빼요.
     - 분모는 기수 첫날의 멤버, 분자는 그중 마지막 날이 끝날 때 멤버인 사람이에요. 날의 경계는 그 스터디의 하루 기준이에요.
@@ -56,10 +56,10 @@
 **알림 전환율 쿼리 예시**
 
 ```sql
--- 알림을 받은 멤버 중 그날 목표를 채운 비율
+-- 알림을 받은 멤버 중 그날 목표를 채운 비율. 두 번째 알림까지 받아도 멤버 일 하나로 셈
 SELECT n.study_day,
-       COUNT(*)                                      AS reminded,
-       COUNT(*) FILTER (WHERE md.result = 'SUCCESS') AS converted
+       COUNT(DISTINCT md.id)                                      AS reminded,
+       COUNT(DISTINCT md.id) FILTER (WHERE md.result = 'SUCCESS') AS converted
 FROM notifications n
          JOIN member_days md
               ON md.study_id = n.study_id

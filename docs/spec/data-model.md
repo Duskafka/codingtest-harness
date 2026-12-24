@@ -89,7 +89,7 @@ erDiagram
 | `study_day_solves`                            | P1   | id, study_id, user_id, study_day, solve_record_id, platform, problem_no                                                                                                                                           | **(study_id, user_id, study_day, platform, problem_no) UNIQUE** → R5. 아래 '멤버 일 테이블' |
 | `member_days`                                 | P1   | id, study_id, user_id, study_day, season_id, solved_count, exemption_used_at, result, result_source, judged_at, rule_id, version                                                                                  | **(study_id, user_id, study_day) UNIQUE**. 잠금 대상이자 판정 결과 (5.5, 5.10). 아래 '멤버 일 테이블' |
 | `self_reports`                                | P1   | id, study_id, user_id, study_day, platform, problem_no, evidence_url, memo, status, solve_record_id, decided_by, decided_at, created_at                                                                           | 하루 5건 제한 (R7). 아래 '수동 인증 테이블'                                     |
-| `notifications`                               | P1   | id, type, channel, study_id, user_id, study_day, dedupe_key, payload(JSONB), status, attempts, next_attempt_at, locked_until, sent_at, expires_at, last_error, created_at                                         | **dedupe_key UNIQUE** → 같은 알림 중복 생성 방지 (5.8). 아래 '알림 테이블'      |
+| `notifications`                               | P1   | id, type, channel, study_id, user_id, study_day, dedupe_key, payload(JSONB), status, attempts, next_attempt_at, locked_until, held_until, sent_at, expires_at, last_error, created_at                                         | **dedupe_key UNIQUE** → 같은 알림 중복 생성 방지 (5.8). 아래 '알림 테이블'      |
 | `push_subscriptions`                          | P1   | id, user_id, endpoint, p256dh, auth, user_agent, created_at, last_success_at, failure_count                                                                                                                       | endpoint UNIQUE. 아래 '알림 테이블'                                            |
 | `study_channels`                              | P1   | study_id, discord_webhook_url_enc, discord_enabled, discord_last_error, discord_revision, updated_at                                                                                                             | 웹훅 URL은 앱 수준에서 암호화해 저장 (9.6). 아래 '디스코드 채널 테이블'           |
 | `spring_session`, `spring_session_attributes` | P1   | Spring Session JDBC 기본 스키마                                                                                                                                                                                   | D22                                                                            |
@@ -103,6 +103,7 @@ erDiagram
 | `ops_daily_stats`                             | P2   | day, metric, bucket, count, total, max_value | (metric, day, bucket) 기본키. 앱이 잰 값의 하루 합계 (10.2). 아래 '운영 테이블' |
 | `invitation_opens`                            | P2   | invitation_id, day, opens | (invitation_id, day) 기본키. 초대 링크를 연 횟수, 사람별 기록 없음 (10.1). 아래 '운영 테이블' |
 | `season_answers`                              | P3   | season_id, membership_id, answer(CONTINUE/STOP), answered_at | (season_id, membership_id) 기본키. 이어가기 질문(R13)에 답한 마지막 값. 행이 없으면 아직 답하지 않은 것이고, 답하지 않은 멤버는 이어감. 닫기 예약을 취소할 때 이 값으로 그만한 탈퇴를 되살림. 사용자 ID가 없어 계정을 삭제해도 익명으로 남음 (5.16) (결정 제안서 020, V21, PR #139 스펙 변경 제안 6, 사람이 스펙 반영을 정함 2026-12-24) |
+| `notification_settings`                       | P3   | user_id, second_reminder_minutes, quiet_start, quiet_end, updated_at | user_id 기본키. 사람마다 한 행이고 그 사람의 모든 스터디에 씀. 행이 없으면 둘 다 꺼짐. 계정을 삭제하면 지움 (5.16). 아래 '알림 테이블' (결정 제안서 021, V22, PR #142 스펙 변경 제안 4, 사람이 스펙 반영을 정함 2026-12-24) |
 | `discord_links`                               | P3   | user_id, discord_user_id, linked_at                                                                                                                                                                               | discord_user_id UNIQUE                                                         |
 
 **GitHub 연결 테이블 (S07)**
@@ -147,7 +148,7 @@ erDiagram
     - `solve_record_id`는 그날에 센 풀이 기록이에요(FK).
     - 플랫폼·번호는 풀이 기록의 값을 그대로 옮겨요. 플랫폼 CHECK는 두지 않아요(풀이 기록 쪽에 있음).
 
-**알림 테이블 (S13, S14, S21, S22)**
+**알림 테이블 (S13, S14, S21, S22, S28)**
 
 - `notifications`
     - outbox예요. 생성(스케줄러·규칙 변경)과 발송(발송기)을 나눠요 (5.8). `dedupe_key` UNIQUE라 같은 알림을 두 번 만들지 않아요. 키 형식은 5.8 '알림 종류' 표예요.
@@ -158,6 +159,9 @@ erDiagram
     - 받는 사람이 탈퇴해도 행은 바로 지우지 않고 90일 규칙을 따라요. `user_id`는 익명화된 사용자 행을 가리켜요. 보내지 않은 알림은 발송 직전 다시 확인에서 건너뛰어요 (S15, 사람이 정함 2026-11-29, 9.8).
     - `locked_until`은 발송기가 행을 가져갈 때 정한 잠금 만료 시각(마이크로초로 자름)이에요. 이 값이 발송기 한 번의 소유 표시라, 결과(SENT·FAILED·SKIPPED·EXPIRED·재시도)는 상태가 `SENDING`이고 이 값이 가져갈 때와 같을 때만 남겨요. 잠금이 만료돼 다른 발송기가 다시 가져갔으면 남기지 않아요.
     - `RULE_CHANGED`·`DISCORD_DISABLED`·`APPEAL`은 특정 날의 알림이 아니라 `study_day`가 비어 있어요. `WEEKLY_SETTLEMENT`에는 그 주의 월요일이 들어가요 (S21). `SEASON_CONTINUE`와 `SEASON_SUMMARY`에는 그 기수의 마지막 날이 들어가요 (S27).
+    - `held_until`(P3, V22)은 방해 금지 시간에 걸려 미룬 알림에서 그 시간이 끝나는 시각이에요. 미룬 적이 없으면 비어 있어요. 미룰 때 `next_attempt_at`도 같은 시각으로 바꿔서, 발송기가 행을 고르는 조건은 그대로예요 (S28, 결정 제안서 021).
+        - 받는 사람이 설정을 저장하면 `PENDING`이고 `held_until`이 아직 오지 않은 행만 `next_attempt_at`을 지금으로 당기고 `held_until`을 비워요. 그러면 발송기가 새 설정으로 다시 봐요. 재시도를 기다리거나 보낼 시각이 따로 있는 행은 건드리지 않아요.
+        - 보낸 뒤에도 남아요.
     - CHECK
         - `type`은 S13의 `REMINDER`·`SHARE_PROMPT`·`RULE_CHANGED`와 S14의 `DISCORD_STATUS`·`DAILY_RESULT`·`DISCORD_DISABLED`, S21의 `WEEKLY_SETTLEMENT`, S22의 `APPEAL`, S27의 `SEASON_CONTINUE`·`SEASON_SUMMARY`예요 (V11, V12, V16, V18, V21). 다른 종류는 그 종류를 만드는 단계가 새 마이그레이션으로 더해요.
         - `channel`은 `WEB_PUSH`·`DISCORD`예요 (V12). 다른 채널도 그 단계가 더해요.
@@ -170,6 +174,10 @@ erDiagram
     - 같은 `endpoint`를 다시 등록하면 새 행을 만들지 않아요. 지금 로그인한 사용자로 옮기고 키·`user_agent`를 바꾸고 `failure_count`를 0으로 돌려요. 같은 브라우저로 계정을 바꿔 로그인한 경우예요.
     - `failure_count`는 마지막 성공 뒤 이어진 실패 수예요. 받으면 `last_success_at`을 채우고 0으로 돌려요. 404·410을 받으면 그 행을 지워요 (5.8, T17).
     - CHECK: `endpoint`는 1~2048자, `user_agent`는 512자까지, `failure_count >= 0`
+- `notification_settings` (P3, S28, V22)
+    - `second_reminder_minutes`는 두 번째 알림을 마감 몇 분 전에 보낼지예요. 비어 있으면 꺼짐이에요.
+    - `quiet_start`·`quiet_end`는 방해 금지 시간의 시작과 끝이에요. 둘 다 비어 있으면 꺼짐이에요. 시간대는 저장하지 않고, 알림마다 그 스터디의 시간대로 세요 (5.8).
+    - CHECK: `second_reminder_minutes`는 10~180이에요. `quiet_start`와 `quiet_end`는 둘 다 있거나 둘 다 비어 있고, 서로 달라요.
 
 **디스코드 채널 테이블 (S14)**
 
