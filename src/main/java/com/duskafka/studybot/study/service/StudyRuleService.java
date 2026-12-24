@@ -1,5 +1,6 @@
 package com.duskafka.studybot.study.service;
 
+import com.duskafka.studybot.auth.UserDirectory;
 import com.duskafka.studybot.common.error.ConflictException;
 import com.duskafka.studybot.common.error.NotFoundException;
 import com.duskafka.studybot.common.time.StudyCalendar;
@@ -17,6 +18,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -63,6 +65,8 @@ public class StudyRuleService {
 
 	private final ClosingState closingState;
 
+	private final UserDirectory userDirectory;
+
 	private final ApplicationEventPublisher events;
 
 	private final Clock clock;
@@ -73,6 +77,8 @@ public class StudyRuleService {
 	 */
 	@Transactional
 	public void change(long studyId, long actorUserId, long basedOnRuleId, RuleSettings desired) {
+		// 알림 행의 FK가 받는 멤버의 사용자 행을 잡는다. 계정 삭제(사용자 행 → 스터디 행)와 교착하지 않게 스터디 행보다 먼저 잡는다 (결정 제안서 011 '잠금', S15 후속)
+		Set<Long> heldUserIds = this.userDirectory.holdAllActive(this.studyAccess.activeMemberIds(studyId));
 		Study study = this.studyRepository.findByIdForUpdate(studyId)
 			.orElseThrow(() -> new NotFoundException("스터디를 찾을 수 없어요."));
 		this.studyAccess.requireOwner(studyId, actorUserId);
@@ -90,7 +96,7 @@ public class StudyRuleService {
 		if (today.isBefore(first.getStartDay())) {
 			UpcomingVersions replaced = UpcomingVersions.from(rules, first.getStartDay());
 			StudyRule saved = changeBeforeFirstSeason(studyId, study, first, desired, now);
-			publishChanged(study, actorUserId, replaced, List.of(saved));
+			publishChanged(study, actorUserId, heldUserIds, replaced, List.of(saved));
 			return;
 		}
 
@@ -114,7 +120,7 @@ public class StudyRuleService {
 			}
 		}
 		rescheduleNextSeason(studyId, today, nextSeasonStart, desired);
-		publishChanged(study, actorUserId, replaced, saved);
+		publishChanged(study, actorUserId, heldUserIds, replaced, saved);
 	}
 
 	/**
@@ -128,10 +134,12 @@ public class StudyRuleService {
 	 * "예정된 규칙 변경을 취소만 할 때도 알리자"). 예정 버전도 없었으면 아무것도 바뀌지 않았으니 알리지 않는다.</li>
 	 * </ul>
 	 *
+	 * @param heldUserIds 스터디 행보다 먼저 사용자 행을 잡아 둔 멤버
 	 * @param replaced 이번에 지운 예정 버전들
 	 * @param saved 이번에 만든 버전들 (적용 시작일 순서)
 	 */
-	private void publishChanged(Study study, long actorUserId, UpcomingVersions replaced, List<StudyRule> saved) {
+	private void publishChanged(Study study, long actorUserId, Set<Long> heldUserIds, UpcomingVersions replaced,
+			List<StudyRule> saved) {
 		boolean cancelled = saved.isEmpty();
 		if (cancelled ? replaced.isEmpty() : replaced.terms().equals(saved.stream().map(VersionTerms::of).toList())) {
 			return;
@@ -139,6 +147,8 @@ public class StudyRuleService {
 		List<Long> recipients = this.membershipRepository.findActiveUserIds(study.getId())
 			.stream()
 			.filter(userId -> userId != actorUserId)
+			// 스터디 행을 기다리는 사이 들어온 멤버는 먼저 잡지 못했다. 벌써 계정을 삭제하는 중이면 기다리지 않고 뺀다
+			.filter(userId -> heldUserIds.contains(userId) || this.userDirectory.tryHoldActive(userId))
 			.toList();
 		long ruleId = cancelled ? replaced.ruleIds().getLast() : saved.getLast().getId();
 		LocalDate effectiveFrom = cancelled ? replaced.terms().getFirst().effectiveFrom()

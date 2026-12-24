@@ -1,5 +1,6 @@
 package com.duskafka.studybot.study;
 
+import com.duskafka.studybot.auth.UserDirectory;
 import com.duskafka.studybot.common.error.ConflictException;
 import com.duskafka.studybot.common.error.NotFoundException;
 import com.duskafka.studybot.common.time.RuleVersionCalendar;
@@ -40,6 +41,8 @@ public class JudgingDays {
 	private final SeasonRepository seasonRepository;
 
 	private final MembershipRepository membershipRepository;
+
+	private final UserDirectory userDirectory;
 
 	private final ApplicationEventPublisher events;
 
@@ -180,11 +183,18 @@ public class JudgingDays {
 	 * <p>진행 지점을 실제로 올렸으면 같은 트랜잭션에서 {@link StudyDayJudged}를 발행한다 (S14 만들 것 5, 결정 제안서 010). 받는 쪽(결과
 	 * 알림)이 실패하면 이 트랜잭션도 롤백돼 진행 지점이 올라가지 않는다. 이미 올라가 있었으면(두 실행이 겹침) 발행하지 않는다.
 	 *
-	 * @return 진행 지점을 올렸는지. 이미 그날이거나 그 뒤면 거짓이다
+	 * <p>방장에게 결과 알림 행을 넣으면 FK가 방장의 사용자 행을 잡는다. 계정 삭제(사용자 행 → 스터디 행)와 교착하지 않게 방장의 사용자 행을 스터디 행보다 먼저 잡는다
+	 * (결정 제안서 011 '잠금', S15 후속). {@link SettlementWeeks#lockDue}처럼 그 사이 방장이 바뀌었으면 올리지 않고 다음 실행이 새 방장으로 다시 한다. 혼자 남은
+	 * 방장이 계정을 삭제했으면 스터디가 닫혔으니 그날을 지나가지 않는다 (R14 예외).
+	 *
+	 * @return 진행 지점을 올렸는지. 이미 그날이거나 그 뒤면 거짓이다. 그 사이 방장이 바뀌었거나 계정을 삭제했어도 거짓이다
 	 */
 	@Transactional
 	public boolean markJudged(long studyId, LocalDate day) {
-		if (this.studyRepository.advanceLastJudgedDay(studyId, day) == 0) {
+		long ownerUserId = this.studyRepository.findOwnerId(studyId)
+			.orElseThrow(() -> new NotFoundException(StudyAccess.NOT_FOUND_DETAIL));
+		if (!this.userDirectory.holdActive(ownerUserId)
+				|| this.studyRepository.advanceLastJudgedDay(studyId, day, ownerUserId) == 0) {
 			return false;
 		}
 		this.seasonRepository.markSettling(studyId, day, this.clock.instant());
