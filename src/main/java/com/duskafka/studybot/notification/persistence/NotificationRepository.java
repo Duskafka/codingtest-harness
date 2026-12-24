@@ -3,6 +3,7 @@ package com.duskafka.studybot.notification.persistence;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -46,6 +47,9 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 	/** 이 {@code dedupe_key}들 중 이미 있는 것 (S27). 하나 이상을 준다. */
 	@Query(value = "select dedupe_key from studybot.notifications where dedupe_key in (:keys)", nativeQuery = true)
 	Set<String> findExistingKeys(@Param("keys") Collection<String> keys);
+
+	/** 이 {@code dedupe_key}들로 넣은 알림 (S28). 없는 키는 빠진다. */
+	List<Notification> findByDedupeKeyIn(Collection<String> dedupeKeys);
 
 	/** 잠금이 만료된 발송 중 행을 발송 대기로 되돌린다 (5.8 '별도 정리', 상태도 'SENDING → PENDING: 잠금 만료'). 시도 횟수는 그대로다. */
 	@Transactional
@@ -101,6 +105,49 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 			""", nativeQuery = true)
 	int retryLater(@Param("id") long id, @Param("token") Instant token, @Param("nextAttemptAt") Instant nextAttemptAt,
 			@Param("lastError") String lastError);
+
+	/**
+	 * 방해 금지 시간에 걸린 발송 중 행을 그것이 끝나는 시각까지 미룬다 (S28). 보내 본 것이 아니라서 시도 횟수는 그대로다.
+	 *
+	 * @param until 방해 금지 시간이 끝나는 시각
+	 * @return 바꾼 행 수. 0이면 잠금이 만료돼 다른 발송기가 가져간 것이다
+	 */
+	@Transactional
+	@Modifying
+	@Query(value = """
+			update studybot.notifications
+			set status = 'PENDING', locked_until = null, next_attempt_at = :until, held_until = :until
+			where id = :id and status = 'SENDING' and locked_until = :token
+			""", nativeQuery = true)
+	int holdUntil(@Param("id") long id, @Param("token") Instant token, @Param("until") Instant until);
+
+	/**
+	 * 방해 금지 시간 때문에 기다리는 이 사람의 알림을 지금 다시 보게 한다 (설정을 바꿨을 때, S28). 보낼지 더 미룰지는 발송기가 새 설정으로 정한다. 재시도를 기다리거나
+	 * 아직 보낼 시각이 안 된 알림은 건드리지 않는다.
+	 *
+	 * @return 바꾼 행 수
+	 */
+	@Transactional
+	@Modifying
+	@Query(value = """
+			update studybot.notifications set next_attempt_at = :now, held_until = null
+			where user_id = :userId and status = 'PENDING' and held_until > :now
+			""", nativeQuery = true)
+	int releaseHeld(@Param("userId") long userId, @Param("now") Instant now);
+
+	/**
+	 * 이 알림이 두 번째 마감 전 알림인데 받는 사람이 그새 두 번째 알림을 껐는지 (발송 직전 재확인, S28). 첫 알림이면 늘 아니다.
+	 *
+	 * @param secondKeySuffix 두 번째 알림의 {@code dedupe_key} 끝
+	 */
+	@Query(value = """
+			select exists (
+				select 1 from studybot.notifications n
+				where n.id = :id and n.dedupe_key like '%' || :secondKeySuffix
+					and not exists (select 1 from studybot.notification_settings s
+						where s.user_id = n.user_id and s.second_reminder_minutes is not null))
+			""", nativeQuery = true)
+	boolean isSecondReminderTurnedOff(@Param("id") long id, @Param("secondKeySuffix") String secondKeySuffix);
 
 	/**
 	 * 실패한 알림을 발송 대기로 되돌려 곧바로 다시 보내게 한다 (관리자 재시도, 5.17, S24). 만료된 것은 되돌리지 않는다. 시도 횟수와 실패 까닭은 남긴다.

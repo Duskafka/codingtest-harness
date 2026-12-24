@@ -12,10 +12,14 @@ import com.duskafka.studybot.github.GithubApiStub;
 import com.duskafka.studybot.github.GithubConnectionRows;
 import com.duskafka.studybot.judgment.DailyJudgmentBatch;
 import com.duskafka.studybot.notification.NotificationRows;
+import com.duskafka.studybot.notification.NotificationSettingsRows;
 import com.duskafka.studybot.progress.StudyDayRows;
 import com.duskafka.studybot.progress.StudyDayRows.TestStudy;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import jakarta.servlet.http.Cookie;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -162,6 +166,47 @@ class AccountDeletionIntegrationTest {
 		assertThat(deleteRequests.getFirst().getHeader("Authorization")).startsWith("Bearer ey");
 		assertThat(GithubApiStub.deleteInstallationRequests(deletedInstallation)).as("이미 삭제된 설치는 부르지 않는다")
 			.isEmpty();
+	}
+
+	@Test
+	@DisplayName("T30: 계정을 삭제하면 개인 알림 설정(두 번째 알림, 방해 금지 시간)도 지워지고 다른 사람의 설정은 남는다 (S28)")
+	void t30DeletesNotificationSettings() {
+		long leaver = rows.newUser("t30-settings-leaver");
+		long stayer = rows.newUser("t30-settings-stayer");
+		TestStudy study = rows.standardStudy(leaver);
+		rows.join(study.studyId(), stayer, NOV_1);
+		NotificationSettingsRows settings = new NotificationSettingsRows(jdbc);
+		for (long userId : new long[] { leaver, stayer }) {
+			settings.secondReminder(userId, 60);
+			settings.quietHours(userId, "23:00", "07:00");
+		}
+
+		assertThat(api.delete(leaver, "/api/me")).hasStatus(HttpStatus.OK);
+
+		assertThat(settings.of(leaver)).isEmpty();
+		assertThat(settings.of(stayer)).isPresent();
+	}
+
+	@Test
+	@DisplayName("S28: S28 이전 버전으로 되돌린 동안 계정을 삭제해 남은 알림 설정은 배포 문서의 SQL이 지운다. 다른 사람의 설정은 그대로다")
+	void notificationSettingsLeftByTheOldVersionAreErasedByTheRollbackSql() throws IOException {
+		long leaver = rows.newUser("s28-rollback-leaver");
+		long stayer = rows.newUser("s28-rollback-stayer");
+		NotificationSettingsRows settings = new NotificationSettingsRows(jdbc);
+		settings.secondReminder(leaver, 60);
+		settings.quietHours(stayer, "23:00", "07:00");
+		// 옛 버전의 계정 삭제는 이 설정을 모른다
+		jdbc.sql("""
+				update studybot.users set github_id = null, github_login = '탈퇴한 사용자', avatar_url = null, deleted_at = :at
+				where id = :id
+				""").param("at", Timestamp.from(clock.instant())).param("id", leaver).update();
+
+		String sql = Files.readString(Path.of("deploy", "db", "notification-settings-erase-deleted-users.sql"));
+		jdbc.sql(sql).update();
+		jdbc.sql(sql).update();
+
+		assertThat(settings.of(leaver)).isEmpty();
+		assertThat(settings.of(stayer)).isPresent();
 	}
 
 	@Test

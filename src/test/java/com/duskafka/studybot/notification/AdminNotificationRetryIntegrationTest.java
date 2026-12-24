@@ -133,6 +133,31 @@ class AdminNotificationRetryIntegrationTest {
 		assertThat(retry(id)).hasStatus(HttpStatus.CONFLICT);
 	}
 
+	@Test
+	@DisplayName("S28: 받는 사람의 방해 금지 시간에 다시 보내면 바로 가지 않고, 그 시간이 끝난 뒤에 간다")
+	void retriedNotificationWaitsForQuietHours() {
+		String endpoint = WebPushStub.newEndpoint();
+		WebPushStub.reply(endpoint, 201);
+		notifications.insertSubscription(user, endpoint, PushReceiver.create());
+		new NotificationSettingsRows(jdbc).quietHours(user, "12:00", "12:30");
+		long id = insert("FAILED", EXPIRES);
+
+		assertThat(retry(id)).hasStatus(HttpStatus.OK);
+		dispatcher.run();
+
+		NotificationRow held = notifications.byId(id);
+		assertThat(held.status()).isEqualTo("PENDING");
+		assertThat(held.attempts()).isEqualTo(3);
+		assertThat(held.nextAttemptAt()).isEqualTo(CREATED.plusSeconds(1800));
+		assertThat(WebPushStub.requestsTo(endpoint)).isEmpty();
+
+		clock.setInstant(CREATED.plusSeconds(1800));
+		dispatcher.run();
+
+		assertThat(notifications.byId(id).status()).isEqualTo("SENT");
+		assertThat(WebPushStub.requestsTo(endpoint)).hasSize(1);
+	}
+
 	private MvcTestResult retry(long id) {
 		return api.postJson(admin, "/admin/notifications/{id}/retry", "{}", id);
 	}

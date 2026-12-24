@@ -317,6 +317,12 @@ function FailedNotifications() {
       {retry.isError ? (
         <ErrorNotice error={retry.error} fallback="다시 보내지 못했어요. 목록에 남아 있으면 다시 눌러 주세요." />
       ) : null}
+      {/* 되돌린 것이 마지막이라 목록이 비어도 "곧 다시 보내요" 옆에 남긴다 */}
+      {items.length > 0 || retry.isSuccess ? (
+        <p className="hint">
+          받는 사람이 방해 금지 시간이면 그 시간이 끝난 뒤에 보내요. 그때 만료됐으면 보내지 않아요.
+        </p>
+      ) : null}
       {failed.isPending ? (
         <Loading />
       ) : failed.isLoadingError ? (

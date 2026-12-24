@@ -121,6 +121,18 @@ class AccountDeletionWriteRaceIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("S28: 계정 삭제가 커밋되기 전에 온 알림 설정 저장은 삭제가 끝난 뒤 401이고 설정을 남기지 않는다")
+	void notificationSettingsDuringDeletion() throws Exception {
+		long leaver = rows.newUser("race-settings-leaver");
+
+		MvcTestResult save = whileDeletionPaused(leaver,
+				() -> api.putJson(leaver, "/api/me/notification-settings", "{\"secondReminderMinutes\": 60}"));
+
+		assertThat(save).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(count("notification_settings", leaver)).as("탈퇴한 사용자의 알림 설정").isZero();
+	}
+
+	@Test
 	@DisplayName("S15 후속: 계정 삭제가 커밋되기 전에 온 스터디 만들기는 삭제가 끝난 뒤 401이고 탈퇴한 사용자가 방장인 스터디를 남기지 않는다")
 	void studyCreationDuringDeletion() throws Exception {
 		long leaver = rows.newUser("race-study-leaver");

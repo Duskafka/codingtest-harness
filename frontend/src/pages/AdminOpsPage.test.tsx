@@ -290,6 +290,28 @@ describe('운영 지표 (/admin/ops)', () => {
       expect(new URL(list?.url ?? '').searchParams.get('status')).toBe('FAILED');
     });
 
+    it('S28: 다시 보내도 받는 사람의 방해 금지 시간이면 끝난 뒤에 가고, 그때 만료됐으면 가지 않는다고 알려 준다', async () => {
+      const hint = '받는 사람이 방해 금지 시간이면 그 시간이 끝난 뒤에 보내요. 그때 만료됐으면 보내지 않아요.';
+      let retried = false;
+      adminApi({
+        [LIST]: () => json(retried ? failedPage([]) : failedPage([failed(31)])),
+        [RETRY]: () => {
+          retried = true;
+          return json(failed(31, { status: 'PENDING' }));
+        },
+      });
+      renderRoute('/admin/ops');
+      const section = within(await screen.findByRole('region', { name: '실패한 알림' }));
+      expect(await section.findByText(hint)).toBeTruthy();
+
+      fireEvent.click(section.getByRole('button', { name: '다시 보내기' }));
+
+      // 하나뿐이던 알림을 되돌리면 목록이 비지만, "곧 다시 보내요" 옆에 안내가 남아야 한다
+      expect(await section.findByText('실패한 알림이 없어요.')).toBeTruthy();
+      expect(section.getByRole('status')).toBeTruthy();
+      expect(section.getByText(hint)).toBeTruthy();
+    });
+
     it('S24: 그사이 만료됐으면(409) 서버 안내를 보여 주고 목록을 새로 받는다', async () => {
       const fake = adminApi({
         [LIST]: failedPage([failed(31)]),

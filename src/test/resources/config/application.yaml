@@ -54,6 +54,9 @@ studybot:
   notification:
     reminder:
       cron: "-"
+    # 두 번째 알림 스케줄도 끈다 (S28). 테스트는 notification.reminder.SecondReminderGenerator를 직접 부른다.
+    second-reminder:
+      cron: "-"
     # 이어가기 질문 스케줄도 끈다 (S27). 테스트는 notification.season.SeasonQuestionGenerator를 직접 부른다.
     season-question:
       cron: "-"

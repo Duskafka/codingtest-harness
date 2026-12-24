@@ -4,6 +4,7 @@ import { useMe } from '../auth/useMe';
 import { ErrorNotice, Loading } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
 import { deviceName } from '../push/deviceName';
+import { NotificationTimes } from '../push/NotificationTimes';
 import { pushDevice } from '../push/pushDevice';
 import { DENIED_TEXT, EnableFailureNotice, IosHomeScreenSteps } from '../push/PushNotices';
 import { mySubscriptionsQuery, usePushDevice, useRemoveSubscription } from '../push/usePushDevice';
@@ -13,7 +14,7 @@ type DeviceList = Schemas['PagedModelSubscriptionItemResponse'];
 
 /**
  * 알림 설정 (화면 10, `/notifications`, 경로는 사람이 정함 2026-12-14): 이 기기의 푸시 허용, iPhone 홈 화면 안내, 기기 안 테스트 알림,
- * 알림을 받는 기기 목록과 해제 (2.6 화면 10, 5.8, api.md 4.4 '웹 푸시 구독').
+ * 두 번째 알림과 방해 금지 시간(S28), 알림을 받는 기기 목록과 해제 (2.6 화면 10, 5.8, api.md 4.4 '웹 푸시 구독').
  */
 export function NotificationSettingsPage() {
   return (
@@ -40,6 +41,7 @@ function Settings({ userId }: { userId: number }) {
       <h1>알림 설정</h1>
       <p className="muted">아직 못 푼 날의 마감 전 알림과 규칙 변경 같은 스터디 알림을 이 기기로 받아요.</p>
       <ThisDevice userId={userId} device={device} />
+      <NotificationTimes userId={userId} />
       <DeviceListSection userId={userId} devices={devices} thisDeviceId={device.stored?.subscriptionId ?? null} />
     </section>
   );

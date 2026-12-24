@@ -21,6 +21,12 @@ final class ReminderMessages {
 				"오늘 " + problemsLeft + "문제 남았어요, " + deadlineText(deadline, zoneId) + " 마감", todayUrl(studyId));
 	}
 
+	/** 두 번째 알림: 첫 알림 뒤에도 아직 못 푼 멤버에게 (S28). 첫 알림과 헷갈리지 않게 "아직"으로 시작한다. */
+	static PushMessage secondReminder(long studyId, String studyName, int problemsLeft, Instant deadline, ZoneId zoneId) {
+		return new PushMessage(NotificationType.REMINDER.name(), studyName,
+				"아직 " + problemsLeft + "문제 남았어요, " + deadlineText(deadline, zoneId) + " 마감", todayUrl(studyId));
+	}
+
 	/** 방장에게: 못 푼 멤버가 있으니 현황을 공유해 보라고. */
 	static PushMessage sharePrompt(long studyId, String studyName, int remainingMembers) {
 		return new PushMessage(NotificationType.SHARE_PROMPT.name(), studyName,
