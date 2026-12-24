@@ -218,7 +218,10 @@ class AdminMetricsIntegrationTest {
 		Instant boundary = seoul(end.plusDays(1), 0, 0);
 		Instant early = seoul(start.minusDays(3), 9, 0);
 		long study = seasonStudy(start, end);
-		rows.joinAsOwner(study, rows.newUser("s27-owner"), start);
+		// 방장도 첫날부터 끝까지 있었다. 완주자라서 빼지 않으면 3/4이 된다
+		jdbc.sql("update studybot.memberships set role = 'OWNER' where id = :id")
+			.param("id", rows.join(study, rows.newUser("s27-owner"), early, start))
+			.update();
 		rows.join(study, rows.newUser("s27-continued"), early, start);
 		stoppedAt(rows.join(study, rows.newUser("s27-stopped"), early, start), end, boundary);
 		// 이어간 뒤 다음 기수에 나간 사람은 이어간 것이다

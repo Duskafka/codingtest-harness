@@ -89,7 +89,7 @@ public class StudyContinuations {
 	}
 
 	private Optional<ContinuationQuestion> openQuestion(Study study, Instant now) {
-		if (study.getMode() == StudyMode.SOLO || !study.hasNextSeason()) {
+		if (study.getMode() == StudyMode.SOLO) {
 			return Optional.empty();
 		}
 		RuleVersionCalendar calendar = StudyTimeline

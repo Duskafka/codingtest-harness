@@ -427,6 +427,21 @@ class SeasonSummaryIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("S27: 기수의 마지막 날에 가입한 멤버는 그 기수에 판정받은 날이 없어 푸시를 받지 않는다. 화면에서는 볼 수 있고 내 스트릭만 비어 있다")
+	void memberWhoJoinedOnTheLastDayIsNotPushed() {
+		People people = handCountedStudy("s27-sum-last-day");
+		long erin = rows.newUser("s27-sum-last-day-erin");
+		rows.join(people.studyId(), erin, seoul(NOV_28, 9, 0), NOV_29);
+
+		judgeAt(people.studyId(), CONFIRMED);
+
+		assertThat(pushedUsers(people.studyId())).containsExactly(people.owner(), people.carol());
+		JsonNode seen = TestApi.json(summary(people.studyId(), erin));
+		assertThat(seen.path("totalSolves").asInt()).isEqualTo(98);
+		assertThat(seen.path("myLongestStreak").isNull()).isTrue();
+	}
+
+	@Test
 	@DisplayName("S27: 요약을 만든 뒤 보내기 전에 나간 멤버는 SKIPPED다 (5.8 발송 직전 재확인)")
 	void memberWhoLeftBeforeSendingIsSkipped() {
 		People people = handCountedStudy("s27-sum-left");
