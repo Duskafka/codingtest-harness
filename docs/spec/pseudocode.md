@@ -115,7 +115,11 @@ every 5 minutes with ShedLock:
                 md.judgedAt = now
         if any member failed: stop this study         -- 다음 실행이 그날부터 (5.10 처리 순서 3)
         transaction:                                  -- 하루치가 모두 끝난 뒤 (study.markJudged)
-            if not advance(study.lastJudgedDay = day): stop   -- 이미 그날 뒤면(두 실행이 겹침) 발행하지 않음
+            owner = study.owner
+            if not holdActive(owner): stop            -- 결과 알림을 받을 수 있는 방장의 사용자 행을 스터디 행보다 먼저 (결정 제안서 011)
+                                                      -- 혼자 남은 방장이 계정을 삭제했으면 그날을 지나가지 않음 (R14 예외)
+            if not advance(study.lastJudgedDay = day, study.owner == owner): stop
+                                                      -- 이미 그날 뒤면(두 실행이 겹침) 발행하지 않음. 그사이 방장이 바뀌었으면 다음 실행이 새 방장으로 다시 함
             if day가 진행 기수의 마지막 날: season.status = SETTLING      -- R13
             if day == study.closingDay: study.status = CLOSED           -- P2 닫기 예약 (R14, 결정 제안서 018)
             publish StudyDayJudged(study, day)        -- 결과 알림은 같은 트랜잭션 (결정 제안서 010)
