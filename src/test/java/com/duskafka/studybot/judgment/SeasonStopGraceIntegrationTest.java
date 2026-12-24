@@ -247,26 +247,52 @@ class SeasonStopGraceIntegrationTest extends SeasonStopTestSupport {
 
 	@ParameterizedTest(name = "내보냄: {0}")
 	@ValueSource(booleans = { false, true })
-	@DisplayName("S27 (R7, R14): 유예 중에 다시 가입했다가 또 나가거나 내보내져도 마지막 날의 예외는 유예가 끝날 때까지 남는다. 그날은 그만한 멤버십이 판정받는 날이다 (CodeRabbit 리뷰)")
-	void exceptionStaysAfterLeavingAgain(boolean removed) {
-		LedgerStudy study = stoppedStudy("s27-grace-left-again-" + removed);
+	@DisplayName("S27 (R4, R14): 유예 중에 다시 가입했다가 또 나가거나 내보내져도 유예 안에 받은 풀이는 마지막 날에 센다. 그날은 그만한 멤버십이 판정받는 날이다 (CodeRabbit 리뷰)")
+	void graceSolveCountsAfterLeavingAgain(boolean removed) {
+		LedgerStudy study = leftAgainStudy("s27-grace-left-again-" + removed, removed);
+		clock.setInstant(IN_GRACE);
+
+		push(study.memberId(), "1000", IN_GRACE);
+
+		assertThat(daysOf(study.studyId(), study.memberId(), "1000")).containsExactly(NOV_28);
+		judgeAt(study, JUDGE_LAST_DAY);
+		judgeAt(study, JUDGE_NEXT_FIRST_DAY);
+		assertThat(judgments.result(study.studyId(), study.memberId(), NOV_28)).isEqualTo("SUCCESS");
+		assertThat(judgments.result(study.studyId(), study.memberId(), NOV_29)).as("다시 가입한 날은 판정하지 않는다").isNull();
+	}
+
+	@ParameterizedTest(name = "내보냄: {0}")
+	@ValueSource(booleans = { false, true })
+	@DisplayName("S27 (R7, R14): 유예 중에 다시 가입했다가 또 나가거나 내보내져도 마지막 날의 수동 인증은 유예가 끝날 때까지 낸다. 다시 가입했던 날로는 404고, 유예가 끝나면 제출도 철회도 404다 (CodeRabbit 리뷰)")
+	void selfReportsStayOpenAfterLeavingAgain(boolean removed) {
+		LedgerStudy study = leftAgainStudy("s27-report-left-again-" + removed, removed);
+		clock.setInstant(seoul(NOV_29, 0, 30).minusSeconds(1));
+
+		assertThat(graceStudies(study.memberId())).hasSize(1);
+		assertThat(selfReport(study, study.memberId(), NOV_29, "1001")).as("다시 가입했던 날").hasStatus(HttpStatus.NOT_FOUND);
+		MvcTestResult counted = selfReport(study, study.memberId(), NOV_28, "1000");
+		assertThat(counted).hasStatus(HttpStatus.CREATED);
+		clock.setInstant(seoul(NOV_29, 0, 30));
+
+		assertThat(graceStudies(study.memberId())).isEmpty();
+		assertThat(selfReport(study, study.memberId(), NOV_28, "1001")).as("유예 뒤 제출").hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(api.delete(study.memberId(), "/api/studies/{id}/self-reports/{reportId}", study.studyId(),
+				TestApi.json(counted).get("id").asLong()))
+			.as("유예 뒤 철회")
+			.hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(rows.solvedCount(study.studyId(), study.memberId(), NOV_28)).isEqualTo(1);
+	}
+
+	/** 그만한 멤버가 유예 중인 00:05에 다시 가입했다가 00:08에 또 나갔거나 방장이 내보낸 스터디. */
+	private LedgerStudy leftAgainStudy(String prefix, boolean removed) {
+		LedgerStudy study = stoppedStudy(prefix);
 		clock.setInstant(seoul(NOV_29, 0, 5));
 		joinAgain(study, study.memberId());
 		clock.setInstant(seoul(NOV_29, 0, 8));
 		assertThat(removed ? api.delete(study.ownerId(), "/api/studies/{id}/members/{userId}", study.studyId(), study.memberId())
 				: api.delete(study.memberId(), "/api/studies/{id}/members/me", study.studyId()))
 			.hasStatus(HttpStatus.NO_CONTENT);
-		clock.setInstant(IN_GRACE);
-
-		push(study.memberId(), "1000", IN_GRACE);
-
-		assertThat(daysOf(study.studyId(), study.memberId(), "1000")).containsExactly(NOV_28);
-		assertThat(graceStudies(study.memberId())).hasSize(1);
-		assertThat(selfReport(study, study.memberId(), NOV_29, "1001")).as("다시 가입했던 날").hasStatus(HttpStatus.NOT_FOUND);
-		judgeAt(study, JUDGE_LAST_DAY);
-		judgeAt(study, JUDGE_NEXT_FIRST_DAY);
-		assertThat(judgments.result(study.studyId(), study.memberId(), NOV_28)).isEqualTo("SUCCESS");
-		assertThat(judgments.result(study.studyId(), study.memberId(), NOV_29)).as("다시 가입한 날은 판정하지 않는다").isNull();
+		return study;
 	}
 
 	@Test
