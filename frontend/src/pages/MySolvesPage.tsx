@@ -528,15 +528,15 @@ function SelfReportForm({
 }
 
 /**
- * 그만해 나간 스터디에 내지 못한 까닭 중 서버나 공통 안내의 문장이 맞지 않는 것 (S27). 유예가 끝나면 멤버가 아니라 404이고, 이의를 신청하거나 오늘로 낼 수
- * 없다. 나머지는 null이다.
+ * 그만해 나간 스터디에 내지 못한 까닭 중 서버나 공통 안내의 문장이 맞지 않는 것 (S27). 유예가 끝났거나 방장이 계정을 삭제해 스터디가 닫히면 404다. 둘을
+ * 가르지 못해 함께 알린다. 이의를 신청하거나 오늘로 낼 수 없다. 나머지는 null이다.
  */
 function leftErrorText(error: unknown, studyName: string): string | null {
   if (!(error instanceof ApiError)) {
     return null;
   }
   if (error.status === 404 || error.code === 'STUDY_DAY_JUDGED') {
-    return `유예가 끝나서 ${studyName}에는 더 낼 수 없어요.`;
+    return `${studyName}에는 더 낼 수 없어요. 유예가 끝났거나 스터디가 닫혔어요.`;
   }
   return error.code === 'PREVIOUS_DAY_NOT_OPEN' ? LAST_DAY_NOT_OPEN : null;
 }

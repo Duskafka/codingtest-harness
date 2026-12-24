@@ -745,7 +745,7 @@ describe('이어가기에서 그만해 나간 스터디의 마지막 날 (R14, �
     fireEvent.change(report.getByLabelText('문제 번호'), { target: { value: '1000' } });
     fireEvent.click(report.getByRole('button', { name: '수동 인증 내기' }));
 
-    expect((await report.findByRole('alert')).textContent).toBe('유예가 끝나서 저녁 스터디에는 더 낼 수 없어요.');
+    expect((await report.findByRole('alert')).textContent).toBe('저녁 스터디에는 더 낼 수 없어요. 유예가 끝났거나 스터디가 닫혔어요.');
     await waitFor(() => {
       expect(report.queryByRole('option', { name: /저녁 스터디/ })).toBeNull();
     });
@@ -763,7 +763,7 @@ describe('이어가기에서 그만해 나간 스터디의 마지막 날 (R14, �
     fireEvent.change(await report.findByLabelText('문제 번호'), { target: { value: '1000' } });
     fireEvent.click(report.getByRole('button', { name: '수동 인증 내기' }));
 
-    expect((await report.findByRole('alert')).textContent).toBe('유예가 끝나서 저녁 스터디에는 더 낼 수 없어요.');
+    expect((await report.findByRole('alert')).textContent).toBe('저녁 스터디에는 더 낼 수 없어요. 유예가 끝났거나 스터디가 닫혔어요.');
     expect(screen.queryByRole('link', { name: '이의함에서 신청하기' })).toBeNull();
   });
 });
