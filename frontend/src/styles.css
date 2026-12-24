@@ -1209,6 +1209,44 @@ a.member-login {
   margin-top: 8px;
 }
 
+/* 기수 요약과 이어가기 (화면 14, S27) */
+.season h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.season h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.season p {
+  margin: 0;
+}
+
+/* 답을 고르는 두 버튼. 보기 거르기보다 크게 둔다 */
+.season-answer {
+  justify-self: start;
+}
+
+.season-answer button {
+  min-height: 44px;
+  padding: 0 20px;
+  font-size: 1rem;
+}
+
+/* 값 넷. 휴대폰 너비에서는 두 칸씩 놓는다. 한 줄에 다 놓으면 숫자가 줄바꿈된다. 뒤에 오는 .streaks의 flex를 이기게 두 클래스로 고른다 */
+.streaks.season-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 16px;
+}
+
+.season-facts .hint {
+  display: block;
+  font-weight: 400;
+}
+
 /* 이의함 (화면 12) */
 .appeals h2 {
   margin: 0;

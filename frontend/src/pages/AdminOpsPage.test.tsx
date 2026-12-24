@@ -21,6 +21,7 @@ const KEYS: Metric['key'][] = [
   'REMINDER_CONVERSION',
   'DAILY_SUCCESS_RATIO',
   'SEASON_COMPLETION',
+  'SEASON_CONTINUATION',
   'OWNER_SHARE_RATIO',
   'SELF_REPORT_RATIO',
   'JUDGMENT_CORRECTION_RATIO',
@@ -140,6 +141,14 @@ describe('운영 지표 (/admin/ops)', () => {
     expect(await row('구독이 없어 못 보낸 알림')).toContain('1');
     // 주를 정하지 않으면 서버가 정한다
     expect(new URL(sent(fake.requests, 'GET', '/admin/metrics')[0]?.url ?? '').search).toBe('');
+  });
+
+  it('S27: 다음 기수 이어가기율을 질문받은 사람 수와 함께 보여 준다', async () => {
+    adminApi({ [METRICS]: metrics({ SEASON_CONTINUATION: { value: 2 / 3, numerator: 2, denominator: 3 } }) });
+
+    renderRoute('/admin/ops');
+
+    expect(await row('다음 기수 이어가기율')).toMatch(/66\.7%.*3명 중 2명/);
   });
 
   it('S24: 값이 없는 까닭을 0과 다르게 보여 준다 (기록 없음, 대상 없음, 측정할 수 없음)', async () => {
@@ -294,6 +303,15 @@ describe('운영 지표 (/admin/ops)', () => {
       await waitFor(() => {
         expect(sent(fake.requests, 'GET', '/admin/notifications')).toHaveLength(2);
       });
+    });
+
+    it('S27: 이어가기 질문과 기수 요약도 이름으로 보여 준다', async () => {
+      adminApi({ [LIST]: failedPage([failed(31, { type: 'SEASON_CONTINUE' }), failed(32, { type: 'SEASON_SUMMARY', channel: 'DISCORD', userId: null })]) });
+
+      renderRoute('/admin/ops');
+
+      expect(await screen.findByText(/이어가기 질문/)).toBeTruthy();
+      expect(screen.getByText(/^기수 요약/)).toBeTruthy();
     });
 
     it('S24: 만료된 알림에는 버튼 대신 까닭을 보여 준다', async () => {

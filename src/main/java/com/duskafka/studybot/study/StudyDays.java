@@ -55,8 +55,8 @@ public class StudyDays {
 	 * <ul>
 	 * <li>시각·목표·쉬는 요일은 그날의 규칙 버전으로 센다 (R2). 기수 안인지는 기수 행의 날짜로 본다 (5.13 '주의할 것').</li>
 	 * <li>멤버는 그 스터디 일에 멤버였던 멤버십이다: 그날이 끝나기 전에 가입했고, 그날이 시작하기 전에 탈퇴하지 않았다. 탈퇴하면 그날까지
-	 * 판정하므로(R14) 그날 탈퇴한 사람도 들어간다. 같은 날 탈퇴하고 다시 가입한 사람은 하나로 합치고, 멤버십 중 하나라도 그날을 판정하면
-	 * 판정한다 (R14 '탈퇴한 날 다시 가입하면 그날 판정에도 들어가요').</li>
+	 * 판정하므로(R14) 그날 탈퇴한 사람도 들어간다. 이어가기에서 그만한 사람은 마지막 날까지이고 다음 기수 첫날에는 없다 (R14, S27). 같은 날 탈퇴하고
+	 * 다시 가입한 사람은 하나로 합치고, 멤버십 중 하나라도 그날을 판정하면 판정한다 (R14 '탈퇴한 날 다시 가입하면 그날 판정에도 들어가요').</li>
 	 * </ul>
 	 *
 	 * <p>고를 수 있는 날은 스터디를 만든 날부터 오늘까지다. 그 밖이면 400이다 (아직 오지 않은 날, 스터디가 생기기 전 날).
@@ -69,7 +69,8 @@ public class StudyDays {
 			.orElseThrow(() -> new NotFoundException(StudyAccess.NOT_FOUND_DETAIL));
 		List<StudyRule> rules = this.ruleRepository.findByStudyIdOrderByEffectiveFromAsc(studyId);
 		RuleVersionCalendar calendar = StudyTimeline.calendar(rules, study.zoneId());
-		LocalDate today = calendar.studyDayOf(this.clock.instant());
+		Instant now = this.clock.instant();
+		LocalDate today = calendar.studyDayOf(now);
 		LocalDate day = date == null ? today : date;
 		if (day.isAfter(today)) {
 			throw new BadRequestException(FUTURE_DAY_DETAIL);
@@ -81,7 +82,7 @@ public class StudyDays {
 		Instant startsAt = calendar.startOf(day);
 		Instant endsAt = calendar.startOf(day.plusDays(1));
 		List<RosterMember> members = rosterOf(
-				this.membershipRepository.findMembersDuring(studyId, startsAt, endsAt), day, season != null);
+				this.membershipRepository.findMembersDuring(studyId, startsAt, endsAt), day, season != null, now);
 		StudyRule rule = StudyTimeline.ruleOn(rules, day);
 		return new StudyDayContext(studyId, day, today, startsAt, endsAt, calendar.graceEndOf(day), rule.getDailyGoal(),
 				StudyCalendar.of(calendar.ruleFor(day)).isRestDay(day), rule.getExemptionsPerSeason(), rule.getPenaltyType(),
@@ -110,26 +111,23 @@ public class StudyDays {
 	}
 
 	/**
-	 * 스터디 일 하나 동안 멤버였던 멤버십만 고른다: 그날이 끝나기 전에 가입했고 그날이 시작하기 전에 탈퇴하지 않았다. 이미 읽은 멤버십으로 여러 스터디나
-	 * 여러 날을 볼 때 쓴다. {@code MembershipRepository#findMembersDuring}과 같은 조건이다.
+	 * 스터디 일 하나 동안 멤버였던 멤버십만 고른다 ({@link Membership#isMemberDuring}). 이미 읽은 멤버십으로 여러 스터디나 여러 날을 볼 때 쓴다.
+	 * {@code MembershipRepository#findMembersDuring}과 같은 조건이다.
 	 */
 	static List<Membership> during(List<Membership> memberships, Instant startsAt, Instant endsAt) {
-		return memberships.stream()
-			.filter(membership -> membership.getJoinedAt().isBefore(endsAt)
-					&& (membership.getLeftAt() == null || !membership.getLeftAt().isBefore(startsAt)))
-			.toList();
+		return memberships.stream().filter(membership -> membership.isMemberDuring(startsAt, endsAt)).toList();
 	}
 
 	/**
 	 * 멤버십(ID 순서)을 사용자마다 하나로 합친다. 자리는 처음 멤버십, 역할은 나중 멤버십이다. 멤버십 중 하나라도 그날을 판정하면 판정하고, 하나라도
-	 * 탈퇴하지 않았으면 지금 멤버다. 판정 대상({@link JudgingDays})도 이것으로 고른다.
+	 * {@code now}에 탈퇴하지 않았으면 지금 멤버다. 판정 대상({@link JudgingDays})도 이것으로 고른다.
 	 */
-	static List<RosterMember> rosterOf(List<Membership> memberships, LocalDate day, boolean inSeason) {
+	static List<RosterMember> rosterOf(List<Membership> memberships, LocalDate day, boolean inSeason, Instant now) {
 		Map<Long, RosterMember> byUser = new LinkedHashMap<>();
 		for (Membership membership : memberships) {
 			long userId = membership.getUserId();
 			boolean judged = inSeason && !day.isBefore(membership.getJudgedFrom());
-			boolean active = membership.getLeftAt() == null;
+			boolean active = membership.isActive(now);
 			RosterMember earlier = byUser.get(userId);
 			byUser.put(userId, new RosterMember(userId, membership.getRole(), judged || (earlier != null && earlier.judged()),
 					active || (earlier != null && earlier.active())));

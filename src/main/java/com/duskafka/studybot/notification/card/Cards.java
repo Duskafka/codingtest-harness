@@ -1,7 +1,10 @@
 package com.duskafka.studybot.notification.card;
 
+import com.duskafka.studybot.ledger.SeasonSettlements.MemberAmount;
+import com.duskafka.studybot.ledger.SeasonSettlements.SeasonSettlement;
 import com.duskafka.studybot.ledger.WeeklySettlements.MemberBalance;
 import com.duskafka.studybot.ledger.WeeklySettlements.WeeklySettlement;
+import com.duskafka.studybot.notification.season.SeasonSummaries.SeasonSummary;
 import com.duskafka.studybot.progress.JudgmentResult;
 import com.duskafka.studybot.progress.MemberDayStatus;
 import com.duskafka.studybot.progress.StudyDayBoards.BoardMember;
@@ -14,6 +17,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.LongSummaryStatistics;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -24,7 +28,7 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
- * 공유 카드·디스코드 게시의 문구 (5.9 '카드 예시', S14 만들 것 3·5·6, S21 만들 것 3·4). 순수 계산이다.
+ * 공유 카드·디스코드 게시의 문구 (5.9 '카드 예시', S14 만들 것 3·5·6, S21 만들 것 3·4, S27 만들 것 4). 순수 계산이다.
  *
  * <ul>
  * <li>현황: 제목 {@code [스터디 이름] 11/20 인증 현황}, 요약 {@code 완료 5명 · 남음 2명 (민수, 지은) · 마감 24:00}. 면제가 있으면
@@ -39,6 +43,8 @@ import org.jspecify.annotations.Nullable;
  * <li>주간 정산: 제목 {@code [스터디 이름] 11/16~11/22 주간 정산}, 요약은 끄면 {@code 낼 돈 있음 2명 (민수, 지은)}, 켜면
  * {@code 낼 돈 3,000원 (민수 2,000원, 지은 1,000원)}이다 (사람이 정함 2026-12-22 S21 세션 "꺼도 이름은 표시"). 돌려받을 돈·모자란 보증금·더 낸 돈도
  * 같은 모양으로 이어 쓴다. 지금 탈퇴한 멤버는 현황처럼 뺀다.</li>
+ * <li>기수 요약: 제목 {@code [스터디 이름] 1기 요약}, 요약 {@code 완주율 67% (3명 중 2명) · 총 풀이 98개 · 가장 긴 스트릭 21일 · 낼 돈 있음 2명}. 이름을
+ * 쓰지 않는다 (사람이 정함 2026-12-23 PR #136 "각자 자기 것 + 최고값은 숫자만"). 정산은 주간 정산처럼 지금 멤버만 세고, 금액은 켰을 때만 합계로 쓴다.</li>
  * <li>돈을 말하는 카드에는 {@link #MONEY_NOTICE}를 함께 준다 (D6, 5.11).</li>
  * <li>마감은 스터디 시간대의 24시간+ 표기다: 다음 날 00:00은 {@code 24:00}, 다음 날 02:00은 {@code 26:00} (S14 PR 판단 기록).</li>
  * </ul>
@@ -141,6 +147,58 @@ public final class Cards {
 	/** 방장에게 공유를 권하는 주간 정산 웹 푸시 본문 (이름·금액 없음, 5.8 'payload는 개인정보 최소로'). */
 	public static String weeklyPushBody(LocalDate periodStart, LocalDate periodEnd) {
 		return periodText(periodStart, periodEnd) + " 주간 정산이 나왔어요. 단톡방에 공유해 주세요";
+	}
+
+	/**
+	 * 기수 요약 카드 (S27 만들 것 4, 디스코드). 사람 이름이 없다.
+	 *
+	 * @param settlement 기수 정산. 남긴 것이 없으면(벌금 방식 '없음' 등) {@code null}이고, 돈 이야기를 하지 않는다
+	 * @param showAmounts 금액을 넣는지 ('공유 카드 벌금 금액 표시')
+	 */
+	public static SeasonCard season(String studyName, SeasonSummary summary, @Nullable SeasonSettlement settlement,
+			boolean showAmounts, String url) {
+		String title = "[" + studyName + "] " + summary.seq() + "기 요약";
+		String figures = "완주율 " + summary.completionPercent() + "% (" + summary.starters() + "명 중 " + summary.completers()
+				+ "명)" + SEPARATOR + "총 풀이 " + summary.totalSolves() + "개" + SEPARATOR + "가장 긴 스트릭 "
+				+ summary.longestStreak() + "일";
+		if (settlement == null) {
+			return new SeasonCard(title, figures, null, url);
+		}
+		return new SeasonCard(title, figures + SEPARATOR + totalsText(settlement, showAmounts), MONEY_NOTICE, url);
+	}
+
+	/** 기수 요약 웹 푸시 본문 (이름·금액 없음, 5.8 'payload는 개인정보 최소로'). 가장 긴 스트릭은 받는 사람의 것이다. */
+	public static String seasonPushBody(SeasonSummary summary, long userId) {
+		return seasonChannelBody(summary) + ", 내 가장 긴 스트릭 " + summary.longestStreaks().getOrDefault(userId, 0) + "일";
+	}
+
+	/** 기수 요약 디스코드 행의 payload 본문. 채널에 올리는 글은 보낼 때 {@link #season}으로 만든다. */
+	public static String seasonChannelBody(SeasonSummary summary) {
+		return summary.seq() + "기 요약이 나왔어요. 완주율 " + summary.completionPercent() + "%, 총 풀이 " + summary.totalSolves()
+				+ "개";
+	}
+
+	/** 기수 정산의 합 (이름 없음). 끄면 {@code 낼 돈 있음 2명}, 켜면 {@code 낼 돈 3,000원 (2명)}이다. */
+	private static String totalsText(SeasonSettlement settlement, boolean showAmounts) {
+		List<MemberAmount> members = settlement.members().stream().filter(MemberAmount::active).toList();
+		String totals = Stream
+			.of(totalText("낼 돈", members, member -> positive(member.amountOwed()), showAmounts),
+					totalText("돌려받을 돈", members, member -> positive(member.amountRefundable()), showAmounts),
+					totalText("모자란 보증금", members, member -> negative(member.amountRefundable()), showAmounts),
+					totalText("더 낸 돈", members, member -> negative(member.amountOwed()), showAmounts))
+			.flatMap(Optional::stream)
+			.collect(Collectors.joining(SEPARATOR));
+		return totals.isEmpty() ? "남은 돈이 없어요" : totals;
+	}
+
+	private static Optional<String> totalText(String label, List<MemberAmount> members,
+			ToLongFunction<MemberAmount> amount, boolean showAmounts) {
+		LongSummaryStatistics found = members.stream().mapToLong(amount).filter(value -> value > 0).summaryStatistics();
+		if (found.getCount() == 0) {
+			return Optional.empty();
+		}
+		return Optional.of(showAmounts ? label + " " + won(found.getSum()) + " (" + found.getCount() + "명)"
+				: label + " 있음 " + found.getCount() + "명");
 	}
 
 	/** 0원이 아닌 사람들. 끄면 {@code 낼 돈 있음 2명 (민수, 지은)}, 켜면 {@code 낼 돈 3,000원 (민수 2,000원, 지은 1,000원)}. */
@@ -297,6 +355,24 @@ public final class Cards {
 
 		public String text() {
 			return copyText(this.title, this.summary, this.notice, "정산 보기: " + this.url);
+		}
+
+	}
+
+	/**
+	 * 기수 요약 카드.
+	 *
+	 * @param title 제목
+	 * @param summary 요약 한 줄 (이름 없음, 금액은 켰을 때 합계만)
+	 * @param notice 돈을 받거나 보내지 않는다는 안내. 정산이 없는 기수면 {@code null}
+	 * @param url 화면 14의 그 기수 (절대 주소)
+	 */
+	public record SeasonCard(String title, String summary, @Nullable String notice, String url) {
+
+		public SeasonCard {
+			Objects.requireNonNull(title, "title");
+			Objects.requireNonNull(summary, "summary");
+			Objects.requireNonNull(url, "url");
 		}
 
 	}

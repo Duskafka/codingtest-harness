@@ -37,6 +37,9 @@ import org.springframework.transaction.annotation.Transactional;
  * 면제권을 쓴 전날을 자정 뒤 수동 인증으로 '성공 + 면제권 반환'으로 만들 수 없다.</li>
  * <li>"다른 풀이로 바꿔 끼움": 철회할 때 그날 받은 같은 문제의 다른 풀이(R5 때문에 세지 않은 push)가 있으면 그 풀이가 대신 센다.</li>
  * </ul>
+ *
+ * <p>이어가기에서 그만해 탈퇴한 사람은 마지막 날의 유예가 끝날 때까지 그 마지막 날의 수동 인증을 내고 철회할 수 있다. 그 밖의 날과 유예 뒤에는 멤버가 아닌
+ * 사람처럼 404다 (R7, R14 '이어가기에서 그만한 멤버', S27, {@link MemberStudies#selfReportRulesOf}).
  */
 @Component
 @RequiredArgsConstructor
@@ -96,7 +99,8 @@ class SelfReportDayCounter implements SelfReportCounting {
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void count(SelfReportToCount report) {
-		MemberStudyRules rules = this.memberStudies.rulesOf(report.studyId(), report.userId())
+		MemberStudyRules rules = this.memberStudies
+			.selfReportRulesOf(report.studyId(), report.userId(), report.studyDay())
 			.orElseThrow(() -> new NotFoundException(NOT_FOUND_DETAIL));
 		MemberStudy study = rules.study();
 		LocalDate day = report.studyDay();
@@ -132,7 +136,7 @@ class SelfReportDayCounter implements SelfReportCounting {
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void uncount(long studyId, long userId, LocalDate studyDay, long solveRecordId) {
-		MemberStudy study = this.memberStudies.rulesOf(studyId, userId)
+		MemberStudy study = this.memberStudies.selfReportRulesOf(studyId, userId, studyDay)
 			.orElseThrow(() -> new NotFoundException(NOT_FOUND_DETAIL))
 			.study();
 		LockedMemberDay row = this.memberDays.lock(studyId, userId, studyDay).orElse(null);

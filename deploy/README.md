@@ -249,6 +249,47 @@ docker buildx imagetools create --tag ghcr.io/duskafka/studybot-web:prod ghcr.io
 
 롤백과 별개로, **옛 master 실행은 GitHub에서 다시 돌리지 않아요** (전체든 `publish`만이든). prod가 그 옛 커밋으로 되돌아가요. `publish`가 실패해 다시 돌릴 때는 master의 최신 커밋 실행만 골라요.
 
+### S27 이전 버전으로 롤백할 때
+
+옛 버전은 이어가기에서 그만하기로 한 멤버를 몰라요. 탈퇴 시각(`left_at`)이 적혀 있으면 이미 나간 사람으로 봐서, **그대로 롤백하면 이번 기수가 끝나기 전인데도 그 멤버가 스터디에서 바로 빠져요.** 될 수 있으면 롤백하지 않고 고친 버전을 올려요.
+
+**롤백할 때:** 앱을 멈추고 아래 SQL을 돌린 다음 prod 태그를 옮겨요. 멈춘 앱은 배포 타이머가 옛 이미지로 띄워요. S23보다 더 앞 버전으로 롤백하면 아래 S23 절의 SQL도 함께 돌려요.
+
+```bash
+cd /opt/studybot/repo/deploy
+sudo docker compose --env-file /var/lib/studybot/images.env -f compose.yaml stop app
+sudo docker run --rm -it -v /opt/studybot/repo/deploy/db:/db:ro \
+  -v /etc/studybot/secrets/supabase-ca.crt:/ca.crt:ro postgres:17 \
+  psql "host=<Session pooler 호스트> port=5432 dbname=postgres user=studybot_migrator.<프로젝트 ref> sslmode=verify-full sslrootcert=/ca.crt" \
+  -v ON_ERROR_STOP=1 -f /db/season-stop-before-rollback.sql
+```
+
+**다시 올릴 때:** 태그를 먼저 옮기고, 배포 성공 알림이 오면 바로 아래 SQL을 돌려요. 앱은 멈추지 않아요. 순서를 바꾸면 안 되는 까닭은 S23과 같아요. 새 버전이 헬스 검사에 실패해 옛 버전이 다시 뜨면, 되살린 멤버가 바로 빠져요. SQL이 도는 사이 멤버가 답을 바꾸거나 방장이 닫기를 예약해도 괜찮아요. SQL도 앱처럼 스터디 행을 먼저 잠가서 하나씩 처리돼요.
+
+```bash
+sudo docker run --rm -it -v /opt/studybot/repo/deploy/db:/db:ro \
+  -v /etc/studybot/secrets/supabase-ca.crt:/ca.crt:ro postgres:17 \
+  psql "host=<Session pooler 호스트> port=5432 dbname=postgres user=studybot_migrator.<프로젝트 ref> sslmode=verify-full sslrootcert=/ca.crt" \
+  -v ON_ERROR_STOP=1 -f /db/season-stop-after-rollback.sql
+```
+
+두 파일 모두 여러 번 돌려도 돼요. 롤백한 동안 만든 백업을 복원할 때는 `docs/ops/runbooks/restore.md` 4번을 따라요.
+
+롤백한 동안에는 아래가 달라요.
+
+- **이어가기 응답:** 받지 않고, 질문과 기수 요약도 새로 만들지 않아요. 이미 보낸 알림의 링크는 옛 화면에 없어요. 기수 요약은 확정한 날 오전 9시까지 기다렸다 가요. 롤백할 때 기다리던 것 중 웹 푸시는 옛 버전도 그대로 보내지만 링크가 옛 화면에 없고, 디스코드 게시는 실패(`UNSUPPORTED_TYPE`)로 끝나요.
+- **그사이 기수가 끝난 스터디:** '그만'이라고 답한 멤버도 다음 기수로 이어져 판정과 벌금이 생겨요. 다시 올려도 되살리지 않으니 본인이 탈퇴하거나 방장이 내보내요. 누구인지는 아래 쿼리로 봐요.
+- **막 탈퇴한 멤버:** 그만한 기수의 다음 날(다음 기수 첫날)을 옛 버전이 판정하면 그 하루가 더 판정돼요. 벌금이 생겼으면 방장에게 알려요.
+
+```sql
+select m.study_id, m.user_id, se.seq, se.end_day
+from studybot.season_answers a
+join studybot.seasons se on se.id = a.season_id
+join studybot.studies s on s.id = se.study_id
+join studybot.memberships m on m.id = a.membership_id
+where a.answer = 'STOP' and m.left_at is null and m.role = 'MEMBER' and s.closing_day is null and se.end_day < current_date;
+```
+
 ### S24 이전 버전으로 롤백할 때
 
 옛 버전은 운영 알림(`ops_alerts`)과 하루 합계(`ops_daily_stats`), 초대 링크 연 횟수(`invitation_opens`)를 몰라요. 사용자 화면·판정·알림은 달라지지 않고, 돌릴 SQL도 없어요. `app.env`의 `STUDYBOT_OPS_DISCORD_WEBHOOK_URL`은 그대로 둬요. 롤백한 동안에는 아래가 달라요.

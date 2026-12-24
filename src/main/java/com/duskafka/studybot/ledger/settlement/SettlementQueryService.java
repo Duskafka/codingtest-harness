@@ -66,6 +66,12 @@ public class SettlementQueryService {
 		return this.settlements.find(studyId, SettlementPeriod.WEEK, periodStart).map(stored -> view(studyId, stored));
 	}
 
+	/** 이날 시작한 기수의 정산. 권한 검사는 하지 않는다 (S27). */
+	@Transactional(readOnly = true)
+	public Optional<SettlementView> season(long studyId, LocalDate periodStart) {
+		return this.settlements.find(studyId, SettlementPeriod.SEASON, periodStart).map(stored -> view(studyId, stored));
+	}
+
 	private SettlementView view(long studyId, StoredSettlement stored) {
 		return views(studyId, List.of(stored)).getFirst();
 	}

@@ -1,6 +1,7 @@
 package com.duskafka.studybot.notification.discord;
 
 import com.duskafka.studybot.notification.card.Cards.ResultCard;
+import com.duskafka.studybot.notification.card.Cards.SeasonCard;
 import com.duskafka.studybot.notification.card.Cards.StatusCard;
 import com.duskafka.studybot.notification.card.Cards.WeeklyCard;
 import org.jspecify.annotations.Nullable;
@@ -17,6 +18,8 @@ final class DiscordMessages {
 	static final int RESULT_COLOR = 0x10B981;
 
 	static final int WEEKLY_COLOR = 0xF59E0B;
+
+	static final int SEASON_COLOR = 0x8B5CF6;
 
 	static final int TEST_COLOR = 0x6B7280;
 
@@ -36,6 +39,11 @@ final class DiscordMessages {
 		return new DiscordMessage(escape(card.title()), body(card.summary(), card.notice()), card.url(), WEEKLY_COLOR);
 	}
 
+	/** 기수 요약 게시 (S27 만들 것 4). */
+	static DiscordMessage season(SeasonCard card) {
+		return new DiscordMessage(escape(card.title()), body(card.summary(), card.notice()), card.url(), SEASON_COLOR);
+	}
+
 	/** 요약과, 돈을 말할 때의 안내 한 줄. */
 	private static String body(String summary, @Nullable String notice) {
 		return notice == null ? escape(summary) : escape(summary) + "\n" + escape(notice);
@@ -44,7 +52,7 @@ final class DiscordMessages {
 	/** 테스트 게시 (S14 만들 것 2). */
 	static DiscordMessage test(String studyName) {
 		return new DiscordMessage(escape("[" + studyName + "] 디스코드 연결 테스트"),
-				"이 채널로 마감 전 인증 현황, 판정 결과, 주간 정산을 보내요.", null, TEST_COLOR);
+				"이 채널로 마감 전 인증 현황, 판정 결과, 주간 정산, 기수 요약을 보내요.", null, TEST_COLOR);
 	}
 
 	/** 디스코드 마크다운 문자 앞에 {@code \}를 붙인다. */

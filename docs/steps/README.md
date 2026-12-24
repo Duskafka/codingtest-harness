@@ -43,7 +43,7 @@
 | [S24](S24-ops-metrics-alerts.md) | 운영 지표 화면과 운영 채널 알림 | P2 | S18, S19, S22 | — | H-13 | 완료 |
 | [S25](S25-rate-limit-solve-source.md) | 남용 방지와 내 풀이 출처 필터 | P2 | S22 | — | — | 완료 |
 | [S26](S26-streak-stats.md) | 스트릭과 기록·통계 | P3 | S12, S16, S18, S22 | — | — | 완료 |
-| [S27](S27-season-continuation-summary.md) | 기수 이어가기와 기수 요약 | P3 | S21, S23, S24, S26 | — | — | 대기 |
+| [S27](S27-season-continuation-summary.md) | 기수 이어가기와 기수 요약 | P3 | S21, S23, S24, S26 | — | — | 완료 |
 | [S28](S28-reminder-extras.md) | 두 번째 알림과 방해 금지 시간 | P3 | S13, S16 | — | — | 대기 |
 | [S29](S29-kakao-share-result.md) | 카카오톡 공유 결과와 방장 공유율 | P3 | S16, S18, S21, S24 | — | H-16 (실제 전송 확인만) | 대기 |
 | [S30](S30-discord-commands.md) | 디스코드 명령 | P3 | S14, S16, S18 | — | H-15 (실제 명령 확인만) | 대기 |

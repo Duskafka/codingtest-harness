@@ -8,6 +8,7 @@ import com.duskafka.studybot.progress.persistence.StudyDaySolveRepository;
 import com.duskafka.studybot.study.MemberStudies;
 import com.duskafka.studybot.study.MemberStudy;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,7 +44,11 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>스터디가 닫히는 날(S23) 뒤로 정해진 풀이는 그 스터디에서 어느 날에도 세지 않고, 그날의 멤버 일도 만들지 않는다. 닫히는 날의 유예 안에 받은
  * 풀이는 R4대로 닫히는 날로 갈 수 있다.
  *
- * <p>확인 대기 지정({@link #assignIdentified}, S10)은 지정할 때 멤버였던 스터디에 넣고, 넣기 전에 배정할 날이 판정됐는지 본다.
+ * <p>이어가기에서 그만해 막 탈퇴한 스터디(S27)도 같다. 마지막 날의 유예 안에 받은 풀이만 오고, 그중 R4가 마지막 날로 보내지 않는 풀이(다음 기수 첫날의
+ * 풀이)는 세지 않는다 (R14 '이어가기에서 그만한 멤버', {@link MemberStudy#stopped}).
+ *
+ * <p>확인 대기 지정({@link #assignIdentified}, S10)은 지정할 때 멤버였던 스터디에 넣고, 넣기 전에 배정할 날이 판정됐는지 본다. 이어가기에서 그만해
+ * 탈퇴한 스터디에도 판정받는 날의 풀이면 그날이 판정되기 전까지 넣는다 (S27).
  *
  * <p>잠금 순서와 그 이유(교착 방지)는 결정 제안서 007에 있다. 다시 판정은 이미 잠근 행만 고친다. 고칠 날의 기수 행은 멤버 일 행 다음에
  * {@code FOR SHARE}로 잠그고 정산 확정을 다시 본다 ({@link MemberStudies#lockSettledOn}). 그래서 정산 확정과 정정이 겹치지 않는다. 기수
@@ -112,6 +117,10 @@ class StudyDayAssigner implements StudyDayAssignment {
 	 * 전날로 갔을 풀이다 (R4·R6 '원래 수신 시각 기준', 사람이 정함, 2026-11-25 S10 세션 "FAIL이면 409"). 전날이 성공이나 면제로
 	 * 판정됐으면 R4대로 받은 날로 간다.</li>
 	 * </ul>
+	 *
+	 * <p>이어가기에서 그만해 탈퇴한 스터디에는 배정할 날이 판정되기 전까지 남아 있는 멤버처럼 넣는다. 판정된 뒤면 409를 만들지 않고 그 스터디만 뺀다. 탈퇴한
+	 * 사람은 이의를 낼 수 없어서(R11) 409로 막으면 바로잡을 길이 없고, 계속하는 다른 스터디에도 그 풀이를 넣지 못한다 (사람이 정함 2026-12-24 PR #139
+	 * 열린 질문 "판정 전까지는 세기", "나간 스터디만 빼기"). 판정하지 않는 날에 받은 풀이면 그 스터디는 {@link MemberStudies#activeStudiesOf}에 없다 (S27 판단 기록).
 	 */
 	@Override
 	@Transactional(propagation = Propagation.MANDATORY)
@@ -121,9 +130,15 @@ class StudyDayAssigner implements StudyDayAssignment {
 			.map(study -> new Target(study, AssignmentPlan.of(study, solve.receivedAt())))
 			.toList();
 		Map<MemberDayKey, LockedAssignmentDay> locked = lockInOrder(solve, targets);
-		List<Decision> decisions = targets.stream().map(target -> decide(target.plan(), locked, false)).toList();
-		if (decisions.stream().anyMatch(Decision::judgedDayAtReceipt)) {
-			throw new ConflictException(JUDGED_DAY_CODE, JUDGED_DAY_DETAIL);
+		List<Decision> decisions = new ArrayList<>();
+		for (Target target : targets) {
+			Decision decision = decide(target.plan(), locked, false);
+			if (!decision.judgedDayAtReceipt()) {
+				decisions.add(decision);
+			}
+			else if (!target.study().stopped()) {
+				throw new ConflictException(JUDGED_DAY_CODE, JUDGED_DAY_DETAIL);
+			}
 		}
 		for (Decision decision : decisions) {
 			LockedAssignmentDay row = decision.row();
@@ -194,7 +209,7 @@ class StudyDayAssigner implements StudyDayAssignment {
 	 *
 	 * @param studyId 스터디 ID
 	 * @param day 배정할 스터디 일
-	 * @param row 그날의 잠근 멤버 일 행. 닫히는 날 뒤라 세지 않으면 {@code null} (S23)
+	 * @param row 그날의 잠근 멤버 일 행. 닫히는 날(S23)이나 그만한 기수의 마지막 날(S27) 뒤라 세지 않으면 {@code null}
 	 * @param previousCandidateFailed 전날이 후보(유예 안, 판정 대상, 쉬는 날 아님)였고 실패로 판정됐는지
 	 */
 	private record Decision(long studyId, LocalDate day, @Nullable LockedAssignmentDay row,

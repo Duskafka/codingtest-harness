@@ -5,7 +5,9 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.Objects;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -15,7 +17,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 알림 outbox에 행을 넣는다 (5.8 '스케줄러(생성)와 발송기(전송)를 분리'). 알림을 만드는 쪽(마감 전 알림, 규칙 변경, 디스코드 현황, 결과
- * 알림, 디스코드 꺼짐, 주간 정산, 이의)은 이것만 부른다. 보내는 일은 발송기가 따로 한다.
+ * 알림, 디스코드 꺼짐, 주간 정산, 이의, 이어가기 질문, 기수 요약)은 이것만 부른다. 보내는 일은 발송기가 따로 한다.
  *
  * <p>같은 {@code dedupe_key}는 한 번만 들어간다 (5.8 '중복 생성 금지', T15). 부르는 쪽 트랜잭션 안에서만 부른다. 알림을 만드는 일(진행 지점
  * 올리기, 규칙 변경)과 같은 트랜잭션에 들어가야 둘 중 하나만 남는 일이 없다.
@@ -41,9 +43,19 @@ public class NotificationOutbox {
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public boolean addWebPush(NewWebPush notification) {
+		return addWebPush(notification, this.clock.instant());
+	}
+
+	/**
+	 * 웹 푸시 알림을 지금 넣고 {@code firstAttemptAt}부터 보낸다 (기수 요약, S27). 지나간 시각이면 바로 보낸다.
+	 *
+	 * @return 새로 넣었는지. 같은 키가 이미 있으면 거짓이다
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public boolean addWebPush(NewWebPush notification, Instant firstAttemptAt) {
 		int inserted = this.notifications.insertIfAbsent(notification.type().name(), NotificationChannel.WEB_PUSH.name(),
 				notification.studyId(), notification.userId(), notification.studyDay(), notification.dedupeKey(),
-				this.jsonMapper.writeValueAsString(notification.message()), notification.expiresAt(),
+				this.jsonMapper.writeValueAsString(notification.message()), firstAttemptAt, notification.expiresAt(),
 				this.clock.instant());
 		if (inserted == 1) {
 			this.meterRegistry.counter("studybot.notification.created", "type", notification.type().name()).increment();
@@ -53,20 +65,39 @@ public class NotificationOutbox {
 
 	/**
 	 * 디스코드 스터디 채널 알림을 넣는다 (S14). 받는 사람이 없다. {@code message}는 웹 푸시와 같은 모양이고 개인정보를 넣지 않는다. 임베드(멤버
-	 * 이름 포함)는 발송기가 보낼 때 DB에서 만든다 (S14 PR 판단 기록).
+	 * 이름 포함)는 발송기가 보낼 때 DB에서 만든다 (S14 PR 판단 기록). 처음 시도 시각은 지금이다.
 	 *
 	 * @return 새로 넣었는지. 같은 키가 이미 있으면 거짓이다
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public boolean addDiscord(NewDiscordPost notification) {
+		return addDiscord(notification, this.clock.instant());
+	}
+
+	/**
+	 * 디스코드 스터디 채널 알림을 지금 넣고 {@code firstAttemptAt}부터 보낸다 (기수 요약, S27). 지나간 시각이면 바로 보낸다.
+	 *
+	 * @return 새로 넣었는지. 같은 키가 이미 있으면 거짓이다
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public boolean addDiscord(NewDiscordPost notification, Instant firstAttemptAt) {
 		int inserted = this.notifications.insertIfAbsent(notification.type().name(), NotificationChannel.DISCORD.name(),
 				notification.studyId(), null, notification.studyDay(), notification.dedupeKey(),
-				this.jsonMapper.writeValueAsString(notification.message()), notification.expiresAt(),
+				this.jsonMapper.writeValueAsString(notification.message()), firstAttemptAt, notification.expiresAt(),
 				this.clock.instant());
 		if (inserted == 1) {
 			this.meterRegistry.counter("studybot.notification.created", "type", notification.type().name()).increment();
 		}
 		return inserted == 1;
+	}
+
+	/**
+	 * 이 키들 중 이미 넣은 것. 답을 받을 때까지 매분 같은 대상을 보는 작업(이어가기 질문, S27)이 이미 넣은 알림을 다시 넣어 보지 않게 한다. 중복을 막는 것은
+	 * 이 확인이 아니라 {@code dedupe_key} UNIQUE다.
+	 */
+	@Transactional(readOnly = true)
+	public Set<String> alreadyAdded(Collection<String> dedupeKeys) {
+		return dedupeKeys.isEmpty() ? Set.of() : this.notifications.findExistingKeys(dedupeKeys);
 	}
 
 	/** 마감 전 알림의 키 (5.8 표). */
@@ -127,6 +158,21 @@ public class NotificationOutbox {
 	 * 보내는 반대 인정이고, 이의마다 한 번씩이다 (S22). */
 	public static String appealKey(long appealId, String event) {
 		return "APPEAL:" + appealId + ":" + event;
+	}
+
+	/** 이어가기 질문의 키. 한 기수에 한 사람에게 한 번이다 (S27. 5.8 표에 없는 형식이라 S27 PR 스펙 변경 제안). */
+	public static String seasonContinueKey(long studyId, int seasonSeq, long userId) {
+		return "SEASON_CONTINUE:" + studyId + ":" + seasonSeq + ":" + userId;
+	}
+
+	/** 기수 요약 웹 푸시의 키 (5.8 표). 한 기수에 한 사람에게 하나다 (S27). */
+	public static String seasonSummaryKey(long studyId, int seasonSeq, long userId) {
+		return seasonSummaryChannelKey(studyId, seasonSeq) + ":" + userId;
+	}
+
+	/** 기수 요약 디스코드 채널 게시의 키 (5.8 표). 한 기수에 하나다 (S27). */
+	public static String seasonSummaryChannelKey(long studyId, int seasonSeq) {
+		return "SEASON:" + studyId + ":" + seasonSeq;
 	}
 
 	/**

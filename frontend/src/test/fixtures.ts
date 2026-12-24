@@ -488,3 +488,64 @@ export function memberStats(overrides: Partial<Schemas['MemberStatsResponse']> =
     ...overrides,
   } satisfies Schemas['MemberStatsResponse'];
 }
+
+/** 나에게 열려 있는 이어가기 질문 (S27, 스터디 상세의 `continuation`). 기본은 2027-01-03에 끝나는 1기이고 아직 답하지 않았다. */
+export function continuation(overrides: Partial<Schemas['ContinuationResponse']> = {}) {
+  return {
+    seasonSeq: 1,
+    lastDay: '2027-01-03',
+    closesAt: '2027-01-03T15:00:00Z',
+    answer: null,
+    ...overrides,
+  } satisfies Schemas['ContinuationResponse'];
+}
+
+/** 정산이 확정된 1기의 요약 (S27, GET …/seasons/summary). 기본은 앞뒤 기수가 없고 정산이 없는 기수다. */
+export function seasonSummary(overrides: Partial<Schemas['SeasonSummaryResponse']> = {}) {
+  return {
+    studyId: 1,
+    seq: 1,
+    startDay: '2026-12-07',
+    endDay: '2027-01-03',
+    startedMembers: 3,
+    completedMembers: 2,
+    completionPercent: 67,
+    totalSolves: 98,
+    longestStreak: 21,
+    myLongestStreak: 18,
+    settlement: null,
+    previousSeq: null,
+    nextSeq: null,
+    ...overrides,
+  } satisfies Schemas['SeasonSummaryResponse'];
+}
+
+/** 기수 정산의 한 사람 (S27 요약). 기본은 지금 멤버, 낼 돈 0원이다. */
+export function seasonSettlementMember(userId: number, login: string, overrides: Partial<Schemas['SeasonSettlementMember']> = {}) {
+  return {
+    userId,
+    login,
+    active: true,
+    deleted: false,
+    amountOwed: 0,
+    amountRefundable: null,
+    ...overrides,
+  } satisfies Schemas['SeasonSettlementMember'];
+}
+
+/** 이어가기에서 그만해 막 나갔고 마지막 날의 유예가 남은 스터디 (S27, GET /api/me/grace-studies). */
+export function graceStudy(
+  id: number,
+  name: string,
+  overrides: Partial<Schemas['GraceStudyResponse']> = {},
+): Schemas['GraceStudyResponse'] {
+  return { id, name, timezone: 'Asia/Seoul', studyDay: '2026-12-11', graceEndsAt: '2026-12-11T15:30:00Z', ...overrides };
+}
+
+export function gracePage(
+  content: Schemas['GraceStudyResponse'][],
+  page = 0,
+  totalPages = content.length === 0 ? 0 : 1,
+): Schemas['PagedModelGraceStudyResponse'] {
+  return { content, page: { size: 50, number: page, totalElements: content.length, totalPages } };
+}

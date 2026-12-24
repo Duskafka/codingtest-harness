@@ -96,7 +96,7 @@ public class StudyRuleService {
 		if (today.isBefore(first.getStartDay())) {
 			UpcomingVersions replaced = UpcomingVersions.from(rules, first.getStartDay());
 			StudyRule saved = changeBeforeFirstSeason(studyId, study, first, desired, now);
-			publishChanged(study, actorUserId, heldUserIds, replaced, List.of(saved));
+			publishChanged(study, actorUserId, heldUserIds, replaced, List.of(saved), now);
 			return;
 		}
 
@@ -120,7 +120,7 @@ public class StudyRuleService {
 			}
 		}
 		rescheduleNextSeason(studyId, today, nextSeasonStart, desired);
-		publishChanged(study, actorUserId, heldUserIds, replaced, saved);
+		publishChanged(study, actorUserId, heldUserIds, replaced, saved, now);
 	}
 
 	/**
@@ -139,12 +139,12 @@ public class StudyRuleService {
 	 * @param saved 이번에 만든 버전들 (적용 시작일 순서)
 	 */
 	private void publishChanged(Study study, long actorUserId, Set<Long> heldUserIds, UpcomingVersions replaced,
-			List<StudyRule> saved) {
+			List<StudyRule> saved, Instant now) {
 		boolean cancelled = saved.isEmpty();
 		if (cancelled ? replaced.isEmpty() : replaced.terms().equals(saved.stream().map(VersionTerms::of).toList())) {
 			return;
 		}
-		List<Long> recipients = this.membershipRepository.findActiveUserIds(study.getId())
+		List<Long> recipients = this.membershipRepository.findActiveUserIds(study.getId(), now)
 			.stream()
 			.filter(userId -> userId != actorUserId)
 			// 스터디 행을 기다리는 사이 들어온 멤버는 먼저 잡지 못했다. 벌써 계정을 삭제하는 중이면 기다리지 않고 뺀다

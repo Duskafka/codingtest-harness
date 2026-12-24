@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { api, ApiError, unwrap, type Schemas } from '../api/client';
 import { ErrorNotice, Loading, STALE_DETAIL, StaleNotice } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
+import { seasonPath } from '../seasons/queries';
 import { statsPath } from '../stats/queries';
 import { ClosingNotice, closingPhase } from '../studies/closing';
 import { parseStudyId, studyQueryKey, useStudyDetail } from '../studies/queries';
@@ -104,6 +105,9 @@ function StudyDetailView({
         </Link>
         <Link className="button button-quiet" to={`/studies/${String(study.id)}/settlement`}>
           정산
+        </Link>
+        <Link className="button button-quiet" to={seasonPath(study.id)}>
+          기수 요약
         </Link>
         {owner ? (
           <Link className="button button-quiet" to={`/studies/${String(study.id)}/settings`}>

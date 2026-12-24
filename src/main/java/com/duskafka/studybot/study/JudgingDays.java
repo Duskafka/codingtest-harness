@@ -67,8 +67,9 @@ public class JudgingDays {
 	 * 지나가며 스터디가 닫힌다 ({@link #markJudged}).</li>
 	 * <li>판정 시각은 {@link RuleVersionCalendar#judgeAt}(= 다음 날 시작 + 다음 날 규칙의 유예 + 10분, R9)이다.</li>
 	 * <li>규칙(목표·쉬는 요일)은 그날의 규칙 버전이다. 오늘 규칙으로 지난 날을 판정하지 않는다 (T11).</li>
-	 * <li>대상은 그날 멤버였던 멤버십 중 그날을 판정하는 사람이다: 판정 시작일 이후, 탈퇴한 날까지, 기수 안 (R9, R14). 같은 날 탈퇴하고 다시 가입한
-	 * 사람은 한 번만 들어간다. 오늘 현황과 같은 방식이다 ({@link StudyDays#load}).</li>
+	 * <li>대상은 그날 멤버였던 멤버십 중 그날을 판정하는 사람이다: 판정 시작일 이후, 탈퇴한 날까지, 기수 안 (R9, R14). 이어가기에서 그만한 멤버는 이전
+	 * 기수 마지막 날까지이고 다음 기수 첫날은 판정하지 않는다 (R14, S27). 같은 날 탈퇴하고 다시 가입한 사람은 한 번만 들어간다. 오늘 현황과 같은
+	 * 방식이다 ({@link StudyDays#load}).</li>
 	 * </ul>
 	 *
 	 * <p>쿼리는 스터디·기수·규칙 버전·멤버십 한 번씩이다. 멤버 수와 상관없다 (S12 수용 기준 '쿼리 수').
@@ -164,7 +165,7 @@ public class JudgingDays {
 		List<Long> targets = season == null ? List.of()
 				: StudyDays
 					.rosterOf(this.membershipRepository.findMembersDuring(studyId, calendar.startOf(day),
-							calendar.startOf(day.plusDays(1))), day, true)
+							calendar.startOf(day.plusDays(1))), day, true, this.clock.instant())
 					.stream()
 					.filter(RosterMember::judged)
 					.map(RosterMember::userId)

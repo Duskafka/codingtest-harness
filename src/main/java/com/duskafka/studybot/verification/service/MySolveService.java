@@ -84,7 +84,8 @@ public class MySolveService {
 	 * 위반을 409로 바꾼다.</li>
 	 * <li>문제를 채우고 {@code CONFIRMED}로 바꾼다.</li>
 	 * <li>지금 속한 스터디마다 원래 수신 시각으로 배정한다 (R14 '늦게 배정하는 풀이도 배정할 때의 멤버십으로'). 어느 스터디에서든 받은
-	 * 시각 기준으로 배정했을 날이 판정됐으면 409이고 3번까지 모두 롤백된다 ({@link StudyDayAssignment#assignIdentified}).</li>
+	 * 시각 기준으로 배정했을 날이 판정됐으면 409이고 3번까지 모두 롤백된다. 이어가기에서 그만해 탈퇴한 스터디에도 그날이 판정되기 전이면
+	 * 배정하고, 판정됐으면 그 스터디만 뺀다 (S27, {@link StudyDayAssignment#assignIdentified}).</li>
 	 * </ol>
 	 *
 	 * @return 바뀐 풀이
