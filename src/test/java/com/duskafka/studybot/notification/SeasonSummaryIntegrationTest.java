@@ -315,14 +315,7 @@ class SeasonSummaryIntegrationTest {
 	void earlierSeasons() {
 		People people = handCountedStudy("s27-sum-earlier");
 		judgeAt(people.studyId(), CONFIRMED);
-		// 2기도 확정됐고 3기가 진행 중이다. 3기 행은 2기가 시작될 때 판정 배치가 만들었다
-		jdbc.sql("""
-				update studybot.seasons set status = 'CLOSED', settling_started_at = :at where study_id = :id and seq = 2
-				""")
-			.param("at", java.sql.Timestamp.from(seoul(LocalDate.of(2026, 12, 27), 0, 40)))
-			.param("id", people.studyId())
-			.update();
-		clock.setInstant(seoul(LocalDate.of(2026, 12, 31), 9, 0));
+		confirmSecondSeason(people.studyId());
 
 		JsonNode latest = TestApi.json(summary(people.studyId(), people.owner()));
 		JsonNode first = TestApi.json(summary(people.studyId(), people.owner(), "1"));
@@ -335,6 +328,32 @@ class SeasonSummaryIntegrationTest {
 		assertThat(first.path("previousSeq").isNull()).isTrue();
 		assertThat(first.path("nextSeq").asInt()).isEqualTo(2);
 		assertThat(first.path("totalSolves").asLong()).isEqualTo(98);
+	}
+
+	/** 2기도 확정됐고 3기가 진행 중이다. 3기 행은 2기가 시작될 때 판정 배치가 만들었다. */
+	private void confirmSecondSeason(long studyId) {
+		jdbc.sql("""
+				update studybot.seasons set status = 'CLOSED', settling_started_at = :at where study_id = :id and seq = 2
+				""")
+			.param("at", java.sql.Timestamp.from(seoul(LocalDate.of(2026, 12, 27), 0, 40)))
+			.param("id", studyId)
+			.update();
+		clock.setInstant(seoul(LocalDate.of(2026, 12, 31), 9, 0));
+	}
+
+	@Test
+	@DisplayName("S27: 앞 기수에서 이어진 스트릭도 그 기수의 첫날부터만 센다 (사람이 정함 2026-12-24 '그 기수 안의 날만'). 기록 화면(S26)은 기수를 넘어 이어 센다")
+	void streakDoesNotCarryOverFromTheEarlierSeason() {
+		People people = handCountedStudy("s27-sum-carry");
+		judgeAt(people.studyId(), CONFIRMED);
+		confirmSecondSeason(people.studyId());
+
+		JsonNode second = TestApi.json(summary(people.studyId(), people.owner(), "2"));
+
+		assertThat(second.path("myLongestStreak").asInt()).as("11/29 하루. 1기의 11/11~11/28은 세지 않는다").isEqualTo(1);
+		assertThat(second.path("longestStreak").asInt()).isEqualTo(1);
+		assertThat(second.path("totalSolves").asLong()).as("2기에 푼 것만").isEqualTo(5);
+		assertThat(longestInStats(people.studyId(), people.owner())).as("11/11~11/29").isEqualTo(19);
 	}
 
 	@Test
