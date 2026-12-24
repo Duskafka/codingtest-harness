@@ -127,23 +127,22 @@ public interface MembershipRepository extends JpaRepository<Membership, Long> {
 	 * 사용자의 탈퇴하지 않은 멤버십 중 풀이를 받을 수 있는 스터디의 것, 스터디·멤버십 ID 순서 (확인 대기 지정, S09·S10). 풀이를 받을 수 있는 스터디는
 	 * 활성 스터디와, 방장의 예약으로 {@code closedSince}나 그 뒤에 닫힌 스터디다 (S23). 계정 삭제로 닫힌 스터디는 닫히는 날이 없어서 빠진다.
 	 *
-	 * <p>이어가기에서 그만해 {@code stoppedAfter} 뒤, {@code receivedAt}까지 탈퇴한 멤버십도 준다. 그 시각이 마지막 날의 유예 안인지는 부르는 쪽이
-	 * 규칙으로 본다 (R14 '이어가기에서 그만한 멤버', S27). 그래서 다시 가입한 스터디는 두 줄일 수 있다.
+	 * <p>이어가기에서 그만해 {@code stoppedAfter} 뒤에 탈퇴한 멤버십도 준다. 받은 시각이 그 멤버십이 판정받는 날이나 마지막 날의 유예 안인지는 부르는 쪽이
+	 * 규칙으로 본다 (R14 '이어가기에서 그만한 멤버', S27). 그래서 다시 가입한 스터디는 두 줄 이상일 수 있다.
 	 *
-	 * @param stoppedAfter 그만한 멤버십을 어디까지 볼지. 받은 시각에서 가장 긴 유예(R1)를 뺀 시각이다
+	 * @param stoppedAfter 그만한 멤버십을 어디까지 볼지. 받은 시각에서 가장 긴 유예(R1)를 뺀 시각이다. 지나간 시각이라, 그만하기로 했고 아직 탈퇴하지 않은
+	 * 멤버십도 이 시각 뒤에 탈퇴한다
 	 * @param closedSince 닫힌 스터디를 어디까지 볼지. 오래전에 닫힌 스터디를 읽지 않으려는 것이고, 그날을 세는지는 부르는 쪽이 본다
 	 */
 	@Query("""
 			select m from Membership m join Study s on s.id = m.studyId
 			where m.userId = :userId
-				and (m.leftAt is null or (m.lastDay is not null and (m.leftAt > :now
-					or (m.leftAt > :stoppedAfter and m.leftAt <= :receivedAt))))
+				and (m.leftAt is null or (m.lastDay is not null and m.leftAt > :stoppedAfter))
 				and (s.status = com.duskafka.studybot.study.persistence.StudyStatus.ACTIVE or s.closingDay >= :closedSince)
 			order by m.studyId, m.id
 			""")
-	List<Membership> findActiveForAssignment(@Param("userId") long userId, @Param("now") Instant now,
-			@Param("receivedAt") Instant receivedAt, @Param("stoppedAfter") Instant stoppedAfter,
-			@Param("closedSince") LocalDate closedSince);
+	List<Membership> findActiveForAssignment(@Param("userId") long userId,
+			@Param("stoppedAfter") Instant stoppedAfter, @Param("closedSince") LocalDate closedSince);
 
 	/**
 	 * 그 시각에 유효했던 사용자의 멤버십({@code joined_at <= t < left_at}) 중 풀이를 받을 수 있는 스터디의 것, 스터디·멤버십 ID 순서 (늦게 처리한

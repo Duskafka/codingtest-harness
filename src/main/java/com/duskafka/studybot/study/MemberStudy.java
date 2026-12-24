@@ -13,8 +13,8 @@ import org.jspecify.annotations.Nullable;
  * 사용자가 속한 스터디 하나에서, 그 사용자의 풀이를 스터디 일에 배정하는 데 필요한 값 ({@link MemberStudies}, S09).
  * 날짜 계산은 {@code common.time}에 맡긴다 (architecture.md 4.2).
  *
- * <p>탈퇴하지 않은 스터디이거나, 이어가기에서 그만해 막 탈퇴했지만 마지막 날의 유예가 남은 스터디({@code stopped})다 (R14 '이어가기에서 그만한 멤버',
- * S27).
+ * <p>탈퇴하지 않은 스터디이거나, 이어가기에서 그만해 탈퇴했지만 풀이가 판정받는 날이나 마지막 날의 유예 안에 온 스터디({@code stopped})다 (R14 '이어가기에서
+ * 그만한 멤버', S27).
  *
  * <ul>
  * <li>스터디 일·유예 구간은 규칙 버전에 걸친 달력({@link RuleVersionCalendar})으로 센다 (R2, R4).</li>
@@ -29,7 +29,7 @@ import org.jspecify.annotations.Nullable;
  * @param seasons 스터디의 기수 행들. 스터디를 닫아서 시작하지 않는 기수는 없다 (S23)
  * @param lastCountedDay 이 사람의 풀이를 세는 마지막 스터디 일: 닫히는 날(S23), 또는 이어가기에서 그만한 기수의 마지막 날(S27). 없으면
  * {@code null}
- * @param stopped 이어가기에서 그만해 이미 탈퇴했는지 (S27). 참이면 마지막 날({@code lastCountedDay})로 가는 유예 풀이만 센다
+ * @param stopped 이어가기에서 그만해 이미 탈퇴했는지 (S27). 참이면 마지막 날({@code lastCountedDay})까지의 날로 가는 풀이만 센다
  */
 public record MemberStudy(long studyId, LocalDate judgedFrom, RuleVersionCalendar calendar, List<DailyGoal> goals,
 		List<SeasonPeriod> seasons, @Nullable LocalDate lastCountedDay, boolean stopped) {

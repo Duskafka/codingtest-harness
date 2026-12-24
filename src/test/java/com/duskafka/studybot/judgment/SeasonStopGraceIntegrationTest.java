@@ -21,12 +21,18 @@ import tools.jackson.databind.JsonNode;
 /**
  * 이어가기에서 그만한 멤버의 마지막 날 유예 (S27 만들 것 3, R4, R7, R14 '이어가기에서 그만한 멤버', 사람이 정함 2026-12-23 PR #136 "유예 풀이는 셈,
  * 이의는 지금대로", 2026-12-24 S27 세션 "'내 풀이'에서 고르게"). 마지막 날은 11-28, 탈퇴는 11-29 00:00, 유예는 00:30까지, 판정은 00:40이다.
+ *
+ * <p>확인 대기 풀이를 탈퇴한 뒤 지정하면 그날이 판정되기 전까지 남아 있는 멤버처럼 세고, 판정된 뒤면 나간 스터디만 뺀다 (R6, 사람이 정함 2026-12-24
+ * PR #139 열린 질문 "판정 전까지는 세기", "나간 스터디만 빼기").
  */
 class SeasonStopGraceIntegrationTest extends SeasonStopTestSupport {
 
 	private static final String BOJ_1000 = "{\"platform\": \"BOJ\", \"problemNo\": \"1000\"}";
 
 	private static final String GRACE_STUDIES = "/api/me/grace-studies";
+
+	/** 서울 11-28 23:50. 아직 멤버이고 마지막 날의 본 구간이다. */
+	private static final Instant BEFORE_MIDNIGHT = seoul(NOV_28, 23, 50);
 
 	/** 서울 11-29 00:10. 탈퇴한 뒤이고 마지막 날의 유예 안이다. */
 	private static final Instant IN_GRACE = seoul(NOV_29, 0, 10);
@@ -155,32 +161,102 @@ class SeasonStopGraceIntegrationTest extends SeasonStopTestSupport {
 	}
 
 	@Test
-	@DisplayName("S27 (R7, R14): 스스로 나간 멤버의 유예 풀이와 수동 인증은 지금처럼 세지 않는다")
+	@DisplayName("S27 (R6, R7, R14): 스스로 나간 멤버의 유예 풀이와 수동 인증, 나간 뒤 지정한 확인 대기 풀이는 지금처럼 세지 않는다")
 	void membersWhoLeftOnTheirOwnHaveNoException() {
 		LedgerStudy study = lastDayStudy("s27-left");
+		long beforeLeaving = rows.pendingSolve(study.memberId(), seoul(NOV_28, 9, 50), "a/Main.java");
 		assertThat(api.delete(study.memberId(), "/api/studies/{id}/members/me", study.studyId()))
 			.hasStatus(HttpStatus.NO_CONTENT);
 		clock.setInstant(IN_GRACE);
 
 		push(study.memberId(), "1000", IN_GRACE);
+		assertThat(identify(study.memberId(), beforeLeaving, "1002")).hasStatus(HttpStatus.OK);
 
 		assertThat(rows.studyDaySolves(study.studyId(), study.memberId())).isEmpty();
 		assertThat(selfReport(study, study.memberId(), NOV_28, "1001")).hasStatus(HttpStatus.NOT_FOUND);
 	}
 
 	@Test
-	@DisplayName("S27 (R6, R14): 유예 안에 받은 확인 대기 풀이는 탈퇴한 뒤 지정해도 마지막 날에 센다. 마지막 날 본 구간에 받은 것은 지정할 때 멤버가 아니라 세지 않는다")
+	@DisplayName("S27 (R6, R14): 마지막 날에 받은 확인 대기 풀이는 유예 안에 받았든 본 구간에 받았든, 탈퇴한 뒤 지정해도 마지막 날에 세서 판정에 들어간다")
 	void identifyingAfterLeaving() {
 		LedgerStudy study = stoppedStudy("s27-identify");
-		long beforeMidnight = rows.pendingSolve(study.memberId(), seoul(NOV_28, 23, 50), "a/Main.java");
-		long inGrace = rows.pendingSolve(study.memberId(), IN_GRACE, "b/Main.java");
+		long inGrace = rows.pendingSolve(study.memberId(), IN_GRACE, "a/Main.java");
+		long beforeMidnight = rows.pendingSolve(study.memberId(), BEFORE_MIDNIGHT, "b/Main.java");
 		clock.setInstant(seoul(NOV_29, 0, 20));
 
-		assertThat(identify(study.memberId(), beforeMidnight, "1000")).hasStatus(HttpStatus.OK);
-		assertThat(rows.studyDaySolves(study.studyId(), study.memberId())).isEmpty();
-		assertThat(identify(study.memberId(), inGrace, "1001")).hasStatus(HttpStatus.OK);
+		assertThat(identify(study.memberId(), inGrace, "1000")).hasStatus(HttpStatus.OK);
+		assertThat(identify(study.memberId(), beforeMidnight, "1001")).hasStatus(HttpStatus.OK);
 
+		assertThat(daysOf(study.studyId(), study.memberId(), "1000")).containsExactly(NOV_28);
 		assertThat(daysOf(study.studyId(), study.memberId(), "1001")).containsExactly(NOV_28);
+		assertThat(rows.memberDay(study.studyId(), study.memberId(), NOV_29)).isEmpty();
+		judgeAt(study, JUDGE_LAST_DAY);
+		assertThat(judgments.result(study.studyId(), study.memberId(), NOV_28)).isEqualTo("SUCCESS");
+		assertThat(ledger.entries(study.studyId(), study.memberId())).isEmpty();
+	}
+
+	@ParameterizedTest(name = "지정: 11-29 {0}")
+	@ValueSource(strings = { "00:00", "00:35", "09:00" })
+	@DisplayName("S27 (R6, R14): 마지막 날 23:50에 받은 확인 대기 풀이는 유예가 끝났거나 판정이 늦었어도, 판정되기 전에 지정하면 마지막 날에 센다")
+	void identifyingBeforeTheLastDayIsJudged(LocalTime identifiedAt) {
+		LedgerStudy study = stoppedStudy("s27-identify-before-" + identifiedAt.toSecondOfDay());
+		long beforeMidnight = rows.pendingSolve(study.memberId(), BEFORE_MIDNIGHT, "a/Main.java");
+		clock.setInstant(seoul(NOV_29, identifiedAt.getHour(), identifiedAt.getMinute()));
+
+		assertThat(identify(study.memberId(), beforeMidnight, "1000")).hasStatus(HttpStatus.OK);
+
+		assertThat(daysOf(study.studyId(), study.memberId(), "1000")).containsExactly(NOV_28);
+		judgeAt(study, seoul(NOV_29, 9, 0));
+		assertThat(judgments.result(study.studyId(), study.memberId(), NOV_28)).isEqualTo("SUCCESS");
+	}
+
+	@Test
+	@DisplayName("S27 (R6, R14): 판정이 하루 넘게 밀려 마지막 날의 전날도 판정 전이면, 그날에 받은 확인 대기 풀이도 탈퇴한 뒤 지정하면 그날에 센다")
+	void identifyingADayWhoseJudgmentIsOverdue() {
+		LedgerStudy study = stoppedStudy("s27-identify-overdue");
+		judgments.setLastJudgedDay(study.studyId(), NOV_27.minusDays(1));
+		long overdue = rows.pendingSolve(study.memberId(), seoul(NOV_27, 21, 0), "a/Main.java");
+		clock.setInstant(seoul(NOV_29, 0, 20));
+
+		assertThat(identify(study.memberId(), overdue, "1000")).hasStatus(HttpStatus.OK);
+
+		assertThat(daysOf(study.studyId(), study.memberId(), "1000")).containsExactly(NOV_27);
+		judgeAt(study, JUDGE_LAST_DAY);
+		assertThat(judgments.result(study.studyId(), study.memberId(), NOV_27)).isEqualTo("SUCCESS");
+		assertThat(judgments.result(study.studyId(), study.memberId(), NOV_28)).isEqualTo("FAIL");
+	}
+
+	@Test
+	@DisplayName("S27 (R6, R14): 탈퇴한 뒤 지정한 풀이 중 그 스터디에서 판정받지 않는 날(가입하기 전과 가입한 날)에 받은 것은 세지 않고, 그날의 멤버 일도 만들지 않는다")
+	void identifyingADayNeverJudgedAfterLeaving() {
+		LedgerStudy study = lastDayStudy("s27-identify-joined-late");
+		long joinedLate = rows.newUser("s27-identify-joined-late-member");
+		rows.join(study.studyId(), joinedLate, seoul(NOV_20, 9, 0), NOV_21);
+		stop(study, joinedLate);
+		long beforeJoining = rows.pendingSolve(joinedLate, seoul(NOV_19, 9, 0), "a/Main.java");
+		long onTheJoinDay = rows.pendingSolve(joinedLate, seoul(NOV_20, 21, 0), "b/Main.java");
+		clock.setInstant(seoul(NOV_29, 0, 20));
+
+		assertThat(identify(joinedLate, beforeJoining, "1000")).hasStatus(HttpStatus.OK);
+		assertThat(identify(joinedLate, onTheJoinDay, "1001")).hasStatus(HttpStatus.OK);
+
+		assertThat(rows.studyDaySolves(study.studyId(), joinedLate)).isEmpty();
+		assertThat(rows.memberDay(study.studyId(), joinedLate, NOV_19)).isEmpty();
+		assertThat(rows.memberDay(study.studyId(), joinedLate, NOV_20)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("S27 (R6, R11): 마지막 날이 판정된 뒤 지정하면 마지막 날에 받은 풀이도 세지 않는다. 409로 막지 않고, 실패와 벌금은 그대로다")
+	void identifyingTheLastDaySolveAfterItIsJudged() {
+		LedgerStudy study = stoppedStudy("s27-identify-too-late");
+		long beforeMidnight = rows.pendingSolve(study.memberId(), BEFORE_MIDNIGHT, "a/Main.java");
+		judgeAt(study, JUDGE_LAST_DAY);
+
+		assertThat(identify(study.memberId(), beforeMidnight, "1000")).hasStatus(HttpStatus.OK);
+
+		assertThat(rows.studyDaySolves(study.studyId(), study.memberId())).isEmpty();
+		assertThat(judgments.result(study.studyId(), study.memberId(), NOV_28)).isEqualTo("FAIL");
+		assertThat(ledger.entries(study.studyId(), study.memberId())).extracting(Entry::type).containsExactly("CHARGE");
 	}
 
 	@Test
@@ -229,6 +305,22 @@ class SeasonStopGraceIntegrationTest extends SeasonStopTestSupport {
 		judgeAt(study, JUDGE_NEXT_FIRST_DAY);
 		assertThat(judgments.result(study.studyId(), study.memberId(), NOV_28)).isEqualTo("SUCCESS");
 		assertThat(judgments.result(study.studyId(), study.memberId(), NOV_29)).as("다시 가입한 날은 판정하지 않는다").isNull();
+	}
+
+	@Test
+	@DisplayName("S27 (R6, R14): 유예 중에 다시 가입한 뒤 지정해도 마지막 날에 받은 확인 대기 풀이는 마지막 날에 한 번만 센다")
+	void identifyingAfterRejoiningDuringGrace() {
+		LedgerStudy study = stoppedStudy("s27-identify-rejoin");
+		long beforeMidnight = rows.pendingSolve(study.memberId(), BEFORE_MIDNIGHT, "a/Main.java");
+		clock.setInstant(seoul(NOV_29, 0, 5));
+		joinAgain(study, study.memberId());
+		clock.setInstant(seoul(NOV_29, 0, 20));
+
+		assertThat(identify(study.memberId(), beforeMidnight, "1000")).hasStatus(HttpStatus.OK);
+
+		assertThat(rows.studyDaySolves(study.studyId(), study.memberId())).hasSize(1);
+		assertThat(daysOf(study.studyId(), study.memberId(), "1000")).containsExactly(NOV_28);
+		assertThat(rows.memberDay(study.studyId(), study.memberId(), NOV_29)).isEmpty();
 	}
 
 	@Test
@@ -375,6 +467,7 @@ class SeasonStopGraceIntegrationTest extends SeasonStopTestSupport {
 	@DisplayName("S27 (R4 '닫힌 스터디', R14): 모두 그만한 뒤 방장이 유예 중에 계정을 삭제해 바로 닫힌 스터디에는 마지막 날의 풀이도 수동 인증도 받지 않고, 목록에도 없다")
 	void studyClosedByAccountDeletionDuringGrace() {
 		LedgerStudy study = stoppedStudy("s27-grace-closed");
+		long beforeMidnight = rows.pendingSolve(study.memberId(), BEFORE_MIDNIGHT, "a/Main.java");
 		clock.setInstant(IN_GRACE);
 		MvcTestResult counted = selfReport(study, study.memberId(), NOV_28, "1000");
 		assertThat(counted).hasStatus(HttpStatus.CREATED);
@@ -389,6 +482,7 @@ class SeasonStopGraceIntegrationTest extends SeasonStopTestSupport {
 			.as("철회")
 			.hasStatus(HttpStatus.NOT_FOUND);
 		push(study.memberId(), "1002", IN_GRACE);
+		assertThat(identify(study.memberId(), beforeMidnight, "1003")).hasStatus(HttpStatus.OK);
 		assertThat(rows.studyDaySolves(study.studyId(), study.memberId())).as("닫히기 전에 센 하나").hasSize(1);
 	}
 

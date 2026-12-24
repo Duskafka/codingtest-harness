@@ -52,16 +52,18 @@ public class MemberStudies {
 	private static final int DAYS_BEHIND_UTC = 2;
 
 	/**
-	 * 사용자가 속한 스터디 중 이 시각의 풀이를 받을 수 있는 곳. 탈퇴하지 않은 멤버십만 고른다. 탈퇴한 뒤 들어온 풀이는 탈퇴한 날을 포함해 어느 날에도
-	 * 세지 않는다 (사람이 정함, 2026-11-25 S09 세션 "활성 멤버십만"). 스터디 ID 순서다. 닫힌 스터디는 {@link #studiesAt}처럼 고른다.
+	 * 사용자가 속한 스터디 중 이 시각에 받은 풀이를 지금 배정할 수 있는 곳 (확인 대기 지정). 탈퇴하지 않은 멤버십만 고른다. 탈퇴한 뒤 들어온 풀이는 탈퇴한
+	 * 날을 포함해 어느 날에도 세지 않는다 (사람이 정함, 2026-11-25 S09 세션 "활성 멤버십만"). 스터디 ID 순서다. 닫힌 스터디는 {@link #studiesAt}처럼
+	 * 고른다.
 	 *
-	 * <p>이어가기에서 그만한 멤버는 그 예외다: 마지막 날의 유예 안에 받은 풀이면 탈퇴했어도 그 스터디가 있다 ({@link #studiesAt}).
+	 * <p>이어가기에서 그만한 멤버는 그 예외다. 탈퇴한 뒤에 지정해도, 그 멤버십이 판정받는 날이나 마지막 날의 유예 안에 받은 풀이면 그 스터디가 있다
+	 * ({@link MemberStudy#stopped}). 그날이 이미 판정됐으면 부르는 쪽이 그 스터디만 뺀다 (사람이 정함 2026-12-24 PR #139 열린 질문 "판정 전까지는
+	 * 세기", "나간 스터디만 빼기").
 	 */
 	@Transactional(readOnly = true)
 	public List<MemberStudy> activeStudiesOf(long userId, Instant receivedAt) {
-		Instant now = this.clock.instant();
-		return perStudy(this.membershipRepository.findActiveForAssignment(userId, now, receivedAt,
-				stoppedAfter(receivedAt), closedSince(receivedAt)), now, receivedAt);
+		return perStudy(this.membershipRepository.findActiveForAssignment(userId, stoppedAfter(receivedAt),
+				closedSince(receivedAt)), this.clock.instant(), receivedAt);
 	}
 
 	/**
@@ -181,12 +183,12 @@ public class MemberStudies {
 	 * 한 스터디의 멤버십으로 배정 값을 만든다.
 	 *
 	 * <ul>
-	 * <li>{@code memberAt}에 멤버면 그 멤버십이다. 그만한 뒤 유예 중에 다시 가입했고 마지막 날의 유예 안에 받았으면, 마지막 날도 판정하는 날로 본다.
-	 * 다시 가입하면 그다음 날부터 판정하지만(R14), 유예 풀이를 마지막 날에 세는 예외가 먼저다 (S27 판단 기록).</li>
-	 * <li>멤버가 아니면 그만한 멤버십의 마지막 날 유예 안일 때만 있고, 그날까지만 센다.</li>
+	 * <li>{@code memberAt}에 멤버면 그 멤버십이다. 그만한 뒤 다시 가입했고 마지막 날의 유예가 끝나기 전에 받았으면, 그만한 멤버십이 판정받는 날도 판정하는
+	 * 날로 본다. 다시 가입하면 그다음 날부터 판정하지만(R14), 유예 풀이를 마지막 날에 세는 예외가 먼저다 (S27 판단 기록).</li>
+	 * <li>멤버가 아니면 그만한 멤버십이 판정받는 날이나 마지막 날의 유예 안에 받았을 때만 있고, 마지막 날까지만 센다.</li>
 	 * </ul>
 	 *
-	 * @param memberships 탈퇴하지 않은 것과 이어가기에서 그만한 것. 많아야 하나씩이다
+	 * @param memberships 탈퇴하지 않은 것(많아야 하나)과 이어가기에서 그만한 것
 	 */
 	private Optional<MemberStudy> toMemberStudy(List<Membership> memberships, List<StudyRule> rules, Instant memberAt,
 			Instant receivedAt) {
@@ -197,8 +199,7 @@ public class MemberStudies {
 			.findFirst()
 			.orElse(null);
 		Membership stopped = memberships.stream()
-			.filter(membership -> !membership.wasMemberAt(memberAt)
-					&& receivedAt.isBefore(calendar.graceEndOf(lastDayOf(membership))))
+			.filter(membership -> !membership.wasMemberAt(memberAt) && coversStopped(membership, calendar, receivedAt))
 			.findFirst()
 			.orElse(null);
 		if (active == null && stopped == null) {
@@ -206,6 +207,15 @@ public class MemberStudies {
 		}
 		LocalDate judgedFrom = stopped != null ? stopped.getJudgedFrom() : active.getJudgedFrom();
 		return Optional.of(toMemberStudy(judgedFrom, rules, calendar, study, active == null ? lastDayOf(stopped) : null));
+	}
+
+	/**
+	 * 이 시각에 받은 풀이가 그만한 멤버십이 판정받는 날로 갈 수 있는지: 판정을 시작하는 날부터 마지막 날의 유예가 끝나기 전까지다. 그래서 가입하기 전에 받은
+	 * 풀이를 나간 뒤에 지정해 그 스터디의 지난 기록을 바꾸는 일이 없고, 한 시각을 담는 그만한 멤버십은 스터디마다 많아야 하나다.
+	 */
+	private static boolean coversStopped(Membership stopped, RuleVersionCalendar calendar, Instant receivedAt) {
+		return !receivedAt.isBefore(calendar.startOf(stopped.getJudgedFrom()))
+				&& receivedAt.isBefore(calendar.graceEndOf(lastDayOf(stopped)));
 	}
 
 	/** @param stoppedOn 이어가기에서 그만해 탈퇴한 사람이면 그 마지막 날. 멤버면 {@code null} */
