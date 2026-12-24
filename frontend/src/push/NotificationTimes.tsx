@@ -10,8 +10,11 @@ type SettingsRequest = Schemas['NotificationSettingsRequest'];
 const MIN_MINUTES = 10;
 const MAX_MINUTES = 180;
 
-/** 켤 때 채워 주는 값. 저장하기 전에는 아무것도 바뀌지 않는다. */
-const SUGGESTED = { minutes: '60', start: '23:00', end: '07:00' };
+/**
+ * 켤 때 채워 주는 값. 저장하기 전에는 아무것도 바뀌지 않는다. 방해 금지를 자정부터 두는 까닭은, 마감이 자정인 스터디(기본)의 두 번째 알림이
+ * 23:00에 가서다. 23:00부터 막으면 마감 뒤에 끝나서, 둘 다 켠 사람은 두 번째 알림을 한 번도 받지 못한다.
+ */
+const SUGGESTED = { minutes: '60', start: '00:00', end: '07:00' };
 
 /** 입력칸의 값. 켜고 끄기와 값을 따로 두어, 잠깐 껐다 켜도 정하던 값이 남는다. */
 interface Form {
@@ -213,8 +216,8 @@ function TimesForm({ saved }: { saved: Form }) {
               </div>
             </div>
             <p className="hint">
-              스터디마다 그 스터디의 시간대로 세요. 끝이 시작보다 이르면 다음 날이에요. 방해 금지가 마감이 지나서 끝나면 그날
-              마감 전 알림은 오지 않아요.
+              스터디마다 그 스터디의 시간대로 세요. 끝이 시작보다 이르면 다음 날이에요. 이 시간에 걸린 마감 전 알림은 방해
+              금지가 마감 뒤에 끝나면 오지 않아요.
             </p>
           </div>
         ) : null}

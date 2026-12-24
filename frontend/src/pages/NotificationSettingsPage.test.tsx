@@ -794,14 +794,27 @@ describe('알림 시간: 두 번째 알림과 방해 금지 시간 (화면 10, S
 
     expect(minutes(section).value).toBe('30');
     fireEvent.click(quiet(section));
-    expect(input(section, '시작').value).toBe('23:00');
-    expect(input(section, '끝').value).toBe('07:00');
+    change(input(section, '시작'), '23:30');
     change(input(section, '끝'), '06:30');
     fireEvent.click(saveButton(section));
 
     expect(await sentBody(requests)).toEqual({
       secondReminderMinutes: 30,
-      quietHours: { start: '23:00', end: '06:30' },
+      quietHours: { start: '23:30', end: '06:30' },
+    });
+  });
+
+  it('S28: 제안하는 값을 그대로 둘 다 켜도, 자정이 마감인 스터디의 두 번째 알림이 방해 금지에 걸려 사라지지 않는다', async () => {
+    const { section, requests } = await openTimes(OFF);
+
+    fireEvent.click(second(section));
+    fireEvent.click(quiet(section));
+    fireEvent.click(saveButton(section));
+
+    // 자정 마감의 60분 전은 23:00이다. 방해 금지가 23:00에 시작하면 마감 뒤에 끝나서 두 번째 알림이 늘 만료된다
+    expect(await sentBody(requests)).toEqual({
+      secondReminderMinutes: 60,
+      quietHours: { start: '00:00', end: '07:00' },
     });
   });
 
@@ -823,10 +836,10 @@ describe('알림 시간: 두 번째 알림과 방해 금지 시간 (화면 10, S
     expect(await sentBody(requests)).toEqual(OFF);
   });
 
-  it('S28: 방해 금지가 마감 뒤에 끝나면 그날 알림이 오지 않는다는 것과, 두 번째 알림이 가는 조건을 알려 준다', async () => {
+  it('S28: 방해 금지에 걸린 마감 전 알림이 오지 않는 때와, 두 번째 알림이 가는 조건을 알려 준다', async () => {
     const { section } = await openTimes({ secondReminderMinutes: 60, quietHours: { start: '23:00', end: '07:00' } });
 
-    expect(section.getByText(/마감이 지나서 끝나면 그날 마감 전 알림은 오지 않아요/)).toBeTruthy();
+    expect(section.getByText(/이 시간에 걸린 마감 전 알림은 방해 금지가 마감 뒤에 끝나면 오지 않아요/)).toBeTruthy();
     expect(section.getByText(/스터디의 시간대로/)).toBeTruthy();
     expect(section.getByText(/첫 알림보다 늦을 때만 가요/)).toBeTruthy();
   });

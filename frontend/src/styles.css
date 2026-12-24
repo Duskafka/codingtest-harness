@@ -1086,10 +1086,10 @@ a.member-login {
   background: var(--surface);
 }
 
-/* 방해 금지 시간의 시작과 끝 (화면 10) */
+/* 방해 금지 시간의 시작과 끝 (화면 10). 시각 입력칸은 어느 너비보다 줄지 않아, 좁은 화면에서 서로 겹치지 않게 위아래로 둔다 */
 .time-range {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
   gap: 12px;
 }
 
