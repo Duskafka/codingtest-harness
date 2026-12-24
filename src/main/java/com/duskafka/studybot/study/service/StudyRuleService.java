@@ -90,7 +90,7 @@ public class StudyRuleService {
 		if (today.isBefore(first.getStartDay())) {
 			UpcomingVersions replaced = UpcomingVersions.from(rules, first.getStartDay());
 			StudyRule saved = changeBeforeFirstSeason(studyId, study, first, desired, now);
-			publishChanged(study, actorUserId, replaced, List.of(saved));
+			publishChanged(study, actorUserId, replaced, List.of(saved), now);
 			return;
 		}
 
@@ -114,7 +114,7 @@ public class StudyRuleService {
 			}
 		}
 		rescheduleNextSeason(studyId, today, nextSeasonStart, desired);
-		publishChanged(study, actorUserId, replaced, saved);
+		publishChanged(study, actorUserId, replaced, saved, now);
 	}
 
 	/**
@@ -131,12 +131,13 @@ public class StudyRuleService {
 	 * @param replaced 이번에 지운 예정 버전들
 	 * @param saved 이번에 만든 버전들 (적용 시작일 순서)
 	 */
-	private void publishChanged(Study study, long actorUserId, UpcomingVersions replaced, List<StudyRule> saved) {
+	private void publishChanged(Study study, long actorUserId, UpcomingVersions replaced, List<StudyRule> saved,
+			Instant now) {
 		boolean cancelled = saved.isEmpty();
 		if (cancelled ? replaced.isEmpty() : replaced.terms().equals(saved.stream().map(VersionTerms::of).toList())) {
 			return;
 		}
-		List<Long> recipients = this.membershipRepository.findActiveUserIds(study.getId())
+		List<Long> recipients = this.membershipRepository.findActiveUserIds(study.getId(), now)
 			.stream()
 			.filter(userId -> userId != actorUserId)
 			.toList();

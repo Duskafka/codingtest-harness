@@ -73,6 +73,10 @@ public interface SeasonRepository extends JpaRepository<Season, Long> {
 	@Query(value = "select status = 'CLOSED' from studybot.seasons where id = :seasonId for share", nativeQuery = true)
 	Optional<Boolean> lockSettled(@Param("seasonId") long seasonId);
 
+	/** 이 시각까지 정산 중이 된 기수가 있는지 (S27). 잠그지 않는다. */
+	boolean existsByStudyIdAndStatusAndSettlingStartedAtLessThanEqual(long studyId, SeasonStatus status,
+			Instant settlingStartedAt);
+
 	/** 마지막 날이 이 기간(양 끝 포함)에 들고 이 상태가 아닌 기수 (S24 기수 완주율). */
 	List<Season> findByEndDayBetweenAndStatusNotOrderById(LocalDate from, LocalDate to, SeasonStatus status);
 

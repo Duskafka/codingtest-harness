@@ -144,8 +144,7 @@ public class InvitationService {
 		if (this.closingState.isOver(study, now)) {
 			throw new GoneException("닫힌 스터디의 초대예요.");
 		}
-		Optional<Membership> existing = this.membershipRepository.findByStudyIdAndUserIdAndLeftAtIsNull(studyId,
-				userId);
+		Optional<Membership> existing = this.membershipRepository.findActive(studyId, userId, now);
 		if (existing.isPresent()) {
 			return AcceptedInvitation.of(existing.get());
 		}
@@ -159,7 +158,7 @@ public class InvitationService {
 		if (study.getClosingDay() != null) {
 			throw StudyClosingErrors.closing();
 		}
-		if (this.membershipRepository.countByStudyIdAndLeftAtIsNull(studyId) >= StudyLimits.CAPACITY) {
+		if (this.membershipRepository.countActive(studyId, now) >= StudyLimits.CAPACITY) {
 			throw new ConflictException("정원(" + StudyLimits.CAPACITY + "명)이 찼어요.");
 		}
 		if (this.invitationRepository.incrementUsedCount(invitation.getId(), now) == 0) {

@@ -108,6 +108,13 @@ docker run --rm -it -v "$REPO/deploy/db:/db:ro" postgres:17 \
   psql "<접속 주소, user=studybot_migrator…>" -v ON_ERROR_STOP=1 -f /db/closing-after-rollback.sql
 ```
 
+S27 이전 버전으로 롤백한 동안 만든 백업이면 이어가기에서 그만하기로 한 멤버의 탈퇴 예약도 되살려요. 어느 백업인지 모르면 그냥 돌려요. 여러 번 돌려도 돼요. **다만 5번에서 띄울 버전이 아직 S27 이전이면 이 SQL 대신 `season-stop-before-rollback.sql`을 돌려요.** 옛 버전은 탈퇴 예약이 있으면 그 멤버를 이미 나간 사람으로 봐요. `relation "studybot.season_answers" does not exist` 오류(`season-stop-before-rollback.sql`이면 `column "last_day" does not exist`)가 나오면 S27보다 오래된 백업이라 할 일이 없으니 다음으로 넘어가요.
+
+```bash
+docker run --rm -it -v "$REPO/deploy/db:/db:ro" postgres:17 \
+  psql "<접속 주소, user=studybot_migrator…>" -v ON_ERROR_STOP=1 -f /db/season-stop-after-rollback.sql
+```
+
 ### 5. 운영: 앱 다시 띄우기
 
 ```bash

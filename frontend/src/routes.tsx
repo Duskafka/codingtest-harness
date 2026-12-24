@@ -10,6 +10,7 @@ import { MySolvesPage } from './pages/MySolvesPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { NotificationSettingsPage } from './pages/NotificationSettingsPage';
 import { PrivacyPage } from './pages/PrivacyPage';
+import { SeasonPage } from './pages/SeasonPage';
 import { SettlementPage } from './pages/SettlementPage';
 import { StudyDayPage } from './pages/StudyDayPage';
 import { StudyDetailPage } from './pages/StudyDetailPage';
@@ -44,6 +45,8 @@ export const routes: RouteObject[] = [
       { path: 'studies/:studyId/stats', element: <StudyStatsPage /> },
       // 정산 (화면 11). 경로는 사람이 정함 2026-12-21
       { path: 'studies/:studyId/settlement', element: <SettlementPage /> },
+      // 기수 요약과 이어가기 (화면 14, 이어가기 질문·요약 알림의 경로). 지난 기수는 ?seq={번호}. 경로는 사람이 정함 2026-12-24
+      { path: 'studies/:studyId/season', element: <SeasonPage /> },
       // 이의함 (화면 12, 이의 알림의 경로). 경로는 사람이 정함 2026-12-22
       { path: 'studies/:studyId/appeals', element: <AppealsPage /> },
       // 스터디 설정 (화면 9, 디스코드 꺼짐 알림의 경로)

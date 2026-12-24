@@ -47,6 +47,11 @@ public class PublicLinks {
 		return this.origin + settlementPath(studyId);
 	}
 
+	/** 화면 14의 그 기수 요약 (S27 디스코드 게시). */
+	public String season(long studyId, int seq) {
+		return this.origin + seasonPath(studyId, seq);
+	}
+
 	/** 오늘 현황 화면 경로 (같은 출처, 웹 푸시 payload). */
 	public static String todayPath(long studyId) {
 		return "/studies/" + studyId + "/today";
@@ -65,6 +70,16 @@ public class PublicLinks {
 	/** 이의함 화면 경로 (같은 출처, 웹 푸시 payload, S22). */
 	public static String appealsPath(long studyId) {
 		return "/studies/" + studyId + "/appeals";
+	}
+
+	/** 화면 14 경로: 이어가기와 가장 최근 기수 요약 (같은 출처, 웹 푸시 payload, S27). */
+	public static String seasonPath(long studyId) {
+		return "/studies/" + studyId + "/season";
+	}
+
+	/** 화면 14의 그 기수 요약 경로 (같은 출처, 웹 푸시 payload, S27). */
+	public static String seasonPath(long studyId, int seq) {
+		return seasonPath(studyId) + "?seq=" + seq;
 	}
 
 	/** 스터디 설정 화면 경로 (같은 출처, 웹 푸시 payload). */

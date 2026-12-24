@@ -21,6 +21,9 @@ public enum OpsMetricKey {
 	/** 기수 완주율: 그 주에 끝난 기수의 끝까지 남은 멤버 ÷ 시작 멤버. */
 	SEASON_COMPLETION,
 
+	/** 다음 기수 이어가기율: 그 주에 끝난 기수를 완주하고 이어갈지 질문받는 멤버 가운데 그만하지 않은 멤버 (S27). */
+	SEASON_CONTINUATION,
+
 	/** 방장 공유율: 공유한 날은 아직 잴 수 없어(P3) 값이 없고 분모(공유 유도를 받은 날)만 있다. */
 	OWNER_SHARE_RATIO,
 

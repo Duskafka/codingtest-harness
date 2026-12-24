@@ -1,9 +1,13 @@
 package com.duskafka.studybot.study.service;
 
 import com.duskafka.studybot.common.error.NotFoundException;
+import com.duskafka.studybot.common.time.RuleVersionCalendar;
 import com.duskafka.studybot.study.StudyAccess;
 import com.duskafka.studybot.study.StudyClosingErrors;
+import com.duskafka.studybot.study.persistence.Membership;
+import com.duskafka.studybot.study.persistence.MembershipRepository;
 import com.duskafka.studybot.study.persistence.Season;
+import com.duskafka.studybot.study.persistence.SeasonAnswerStore;
 import com.duskafka.studybot.study.persistence.SeasonRepository;
 import com.duskafka.studybot.study.persistence.Study;
 import com.duskafka.studybot.study.persistence.StudyRepository;
@@ -26,6 +30,8 @@ import org.springframework.transaction.annotation.Transactional;
  * <li>{@code studies.closing_day}: 닫히는 날.</li>
  * <li>오늘을 담은 기수: 끝 날짜를 닫히는 날로 바꾼다. 그래서 그날 판정이 끝나면 지금 있는 길(3.4 'ACTIVE → SETTLING')로 정산 중이 된다.</li>
  * <li>아직 시작하지 않은 기수: {@code CANCELLED}로 바꿔 시작일이 와도 시작하지 않게 한다.</li>
+ * <li>이어가기에서 그만하기로 한 멤버: 다음 기수가 없으니 예약해 둔 탈퇴를 비운다. 닫힌 뒤에도 지난 기록을 조회할 수 있게 다른 멤버처럼 남는다. 응답은
+ * 남겨 두고, 예약을 취소하면 그 응답대로 되살린다 (S27, 결정 제안서 020).</li>
  * </ul>
  *
  * <p>스터디 행을 먼저 잠그고(결정 제안서 006) 그 뒤의 시각으로 오늘을 센다. 진행 지점을 올리는 쪽도 스터디 행을 먼저 잡으니, 닫히는 날의 판정과
@@ -45,6 +51,10 @@ public class StudyClosingService {
 	private final SeasonRepository seasonRepository;
 
 	private final SeasonRows seasonRows;
+
+	private final MembershipRepository membershipRepository;
+
+	private final SeasonAnswerStore answerStore;
 
 	private final Clock clock;
 
@@ -68,6 +78,7 @@ public class StudyClosingService {
 				season.cancel();
 			}
 		}
+		this.membershipRepository.findStopping(studyId, now).forEach(Membership::continueOn);
 		study.scheduleClosing(today);
 	}
 
@@ -82,7 +93,9 @@ public class StudyClosingService {
 	public void cancel(long studyId, long actorUserId) {
 		Study study = lockAsOwner(studyId, actorUserId);
 		List<StudyRule> rules = this.ruleRepository.findByStudyIdOrderByEffectiveFromAsc(studyId);
-		requireNotOver(study, StudyTimeline.calendar(rules, study.zoneId()).studyDayOf(this.clock.instant()));
+		RuleVersionCalendar calendar = StudyTimeline.calendar(rules, study.zoneId());
+		Instant now = this.clock.instant();
+		requireNotOver(study, calendar.studyDayOf(now));
 		LocalDate closingDay = study.getClosingDay();
 		if (closingDay == null) {
 			return;
@@ -93,9 +106,20 @@ public class StudyClosingService {
 			}
 			else if (season.contains(closingDay)) {
 				season.endOn(SeasonRows.endDayOf(season.getStartDay(), rules));
+				stopAgain(ContinuationQuestion.of(season, calendar), now);
 			}
 		}
 		study.cancelClosing();
+	}
+
+	/**
+	 * 이번 기수까지만 한다고 답한 멤버의 탈퇴를 되살린다. 예약한 동안 나갔거나 방장이 된 사람은 뺀다: 방장은 늘 이어간다 (R13, S27, 결정 제안서 020).
+	 */
+	private void stopAgain(ContinuationQuestion question, Instant now) {
+		this.membershipRepository.findAllById(this.answerStore.stoppedMembershipIds(question.seasonId()))
+			.stream()
+			.filter(membership -> membership.isActive(now) && !membership.isOwner())
+			.forEach(membership -> membership.stopAfter(question.lastDay(), question.closesAt()));
 	}
 
 	private Study lockAsOwner(long studyId, long actorUserId) {

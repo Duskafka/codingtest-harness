@@ -61,16 +61,18 @@ class StudyAccountDeletion implements AccountDeletionParticipant {
 		List<Membership> memberships = new ArrayList<>();
 		List<Study> studiesToClose = new ArrayList<>();
 		List<Long> ownedStudyIds = new ArrayList<>();
-		for (long studyId : this.membershipRepository.findActiveStudyIds(userId)) {
+		for (long studyId : this.membershipRepository.findActiveStudyIds(userId, this.clock.instant())) {
 			Study study = this.studyRepository.findByIdForUpdate(studyId)
 				.orElseThrow(() -> new IllegalStateException("멤버십의 스터디를 찾지 못했어요: study=" + studyId));
-			if (this.membershipRepository.lockActive(studyId, userId).isEmpty()) {
+			// 잠금을 기다리는 사이 다른 멤버가 나갔을 수 있어 지금 시각을 잠근 뒤에 읽는다
+			Instant lockedAt = this.clock.instant();
+			if (this.membershipRepository.lockActive(studyId, userId, lockedAt).isEmpty()) {
 				continue;
 			}
-			Membership membership = this.membershipRepository.findByStudyIdAndUserIdAndLeftAtIsNull(studyId, userId)
+			Membership membership = this.membershipRepository.findActive(studyId, userId, lockedAt)
 				.orElseThrow(() -> new IllegalStateException("잠근 멤버십을 찾지 못했어요: study=" + studyId));
 			if (membership.isOwner()) {
-				if (this.membershipRepository.countByStudyIdAndLeftAtIsNull(studyId) > 1) {
+				if (this.membershipRepository.countActive(studyId, lockedAt) > 1) {
 					ownedStudyIds.add(studyId);
 				}
 				else {
@@ -86,7 +88,8 @@ class StudyAccountDeletion implements AccountDeletionParticipant {
 			throw conflict;
 		}
 		Instant now = this.clock.instant();
-		memberships.forEach(membership -> membership.leave(now));
+		// 이어가기에서 그만하기로 한 멤버십의 마지막 날이 그사이 끝났으면 이미 그때 탈퇴한 것이다 (R14, S27)
+		memberships.stream().filter(membership -> membership.isActive(now)).forEach(membership -> membership.leave(now));
 		studiesToClose.forEach(Study::closeNow);
 		return Optional.empty();
 	}

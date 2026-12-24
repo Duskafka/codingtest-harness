@@ -67,7 +67,7 @@
           "required" : false,
           "schema" : {
             "type" : [ "string", "null" ],
-            "enum" : [ "REMINDER", "SHARE_PROMPT", "RULE_CHANGED", "DISCORD_STATUS", "DAILY_RESULT", "DISCORD_DISABLED", "WEEKLY_SETTLEMENT", "APPEAL" ]
+            "enum" : [ "REMINDER", "SHARE_PROMPT", "RULE_CHANGED", "DISCORD_STATUS", "DAILY_RESULT", "DISCORD_DISABLED", "WEEKLY_SETTLEMENT", "APPEAL", "SEASON_CONTINUE", "SEASON_SUMMARY" ]
           }
         }, {
           "in" : "query",
@@ -385,6 +385,46 @@
           }
         },
         "tags" : [ "github-connection-controller" ]
+      }
+    },
+    "/api/me/grace-studies" : {
+      "get" : {
+        "operationId" : "list_3",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "minimum" : 0
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 50,
+            "minimum" : 1
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PagedModelGraceStudyResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "grace-study-controller" ]
       }
     },
     "/api/me/linked-repository" : {
@@ -1536,6 +1576,78 @@
         "tags" : [ "study-controller" ]
       }
     },
+    "/api/studies/{studyId}/seasons/next/confirm" : {
+      "post" : {
+        "operationId" : "confirmNextSeason",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ConfirmNextSeasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StudyDetailResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "study-controller" ]
+      }
+    },
+    "/api/studies/{studyId}/seasons/summary" : {
+      "get" : {
+        "operationId" : "summary",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }, {
+          "in" : "query",
+          "name" : "seq",
+          "required" : false,
+          "schema" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SeasonSummaryResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "season-summary-controller" ]
+      }
+    },
     "/api/studies/{studyId}/self-reports" : {
       "post" : {
         "operationId" : "submit",
@@ -2034,6 +2146,43 @@
         },
         "required" : [ "enabled", "registered" ]
       },
+      "ConfirmNextSeasonRequest" : {
+        "type" : "object",
+        "properties" : {
+          "answer" : {
+            "type" : "string",
+            "enum" : [ "CONTINUE", "STOP" ]
+          },
+          "seasonSeq" : {
+            "type" : "integer",
+            "format" : "int32",
+            "exclusiveMinimum" : 0
+          }
+        },
+        "required" : [ "answer", "seasonSeq" ]
+      },
+      "ContinuationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "answer" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "CONTINUE", "STOP", null ]
+          },
+          "closesAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "lastDay" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "seasonSeq" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "closesAt", "lastDay", "seasonSeq" ]
+      },
       "Counts" : {
         "type" : "object",
         "properties" : {
@@ -2202,6 +2351,30 @@
           }
         },
         "required" : [ "steps" ]
+      },
+      "GraceStudyResponse" : {
+        "type" : "object",
+        "properties" : {
+          "graceEndsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "studyDay" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "timezone" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "graceEndsAt", "id", "name", "studyDay", "timezone" ]
       },
       "IdentifyProblemRequest" : {
         "type" : "object",
@@ -2929,7 +3102,7 @@
           },
           "key" : {
             "type" : "string",
-            "enum" : [ "ACTIVE_STUDIES", "WEEKLY_ACTIVE_USERS", "AUTO_SOLVE_RATIO", "REMINDER_CONVERSION", "DAILY_SUCCESS_RATIO", "SEASON_COMPLETION", "OWNER_SHARE_RATIO", "SELF_REPORT_RATIO", "JUDGMENT_CORRECTION_RATIO", "WEBHOOK_DELAY_P95", "WEBHOOK_RECOVERED", "INBOX_FAILED", "INBOX_DEAD", "IDENTIFICATION_FAILURE_RATIO", "JUDGMENT_RUN_MAX", "JUDGED_DAYS", "CAUGHT_UP_DAYS", "NOTIFICATION_SUCCESS_RATIO", "NOTIFICATION_NO_SUBSCRIPTION", "SUBSCRIPTIONS_REMOVED", "TODAY_API_P95", "TODAY_API_QUERIES_MAX" ]
+            "enum" : [ "ACTIVE_STUDIES", "WEEKLY_ACTIVE_USERS", "AUTO_SOLVE_RATIO", "REMINDER_CONVERSION", "DAILY_SUCCESS_RATIO", "SEASON_COMPLETION", "SEASON_CONTINUATION", "OWNER_SHARE_RATIO", "SELF_REPORT_RATIO", "JUDGMENT_CORRECTION_RATIO", "WEBHOOK_DELAY_P95", "WEBHOOK_RECOVERED", "INBOX_FAILED", "INBOX_DEAD", "IDENTIFICATION_FAILURE_RATIO", "JUDGMENT_RUN_MAX", "JUDGED_DAYS", "CAUGHT_UP_DAYS", "NOTIFICATION_SUCCESS_RATIO", "NOTIFICATION_NO_SUBSCRIPTION", "SUBSCRIPTIONS_REMOVED", "TODAY_API_P95", "TODAY_API_QUERIES_MAX" ]
           },
           "numerator" : {
             "type" : [ "integer", "null" ],
@@ -3001,6 +3174,21 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/AppealResponse"
+            }
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ]
+      },
+      "PagedModelGraceStudyResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/GraceStudyResponse"
             }
           },
           "page" : {
@@ -3506,6 +3694,110 @@
         },
         "required" : [ "endDay", "seq", "startDay", "status" ]
       },
+      "SeasonSettlementMember" : {
+        "type" : "object",
+        "properties" : {
+          "active" : {
+            "type" : "boolean"
+          },
+          "amountOwed" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "amountRefundable" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int64"
+          },
+          "deleted" : {
+            "type" : "boolean"
+          },
+          "login" : {
+            "type" : "string"
+          },
+          "userId" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "active", "deleted", "login", "userId" ]
+      },
+      "SeasonSettlementResponse" : {
+        "type" : "object",
+        "properties" : {
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "members" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SeasonSettlementMember"
+            }
+          }
+        },
+        "required" : [ "createdAt", "members" ]
+      },
+      "SeasonSummaryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "completedMembers" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "completionPercent" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "endDay" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "longestStreak" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "myLongestStreak" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "nextSeq" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "previousSeq" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          },
+          "seq" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "settlement" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/SeasonSettlementResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "startDay" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "startedMembers" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "studyId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "totalSolves" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        },
+        "required" : [ "completedMembers", "completionPercent", "endDay", "longestStreak", "seq", "startDay", "startedMembers", "studyId", "totalSolves" ]
+      },
       "SelfReportEvidenceResponse" : {
         "type" : "object",
         "properties" : {
@@ -3848,6 +4140,13 @@
           "closingDay" : {
             "type" : [ "string", "null" ],
             "format" : "date"
+          },
+          "continuation" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/ContinuationResponse"
+            }, {
+              "type" : "null"
+            } ]
           },
           "firstStudyDay" : {
             "type" : "string",

@@ -2,7 +2,8 @@ package com.duskafka.studybot.notification.outbox;
 
 /**
  * 알림 종류 (5.8 '알림 종류' 표, glossary {@code Notification}). S13이 세 종류, S14가 디스코드 현황·결과 알림·디스코드 꺼짐 알림을 더했다
- * (V12). S21이 주간 정산(V16), S22가 이의(V18)를 더했다. P2·P3 종류는 그 단계가 CHECK와 함께 새 마이그레이션으로 더한다.
+ * (V12). S21이 주간 정산(V16), S22가 이의(V18), S27이 이어가기 질문과 기수 요약(V21)을 더했다. 새 종류는 그 단계가 CHECK와 함께 새
+ * 마이그레이션으로 더한다.
  */
 public enum NotificationType {
 
@@ -31,6 +32,12 @@ public enum NotificationType {
 	WEEKLY_SETTLEMENT,
 
 	/** 이의: 신청하면 방장에게, 결정되거나 자동으로 닫히면 신청자에게 (S22, V18). */
-	APPEAL
+	APPEAL,
+
+	/** 이어가기 질문: 기수가 끝나기 7일 전에 방장이 아닌 멤버에게 다음 기수를 이어갈지 묻는다 (S27, V21). 5.8 표에 없는 이름이다 (S27 PR 스펙 변경 제안). */
+	SEASON_CONTINUE,
+
+	/** 기수 요약: 정산이 확정되면 그 기수에 있던 멤버 각자의 웹 푸시와 디스코드 채널로 (S27, V21). */
+	SEASON_SUMMARY
 
 }

@@ -23,7 +23,8 @@ public interface StudyDayAssignment {
 
 	/**
 	 * 확인 대기에 멤버가 문제를 지정한 풀이 하나를 원래 수신 시각으로 배정한다 (R6, S10 만들 것 4). 배정하는 방법은 {@link #assign}과 같다.
-	 * 다만 어느 스터디에서든 배정할 날이 이미 판정됐으면 아무 데도 넣지 않고 409({@code ConflictException})를 던진다.
+	 * 다만 어느 스터디에서든 배정할 날이 이미 판정됐으면 아무 데도 넣지 않고 409({@code ConflictException})를 던진다. 이어가기에서 그만해 탈퇴한
+	 * 스터디에도 그날이 판정되기 전이면 넣고, 판정됐으면 409를 던지지 않고 그 스터디만 뺀다 (S27).
 	 */
 	void assignIdentified(SolveToAssign solve);
 

@@ -70,6 +70,18 @@ describe('화면 경로', () => {
     expect(screen.queryByText('없는 화면이에요.')).toBeNull();
   });
 
+  it.each(['/studies/1/season', '/studies/1/season?seq=1'])(
+    'S27: 이어가기 질문과 기수 요약 알림의 화면 경로 %s가 열린다 (화면 14, 사람이 정함 2026-12-24)',
+    async (path) => {
+      installFakeApi({ 'GET /api/me': loggedOut });
+
+      renderRoute(path);
+
+      expect(await screen.findByRole('heading', { name: '기수 요약' })).toBeTruthy();
+      expect(screen.queryByText('없는 화면이에요.')).toBeNull();
+    },
+  );
+
   it('S16: 없는 경로는 없는 화면이라고 알린다', async () => {
     installFakeApi({ 'GET /api/me': loggedOut });
 

@@ -58,7 +58,8 @@ public class MemberCalendars {
 			.orElseThrow(() -> new NotFoundException(StudyAccess.NOT_FOUND_DETAIL));
 		RuleVersionCalendar calendar = StudyTimeline
 			.calendar(this.ruleRepository.findByStudyIdOrderByEffectiveFromAsc(studyId), study.zoneId());
-		LocalDate today = calendar.studyDayOf(this.clock.instant());
+		Instant now = this.clock.instant();
+		LocalDate today = calendar.studyDayOf(now);
 		YearMonth thisMonth = YearMonth.from(today);
 		YearMonth firstMonth = YearMonth.from(calendar.studyDayOf(study.getCreatedAt()));
 		YearMonth selected = month == null ? thisMonth : month;
@@ -74,13 +75,13 @@ public class MemberCalendars {
 		LocalDate last = selected.equals(thisMonth) ? today : selected.atEndOfMonth();
 		List<MemberCalendar.Day> days = selected.atDay(1)
 			.datesUntil(last.plusDays(1))
-			.map(day -> new MemberCalendar.Day(day, notJudgedReasonOf(day, calendar, seasons, memberships)))
+			.map(day -> new MemberCalendar.Day(day, notJudgedReasonOf(day, calendar, seasons, memberships, now)))
 			.toList();
 		return new MemberCalendar(selected, firstMonth, today, days);
 	}
 
 	private static @Nullable NotJudgedReason notJudgedReasonOf(LocalDate day, RuleVersionCalendar calendar,
-			List<Season> seasons, List<Membership> memberships) {
+			List<Season> seasons, List<Membership> memberships, Instant now) {
 		Instant startsAt = calendar.startOf(day);
 		List<Membership> during = StudyDays.during(memberships, startsAt, calendar.startOf(day.plusDays(1)));
 		if (during.isEmpty()) {
@@ -91,7 +92,7 @@ public class MemberCalendars {
 		if (seasons.stream().noneMatch(season -> season.contains(day))) {
 			return NotJudgedReason.OUTSIDE_SEASON;
 		}
-		boolean judged = StudyDays.rosterOf(during, day, true).stream().anyMatch(RosterMember::judged);
+		boolean judged = StudyDays.rosterOf(during, day, true, now).stream().anyMatch(RosterMember::judged);
 		return judged ? null : NotJudgedReason.BEFORE_JUDGING;
 	}
 

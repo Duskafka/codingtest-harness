@@ -116,6 +116,19 @@ public class Study {
 		return this.status == StudyStatus.CLOSED || (this.closingDay != null && today.isAfter(this.closingDay));
 	}
 
+	/**
+	 * 이번 기수 다음에 기수가 더 있는지. 닫기를 예약했거나 닫힌 스터디는 이번 기수가 마지막이다 (R13, R14). 다음 기수 행은 판정 배치가 만들어서 늦을 수
+	 * 있으니 행이 있는지로 보지 않는다 (S27).
+	 */
+	public boolean hasNextSeason() {
+		return this.status == StudyStatus.ACTIVE && this.closingDay == null;
+	}
+
+	/** 이날 끝난 기수 다음에 기수가 있었는지. 이날이 닫히는 날이면 그 기수가 마지막이다 (R14, 이어가기율, S27). */
+	public boolean hadSeasonAfter(LocalDate seasonEndDay) {
+		return this.closingDay == null || this.closingDay.isAfter(seasonEndDay);
+	}
+
 	/** 방장을 바꾼다. 멤버십의 역할도 함께 바꿔야 한다 ({@link Membership#promoteToOwner()}). */
 	public void changeOwner(long newOwnerId) {
 		this.ownerId = newOwnerId;
