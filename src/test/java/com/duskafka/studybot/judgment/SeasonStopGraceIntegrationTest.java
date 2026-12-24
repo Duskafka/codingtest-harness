@@ -1,0 +1,288 @@
+package com.duskafka.studybot.judgment;
+
+import static com.duskafka.studybot.progress.StudyDayRows.NOV_28;
+import static com.duskafka.studybot.progress.StudyDayRows.seoul;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.duskafka.studybot.TestApi;
+import com.duskafka.studybot.ledger.LedgerRows.Entry;
+import com.duskafka.studybot.ledger.LedgerRows.LedgerStudy;
+import java.time.Instant;
+import java.time.LocalTime;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * 이어가기에서 그만한 멤버의 마지막 날 유예 (S27 만들 것 3, R4, R7, R14 '이어가기에서 그만한 멤버', 사람이 정함 2026-12-23 PR #136 "유예 풀이는 셈,
+ * 이의는 지금대로", 2026-12-24 S27 세션 "'내 풀이'에서 고르게"). 마지막 날은 11-28, 탈퇴는 11-29 00:00, 유예는 00:30까지, 판정은 00:40이다.
+ */
+class SeasonStopGraceIntegrationTest extends SeasonStopTestSupport {
+
+	private static final String BOJ_1000 = "{\"platform\": \"BOJ\", \"problemNo\": \"1000\"}";
+
+	/** 서울 11-29 00:10. 탈퇴한 뒤이고 마지막 날의 유예 안이다. */
+	private static final Instant IN_GRACE = seoul(NOV_29, 0, 10);
+
+	@Test
+	@DisplayName("S27 (R4, R14): 탈퇴한 뒤 유예 안에 받은 풀이는 마지막 날에 세서 판정에 들어간다")
+	void graceSolveCountsForTheLastDay() {
+		LedgerStudy study = stoppedStudy("s27-grace");
+		clock.setInstant(IN_GRACE);
+
+		push(study.memberId(), "1000", IN_GRACE);
+
+		assertThat(daysOf(study.studyId(), study.memberId(), "1000")).containsExactly(NOV_28);
+		judgeAt(study, JUDGE_LAST_DAY);
+		assertThat(judgments.result(study.studyId(), study.memberId(), NOV_28)).isEqualTo("SUCCESS");
+		assertThat(ledger.entries(study.studyId(), study.memberId())).isEmpty();
+	}
+
+	@Test
+	@DisplayName("S27 (R14): 유예 뒤에 받은 풀이와, 목표를 채워 R4가 전날로 보내지 않는 유예 풀이는 이 스터디에 세지 않고 다음 기수 첫날의 멤버 일도 없다")
+	void otherSolvesOfTheNextFirstDayAreNotCounted() {
+		LedgerStudy study = stoppedStudy("s27-not-counted");
+		LedgerStudy other = otherStudyOf(study, "s27-not-counted-other");
+		push(study.memberId(), "1000", seoul(NOV_28, 11, 0));
+		clock.setInstant(IN_GRACE);
+		push(study.memberId(), "1001", IN_GRACE);
+		clock.setInstant(seoul(NOV_29, 0, 30));
+
+		push(study.memberId(), "1002", seoul(NOV_29, 0, 30));
+
+		assertThat(daysOf(study.studyId(), study.memberId(), "1000")).containsExactly(NOV_28);
+		assertThat(rows.studyDaySolves(study.studyId(), study.memberId())).hasSize(1);
+		assertThat(rows.memberDay(study.studyId(), study.memberId(), NOV_29)).isEmpty();
+		assertThat(daysOf(other.studyId(), study.memberId(), "1001")).as("계속하는 스터디에는 그날 센다").containsExactly(NOV_29);
+		assertThat(daysOf(other.studyId(), study.memberId(), "1002")).containsExactly(NOV_29);
+	}
+
+	@Test
+	@DisplayName("S27 (R4): 마지막 날이 쉬는 날이면 유예 풀이도 전날로 가지 않아 이 스터디에 세지 않는다")
+	void restDayTakesNoGraceSolves() {
+		LedgerStudy study = lastDayStudy("s27-rest");
+		jdbc.sql("update studybot.study_rules set rest_days = 'SATURDAY' where study_id = :id")
+			.param("id", study.studyId())
+			.update();
+		stop(study, study.memberId());
+		clock.setInstant(IN_GRACE);
+
+		push(study.memberId(), "1000", IN_GRACE);
+
+		assertThat(rows.studyDaySolves(study.studyId(), study.memberId())).isEmpty();
+		assertThat(rows.memberDay(study.studyId(), study.memberId(), NOV_29)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("S27 (R2, R4): 다음 기수부터 유예가 바뀌면 다른 멤버처럼 바뀐 유예로 본다")
+	void graceFollowsTheRuleOfTheNextFirstDay() {
+		LedgerStudy study = lastDayStudy("s27-new-grace");
+		rows.addRule(study.studyId(), NOV_29, 1, LocalTime.MIDNIGHT, 60, "");
+		stop(study, study.memberId());
+		Instant receivedAt = seoul(NOV_29, 0, 59);
+		clock.setInstant(receivedAt);
+
+		push(study.memberId(), "1000", receivedAt);
+		push(study.ownerId(), "1000", receivedAt);
+		clock.setInstant(seoul(NOV_29, 1, 0));
+		push(study.memberId(), "1001", seoul(NOV_29, 1, 0));
+
+		assertThat(daysOf(study.studyId(), study.memberId(), "1000")).containsExactly(NOV_28);
+		assertThat(daysOf(study.studyId(), study.ownerId(), "1000")).containsExactly(NOV_28);
+		assertThat(daysOf(study.studyId(), study.memberId(), "1001")).isEmpty();
+	}
+
+	@Test
+	@DisplayName("S27 (R4 '늦게 처리된 풀이'): 유예 안에 받고 판정 뒤에 처리한 풀이는 실패를 성공으로 고치고 벌금을 되돌린다")
+	void lateProcessedGraceSolveCorrectsTheLastDay() {
+		LedgerStudy study = stoppedStudy("s27-late-solve");
+		judgeAt(study, JUDGE_LAST_DAY);
+		assertThat(judgments.result(study.studyId(), study.memberId(), NOV_28)).isEqualTo("FAIL");
+		clock.setInstant(seoul(NOV_29, 9, 0));
+
+		push(study.memberId(), "1000", IN_GRACE);
+
+		assertThat(judgments.result(study.studyId(), study.memberId(), NOV_28)).isEqualTo("SUCCESS");
+		assertThat(ledger.entries(study.studyId(), study.memberId())).extracting(Entry::type)
+			.containsExactly("CHARGE", "REVERSAL");
+	}
+
+	@Test
+	@DisplayName("S27 (R7, R14): 탈퇴한 뒤에도 유예 동안 마지막 날의 수동 인증을 내고 철회할 수 있다")
+	void selfReportForTheLastDayDuringGrace() {
+		LedgerStudy study = stoppedStudy("s27-self-report");
+		clock.setInstant(IN_GRACE);
+
+		MvcTestResult first = selfReport(study, study.memberId(), NOV_28, "1000");
+		assertThat(first).hasStatus(HttpStatus.CREATED);
+		assertThat(api.delete(study.memberId(), "/api/studies/{id}/self-reports/{reportId}", study.studyId(),
+				TestApi.json(first).get("id").asLong()))
+			.hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(rows.studyDaySolves(study.studyId(), study.memberId())).as("철회하면 빠진다").isEmpty();
+		assertThat(selfReport(study, study.memberId(), NOV_28, "1001")).hasStatus(HttpStatus.CREATED);
+
+		judgeAt(study, JUDGE_LAST_DAY);
+		assertThat(judgments.result(study.studyId(), study.memberId(), NOV_28)).isEqualTo("SUCCESS");
+	}
+
+	@Test
+	@DisplayName("S27 (R7, R14): 유예 중이어도 다음 기수 첫날의 수동 인증은 404이고, 유예가 끝나면 마지막 날의 제출과 철회도 404다")
+	void otherSelfReportsAreNotFound() {
+		LedgerStudy study = stoppedStudy("s27-self-report-404");
+		clock.setInstant(IN_GRACE);
+		MvcTestResult counted = selfReport(study, study.memberId(), NOV_28, "1000");
+		assertThat(counted).hasStatus(HttpStatus.CREATED);
+
+		assertThat(selfReport(study, study.memberId(), NOV_29, "1001")).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(selfReport(study, study.memberId(), NOV_27, "1001")).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(api.postJson(study.memberId(), "/api/studies/{id}/exemptions", "{\"studyDay\": \"2026-11-29\"}",
+				study.studyId())).as("면제권은 멤버만").hasStatus(HttpStatus.NOT_FOUND);
+		clock.setInstant(seoul(NOV_29, 0, 30));
+		assertThat(selfReport(study, study.memberId(), NOV_28, "1001")).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(api.delete(study.memberId(), "/api/studies/{id}/self-reports/{reportId}", study.studyId(),
+				TestApi.json(counted).get("id").asLong()))
+			.hasStatus(HttpStatus.NOT_FOUND);
+
+		assertThat(rows.solvedCount(study.studyId(), study.memberId(), NOV_28)).isEqualTo(1);
+		assertThat(rows.memberDay(study.studyId(), study.memberId(), NOV_29)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("S27 (R7, R14): 스스로 나간 멤버의 유예 풀이와 수동 인증은 지금처럼 세지 않는다")
+	void membersWhoLeftOnTheirOwnHaveNoException() {
+		LedgerStudy study = lastDayStudy("s27-left");
+		assertThat(api.delete(study.memberId(), "/api/studies/{id}/members/me", study.studyId()))
+			.hasStatus(HttpStatus.NO_CONTENT);
+		clock.setInstant(IN_GRACE);
+
+		push(study.memberId(), "1000", IN_GRACE);
+
+		assertThat(rows.studyDaySolves(study.studyId(), study.memberId())).isEmpty();
+		assertThat(selfReport(study, study.memberId(), NOV_28, "1001")).hasStatus(HttpStatus.NOT_FOUND);
+	}
+
+	@Test
+	@DisplayName("S27 (R6, R14): 유예 안에 받은 확인 대기 풀이는 탈퇴한 뒤 지정해도 마지막 날에 센다. 마지막 날 본 구간에 받은 것은 지정할 때 멤버가 아니라 세지 않는다")
+	void identifyingAfterLeaving() {
+		LedgerStudy study = stoppedStudy("s27-identify");
+		long beforeMidnight = rows.pendingSolve(study.memberId(), seoul(NOV_28, 23, 50), "a/Main.java");
+		long inGrace = rows.pendingSolve(study.memberId(), IN_GRACE, "b/Main.java");
+		clock.setInstant(seoul(NOV_29, 0, 20));
+
+		assertThat(identify(study.memberId(), beforeMidnight, "1000")).hasStatus(HttpStatus.OK);
+		assertThat(rows.studyDaySolves(study.studyId(), study.memberId())).isEmpty();
+		assertThat(identify(study.memberId(), inGrace, "1001")).hasStatus(HttpStatus.OK);
+
+		assertThat(daysOf(study.studyId(), study.memberId(), "1001")).containsExactly(NOV_28);
+	}
+
+	@Test
+	@DisplayName("S27 (R6, R11): 마지막 날이 판정된 뒤 지정하면 이의를 낼 수 없는 그 스터디만 빼고, 계속하는 스터디에는 센다 (409로 막지 않음)")
+	void identifyingAfterTheLastDayIsJudged() {
+		LedgerStudy study = stoppedStudy("s27-identify-judged");
+		LedgerStudy other = otherStudyOf(study, "s27-identify-judged-other");
+		push(study.memberId(), "999", seoul(NOV_28, 11, 0));
+		// 계속하는 스터디의 11-28은 목표를 채워서 유예 풀이가 그날(11-29)로 간다. 그만한 스터디는 실패로 판정한다
+		jdbc.sql("delete from studybot.study_day_solves where study_id = :id and user_id = :userId")
+			.param("id", study.studyId())
+			.param("userId", study.memberId())
+			.update();
+		jdbc.sql("update studybot.member_days set solved_count = 0 where study_id = :id and user_id = :userId")
+			.param("id", study.studyId())
+			.param("userId", study.memberId())
+			.update();
+		long inGrace = rows.pendingSolve(study.memberId(), IN_GRACE, "b/Main.java");
+		judgeAt(study, JUDGE_LAST_DAY);
+		judgeAt(other, JUDGE_LAST_DAY);
+		assertThat(judgments.result(study.studyId(), study.memberId(), NOV_28)).isEqualTo("FAIL");
+		assertThat(judgments.result(other.studyId(), study.memberId(), NOV_28)).isEqualTo("SUCCESS");
+		clock.setInstant(seoul(NOV_29, 9, 0));
+
+		assertThat(identify(study.memberId(), inGrace, "1000")).hasStatus(HttpStatus.OK);
+
+		assertThat(rows.studyDaySolves(study.studyId(), study.memberId())).isEmpty();
+		assertThat(rows.memberDay(study.studyId(), study.memberId(), NOV_29)).isEmpty();
+		assertThat(daysOf(other.studyId(), study.memberId(), "1000")).containsExactly(NOV_29);
+	}
+
+	@Test
+	@DisplayName("S27 (R14): 유예 중에 다시 가입하면 유예 풀이는 먼저 마지막 날에 세고, 남은 풀이는 오늘 풀이로 센다. 한 풀이를 두 번 세지 않는다")
+	void rejoiningDuringGraceKeepsTheException() {
+		LedgerStudy study = stoppedStudy("s27-grace-rejoin");
+		clock.setInstant(seoul(NOV_29, 0, 5));
+		joinAgain(study, study.memberId());
+		clock.setInstant(seoul(NOV_29, 0, 12));
+
+		push(study.memberId(), "1000", IN_GRACE);
+		push(study.memberId(), "1001", seoul(NOV_29, 0, 12));
+
+		assertThat(daysOf(study.studyId(), study.memberId(), "1000")).containsExactly(NOV_28);
+		assertThat(daysOf(study.studyId(), study.memberId(), "1001")).containsExactly(NOV_29);
+		judgeAt(study, JUDGE_LAST_DAY);
+		judgeAt(study, JUDGE_NEXT_FIRST_DAY);
+		assertThat(judgments.result(study.studyId(), study.memberId(), NOV_28)).isEqualTo("SUCCESS");
+		assertThat(judgments.result(study.studyId(), study.memberId(), NOV_29)).as("다시 가입한 날은 판정하지 않는다").isNull();
+	}
+
+	@Test
+	@DisplayName("S27 (R7, R14): 유예 중에 다시 가입한 멤버는 전날(마지막 날)과 오늘의 수동 인증을 모두 낼 수 있다")
+	void rejoinedMemberReportsBothDays() {
+		LedgerStudy study = stoppedStudy("s27-rejoin-report");
+		clock.setInstant(seoul(NOV_29, 0, 5));
+		joinAgain(study, study.memberId());
+
+		assertThat(selfReport(study, study.memberId(), NOV_28, "1000")).hasStatus(HttpStatus.CREATED);
+		assertThat(selfReport(study, study.memberId(), NOV_29, "1001")).hasStatus(HttpStatus.CREATED);
+
+		assertThat(daysOf(study.studyId(), study.memberId(), "1000")).containsExactly(NOV_28);
+		assertThat(daysOf(study.studyId(), study.memberId(), "1001")).containsExactly(NOV_29);
+	}
+
+	@Test
+	@DisplayName("S27: 유예 동안 '내 풀이'가 고를 수 있게 그만한 스터디와 마지막 날, 유예가 끝나는 시각을 준다. 유예 밖이거나 다시 가입했으면 비어 있다")
+	void graceStudiesAreListedOnlyDuringGrace() {
+		LedgerStudy study = stoppedStudy("s27-grace-list");
+		assertThat(graceStudies(study.memberId())).as("아직 멤버").isEmpty();
+		clock.setInstant(LEAVES_AT);
+
+		List<JsonNode> listed = graceStudies(study.memberId());
+
+		assertThat(listed).hasSize(1);
+		assertThat(listed.getFirst().get("id").asLong()).isEqualTo(study.studyId());
+		assertThat(listed.getFirst().get("name").asString()).isEqualTo("S09 스터디");
+		assertThat(listed.getFirst().get("studyDay").asString()).isEqualTo("2026-11-28");
+		assertThat(Instant.parse(listed.getFirst().get("graceEndsAt").asString())).isEqualTo(seoul(NOV_29, 0, 30));
+		assertThat(graceStudies(study.ownerId())).as("T19: 내 것만").isEmpty();
+		joinAgain(study, study.memberId());
+		assertThat(graceStudies(study.memberId())).as("다시 가입하면 내 스터디 목록에서 고른다").isEmpty();
+	}
+
+	@Test
+	@DisplayName("S27: 유예가 끝났거나 스스로 나간 스터디는 유예 중인 스터디 목록에 없다")
+	void graceStudiesLeaveOutOthers() {
+		LedgerStudy stopped = stoppedStudy("s27-grace-over");
+		LedgerStudy left = lastDayStudy("s27-grace-left");
+		clock.setInstant(LEAVES_AT);
+		assertThat(api.delete(left.memberId(), "/api/studies/{id}/members/me", left.studyId()))
+			.hasStatus(HttpStatus.NO_CONTENT);
+		clock.setInstant(IN_GRACE);
+		assertThat(graceStudies(left.memberId())).isEmpty();
+		clock.setInstant(seoul(NOV_29, 0, 30));
+
+		assertThat(graceStudies(stopped.memberId())).isEmpty();
+	}
+
+	private MvcTestResult identify(long userId, long solveId, String problemNo) {
+		return api.patchJson(userId, "/api/me/solves/{id}", BOJ_1000.replace("1000", problemNo), solveId);
+	}
+
+	private List<JsonNode> graceStudies(long userId) {
+		MvcTestResult result = api.get(userId, "/api/me/grace-studies");
+		assertThat(result).hasStatus(HttpStatus.OK);
+		return TestApi.json(result).get("studies").valueStream().toList();
+	}
+
+}
