@@ -21,9 +21,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -151,18 +153,28 @@ public class MemberStudies {
 	/**
 	 * 이어가기에서 그만해 탈퇴했지만 마지막 날의 유예가 아직 끝나지 않은 스터디. '내 풀이'에서 그날의 수동 인증을 낼 때 고른다 (사람이 정함 2026-12-24 S27
 	 * 세션 "'내 풀이'에서 고르게"). 내 스터디 목록에는 이미 없다. 다시 가입한 스터디는 뺀다. 스터디 ID 순서다.
+	 *
+	 * <p>유예가 남았는지는 스터디마다 규칙으로 세야 알 수 있어, 길어야 2시간(R1) 안에 탈퇴한 것을 모두 읽은 뒤 쪽으로 나눈다.
+	 *
+	 * @param page 0부터
 	 */
 	@Transactional(readOnly = true)
-	public List<GraceStudy> graceStudiesOf(long userId) {
+	public Page<GraceStudy> graceStudiesOf(long userId, int page, int size) {
 		Instant now = this.clock.instant();
-		return this.membershipRepository.findJustStopped(userId, now, stoppedAfter(now)).stream().flatMap(membership -> {
-			Study study = studyOf(membership);
-			Instant graceEndsAt = StudyTimeline.calendar(ruleVersionsOf(membership), study.zoneId())
-				.graceEndOf(lastDayOf(membership));
-			return now.isBefore(graceEndsAt)
-					? Stream.of(new GraceStudy(study.getId(), study.getName(), lastDayOf(membership), graceEndsAt))
-					: Stream.empty();
-		}).toList();
+		List<GraceStudy> open = this.membershipRepository.findJustStopped(userId, now, stoppedAfter(now))
+			.stream()
+			.map(this::toGraceStudy)
+			.filter(study -> now.isBefore(study.graceEndsAt()))
+			.toList();
+		PageRequest pageable = PageRequest.of(page, size);
+		return new PageImpl<>(open.stream().skip(pageable.getOffset()).limit(size).toList(), pageable, open.size());
+	}
+
+	private GraceStudy toGraceStudy(Membership stopped) {
+		Study study = studyOf(stopped);
+		LocalDate lastDay = lastDayOf(stopped);
+		return new GraceStudy(study.getId(), study.getName(), study.zoneId().getId(), lastDay,
+				StudyTimeline.calendar(ruleVersionsOf(stopped), study.zoneId()).graceEndOf(lastDay));
 	}
 
 	/**
@@ -238,10 +250,11 @@ public class MemberStudies {
 	 *
 	 * @param studyId 스터디 ID
 	 * @param name 스터디 이름
+	 * @param timezone 스터디 시간대 ID
 	 * @param studyDay 마지막 날. 이날의 수동 인증만 낼 수 있다
 	 * @param graceEndsAt 이 시각 전까지 낼 수 있다
 	 */
-	public record GraceStudy(long studyId, String name, LocalDate studyDay, Instant graceEndsAt) {
+	public record GraceStudy(long studyId, String name, String timezone, LocalDate studyDay, Instant graceEndsAt) {
 	}
 
 }

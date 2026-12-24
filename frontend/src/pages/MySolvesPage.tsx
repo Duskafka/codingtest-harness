@@ -22,7 +22,7 @@ import {
 } from '../solves/solveText';
 import { closingPhase } from '../studies/closing';
 import { studyQueryKey } from '../studies/queries';
-import { addDays, formatInstant, formatStudyDay } from '../studies/ruleText';
+import { addDays, formatDayClock, formatInstant, formatStudyDay, timeZoneNote } from '../studies/ruleText';
 import { myStudiesQueryKey } from './MyStudiesPage';
 
 type Solve = Schemas['MySolveResponse'];
@@ -141,7 +141,9 @@ function SelfReportSection({ preselected, withdrawals }: { preselected: number |
   // 그만해 막 나간 스터디는 평소에 비어 있다. 받지 못해도 가입한 스터디에는 낼 수 있게, 다시 시도하지 않고 없는 것으로 둔다
   const grace = useQuery({
     queryKey: graceStudiesQueryKey,
-    queryFn: async () => unwrap(await api.GET('/api/me/grace-studies')).studies,
+    // 두 시간 안에 그만해 나간 스터디뿐이라 첫 쪽(50개)만 받는다
+    queryFn: async () =>
+      unwrap(await api.GET('/api/me/grace-studies', { params: { query: { page: 0, size: STUDY_CHOICES_PAGE } } })).content,
     retry: false,
   });
   return (
@@ -427,7 +429,9 @@ function SelfReportForm({
               ) : null}
             </div>
             {leftStudy !== undefined ? (
-              <p className="hint">{`그만해서 나간 스터디예요. ${formatInstant(leftStudy.graceEndsAt)}까지 마지막 날로만 낼 수 있어요.`}</p>
+              <p className="hint">
+                {`그만해서 나간 스터디예요. 유예 ${formatDayClock(leftStudy.graceEndsAt, leftStudy.studyDay, leftStudy.timezone)}까지 마지막 날로만 낼 수 있어요. ${timeZoneNote(leftStudy.timezone)}`}
+              </p>
             ) : null}
           </fieldset>
         ) : null}

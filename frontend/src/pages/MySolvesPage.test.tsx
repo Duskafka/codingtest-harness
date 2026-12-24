@@ -5,6 +5,7 @@ import { browser } from '../browser';
 import { createQueryClient } from '../queryClient';
 import {
   dayMember,
+  gracePage,
   graceStudy,
   me,
   mySolve,
@@ -623,7 +624,7 @@ describe('이어가기에서 그만해 나간 스터디의 마지막 날 (R14, �
     clock.mockReturnValue(IN_GRACE);
     const fake = installFakeApi({
       ...solvesApi([], [morning]),
-      [GRACE]: { studies: [graceStudy(9, '저녁 스터디')] },
+      [GRACE]: gracePage([graceStudy(9, '저녁 스터디')]),
       'POST /api/studies/9/self-reports': () => json(selfReport(33, { studyId: 9, studyDay: '2026-12-11' }), 201),
     });
     renderRoute('/solves');
@@ -634,7 +635,10 @@ describe('이어가기에서 그만해 나간 스터디의 마지막 날 (R14, �
 
     expect(report.getByLabelText<HTMLInputElement>('어제 (12월 11일, 유예 중)').checked).toBe(true);
     expect(report.queryByLabelText(/^오늘/)).toBeNull();
-    expect(report.getByText(/그만해서 나간 스터디예요. 12월 12일 오전 12:30까지 마지막 날로만 낼 수 있어요/)).toBeTruthy();
+    // 유예 시각은 오늘 현황과 같은 숫자다 (product.md 2.6 마감 표기 "24:00으로 통일")
+    expect(
+      report.getByText('그만해서 나간 스터디예요. 유예 24:30까지 마지막 날로만 낼 수 있어요. 시각은 한국 시간 기준이에요.'),
+    ).toBeTruthy();
     fireEvent.change(report.getByLabelText('문제 번호'), { target: { value: '1000' } });
     fireEvent.click(report.getByRole('button', { name: '수동 인증 내기' }));
 
@@ -645,9 +649,21 @@ describe('이어가기에서 그만해 나간 스터디의 마지막 날 (R14, �
     expect(fake.requests.some((request) => request.url.includes('/studies/9/days'))).toBe(false);
   });
 
+  it('S27: 유예 시각은 보는 사람이 아니라 스터디의 시간대로 센다', async () => {
+    clock.mockReturnValue(IN_GRACE);
+    // 뉴욕의 12/11은 UTC 12/12 05:00에 끝난다. 유예 1시간이면 25:00이다
+    const newYork = graceStudy(9, '뉴욕 스터디', { timezone: 'America/New_York', graceEndsAt: '2026-12-12T06:00:00Z' });
+    installFakeApi({ ...solvesApi([], []), [GRACE]: gracePage([newYork]) });
+    renderRoute('/solves');
+
+    const report = await form();
+
+    expect(await report.findByText(/유예 25:00까지 마지막 날로만 낼 수 있어요. 시각은 America\/New_York 기준이에요/)).toBeTruthy();
+  });
+
   it('S27: 가입한 스터디가 하나도 없어도 유예가 남은 스터디에는 낼 수 있다', async () => {
     clock.mockReturnValue(IN_GRACE);
-    installFakeApi({ ...solvesApi([], []), [GRACE]: { studies: [graceStudy(9, '저녁 스터디')] } });
+    installFakeApi({ ...solvesApi([], []), [GRACE]: gracePage([graceStudy(9, '저녁 스터디')]) });
     renderRoute('/solves');
 
     const report = await form();
@@ -669,7 +685,7 @@ describe('이어가기에서 그만해 나간 스터디의 마지막 날 (R14, �
     fireEvent.click(report.getByRole('button', { name: '수동 인증 내기' }));
 
     expect(await report.findByText(/수동 인증을 냈어요/)).toBeTruthy();
-    expect(fake.requests.filter((request) => request.url.endsWith('/grace-studies')).length).toBeGreaterThan(0);
+    expect(fake.requests.filter((request) => request.url.includes('/grace-studies')).length).toBeGreaterThan(0);
   });
 
   it('S27: 화면을 연 채 마지막 날이 끝나 스터디 목록에서 빠져도, 보이던 그날로 그대로 낸다', async () => {
@@ -679,7 +695,7 @@ describe('이어가기에서 그만해 나간 스터디의 마지막 날 (R14, �
       ...solvesApi([]),
       'GET /api/studies': () => json(studyPage(over ? [{ ...morning, ...tomorrow }] : [morning, evening])),
       [GRACE]: () =>
-        json({ studies: over ? [graceStudy(2, '저녁 스터디', { studyDay: '2026-12-12', graceEndsAt: '2026-12-12T15:30:00Z' })] : [] }),
+        json(gracePage(over ? [graceStudy(2, '저녁 스터디', { studyDay: '2026-12-12', graceEndsAt: '2026-12-12T15:30:00Z' })] : [])),
       'POST /api/studies/2/self-reports': () => json(selfReport(33, { studyId: 2, studyDay: '2026-12-12' }), 201),
     });
     renderRoute('/solves?study=2');
@@ -699,7 +715,7 @@ describe('이어가기에서 그만해 나간 스터디의 마지막 날 (R14, �
     clock.mockReturnValue(IN_GRACE);
     installFakeApi({
       ...solvesApi([], []),
-      [GRACE]: { studies: [graceStudy(9, '저녁 스터디')] },
+      [GRACE]: gracePage([graceStudy(9, '저녁 스터디')]),
       'POST /api/studies/9/self-reports': () => problem(409, '늦은 풀이를 받지 않아요. 오늘로 내 주세요.', 'PREVIOUS_DAY_NOT_OPEN'),
     });
     renderRoute('/solves');
@@ -717,7 +733,7 @@ describe('이어가기에서 그만해 나간 스터디의 마지막 날 (R14, �
     let studies = [graceStudy(9, '저녁 스터디')];
     installFakeApi({
       ...solvesApi([], [morning]),
-      [GRACE]: () => json({ studies }),
+      [GRACE]: () => json(gracePage(studies)),
       'POST /api/studies/9/self-reports': () => {
         studies = [];
         return problem(404, '스터디를 찾을 수 없어요.');
@@ -739,7 +755,7 @@ describe('이어가기에서 그만해 나간 스터디의 마지막 날 (R14, �
     clock.mockReturnValue(IN_GRACE);
     installFakeApi({
       ...solvesApi([], []),
-      [GRACE]: { studies: [graceStudy(9, '저녁 스터디')] },
+      [GRACE]: gracePage([graceStudy(9, '저녁 스터디')]),
       'POST /api/studies/9/self-reports': () => problem(409, '판정이 끝났어요.', 'STUDY_DAY_JUDGED'),
     });
     renderRoute('/solves');

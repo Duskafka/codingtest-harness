@@ -164,23 +164,29 @@ public interface MembershipRepository extends JpaRepository<Membership, Long> {
 	 * 이 스터디의 탈퇴하지 않은 멤버십과, 이어가기에서 그만해 {@code stoppedAfter} 뒤에 탈퇴한 멤버십, ID 순서 (수동 인증, R7, R14, S27). 그만한 뒤 다시
 	 * 가입했으면 두 줄이다.
 	 *
+	 * <p>그만한 멤버십은 스터디가 활성일 때만 준다. 모두 그만한 뒤 방장이 유예 중에 계정을 삭제하면 스터디가 바로 닫혀 마지막 날을 판정하지 않고, 풀이도 세지
+	 * 않는다 (R4 '닫힌 스터디', R14). 방장의 예약으로 닫히는 스터디에는 그만하기로 한 멤버가 없다.
+	 *
 	 * @param stoppedAfter 지나간 시각. 그만하기로 했고 아직 탈퇴하지 않은 멤버십도 이 시각 뒤에 탈퇴한다
 	 */
 	@Query("""
-			select m from Membership m
+			select m from Membership m join Study s on s.id = m.studyId
 			where m.studyId = :studyId and m.userId = :userId
-				and (m.leftAt is null or (m.lastDay is not null and m.leftAt > :stoppedAfter))
+				and (m.leftAt is null or (m.lastDay is not null and m.leftAt > :stoppedAfter
+					and s.status = com.duskafka.studybot.study.persistence.StudyStatus.ACTIVE))
 			order by m.id
 			""")
 	List<Membership> findActiveOrJustStopped(@Param("studyId") long studyId, @Param("userId") long userId,
 			@Param("stoppedAfter") Instant stoppedAfter);
 
 	/**
-	 * 이 사용자가 이어가기에서 그만해 {@code stoppedAfter} 뒤에 탈퇴했고 다시 가입하지 않은 멤버십, 스터디 ID 순서 ('내 풀이'의 유예 중인 스터디, S27).
+	 * 이 사용자가 이어가기에서 그만해 {@code stoppedAfter} 뒤에 탈퇴했고 다시 가입하지 않은 멤버십, 스터디 ID 순서 ('내 풀이'의 유예 중인 스터디, S27). 닫힌
+	 * 스터디는 뺀다 ({@link #findActiveOrJustStopped}와 같은 까닭).
 	 */
 	@Query("""
-			select m from Membership m
+			select m from Membership m join Study s on s.id = m.studyId
 			where m.userId = :userId and m.lastDay is not null and m.leftAt > :stoppedAfter and m.leftAt <= :now
+				and s.status = com.duskafka.studybot.study.persistence.StudyStatus.ACTIVE
 				and not exists (
 					select again.id from Membership again
 					where again.studyId = m.studyId and again.userId = m.userId

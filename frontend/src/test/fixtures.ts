@@ -534,6 +534,14 @@ export function seasonSettlementMember(userId: number, login: string, overrides:
 }
 
 /** 이어가기에서 그만해 막 나갔고 마지막 날의 유예가 남은 스터디 (S27, GET /api/me/grace-studies). */
-export function graceStudy(id: number, name: string, overrides: Partial<Schemas['GraceStudyResponse']> = {}) {
-  return { id, name, studyDay: '2026-12-11', graceEndsAt: '2026-12-11T15:30:00Z', ...overrides } satisfies Schemas['GraceStudyResponse'];
+export function graceStudy(
+  id: number,
+  name: string,
+  overrides: Partial<Schemas['GraceStudyResponse']> = {},
+): Schemas['GraceStudyResponse'] {
+  return { id, name, timezone: 'Asia/Seoul', studyDay: '2026-12-11', graceEndsAt: '2026-12-11T15:30:00Z', ...overrides };
+}
+
+export function gracePage(content: Schemas['GraceStudyResponse'][]): Schemas['PagedModelGraceStudyResponse'] {
+  return { content, page: { size: 50, number: 0, totalElements: content.length, totalPages: content.length === 0 ? 0 : 1 } };
 }

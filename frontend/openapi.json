@@ -390,12 +390,34 @@
     "/api/me/grace-studies" : {
       "get" : {
         "operationId" : "list_3",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 0,
+            "minimum" : 0
+          }
+        }, {
+          "in" : "query",
+          "name" : "size",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32",
+            "default" : 20,
+            "maximum" : 50,
+            "minimum" : 1
+          }
+        } ],
         "responses" : {
           "200" : {
             "content" : {
               "*/*" : {
                 "schema" : {
-                  "$ref" : "#/components/schemas/GraceStudiesResponse"
+                  "$ref" : "#/components/schemas/PagedModelGraceStudyResponse"
                 }
               }
             },
@@ -2330,18 +2352,6 @@
         },
         "required" : [ "steps" ]
       },
-      "GraceStudiesResponse" : {
-        "type" : "object",
-        "properties" : {
-          "studies" : {
-            "type" : "array",
-            "items" : {
-              "$ref" : "#/components/schemas/GraceStudyResponse"
-            }
-          }
-        },
-        "required" : [ "studies" ]
-      },
       "GraceStudyResponse" : {
         "type" : "object",
         "properties" : {
@@ -2359,9 +2369,12 @@
           "studyDay" : {
             "type" : "string",
             "format" : "date"
+          },
+          "timezone" : {
+            "type" : "string"
           }
         },
-        "required" : [ "graceEndsAt", "id", "name", "studyDay" ]
+        "required" : [ "graceEndsAt", "id", "name", "studyDay", "timezone" ]
       },
       "IdentifyProblemRequest" : {
         "type" : "object",
@@ -3161,6 +3174,21 @@
             "type" : "array",
             "items" : {
               "$ref" : "#/components/schemas/AppealResponse"
+            }
+          },
+          "page" : {
+            "$ref" : "#/components/schemas/PageMetadata"
+          }
+        },
+        "required" : [ "content", "page" ]
+      },
+      "PagedModelGraceStudyResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/GraceStudyResponse"
             }
           },
           "page" : {

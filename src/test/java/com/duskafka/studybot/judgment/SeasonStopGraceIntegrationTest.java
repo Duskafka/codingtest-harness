@@ -24,6 +24,8 @@ class SeasonStopGraceIntegrationTest extends SeasonStopTestSupport {
 
 	private static final String BOJ_1000 = "{\"platform\": \"BOJ\", \"problemNo\": \"1000\"}";
 
+	private static final String GRACE_STUDIES = "/api/me/grace-studies";
+
 	/** 서울 11-29 00:10. 탈퇴한 뒤이고 마지막 날의 유예 안이다. */
 	private static final Instant IN_GRACE = seoul(NOV_29, 0, 10);
 
@@ -255,7 +257,8 @@ class SeasonStopGraceIntegrationTest extends SeasonStopTestSupport {
 		assertThat(listed.getFirst().get("name").asString()).isEqualTo("S09 스터디");
 		assertThat(listed.getFirst().get("studyDay").asString()).isEqualTo("2026-11-28");
 		assertThat(Instant.parse(listed.getFirst().get("graceEndsAt").asString())).isEqualTo(seoul(NOV_29, 0, 30));
-		assertThat(graceStudies(study.ownerId())).as("T19: 내 것만").isEmpty();
+		assertThat(listed.getFirst().get("timezone").asString()).as("화면이 24:30으로 적는다 (product.md 2.6 마감 표기)")
+			.isEqualTo("Asia/Seoul");
 		joinAgain(study, study.memberId());
 		assertThat(graceStudies(study.memberId())).as("다시 가입하면 내 스터디 목록에서 고른다").isEmpty();
 	}
@@ -275,14 +278,76 @@ class SeasonStopGraceIntegrationTest extends SeasonStopTestSupport {
 		assertThat(graceStudies(stopped.memberId())).isEmpty();
 	}
 
+	@Test
+	@DisplayName("T19: 유예 중인 스터디 목록에는 내 것만 있다. 그 스터디의 방장에게도, 다른 스터디에서 그만한 사람에게도 보이지 않는다")
+	void t19GraceStudiesAreMine() {
+		LedgerStudy mine = stoppedStudy("s27-grace-t19-a");
+		LedgerStudy others = stoppedStudy("s27-grace-t19-b");
+		clock.setInstant(IN_GRACE);
+
+		assertThat(graceStudies(mine.memberId())).extracting(row -> row.get("id").asLong()).containsExactly(mine.studyId());
+		assertThat(graceStudies(others.memberId())).extracting(row -> row.get("id").asLong())
+			.containsExactly(others.studyId());
+		assertThat(graceStudies(mine.ownerId())).isEmpty();
+		assertThat(api.getAnonymous(GRACE_STUDIES)).hasStatus(HttpStatus.UNAUTHORIZED);
+	}
+
+	@Test
+	@DisplayName("S27: 유예 중인 스터디 목록도 페이지로 나누고, 범위 밖의 page와 size는 400이다 (api.md 4.4 '목록 API는 전부 페이지네이션해요')")
+	void graceStudiesArePaged() {
+		LedgerStudy first = stoppedStudy("s27-grace-page-a");
+		LedgerStudy second = otherStudyOf(first, "s27-grace-page-b");
+		stop(second, first.memberId());
+		clock.setInstant(IN_GRACE);
+		assertThat(graceStudies(first.memberId())).extracting(row -> row.get("id").asLong())
+			.containsExactly(first.studyId(), second.studyId());
+
+		JsonNode secondPage = TestApi
+			.json(api.getWithParams(first.memberId(), GRACE_STUDIES, "page", "1", "size", "1"));
+		JsonNode beyond = TestApi.json(api.getWithParams(first.memberId(), GRACE_STUDIES, "page", "2", "size", "1"));
+
+		assertThat(secondPage.get("content").valueStream().map(row -> row.get("id").asLong()))
+			.containsExactly(second.studyId());
+		assertThat(secondPage.get("page").get("totalElements").asInt()).isEqualTo(2);
+		assertThat(secondPage.get("page").get("totalPages").asInt()).isEqualTo(2);
+		assertThat(beyond.get("content")).isEmpty();
+		assertThat(beyond.get("page").get("totalElements").asInt()).isEqualTo(2);
+		for (String[] invalid : List.of(new String[] { "page", "-1" }, new String[] { "size", "0" },
+				new String[] { "size", "51" })) {
+			assertThat(api.getWithParams(first.memberId(), GRACE_STUDIES, invalid)).as(String.join("=", invalid))
+				.hasStatus(HttpStatus.BAD_REQUEST);
+		}
+	}
+
+	@Test
+	@DisplayName("S27 (R4 '닫힌 스터디', R14): 모두 그만한 뒤 방장이 유예 중에 계정을 삭제해 바로 닫힌 스터디에는 마지막 날의 풀이도 수동 인증도 받지 않고, 목록에도 없다")
+	void studyClosedByAccountDeletionDuringGrace() {
+		LedgerStudy study = stoppedStudy("s27-grace-closed");
+		clock.setInstant(IN_GRACE);
+		MvcTestResult counted = selfReport(study, study.memberId(), NOV_28, "1000");
+		assertThat(counted).hasStatus(HttpStatus.CREATED);
+		assertThat(graceStudies(study.memberId())).hasSize(1);
+
+		assertThat(api.delete(study.ownerId(), "/api/me")).hasStatus(HttpStatus.OK);
+
+		assertThat(graceStudies(study.memberId())).isEmpty();
+		assertThat(selfReport(study, study.memberId(), NOV_28, "1001")).as("내기").hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(api.delete(study.memberId(), "/api/studies/{id}/self-reports/{reportId}", study.studyId(),
+				TestApi.json(counted).get("id").asLong()))
+			.as("철회")
+			.hasStatus(HttpStatus.NOT_FOUND);
+		push(study.memberId(), "1002", IN_GRACE);
+		assertThat(rows.studyDaySolves(study.studyId(), study.memberId())).as("닫히기 전에 센 하나").hasSize(1);
+	}
+
 	private MvcTestResult identify(long userId, long solveId, String problemNo) {
 		return api.patchJson(userId, "/api/me/solves/{id}", BOJ_1000.replace("1000", problemNo), solveId);
 	}
 
 	private List<JsonNode> graceStudies(long userId) {
-		MvcTestResult result = api.get(userId, "/api/me/grace-studies");
+		MvcTestResult result = api.get(userId, GRACE_STUDIES);
 		assertThat(result).hasStatus(HttpStatus.OK);
-		return TestApi.json(result).get("studies").valueStream().toList();
+		return TestApi.json(result).get("content").valueStream().toList();
 	}
 
 }
