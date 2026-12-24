@@ -290,6 +290,14 @@ describe('운영 지표 (/admin/ops)', () => {
       expect(new URL(list?.url ?? '').searchParams.get('status')).toBe('FAILED');
     });
 
+    it('S28: 다시 보내도 받는 사람의 방해 금지 시간이면 끝난 뒤에 간다고 알려 준다', async () => {
+      adminApi({ [LIST]: failedPage([failed(31)]) });
+      renderRoute('/admin/ops');
+
+      const section = within(await screen.findByRole('region', { name: '실패한 알림' }));
+      expect(await section.findByText('받는 사람이 방해 금지 시간이면 그 시간이 끝난 뒤에 보내요.')).toBeTruthy();
+    });
+
     it('S24: 그사이 만료됐으면(409) 서버 안내를 보여 주고 목록을 새로 받는다', async () => {
       const fake = adminApi({
         [LIST]: failedPage([failed(31)]),

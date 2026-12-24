@@ -325,6 +325,7 @@ function FailedNotifications() {
         <p className="muted">실패한 알림이 없어요.</p>
       ) : (
         <>
+          <p className="hint">받는 사람이 방해 금지 시간이면 그 시간이 끝난 뒤에 보내요.</p>
           <ul className="commit-list">
             {items.map((item) => (
               <FailedItem

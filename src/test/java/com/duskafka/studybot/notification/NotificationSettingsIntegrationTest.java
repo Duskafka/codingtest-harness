@@ -143,7 +143,7 @@ class NotificationSettingsIntegrationTest {
 			"{\"quietHours\": {}}", "{\"quietHours\": {\"start\": \"25:00\", \"end\": \"07:00\"}}",
 			"{\"quietHours\": {\"start\": \"23:00:30\", \"end\": \"07:00\"}}", "{\"secondReminderMinutes\": \"한 시간\"}",
 			"[]", "" })
-	@DisplayName("S28: 시작·끝 중 하나만 있거나 시각·숫자 형식이 틀리거나 본문이 없으면 400이다")
+	@DisplayName("S28: 시작·끝 중 하나만 있거나, 시각이 HH:mm이 아니거나, 분이 숫자가 아니거나, 본문이 없으면 400이다")
 	void malformedBodyIsRejected(String body) {
 		long alice = rows.newUser("s28-malformed");
 

@@ -59,7 +59,10 @@ function requestOf(form: Form): SettingsRequest {
   };
 }
 
-/** 보내기 전에 알 수 있는 잘못. 없으면 null이다. 서버도 같은 것을 400으로 막는다. */
+/**
+ * 보내기 전에 알 수 있는 잘못. 없으면 null이다. 범위와 시작·끝은 서버도 400으로 막는다. 소수와 빈 칸은 여기서만 막는다. 서버는 다른 정수
+ * 값처럼 소수점 아래를 버리고 빈 문자열은 꺼짐으로 받는다.
+ */
 function problemOf(form: Form): string | null {
   const minutes = Number(form.minutes);
   if (form.secondOn && !(Number.isInteger(minutes) && minutes >= MIN_MINUTES && minutes <= MAX_MINUTES)) {
@@ -216,8 +219,8 @@ function TimesForm({ saved }: { saved: Form }) {
               </div>
             </div>
             <p className="hint">
-              스터디마다 그 스터디의 시간대로 세요. 끝이 시작보다 이르면 다음 날이에요. 이 시간에 걸린 마감 전 알림은 방해
-              금지가 마감 뒤에 끝나면 오지 않아요.
+              스터디마다 그 스터디의 시간대로 세요. 끝이 시작보다 이르면 다음 날이에요. 이 시간에 걸린 마감 전 알림과 방장이
+              받는 현황 공유 알림은, 방해 금지가 마감 전에 끝나지 않으면 오지 않아요.
             </p>
           </div>
         ) : null}

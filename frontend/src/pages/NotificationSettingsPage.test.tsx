@@ -839,7 +839,12 @@ describe('알림 시간: 두 번째 알림과 방해 금지 시간 (화면 10, S
   it('S28: 방해 금지에 걸린 마감 전 알림이 오지 않는 때와, 두 번째 알림이 가는 조건을 알려 준다', async () => {
     const { section } = await openTimes({ secondReminderMinutes: 60, quietHours: { start: '23:00', end: '07:00' } });
 
-    expect(section.getByText(/이 시간에 걸린 마감 전 알림은 방해 금지가 마감 뒤에 끝나면 오지 않아요/)).toBeTruthy();
+    // 만료가 마감이라 방해 금지가 마감과 같은 시각에 끝나도 오지 않는다. 방장의 공유 유도도 만료가 같다
+    expect(
+      section.getByText(
+        /이 시간에 걸린 마감 전 알림과 방장이 받는 현황 공유 알림은, 방해 금지가 마감 전에 끝나지 않으면 오지 않아요/,
+      ),
+    ).toBeTruthy();
     expect(section.getByText(/스터디의 시간대로/)).toBeTruthy();
     expect(section.getByText(/첫 알림보다 늦을 때만 가요/)).toBeTruthy();
   });

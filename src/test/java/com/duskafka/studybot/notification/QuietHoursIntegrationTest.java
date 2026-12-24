@@ -349,6 +349,32 @@ class QuietHoursIntegrationTest {
 		assertThat(notifications.byId(id).status()).isEqualTo("SENT");
 	}
 
+	@Test
+	@DisplayName("S28: 디스코드가 꺼져 방장에게 대신 가는 결과 알림도 방장의 방해 금지에 걸린다")
+	void resultSentToTheOwnerInsteadOfDiscordIsHeldToo() {
+		Member member = member("s28-result");
+		long owner = notifications.ownerOf(member.studyId());
+		rows.joinAsOwner(member.studyId(), owner, NOV_1);
+		settings.quietHours(owner, "23:00", "07:00");
+		String endpoint = device(owner);
+		Instant judged = seoul(NOV_21, 0, 45);
+		long discord = notifications.insertDiscordPending("DAILY_RESULT", member.studyId(), NOV_20,
+				"{\"type\":\"DAILY_RESULT\",\"title\":\"S28\",\"body\":\"11/20 결과\",\"url\":\"/studies/" + member.studyId()
+						+ "\"}",
+				judged, judged.plus(Duration.ofHours(23)));
+		dispatchAt(judged);
+		assertThat(notifications.byId(discord).status()).isEqualTo("SKIPPED");
+		long replacement = notifications.ofStudy(member.studyId(), "DAILY_RESULT").getLast().id();
+		assertThat(notifications.byId(replacement).userId()).isEqualTo(owner);
+
+		dispatchAt(judged.plusSeconds(5));
+
+		assertHeldUntil(replacement, seoul(NOV_21, 7, 0));
+		assertThat(WebPushStub.requestsTo(endpoint)).isEmpty();
+		dispatchAt(seoul(NOV_21, 7, 0));
+		assertThat(notifications.byId(replacement).status()).isEqualTo("SENT");
+	}
+
 	// --- 두 번째 알림과 함께 ---
 
 	@Test
