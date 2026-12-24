@@ -31,7 +31,7 @@ assignStudyDay(plan, md, receivedAt):              -- 잠근 뒤: md는 잠근 �
 recordSolve(user, problem, receivedAt, source):    -- push·누락 복구. 수동 인증은 이 길을 쓰지 않고 그 스터디의 고른 날에만 센다 (R7)
     solve = insert solve_records(...) on conflict do nothing
     if solve was duplicate: return
-    plans = [planStudyDay(study, user, receivedAt) for study in activeStudiesAt(user, receivedAt)]   -- 인정 시각에 멤버였던(joined_at <= t, left_at이 없거나 t < left_at) 활성 스터디와 방장의 예약으로 닫힌 스터디. 계정 삭제로 닫힌 스터디는 빠짐 (R4·R14, 5.5 '배정 대상')
+    plans = [planStudyDay(study, user, receivedAt) for study in activeStudiesAt(user, receivedAt)]   -- 인정 시각에 멤버였던(joined_at <= t, left_at이 없거나 t < left_at) 활성 스터디와 방장의 예약으로 닫힌 스터디. 계정 삭제로 닫힌 스터디는 빠짐. P3 이어가기에서 그만한 스터디는 마지막 날의 유예가 끝날 때까지 들어감 (R4·R14, 5.5 '배정 대상')
     rows = 모든 plan의 (후보 전날, N) 행, (스터디 일, 스터디 ID) 순서로 정렬               -- 결정 제안서 007. 닫히는 날 뒤의 N 행은 뺌 (P2)
     for row in rows:                               -- 한 트랜잭션(풀이들의 인정 시각이 같음), 전날로 배정해도 N 행을 잠금
         locked[row] = lockMemberDay(row.study, user, row.day)   -- INSERT ON CONFLICT DO NOTHING + SELECT FOR UPDATE
@@ -39,7 +39,7 @@ recordSolve(user, problem, receivedAt, source):    -- push·누락 복구. 수�
         md = plan.candidate ? locked[(plan.study, plan.candidate)] : none
         day = assignStudyDay(plan, md, receivedAt)
         if plan.study.closingDay is not null and day > plan.study.closingDay:
-            continue                               -- P2 닫히는 날 뒤의 풀이는 이 스터디에서 세지 않음 (R4 '닫힌 스터디')
+            continue                               -- P2 닫히는 날 뒤의 풀이는 이 스터디에서 세지 않음 (R4 '닫힌 스터디'). P3 이어가기에서 그만한 스터디는 마지막 날 뒤의 풀이도 같음 (R14)
         target = locked[(plan.study, day)]
         correcting = target.judgedAt > receivedAt  -- P2 늦게 처리된 풀이: 배정한 날이 받은 뒤 판정됨 (R4). 판정하지 않는 날은 거짓이라 확정 기수여도 셈
         if correcting

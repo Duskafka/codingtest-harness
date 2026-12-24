@@ -242,7 +242,7 @@
         - `seq`: 기수 번호예요. 없으면 정산이 확정된 가장 최근 기수예요. 확정된 그 기수가 없으면 404 `SEASON_SUMMARY_NOT_FOUND`예요.
         - 응답: `{studyId, seq, startDay, endDay, startedMembers, completedMembers, completionPercent, totalSolves, longestStreak, myLongestStreak, settlement, previousSeq, nextSeq}`. `completionPercent`는 `completedMembers ÷ startedMembers`를 반올림한 정수(%)예요. `longestStreak`는 스터디 최고값이고 누구의 것인지는 주지 않아요.
         - `myLongestStreak`: 요청한 사람의 값이에요. 그 기수에 판정받은 날이 없으면 `null`이에요.
-        - `settlement`: `{createdAt, members[]}`이고, 정산이 없는 기수면 `null`이에요. `members[]`는 `{userId, login, active, deleted, amountOwed, amountRefundable}`이고 뜻은 위 원장의 `balances[]`와 같아요. 금액은 확정할 때 남긴 값이에요.
+        - `settlement`: `{createdAt, members[]}`이고, 정산이 없는 기수면 `null`이에요. `members[]`는 `{userId, login, active, deleted, amountOwed, amountRefundable}`이고, 위 정산의 `period=SEASON`에 있는 그 기수의 `members[]`에서 `change`를 뺀 값과 같아요. 원장의 `balances[]`와 달리 그 기수 하나의 금액이에요.
         - `previousSeq`·`nextSeq`: 요약을 볼 수 있는 앞·뒤 기수의 번호이고, 없으면 `null`이에요.
     - 유예가 남은 스터디 (`GET /api/me/grace-studies`, S27): 이어가기에서 그만해 나갔지만 마지막 날의 유예가 끝나지 않은 스터디예요 (R14). 평소에는 비어 있고, 다시 가입한 스터디는 빼요. 200과 Spring `PagedModel`이고, `content[]`는 `{id, name, timezone, studyDay, graceEndsAt}`예요. `studyDay`는 수동 인증을 낼 수 있는 마지막 날이고, `graceEndsAt` 전까지 낼 수 있어요. `page`는 0부터(기본 0), `size`는 기본 20·최대 50이고 범위 밖이면 400이에요
     - 카카오톡 공유 결과 (`POST /webhooks/kakao-share`, S29): 요청 확인에 쓰는 키(infra.md 9.6)가 없어도 앱은 떠요. 그때는 이 웹훅을 받지 않고 방장 공유율은 비어 있어요 ("두되 없으면 기능만 꺼짐")
