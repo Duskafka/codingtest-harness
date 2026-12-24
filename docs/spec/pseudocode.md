@@ -178,7 +178,7 @@ every 5 seconds:                                      -- 발송
     for n in rows:
         n.status = SENDING, n.lockedUntil = now + 2m  -- 먼저 커밋
         if now >= n.expiresAt:            n.status = EXPIRED; continue
-        if n has a user and now is in n.user's quiet hours:       -- P3. n.study의 시간대로 셈. 설정을 저장하는 중이면 기다렸다가 만료부터 다시 봄
+        if n has a user and now is in n.user's quiet hours:       -- P3. n.study의 시간대로 셈. 설정을 저장하는 중이면 기다렸다가 그 뒤의 시각으로 방해 금지와 만료를 봄
             n.status = PENDING, n.nextAttemptAt = n.heldUntil = 방해 금지가 끝나는 시각; continue   -- 시도 횟수는 그대로
         if n.channel is DISCORD and not n.study.discordEnabled:   -- 해제했거나 404·401·403으로 꺼짐 (S14)
             if n is DAILY_RESULT:                     -- 결과는 방장 웹 푸시로 대신 (사람이 정함 2026-11-28)
