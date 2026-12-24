@@ -2,7 +2,7 @@
 -- 021에 있다.
 
 -- 사람마다 정하는 알림 설정 (사람이 정함 2026-12-23 "멤버마다 개인 설정"). 사람마다 한 행이고 그 사람의 모든 스터디에 쓴다. 행이 없으면 둘 다 꺼짐이다(기본).
--- 계정을 삭제하면 지운다 (S28 PR 스펙 변경 제안).
+-- 계정을 삭제하면 함께 지운다 (사람이 정함 2026-12-24 S28 세션 "함께 지우기").
 CREATE TABLE studybot.notification_settings (
 	user_id                 BIGINT PRIMARY KEY REFERENCES studybot.users (id),
 	-- 두 번째 알림을 마감 몇 분 전에 보낼지. 비어 있으면 꺼짐이다.
