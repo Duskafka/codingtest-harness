@@ -66,6 +66,10 @@ public class Notification {
 	@Column(name = "locked_until")
 	private @Nullable Instant lockedUntil;
 
+	/** 방해 금지 시간에 걸려 미룬 시각 (S28). 미룬 적이 없으면 비어 있다. 미룰 때 {@code nextAttemptAt}도 같은 시각이 된다. */
+	@Column(name = "held_until")
+	private @Nullable Instant heldUntil;
+
 	@Column(name = "sent_at")
 	private @Nullable Instant sentAt;
 

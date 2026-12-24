@@ -1,6 +1,7 @@
 package com.duskafka.studybot.notification.dispatch;
 
 import com.duskafka.studybot.notification.outbox.NotificationChannel;
+import com.duskafka.studybot.notification.outbox.NotificationOutbox;
 import com.duskafka.studybot.notification.outbox.NotificationStatus;
 import com.duskafka.studybot.notification.outbox.NotificationType;
 import com.duskafka.studybot.notification.persistence.NotificationQueue;
@@ -30,7 +31,8 @@ import org.springframework.stereotype.Component;
  * <li>잠금이 만료된 발송 중 행을 발송 대기로 되돌린다 (발송 중에 서버가 죽은 경우).</li>
  * <li>보낼 시각이 된 발송 대기 행을 {@value #BATCH_SIZE}개까지 {@code FOR UPDATE SKIP LOCKED}로 가져와 발송 중(잠금 만료 시각)으로 먼저
  * 커밋한다 ({@link NotificationQueue#claim}). 서버가 여러 대여도 같은 행을 둘이 가져가지 않는다. 그래서 ShedLock을 쓰지 않는다.</li>
- * <li>행마다 트랜잭션 밖에서: 만료됐으면 EXPIRED, 디스코드 채널 알림인데 그새 디스코드가 꺼졌으면 SKIPPED이고 결과 알림·주간 정산이면 방장 웹 푸시로 대신
+ * <li>행마다 트랜잭션 밖에서: 만료됐으면 EXPIRED, 받는 사람의 방해 금지 시간이면 그것이 끝나는 시각까지 미루고 PENDING ({@link QuietHoursGate}, S28),
+ * 디스코드 채널 알림인데 그새 디스코드가 꺼졌으면 SKIPPED이고 결과 알림·주간 정산이면 방장 웹 푸시로 대신
  * 넣음 (S14, 사람이 정함 2026-11-28, 주간 정산은 S21), 마감 전 알림인데 그새 풀었거나
  * 면제권을 썼거나 탈퇴했으면 SKIPPED (T16), 규칙 변경 알림도
  * 받는 사람이 그새 탈퇴했으면 SKIPPED (사람이 정함 2026-11-27 '탈퇴한 멤버에게 보내지 않음'), 아니면 채널로 보낸다. 같은 확인을 공유 유도(방장을
@@ -45,8 +47,8 @@ import org.springframework.stereotype.Component;
  * <p>재시도 백오프: {@code Retry-After}가 있으면 그만큼(1초~1시간), 없으면 30초 × 2^(시도 횟수 − 1), 최대 30분이다. 따로 횟수 한도는 두지
  * 않는다. 만료 시각이 지나면 EXPIRED가 되기 때문이다 (S13 PR 판단 기록).
  *
- * <p>지표: {@code studybot.notification.dispatched}(결과별 수, {@code result} 태그: SENT·FAILED·SKIPPED·EXPIRED·RETRY, {@code reason}
- * 태그: 실패·재시도 까닭 또는 {@code none}). 발송 성공률은 SENT ÷ (SENT + FAILED)다 (metrics.md 10.2). 구독이 없는 사용자의 실패는
+ * <p>지표: {@code studybot.notification.dispatched}(결과별 수, {@code result} 태그: SENT·FAILED·SKIPPED·EXPIRED·RETRY·HELD(방해 금지로
+ * 미룸), {@code reason} 태그: 실패·재시도 까닭 또는 {@code none}). 발송 성공률은 SENT ÷ (SENT + FAILED)다 (metrics.md 10.2). 구독이 없는 사용자의 실패는
  * {@code reason=NO_SUBSCRIPTION}이라 따로 뺄 수 있다.
  */
 @Slf4j
@@ -77,6 +79,8 @@ public class NotificationDispatcher {
 
 	private final OwnerPushFallback ownerPushFallback;
 
+	private final QuietHoursGate quietHours;
+
 	private final Map<NotificationChannel, NotificationSender> senders;
 
 	private final MeterRegistry meterRegistry;
@@ -85,8 +89,8 @@ public class NotificationDispatcher {
 
 	NotificationDispatcher(NotificationQueue queue, NotificationRepository notifications,
 			ReminderTargets reminderTargets, StudyAccess studyAccess, StudyContinuations continuations,
-			StudyChannelRepository studyChannels, OwnerPushFallback ownerPushFallback, List<NotificationSender> senders,
-			MeterRegistry meterRegistry, Clock clock) {
+			StudyChannelRepository studyChannels, OwnerPushFallback ownerPushFallback, QuietHoursGate quietHours,
+			List<NotificationSender> senders, MeterRegistry meterRegistry, Clock clock) {
 		this.queue = queue;
 		this.notifications = notifications;
 		this.reminderTargets = reminderTargets;
@@ -94,6 +98,7 @@ public class NotificationDispatcher {
 		this.continuations = continuations;
 		this.studyChannels = studyChannels;
 		this.ownerPushFallback = ownerPushFallback;
+		this.quietHours = quietHours;
 		this.senders = new EnumMap<>(NotificationChannel.class);
 		for (NotificationSender sender : senders) {
 			if (this.senders.put(sender.channel(), sender) != null) {
@@ -143,6 +148,10 @@ public class NotificationDispatcher {
 		}
 		SendResult result;
 		try {
+			// 재확인보다 먼저 본다. 미룬 알림은 방해 금지가 끝난 뒤 다시 확인하고 보낸다
+			if (heldByQuietHours(notification, now)) {
+				return;
+			}
 			if (!stillWanted(notification)) {
 				finish(notification, NotificationStatus.SKIPPED, 0, null, now);
 				return;
@@ -160,8 +169,24 @@ public class NotificationDispatcher {
 		}
 	}
 
+	/** 방해 금지 시간이라 지금 보내지 않는지 (S28). 미룬 시각은 {@link QuietHoursGate}가 남긴다. */
+	private boolean heldByQuietHours(ClaimedNotification notification, Instant now) {
+		return switch (this.quietHours.check(notification, now)) {
+			case OPEN -> false;
+			case HELD -> {
+				count("HELD", null);
+				yield true;
+			}
+			case LOST -> {
+				log.warn("다른 발송기가 가져가 방해 금지로 미루지 않았어요: notification={}", notification.id());
+				yield true;
+			}
+		};
+	}
+
 	/**
-	 * 보내기 직전에 아직 보낼 까닭이 있는지 다시 확인한다 (5.8 '발송 직전 다시 확인'). 마감 전 알림은 그날 아직 '남음'인지(T16, 탈퇴 포함),
+	 * 보내기 직전에 아직 보낼 까닭이 있는지 다시 확인한다 (5.8 '발송 직전 다시 확인'). 마감 전 알림은 그날 아직 '남음'인지(T16, 탈퇴 포함), 두 번째 알림이면
+	 * 받는 사람이 아직 켜 두었는지도 보고(S28),
 	 * 사람에게 가는 그 밖의 알림은 받는 사람이 아직 멤버인지 본다. 규칙 알림은 같은 사람에게 더 새 규칙 알림이 있으면 옛 정보라 보내지 않는다
 	 * (예: 변경 알림이 재시도로 밀린 사이 취소됨. 에이전트 판단, S13 PR 판단 기록). 디스코드 스터디 채널 알림(받는 사람 없음, S14)은 그 스터디의
 	 * 디스코드가 아직 켜져 있을 때만 보낸다(해제했거나 404·401·403으로 꺼졌으면 SKIPPED). 꺼졌으면 결과 알림과 주간 정산은 방장 웹 푸시로 대신 넣는다
@@ -179,7 +204,9 @@ public class NotificationDispatcher {
 		Long userId = notification.userId();
 		if (NotificationType.REMINDER.name().equals(notification.type())) {
 			return userId != null && notification.studyDay() != null
-					&& this.reminderTargets.stillRemaining(notification.studyId(), userId, notification.studyDay());
+					&& this.reminderTargets.stillRemaining(notification.studyId(), userId, notification.studyDay())
+					&& !this.notifications.isSecondReminderTurnedOff(notification.id(),
+							NotificationOutbox.SECOND_REMINDER_SUFFIX);
 		}
 		if (userId == null) {
 			return true;

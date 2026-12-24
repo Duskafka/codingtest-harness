@@ -47,6 +47,13 @@ public interface MembershipRepository extends JpaRepository<Membership, Long> {
 	@Query("select m.userId from Membership m where m.studyId = :studyId and" + ACTIVE + "order by m.id")
 	List<Long> findActiveUserIds(@Param("studyId") long studyId, @Param("now") Instant now);
 
+	/** 이 사람들의 탈퇴하지 않은 멤버십 중 활성 스터디의 것, 스터디·멤버십 ID 순서 (두 번째 알림, S28). */
+	@Query("""
+			select m from Membership m join Study s on s.id = m.studyId
+			where m.userId in :userIds and s.status = com.duskafka.studybot.study.persistence.StudyStatus.ACTIVE and"""
+			+ ACTIVE + "order by m.studyId, m.id")
+	List<Membership> findActiveInActiveStudies(@Param("userIds") Collection<Long> userIds, @Param("now") Instant now);
+
 	/** 스터디의 멤버였던 적이 있는 사람마다 한 줄. 지금 멤버가 먼저, 그다음 처음 멤버십 ID 순서 (원장, S20). */
 	@Query(value = "select user_id as \"userId\", bool_or" + ACTIVE_SQL + "as \"active\" from studybot.memberships"
 			+ " where study_id = :studyId group by user_id order by bool_or" + ACTIVE_SQL + "desc, min(id)",

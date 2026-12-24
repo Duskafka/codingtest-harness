@@ -1,13 +1,16 @@
 package com.duskafka.studybot.notification.outbox;
 
+import com.duskafka.studybot.notification.persistence.Notification;
 import com.duskafka.studybot.notification.persistence.NotificationRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -16,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * 알림 outbox에 행을 넣는다 (5.8 '스케줄러(생성)와 발송기(전송)를 분리'). 알림을 만드는 쪽(마감 전 알림, 규칙 변경, 디스코드 현황, 결과
+ * 알림 outbox에 행을 넣는다 (5.8 '스케줄러(생성)와 발송기(전송)를 분리'). 알림을 만드는 쪽(마감 전 알림과 두 번째 알림, 규칙 변경, 디스코드 현황, 결과
  * 알림, 디스코드 꺼짐, 주간 정산, 이의, 이어가기 질문, 기수 요약)은 이것만 부른다. 보내는 일은 발송기가 따로 한다.
  *
  * <p>같은 {@code dedupe_key}는 한 번만 들어간다 (5.8 '중복 생성 금지', T15). 부르는 쪽 트랜잭션 안에서만 부른다. 알림을 만드는 일(진행 지점
@@ -27,6 +30,9 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 @RequiredArgsConstructor
 public class NotificationOutbox {
+
+	/** 두 번째 마감 전 알림의 키 끝 (S28). 종류는 첫 알림과 같은 {@code REMINDER}라 키로만 가른다. */
+	public static final String SECOND_REMINDER_SUFFIX = ":second";
 
 	private final NotificationRepository notifications;
 
@@ -100,9 +106,27 @@ public class NotificationOutbox {
 		return dedupeKeys.isEmpty() ? Set.of() : this.notifications.findExistingKeys(dedupeKeys);
 	}
 
+	/** 이 키들로 이미 넣은 알림의 지금 상태 (두 번째 알림, S28). 넣은 적이 없는 키는 빠진다. */
+	@Transactional(readOnly = true)
+	public Map<String, AddedNotification> statesOf(Collection<String> dedupeKeys) {
+		return dedupeKeys.isEmpty() ? Map.of()
+				: this.notifications.findByDedupeKeyIn(dedupeKeys)
+					.stream()
+					.collect(Collectors.toMap(Notification::getDedupeKey,
+							row -> new AddedNotification(NotificationStatus.valueOf(row.getStatus()), row.getSentAt())));
+	}
+
 	/** 마감 전 알림의 키 (5.8 표). */
 	public static String reminderKey(long studyId, long userId, LocalDate studyDay) {
 		return "REMINDER:" + studyId + ":" + userId + ":" + studyDay;
+	}
+
+	/**
+	 * 두 번째 마감 전 알림의 키 (S28). 첫 알림의 키({@link #reminderKey})에 {@value #SECOND_REMINDER_SUFFIX}를 붙여 하루에 하나씩만 들어간다 (5.8 표에
+	 * 없는 형식이라 S28 PR 스펙 변경 제안).
+	 */
+	public static String secondReminderKey(long studyId, long userId, LocalDate studyDay) {
+		return reminderKey(studyId, userId, studyDay) + SECOND_REMINDER_SUFFIX;
 	}
 
 	/** 공유 유도의 키 (5.8 표). */
@@ -181,6 +205,19 @@ public class NotificationOutbox {
 	 */
 	public static String discordDisabledKey(long studyId, long revision) {
 		return "DISCORD_DISABLED:" + studyId + ":" + revision;
+	}
+
+	/**
+	 * 이미 넣은 알림의 지금 상태 (S28).
+	 *
+	 * @param sentAt 보낸 시각. 보내지 않았으면 {@code null}
+	 */
+	public record AddedNotification(NotificationStatus status, @Nullable Instant sentAt) {
+
+		public AddedNotification {
+			Objects.requireNonNull(status, "status");
+		}
+
 	}
 
 	/**

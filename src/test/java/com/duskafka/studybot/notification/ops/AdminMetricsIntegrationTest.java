@@ -291,6 +291,30 @@ class AdminMetricsIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("S28: 하루에 두 번 알린 멤버 일도 전환율에는 한 번만 세고, 두 번째 알림만 받은 멤버 일도 센다")
+	void reminderConversionCountsAMemberDayOnce() {
+		LocalDate week = LocalDate.of(2020, 6, 1);
+		clock.setInstant(seoul(week.plusWeeks(1), 9, 0));
+		long study = rows.newStudy(SEOUL);
+		long both = rows.newUser("s28-both-reminders");
+		long secondOnly = rows.newUser("s28-second-only");
+		long firstOnly = rows.newUser("s28-first-only");
+		judged(study, both, week, "SUCCESS", "BATCH");
+		judged(study, secondOnly, week, "FAIL", "BATCH");
+		judged(study, firstOnly, week, "FAIL", "BATCH");
+		Instant first = seoul(week, 22, 0);
+		Instant second = seoul(week, 23, 0);
+		notification("REMINDER", study, both, week, first, "SENT", null);
+		notification("REMINDER", study, both, week, second, "SENT", null);
+		notification("REMINDER", study, secondOnly, week, first, "FAILED", "HTTP_400");
+		notification("REMINDER", study, secondOnly, week, second, "SENT", null);
+		notification("REMINDER", study, firstOnly, week, first, "SENT", null);
+		notification("REMINDER", study, firstOnly, week, second, "SKIPPED", null);
+
+		assertMetric(metrics(week), OpsMetricKey.REMINDER_CONVERSION, 1.0 / 3, 1L, 3L);
+	}
+
+	@Test
 	@DisplayName("S24: 발송 성공률은 그 주에 만든 알림의 SENT ÷ (SENT + FAILED)이고, 구독이 없어 실패한 수를 따로 준다. 공유율은 분모만 준다")
 	void notificationDelivery() {
 		LocalDate week = LocalDate.of(2020, 3, 9);

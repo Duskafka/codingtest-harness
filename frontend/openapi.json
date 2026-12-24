@@ -455,6 +455,50 @@
         "tags" : [ "github-connection-controller" ]
       }
     },
+    "/api/me/notification-settings" : {
+      "get" : {
+        "operationId" : "mySettings",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NotificationSettingsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "notification-settings-controller" ]
+      },
+      "put" : {
+        "operationId" : "changeMySettings",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/NotificationSettingsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/NotificationSettingsResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "notification-settings-controller" ]
+      }
+    },
     "/api/me/push-subscriptions" : {
       "get" : {
         "operationId" : "mine",
@@ -3008,6 +3052,40 @@
         },
         "required" : [ "dailyGoal", "endsAt", "solvedCount", "status", "studyDay" ]
       },
+      "NotificationSettingsRequest" : {
+        "type" : "object",
+        "properties" : {
+          "quietHours" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/QuietHoursRequest"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "secondReminderMinutes" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32",
+            "maximum" : 180,
+            "minimum" : 10
+          }
+        }
+      },
+      "NotificationSettingsResponse" : {
+        "type" : "object",
+        "properties" : {
+          "quietHours" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/QuietHoursResponse"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "secondReminderMinutes" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          }
+        }
+      },
       "NotificationStatusItem" : {
         "type" : "object",
         "properties" : {
@@ -3314,6 +3392,34 @@
           }
         },
         "required" : [ "count", "platform" ]
+      },
+      "QuietHoursRequest" : {
+        "type" : "object",
+        "properties" : {
+          "end" : {
+            "type" : "string",
+            "format" : "time-local"
+          },
+          "start" : {
+            "type" : "string",
+            "format" : "time-local"
+          }
+        },
+        "required" : [ "end", "start" ]
+      },
+      "QuietHoursResponse" : {
+        "type" : "object",
+        "properties" : {
+          "end" : {
+            "type" : "string",
+            "format" : "time-local"
+          },
+          "start" : {
+            "type" : "string",
+            "format" : "time-local"
+          }
+        },
+        "required" : [ "end", "start" ]
       },
       "ReanalysisRequest" : {
         "type" : "object",

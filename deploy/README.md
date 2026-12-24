@@ -249,6 +249,21 @@ docker buildx imagetools create --tag ghcr.io/duskafka/studybot-web:prod ghcr.io
 
 롤백과 별개로, **옛 master 실행은 GitHub에서 다시 돌리지 않아요** (전체든 `publish`만이든). prod가 그 옛 커밋으로 되돌아가요. `publish`가 실패해 다시 돌릴 때는 master의 최신 커밋 실행만 골라요.
 
+### S28 이전 버전으로 롤백할 때
+
+옛 버전은 개인 알림 설정(`notification_settings`)을 몰라요. 판정과 첫 마감 전 알림은 달라지지 않고, 롤백할 때 돌릴 SQL도 없어요. 저장해 둔 설정은 남아서 다시 올리면 그대로 적용돼요. 롤백한 동안에는 아래가 달라요.
+
+- **두 번째 알림:** 새로 만들지 않아요. 롤백할 때 이미 기다리던 것은 옛 버전도 보내요.
+- **방해 금지 시간:** 지키지 않아요. 켜 둔 사람에게도 알림이 바로 가요. 롤백하기 전에 미뤄 둔 알림은 미룬 시각에 가요.
+- **계정 삭제:** 그동안 계정을 삭제한 사람의 알림 설정이 남아요. 다시 올린 뒤 아래 SQL을 돌려요. 앱은 멈추지 않아요. 여러 번 돌려도 돼요.
+
+```bash
+sudo docker run --rm -it -v /opt/studybot/repo/deploy/db:/db:ro \
+  -v /etc/studybot/secrets/supabase-ca.crt:/ca.crt:ro postgres:17 \
+  psql "host=<Session pooler 호스트> port=5432 dbname=postgres user=studybot_migrator.<프로젝트 ref> sslmode=verify-full sslrootcert=/ca.crt" \
+  -v ON_ERROR_STOP=1 -f /db/notification-settings-erase-deleted-users.sql
+```
+
 ### S27 이전 버전으로 롤백할 때
 
 옛 버전은 이어가기에서 그만하기로 한 멤버를 몰라요. 탈퇴 시각(`left_at`)이 적혀 있으면 이미 나간 사람으로 봐서, **그대로 롤백하면 이번 기수가 끝나기 전인데도 그 멤버가 스터디에서 바로 빠져요.** 될 수 있으면 롤백하지 않고 고친 버전을 올려요.
