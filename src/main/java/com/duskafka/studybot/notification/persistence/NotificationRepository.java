@@ -22,8 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
 
 	/**
-	 * 알림을 넣는다. 같은 {@code dedupe_key}가 있으면 아무것도 하지 않는다 (5.8 '중복 생성 금지', T15). 처음 시도 시각은 만든 시각이다.
+	 * 알림을 넣는다. 같은 {@code dedupe_key}가 있으면 아무것도 하지 않는다 (5.8 '중복 생성 금지', T15).
 	 *
+	 * @param firstAttemptAt 처음 시도하는 시각. {@code now}이거나 지나간 시각이면 바로 보낸다
 	 * @return 넣은 행 수
 	 */
 	@Transactional
@@ -33,12 +34,13 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 				(type, channel, study_id, user_id, study_day, dedupe_key, payload, status, attempts, next_attempt_at,
 				expires_at, created_at)
 			values (:type, :channel, :studyId, cast(:userId as bigint), cast(:studyDay as date), :dedupeKey,
-				cast(:payload as jsonb), 'PENDING', 0, :now, :expiresAt, :now)
+				cast(:payload as jsonb), 'PENDING', 0, :firstAttemptAt, :expiresAt, :now)
 			on conflict (dedupe_key) do nothing
 			""", nativeQuery = true)
 	int insertIfAbsent(@Param("type") String type, @Param("channel") String channel, @Param("studyId") long studyId,
 			@Param("userId") @Nullable Long userId, @Param("studyDay") @Nullable LocalDate studyDay,
-			@Param("dedupeKey") String dedupeKey, @Param("payload") String payload, @Param("expiresAt") Instant expiresAt,
+			@Param("dedupeKey") String dedupeKey, @Param("payload") String payload,
+			@Param("firstAttemptAt") Instant firstAttemptAt, @Param("expiresAt") Instant expiresAt,
 			@Param("now") Instant now);
 
 	/** 이 {@code dedupe_key}들 중 이미 있는 것 (S27). 하나 이상을 준다. */

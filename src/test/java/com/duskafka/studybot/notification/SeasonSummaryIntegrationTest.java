@@ -22,6 +22,7 @@ import com.duskafka.studybot.study.StudySeasons;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -47,8 +48,8 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 기수 요약의 값, 조회 API, {@code SEASON_SUMMARY} 알림 (S27 만들 것 4, R13, R14, 5.13, 5.8, T19).
  *
- * <p>기본 스터디: 서울, 벌금 1,000원, 1기 11-01~11-28. 마지막 날을 11-29 00:40에 판정하고 72시간 뒤인 12-02 00:40에 정산이 확정된다. 손으로 계산한 값은
- * {@link #handCountedStudy}에 있다.
+ * <p>기본 스터디: 서울, 벌금 1,000원, 1기 11-01~11-28. 마지막 날을 11-29 00:40에 판정하고 72시간 뒤인 12-02 00:40에 정산이 확정된다. 알림은 그날 09:00에
+ * 보낸다 (사람이 정함 2026-12-24 PR #139 열린 질문 "그날 오전 9시"). 손으로 계산한 값은 {@link #handCountedStudy}에 있다.
  */
 @IntegrationTest
 class SeasonSummaryIntegrationTest {
@@ -63,7 +64,12 @@ class SeasonSummaryIntegrationTest {
 
 	private static final Instant LAST_DAY_JUDGED = seoul(NOV_29, 0, 40);
 
-	private static final Instant CONFIRMED = seoul(LocalDate.of(2026, 12, 2), 0, 40);
+	private static final LocalDate DEC_2 = LocalDate.of(2026, 12, 2);
+
+	private static final Instant CONFIRMED = seoul(DEC_2, 0, 40);
+
+	/** 확정한 날 오전 9시. 이때부터 보낸다. */
+	private static final Instant SENDS_AT = seoul(DEC_2, 9, 0);
 
 	private static final String NOTICE = "서비스는 돈을 받거나 보내지 않아요";
 
@@ -187,6 +193,11 @@ class SeasonSummaryIntegrationTest {
 	private void judgeAt(long studyId, Instant at) {
 		clock.setInstant(at);
 		assertThat(judgment.judgeStudy(studyId).errors()).as("판정 배치 오류").isZero();
+	}
+
+	private void dispatchAt(Instant at) {
+		clock.setInstant(at);
+		dispatcher.run();
 	}
 
 	private MvcTestResult summary(long studyId, long userId) {
@@ -508,6 +519,67 @@ class SeasonSummaryIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("S27: 요약 알림은 확정할 때 만들어 두고 그날 오전 9시(스터디 시간대)부터 보낸다. 웹 푸시도 디스코드도 그 전에는 보내지 않는다 (사람이 정함 \"그날 오전 9시\")")
+	void waitsUntilNineInTheMorning() {
+		People people = handCountedStudy("s27-sum-nine");
+		String endpoint = subscribe(people.carol());
+		Webhook webhook = registered(people);
+
+		judgeAt(people.studyId(), CONFIRMED);
+
+		List<NotificationRow> made = notifications.ofStudy(people.studyId(), "SEASON_SUMMARY");
+		assertThat(made).as("방장, carol, 채널").hasSize(3).allSatisfy(row -> {
+			assertThat(row.createdAt()).isEqualTo(CONFIRMED);
+			assertThat(row.nextAttemptAt()).isEqualTo(SENDS_AT);
+		});
+		dispatchAt(SENDS_AT.minusSeconds(1));
+		assertThat(notifications.ofStudy(people.studyId(), "SEASON_SUMMARY")).extracting(NotificationRow::status)
+			.containsOnly("PENDING");
+		assertThat(WebPushStub.requestsTo(endpoint)).as("9시 전 웹 푸시").isEmpty();
+		assertThat(summaryPosts(webhook)).as("9시 전 채널 게시").isEmpty();
+
+		dispatchAt(SENDS_AT);
+
+		assertThat(pushes(people.studyId()).getLast().status()).as("carol의 웹 푸시").isEqualTo("SENT");
+		assertThat(WebPushStub.requestsTo(endpoint)).hasSize(1);
+		assertThat(channelPost(people.studyId()).status()).isEqualTo("SENT");
+		assertThat(summaryPosts(webhook)).hasSize(1);
+	}
+
+	@Test
+	@DisplayName("S27: 확정이 늦어 그날 오전 9시가 이미 지났으면 다음 날까지 기다리지 않고 바로 보낸다 (주간 정산과 같다)")
+	void sendsAtOnceWhenNineHasPassed() {
+		People people = handCountedStudy("s27-sum-late");
+		String endpoint = subscribe(people.carol());
+		Instant late = seoul(DEC_2, 14, 0);
+
+		judgeAt(people.studyId(), late);
+		dispatchAt(late);
+
+		assertThat(pushes(people.studyId()).getLast().status()).as("carol의 웹 푸시").isEqualTo("SENT");
+		assertThat(WebPushStub.requestsTo(endpoint)).hasSize(1);
+	}
+
+	@Test
+	@DisplayName("S27: 오전 9시는 스터디 시간대로 센다. 서울보다 17시간 늦은 로스앤젤레스 스터디는 그곳의 오전 9시다")
+	void nineIsInTheStudyTimeZone() {
+		LedgerStudy study = ledger.study("s27-sum-zone", "NONE", 1000);
+		long studyId = study.studyId();
+		notifications.setOwner(studyId, study.ownerId());
+		jdbc.sql("update studybot.studies set timezone = 'America/Los_Angeles' where id = :id").param("id", studyId).update();
+		settlements.setLastJudgedDay(studyId, NOV_27);
+		ZoneId losAngeles = ZoneId.of("America/Los_Angeles");
+		judgeAt(studyId, NOV_29.atTime(0, 40).atZone(losAngeles).toInstant());
+
+		judgeAt(studyId, DEC_2.atTime(0, 40).atZone(losAngeles).toInstant());
+
+		assertThat(pushes(studyId)).as("방장과 멤버")
+			.hasSize(2)
+			.allSatisfy(row -> assertThat(row.nextAttemptAt())
+				.isEqualTo(DEC_2.atTime(9, 0).atZone(losAngeles).toInstant()));
+	}
+
+	@Test
 	@DisplayName("S27: 요약을 만든 뒤 보내기 전에 나간 멤버는 SKIPPED다 (5.8 발송 직전 재확인)")
 	void memberWhoLeftBeforeSendingIsSkipped() {
 		People people = handCountedStudy("s27-sum-left");
@@ -517,7 +589,7 @@ class SeasonSummaryIntegrationTest {
 		assertThat(api.delete(people.carol(), "/api/studies/{id}/members/me", people.studyId()))
 			.hasStatus(HttpStatus.NO_CONTENT);
 
-		dispatcher.run();
+		dispatchAt(SENDS_AT);
 
 		assertThat(pushes(people.studyId())).extracting(NotificationRow::status).containsExactly("SENT", "SKIPPED");
 		assertThat(WebPushStub.requestsTo(endpoint)).as("나간 멤버의 기기").isEmpty();
@@ -551,6 +623,7 @@ class SeasonSummaryIntegrationTest {
 		settlements.setLastJudgedDay(studyId, day(19));
 		clock.setInstant(seoul(day(20), 10, 0));
 		assertThat(api.postJson(study.ownerId(), "/api/studies/{id}/closing", "{}", studyId)).hasStatus(HttpStatus.OK);
+		String endpoint = subscribe(study.memberId());
 		judgeAt(studyId, seoul(day(21), 0, 40));
 		judgeAt(studyId, seoul(day(24), 0, 40));
 
@@ -558,6 +631,9 @@ class SeasonSummaryIntegrationTest {
 		JsonNode json = TestApi.json(summary(studyId, study.memberId()));
 		assertThat(json.path("endDay").asString()).isEqualTo("2026-11-20");
 		assertThat(json.path("completionPercent").asInt()).isEqualTo(100);
+		dispatchAt(seoul(day(24), 9, 0));
+		assertThat(pushes(studyId).getLast().status()).as("닫힌 뒤에도 오전 9시에 간다").isEqualTo("SENT");
+		assertThat(WebPushStub.requestsTo(endpoint)).hasSize(1);
 	}
 
 	// --- 디스코드 ---
@@ -577,7 +653,7 @@ class SeasonSummaryIntegrationTest {
 		assertThat(row.studyDay()).isEqualTo(NOV_28);
 		assertThat(row.payload()).doesNotContain(loginsOf(people)).doesNotContain("000");
 
-		dispatcher.run();
+		dispatchAt(SENDS_AT);
 
 		assertThat(notifications.byId(row.id()).status()).isEqualTo("SENT");
 		JsonNode body = summaryPost(webhook);
@@ -601,7 +677,7 @@ class SeasonSummaryIntegrationTest {
 			.update();
 		judgeAt(people.studyId(), CONFIRMED);
 
-		dispatcher.run();
+		dispatchAt(SENDS_AT);
 
 		assertThat(summaryPost(webhook).path("embeds").get(0).path("description").asString())
 			.isEqualTo("완주율 67% (3명 중 2명) · 총 풀이 98개 · 가장 긴 스트릭 21일 · 낼 돈 3,000원 (2명)\n" + NOTICE);
@@ -617,7 +693,7 @@ class SeasonSummaryIntegrationTest {
 		judgeAt(study.studyId(), LAST_DAY_JUDGED);
 		judgeAt(study.studyId(), CONFIRMED);
 
-		dispatcher.run();
+		dispatchAt(SENDS_AT);
 
 		assertThat(summaryPost(webhook).path("embeds").get(0).path("description").asString())
 			.isEqualTo("완주율 100% (2명 중 2명) · 총 풀이 0개 · 가장 긴 스트릭 0일");
@@ -633,7 +709,7 @@ class SeasonSummaryIntegrationTest {
 				people.studyId()))
 			.hasStatusOk();
 
-		dispatcher.run();
+		dispatchAt(SENDS_AT);
 
 		assertThat(channelPost(people.studyId()).status()).isEqualTo("SKIPPED");
 		assertThat(pushedUsers(people.studyId())).containsExactly(people.owner(), people.carol());
@@ -641,13 +717,17 @@ class SeasonSummaryIntegrationTest {
 
 	/** 이 웹훅으로 온 기수 요약 게시. 하나여야 한다. 판정 결과 게시도 같은 웹훅으로 온다. */
 	private static JsonNode summaryPost(Webhook webhook) {
-		List<JsonNode> posts = DiscordStub.requestsTo(webhook)
+		List<JsonNode> posts = summaryPosts(webhook);
+		assertThat(posts).as("기수 요약 게시").hasSize(1);
+		return posts.getFirst();
+	}
+
+	private static List<JsonNode> summaryPosts(Webhook webhook) {
+		return DiscordStub.requestsTo(webhook)
 			.stream()
 			.map(request -> JSON.readTree(request.getBodyAsString()))
 			.filter(body -> body.path("embeds").get(0).path("title").asString().endsWith("요약"))
 			.toList();
-		assertThat(posts).as("기수 요약 게시").hasSize(1);
-		return posts.getFirst();
 	}
 
 	private Webhook registered(People people) {

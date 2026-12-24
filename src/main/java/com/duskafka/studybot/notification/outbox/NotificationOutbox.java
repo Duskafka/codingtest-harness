@@ -43,9 +43,19 @@ public class NotificationOutbox {
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public boolean addWebPush(NewWebPush notification) {
+		return addWebPush(notification, this.clock.instant());
+	}
+
+	/**
+	 * 웹 푸시 알림을 지금 넣고 {@code firstAttemptAt}부터 보낸다 (기수 요약, S27). 지나간 시각이면 바로 보낸다.
+	 *
+	 * @return 새로 넣었는지. 같은 키가 이미 있으면 거짓이다
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public boolean addWebPush(NewWebPush notification, Instant firstAttemptAt) {
 		int inserted = this.notifications.insertIfAbsent(notification.type().name(), NotificationChannel.WEB_PUSH.name(),
 				notification.studyId(), notification.userId(), notification.studyDay(), notification.dedupeKey(),
-				this.jsonMapper.writeValueAsString(notification.message()), notification.expiresAt(),
+				this.jsonMapper.writeValueAsString(notification.message()), firstAttemptAt, notification.expiresAt(),
 				this.clock.instant());
 		if (inserted == 1) {
 			this.meterRegistry.counter("studybot.notification.created", "type", notification.type().name()).increment();
@@ -55,15 +65,25 @@ public class NotificationOutbox {
 
 	/**
 	 * 디스코드 스터디 채널 알림을 넣는다 (S14). 받는 사람이 없다. {@code message}는 웹 푸시와 같은 모양이고 개인정보를 넣지 않는다. 임베드(멤버
-	 * 이름 포함)는 발송기가 보낼 때 DB에서 만든다 (S14 PR 판단 기록).
+	 * 이름 포함)는 발송기가 보낼 때 DB에서 만든다 (S14 PR 판단 기록). 처음 시도 시각은 지금이다.
 	 *
 	 * @return 새로 넣었는지. 같은 키가 이미 있으면 거짓이다
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public boolean addDiscord(NewDiscordPost notification) {
+		return addDiscord(notification, this.clock.instant());
+	}
+
+	/**
+	 * 디스코드 스터디 채널 알림을 지금 넣고 {@code firstAttemptAt}부터 보낸다 (기수 요약, S27). 지나간 시각이면 바로 보낸다.
+	 *
+	 * @return 새로 넣었는지. 같은 키가 이미 있으면 거짓이다
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public boolean addDiscord(NewDiscordPost notification, Instant firstAttemptAt) {
 		int inserted = this.notifications.insertIfAbsent(notification.type().name(), NotificationChannel.DISCORD.name(),
 				notification.studyId(), null, notification.studyDay(), notification.dedupeKey(),
-				this.jsonMapper.writeValueAsString(notification.message()), notification.expiresAt(),
+				this.jsonMapper.writeValueAsString(notification.message()), firstAttemptAt, notification.expiresAt(),
 				this.clock.instant());
 		if (inserted == 1) {
 			this.meterRegistry.counter("studybot.notification.created", "type", notification.type().name()).increment();

@@ -14,9 +14,11 @@ import com.duskafka.studybot.notification.season.SeasonSummaries.SeasonSummary;
 import com.duskafka.studybot.study.SeasonSettled;
 import com.duskafka.studybot.study.SettledSeasons.SeasonMember;
 import com.duskafka.studybot.study.StudyProfiles;
+import com.duskafka.studybot.study.StudyProfiles.StudyProfile;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalTime;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -32,6 +34,9 @@ import org.springframework.transaction.annotation.Transactional;
  * <li>웹 푸시: 그 기수에 판정받은 날이 있고 지금 멤버인 사람마다 하나다. 그만해 탈퇴한 멤버와, 다음 기수에 새로 온 멤버는 받지 않는다 (사람이 정함 2026-12-24
  * S27 세션 "그 기수에 있던 멤버만"). 혼자 쓰기는 방장 본인이다.</li>
  * <li>디스코드: 켜져 있으면 채널에도 한 번이다. 꺼진 채널 대신 방장에게 보내지 않는다. 방장도 자기 웹 푸시를 받는다.</li>
+ * <li>보내는 때: 확정한 날 오전 9시(스터디 시간대)부터다. 확정은 마지막 날 판정의 72시간 뒤라 보통 자정을 조금 넘긴 때여서, 행은 확정할 때 만들고 보내는
+ * 시각만 늦춘다 (사람이 정함 2026-12-24 PR #139 열린 질문 "그날 오전 9시"). 확정이 늦어 9시가 지났으면 주간 정산처럼 바로 보낸다. 그 사이 나간 멤버와
+ * 꺼진 채널은 발송 직전 확인이 거른다.</li>
  * <li>payload에는 숫자만 있다. 이름과 금액이 없다 (5.8). 채널 게시는 보낼 때 DB에서 만든다.</li>
  * <li>{@code study_day}는 기수의 마지막 날이고, 만료는 만든 뒤 7일이다. 그날 안에 봐야 하는 소식이 아니라 이의 알림처럼 길게 둔다 (S27 PR 판단
  * 기록).</li>
@@ -46,6 +51,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class SeasonSummaryNotifier {
 
 	static final Duration TIME_TO_LIVE = Duration.ofDays(7);
+
+	/** 이 시각부터 보낸다 (스터디 시간대). 주간 정산을 만드는 월요일 09:00과 같은 시각이다. */
+	static final LocalTime SEND_TIME = LocalTime.of(9, 0);
 
 	private final SeasonSummaries summaries;
 
@@ -64,24 +72,26 @@ public class SeasonSummaryNotifier {
 	public void on(SeasonSettled event) {
 		SeasonSummary summary = this.summaries.of(event.studyId(), event.seasonId())
 			.orElseThrow(() -> new IllegalStateException("확정된 기수가 없어요: " + event.seasonId()));
-		String studyName = this.studyProfiles.of(event.studyId()).name();
+		StudyProfile study = this.studyProfiles.of(event.studyId());
 		String url = PublicLinks.seasonPath(event.studyId(), summary.seq());
-		Instant expiresAt = this.clock.instant().plus(TIME_TO_LIVE);
+		Instant now = this.clock.instant();
+		Instant sendAt = now.atZone(study.zoneId()).with(SEND_TIME).toInstant();
+		Instant expiresAt = now.plus(TIME_TO_LIVE);
 		for (SeasonMember member : summary.members()) {
 			if (!member.active() || !this.userDirectory.tryHoldActive(member.userId())) {
 				continue;
 			}
 			this.outbox.addWebPush(new NewWebPush(NotificationType.SEASON_SUMMARY, event.studyId(), member.userId(),
 					summary.endDay(), NotificationOutbox.seasonSummaryKey(event.studyId(), summary.seq(), member.userId()),
-					new PushMessage(NotificationType.SEASON_SUMMARY.name(), studyName,
+					new PushMessage(NotificationType.SEASON_SUMMARY.name(), study.name(),
 							Cards.seasonPushBody(summary, member.userId()), url),
-					expiresAt));
+					expiresAt), sendAt);
 		}
 		if (this.studyChannels.isPostable(event.studyId())) {
 			this.outbox.addDiscord(new NewDiscordPost(NotificationType.SEASON_SUMMARY, event.studyId(), summary.endDay(),
 					NotificationOutbox.seasonSummaryChannelKey(event.studyId(), summary.seq()),
-					new PushMessage(NotificationType.SEASON_SUMMARY.name(), studyName, Cards.seasonChannelBody(summary), url),
-					expiresAt));
+					new PushMessage(NotificationType.SEASON_SUMMARY.name(), study.name(), Cards.seasonChannelBody(summary), url),
+					expiresAt), sendAt);
 		}
 	}
 
