@@ -17,7 +17,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * 알림 outbox에 행을 넣는다 (5.8 '스케줄러(생성)와 발송기(전송)를 분리'). 알림을 만드는 쪽(마감 전 알림, 규칙 변경, 디스코드 현황, 결과
- * 알림, 디스코드 꺼짐, 주간 정산, 이의, 이어가기 질문)은 이것만 부른다. 보내는 일은 발송기가 따로 한다.
+ * 알림, 디스코드 꺼짐, 주간 정산, 이의, 이어가기 질문, 기수 요약)은 이것만 부른다. 보내는 일은 발송기가 따로 한다.
  *
  * <p>같은 {@code dedupe_key}는 한 번만 들어간다 (5.8 '중복 생성 금지', T15). 부르는 쪽 트랜잭션 안에서만 부른다. 알림을 만드는 일(진행 지점
  * 올리기, 규칙 변경)과 같은 트랜잭션에 들어가야 둘 중 하나만 남는 일이 없다.
@@ -143,6 +143,16 @@ public class NotificationOutbox {
 	/** 이어가기 질문의 키. 한 기수에 한 사람에게 한 번이다 (S27. 5.8 표에 없는 형식이라 S27 PR 스펙 변경 제안). */
 	public static String seasonContinueKey(long studyId, int seasonSeq, long userId) {
 		return "SEASON_CONTINUE:" + studyId + ":" + seasonSeq + ":" + userId;
+	}
+
+	/** 기수 요약 웹 푸시의 키 (5.8 표). 한 기수에 한 사람에게 하나다 (S27). */
+	public static String seasonSummaryKey(long studyId, int seasonSeq, long userId) {
+		return seasonSummaryChannelKey(studyId, seasonSeq) + ":" + userId;
+	}
+
+	/** 기수 요약 디스코드 채널 게시의 키 (5.8 표). 한 기수에 하나다 (S27). */
+	public static String seasonSummaryChannelKey(long studyId, int seasonSeq) {
+		return "SEASON:" + studyId + ":" + seasonSeq;
 	}
 
 	/**

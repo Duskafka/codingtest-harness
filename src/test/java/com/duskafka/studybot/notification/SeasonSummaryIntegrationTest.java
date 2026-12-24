@@ -1,0 +1,638 @@
+package com.duskafka.studybot.notification;
+
+import static com.duskafka.studybot.progress.StudyDayRows.NOV_1;
+import static com.duskafka.studybot.progress.StudyDayRows.NOV_28;
+import static com.duskafka.studybot.progress.StudyDayRows.seoul;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+
+import com.duskafka.studybot.IntegrationTest;
+import com.duskafka.studybot.MutableClock;
+import com.duskafka.studybot.TestApi;
+import com.duskafka.studybot.judgment.DailyJudgmentBatch;
+import com.duskafka.studybot.ledger.LedgerRows;
+import com.duskafka.studybot.ledger.LedgerRows.LedgerStudy;
+import com.duskafka.studybot.ledger.LockWaiters;
+import com.duskafka.studybot.ledger.SettlementRows;
+import com.duskafka.studybot.notification.DiscordStub.Webhook;
+import com.duskafka.studybot.notification.NotificationRows.NotificationRow;
+import com.duskafka.studybot.notification.dispatch.NotificationDispatcher;
+import com.duskafka.studybot.progress.StudyDayRows;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * 기수 요약의 값, 조회 API, {@code SEASON_SUMMARY} 알림 (S27 만들 것 4, R13, R14, 5.13, 5.8, T19).
+ *
+ * <p>기본 스터디: 서울, 벌금 1,000원, 1기 11-01~11-28. 마지막 날을 11-29 00:40에 판정하고 72시간 뒤인 12-02 00:40에 정산이 확정된다. 손으로 계산한 값은
+ * {@link #handCountedStudy}에 있다.
+ */
+@IntegrationTest
+class SeasonSummaryIntegrationTest {
+
+	private static final LocalDate NOV_27 = LocalDate.of(2026, 11, 27);
+
+	private static final LocalDate NOV_29 = LocalDate.of(2026, 11, 29);
+
+	private static final LocalDate NOV_30 = LocalDate.of(2026, 11, 30);
+
+	private static final LocalDate DEC_1 = LocalDate.of(2026, 12, 1);
+
+	private static final Instant LAST_DAY_JUDGED = seoul(NOV_29, 0, 40);
+
+	private static final Instant CONFIRMED = seoul(LocalDate.of(2026, 12, 2), 0, 40);
+
+	private static final String NOTICE = "서비스는 돈을 받거나 보내지 않아요";
+
+	private static final JsonMapper JSON = JsonMapper.builder().build();
+
+	@Autowired
+	private MockMvcTester mvc;
+
+	@Autowired
+	private JdbcClient jdbc;
+
+	@Autowired
+	private MutableClock clock;
+
+	@Autowired
+	private DailyJudgmentBatch judgment;
+
+	@Autowired
+	private NotificationDispatcher dispatcher;
+
+	@Autowired
+	private PlatformTransactionManager transactionManager;
+
+	private StudyDayRows rows;
+
+	private LedgerRows ledger;
+
+	private SettlementRows settlements;
+
+	private NotificationRows notifications;
+
+	private TestApi api;
+
+	@BeforeEach
+	void setUp() {
+		rows = new StudyDayRows(jdbc);
+		ledger = new LedgerRows(jdbc);
+		settlements = new SettlementRows(jdbc);
+		notifications = new NotificationRows(jdbc);
+		api = new TestApi(mvc, jdbc);
+		notifications.expireLeftovers();
+	}
+
+	/** 손으로 계산한 스터디의 사람들. */
+	private record People(long studyId, long seasonId, long owner, long alice, long bob, long carol, long dave) {
+	}
+
+	/**
+	 * 손으로 계산한 1기. 정산이 확정되기 직전까지 진행한다.
+	 *
+	 * <ul>
+	 * <li>방장: 11/1~11/9 성공 9일, 11/10 실패, 11/11~11/28 성공 18일. 하루 1문제라 27문제. 2기 첫날에 5문제를 더 푼다 (세지 않음).</li>
+	 * <li>alice: 11/1~11/20 성공 20일(하루 2문제), 11/21 면제권, 11/22 성공, 11/23 실패, 11/24~11/28 성공 5일. 46문제. 면제는 끊지 않아
+	 * 21일이 가장 길다. 이어가기에서 그만한다.</li>
+	 * <li>bob: 11/1~11/15 성공 15일, 15문제. 11/15에 스스로 나간다.</li>
+	 * <li>carol: 11/19 가입(그날 푼 3문제는 판정 전), 11/20 실패, 11/21~11/27 성공 7일, 11/28 실패. 10문제.</li>
+	 * <li>dave: 2기가 시작한 뒤 11/30에 가입한다.</li>
+	 * </ul>
+	 *
+	 * 완주율은 첫날 멤버 3명(방장, alice, bob) 중 2명(방장, alice)이라 67%, 총 풀이는 27 + 46 + 15 + 10 = 98개, 스터디의 가장 긴 스트릭은 21일이다.
+	 * 정산은 방장 1,000원, alice 1,000원, carol 2,000원이다.
+	 */
+	private People handCountedStudy(String prefix) {
+		LedgerStudy study = ledger.study(prefix, "FINE", 1000);
+		long studyId = study.studyId();
+		notifications.setOwner(studyId, study.ownerId());
+		notifications.setStudyName(studyId, "알고리즘반");
+		People people = new People(studyId, study.seasonId(), study.ownerId(), study.memberId(), rows.newUser(prefix + "-bob"),
+				rows.newUser(prefix + "-carol"), rows.newUser(prefix + "-dave"));
+		rows.leave(rows.join(studyId, people.bob(), NOV_1), seoul(day(15), 12, 0));
+		rows.join(studyId, people.carol(), seoul(day(19), 9, 0), day(20));
+
+		succeed(people, people.owner(), 1, 9, 1);
+		fail(people, people.owner(), 10);
+		succeed(people, people.owner(), 11, 27, 1);
+		succeed(people, people.alice(), 1, 20, 2);
+		rows.putMemberDay(studyId, people.alice(), day(21), 0, "EXEMPT_TICKET", seoul(day(21), 9, 0));
+		succeed(people, people.alice(), 22, 22, 1);
+		fail(people, people.alice(), 23);
+		succeed(people, people.alice(), 24, 27, 1);
+		succeed(people, people.bob(), 1, 15, 1);
+		rows.putMemberDay(studyId, people.carol(), day(19), 3, null, null);
+		fail(people, people.carol(), 20);
+		succeed(people, people.carol(), 21, 27, 1);
+		// 마지막 날은 판정 배치가 판정한다. 방장과 alice만 풀었다
+		rows.putMemberDay(studyId, people.owner(), NOV_28, 1, null, null);
+		rows.putMemberDay(studyId, people.alice(), NOV_28, 1, null, null);
+		settlements.setLastJudgedDay(studyId, NOV_27);
+
+		clock.setInstant(seoul(NOV_28, 10, 0));
+		stop(studyId, people.alice());
+		judgeAt(studyId, LAST_DAY_JUDGED);
+		rows.putMemberDay(studyId, people.owner(), NOV_29, 5, null, null);
+		rows.join(studyId, people.dave(), seoul(NOV_30, 9, 0), DEC_1);
+		return people;
+	}
+
+	private static LocalDate day(int dayOfNovember) {
+		return LocalDate.of(2026, 11, dayOfNovember);
+	}
+
+	private void succeed(People people, long userId, int from, int to, int solvedADay) {
+		for (int day = from; day <= to; day++) {
+			rows.putMemberDay(people.studyId(), userId, day(day), solvedADay, "SUCCESS", null);
+		}
+	}
+
+	private void fail(People people, long userId, int day) {
+		settlements.charge(people.studyId(), people.seasonId(), userId, day(day), 1000);
+	}
+
+	private void stop(long studyId, long userId) {
+		assertThat(api.postJson(userId, "/api/studies/{id}/seasons/next/confirm",
+				"{\"seasonSeq\": 1, \"answer\": \"STOP\"}", studyId))
+			.hasStatus(HttpStatus.OK);
+	}
+
+	private void judgeAt(long studyId, Instant at) {
+		clock.setInstant(at);
+		assertThat(judgment.judgeStudy(studyId).errors()).as("판정 배치 오류").isZero();
+	}
+
+	private MvcTestResult summary(long studyId, long userId) {
+		return api.get(userId, "/api/studies/{id}/seasons/summary", studyId);
+	}
+
+	private MvcTestResult summary(long studyId, long userId, String seq) {
+		return api.get(userId, "/api/studies/{id}/seasons/summary?seq=" + seq, studyId);
+	}
+
+	private List<NotificationRow> pushes(long studyId) {
+		return notifications.ofStudy(studyId, "SEASON_SUMMARY")
+			.stream()
+			.filter(row -> row.channel().equals("WEB_PUSH"))
+			.toList();
+	}
+
+	private List<Long> pushedUsers(long studyId) {
+		return pushes(studyId).stream().map(NotificationRow::userId).toList();
+	}
+
+	// --- 값과 조회 ---
+
+	@Test
+	@DisplayName("S27: 완주율·총 풀이 수·가장 긴 스트릭·정산이 손으로 계산한 값과 같다. 그만한 멤버는 완주로 센다")
+	void valuesEqualTheHandCount() {
+		People people = handCountedStudy("s27-sum");
+		judgeAt(people.studyId(), CONFIRMED);
+
+		JsonNode mine = TestApi.json(summary(people.studyId(), people.owner()));
+
+		assertThat(mine.path("studyId").asLong()).isEqualTo(people.studyId());
+		assertThat(mine.path("seq").asInt()).isEqualTo(1);
+		assertThat(mine.path("startDay").asString()).isEqualTo("2026-11-01");
+		assertThat(mine.path("endDay").asString()).isEqualTo("2026-11-28");
+		assertThat(mine.path("startedMembers").asInt()).as("첫날 멤버: 방장, alice, bob").isEqualTo(3);
+		assertThat(mine.path("completedMembers").asInt()).as("방장과 그만한 alice").isEqualTo(2);
+		assertThat(mine.path("completionPercent").asInt()).isEqualTo(67);
+		assertThat(mine.path("totalSolves").asLong()).isEqualTo(27 + 46 + 15 + 10);
+		assertThat(mine.path("longestStreak").asInt()).as("alice의 21일").isEqualTo(21);
+		assertThat(mine.path("myLongestStreak").asInt()).as("2기 첫날의 성공은 세지 않는다").isEqualTo(18);
+		assertThat(mine.path("previousSeq").isNull()).isTrue();
+		assertThat(mine.path("nextSeq").isNull()).isTrue();
+		assertThat(mine.path("settlement").path("members").valueStream().map(SeasonSummaryIntegrationTest::settled))
+			.containsExactly(new Settled(people.owner(), true, 1000), new Settled(people.carol(), true, 2000),
+					new Settled(people.dave(), true, 0), new Settled(people.alice(), false, 1000));
+
+		assertThat(TestApi.json(summary(people.studyId(), people.carol())).path("myLongestStreak").asInt()).isEqualTo(7);
+		assertThat(longestInStats(people.studyId(), people.carol())).as("다른 기수의 성공이 없으면 통계(S26)와 같다").isEqualTo(7);
+		assertThat(TestApi.json(summary(people.studyId(), people.dave())).path("myLongestStreak").isNull())
+			.as("그 기수에 없던 멤버")
+			.isTrue();
+	}
+
+	private int longestInStats(long studyId, long userId) {
+		return TestApi.json(api.get(userId, "/api/studies/{id}/stats", studyId))
+			.path("longestStreak")
+			.asInt();
+	}
+
+	private record Settled(long userId, boolean active, long amountOwed) {
+	}
+
+	private static Settled settled(JsonNode member) {
+		assertThat(member.path("login").asString()).isNotEmpty();
+		assertThat(member.path("amountRefundable").isNull()).isTrue();
+		return new Settled(member.path("userId").asLong(), member.path("active").asBoolean(),
+				member.path("amountOwed").asLong());
+	}
+
+	@Test
+	@DisplayName("S27: 스트릭은 다시 가입하면 처음부터 센다. 그 기수의 마지막 멤버십이 판정을 시작한 날부터다 (3.1)")
+	void streakRestartsWhenRejoined() {
+		LedgerStudy study = ledger.study("s27-sum-rejoin", "NONE", 1000);
+		long studyId = study.studyId();
+		notifications.setOwner(studyId, study.ownerId());
+		rows.leave(study.membershipId(), seoul(day(10), 12, 0));
+		rows.join(studyId, study.memberId(), seoul(day(10), 13, 0), day(11));
+		for (int day = 1; day <= 14; day++) {
+			rows.putMemberDay(studyId, study.memberId(), day(day), 1, "SUCCESS", null);
+		}
+		for (int day = 15; day <= 27; day++) {
+			rows.putMemberDay(studyId, study.memberId(), day(day), 0, "FAIL", null);
+		}
+		settlements.setLastJudgedDay(studyId, NOV_27);
+		judgeAt(studyId, LAST_DAY_JUDGED);
+		judgeAt(studyId, CONFIRMED);
+
+		JsonNode mine = TestApi.json(summary(studyId, study.memberId()));
+
+		assertThat(mine.path("myLongestStreak").asInt()).as("11/11~11/14").isEqualTo(4);
+		assertThat(mine.path("longestStreak").asInt()).isEqualTo(4);
+		assertThat(mine.path("completedMembers").asInt()).as("나갔다 돌아온 사람은 남은 것").isEqualTo(2);
+	}
+
+	@Test
+	@DisplayName("S27: 정산이 확정되기 전이거나 없는 기수의 요약은 404 SEASON_SUMMARY_NOT_FOUND다. seq가 숫자가 아니면 400이다")
+	void notFoundBeforeTheSettlement() {
+		People people = handCountedStudy("s27-sum-early");
+		judgeAt(people.studyId(), CONFIRMED.minusSeconds(1));
+		assertNoSummary(summary(people.studyId(), people.owner()));
+		assertNoSummary(summary(people.studyId(), people.owner(), "1"));
+
+		judgeAt(people.studyId(), CONFIRMED);
+
+		assertThat(summary(people.studyId(), people.owner(), "1")).hasStatus(HttpStatus.OK);
+		assertNoSummary(summary(people.studyId(), people.owner(), "2"));
+		assertNoSummary(summary(people.studyId(), people.owner(), "99"));
+		assertThat(summary(people.studyId(), people.owner(), "first")).hasStatus(HttpStatus.BAD_REQUEST);
+	}
+
+	private static void assertNoSummary(MvcTestResult result) {
+		assertThat(result).hasStatus(HttpStatus.NOT_FOUND);
+		assertThat(TestApi.json(result).path("code").asString("(없음)")).isEqualTo("SEASON_SUMMARY_NOT_FOUND");
+	}
+
+	@Test
+	@DisplayName("T19: 멤버가 아니거나, 다른 스터디의 멤버거나, 그만해 탈퇴한 사람에게는 기수 요약이 404다. 요약이 있는지도 드러내지 않는다")
+	void otherStudysSummaryIsNotFound() {
+		People people = handCountedStudy("s27-sum-t19");
+		judgeAt(people.studyId(), CONFIRMED);
+		People others = handCountedStudy("s27-sum-t19-other");
+		clock.setInstant(CONFIRMED);
+
+		for (long outsider : List.of(others.owner(), rows.newUser("s27-sum-stranger"), people.alice(), people.bob())) {
+			MvcTestResult result = summary(people.studyId(), outsider, "1");
+			assertThat(result).hasStatus(HttpStatus.NOT_FOUND);
+			assertThat(TestApi.json(result).path("code").isMissingNode()).as("멤버가 아닌 404").isTrue();
+		}
+	}
+
+	@Test
+	@DisplayName("S27: 지난 기수의 요약도 seq로 보고, 앞뒤 기수 번호를 함께 준다. seq가 없으면 가장 최근에 확정된 기수다")
+	void earlierSeasons() {
+		People people = handCountedStudy("s27-sum-earlier");
+		judgeAt(people.studyId(), CONFIRMED);
+		// 2기도 확정됐고 3기가 진행 중이다. 3기 행은 2기가 시작될 때 판정 배치가 만들었다
+		jdbc.sql("""
+				update studybot.seasons set status = 'CLOSED', settling_started_at = :at where study_id = :id and seq = 2
+				""")
+			.param("at", java.sql.Timestamp.from(seoul(LocalDate.of(2026, 12, 27), 0, 40)))
+			.param("id", people.studyId())
+			.update();
+		clock.setInstant(seoul(LocalDate.of(2026, 12, 31), 9, 0));
+
+		JsonNode latest = TestApi.json(summary(people.studyId(), people.owner()));
+		JsonNode first = TestApi.json(summary(people.studyId(), people.owner(), "1"));
+
+		assertThat(latest.path("seq").asInt()).isEqualTo(2);
+		assertThat(latest.path("previousSeq").asInt()).isEqualTo(1);
+		assertThat(latest.path("nextSeq").isNull()).as("3기는 아직 확정되지 않았다").isTrue();
+		assertThat(latest.path("startedMembers").asInt()).as("2기 첫날 멤버: 방장, carol").isEqualTo(2);
+		assertThat(first.path("seq").asInt()).isEqualTo(1);
+		assertThat(first.path("previousSeq").isNull()).isTrue();
+		assertThat(first.path("nextSeq").asInt()).isEqualTo(2);
+		assertThat(first.path("totalSolves").asLong()).isEqualTo(98);
+	}
+
+	@Test
+	@DisplayName("S27: 벌금 방식이 '없음'이거나 배포 전에 확정된 기수의 요약은 정산만 비어 있다 (5.11)")
+	void settlementIsEmptyWithoutASnapshot() {
+		LedgerStudy none = ledger.study("s27-sum-none", "NONE", 1000);
+		notifications.setOwner(none.studyId(), none.ownerId());
+		settlements.setLastJudgedDay(none.studyId(), NOV_27);
+		judgeAt(none.studyId(), LAST_DAY_JUDGED);
+		judgeAt(none.studyId(), CONFIRMED);
+		LedgerStudy closedBefore = ledger.study("s27-sum-before", "FINE", 1000);
+		notifications.setOwner(closedBefore.studyId(), closedBefore.ownerId());
+		settlements.setLastJudgedDay(closedBefore.studyId(), NOV_27);
+		judgeAt(closedBefore.studyId(), LAST_DAY_JUDGED);
+		jdbc.sql("update studybot.seasons set status = 'CLOSED' where id = :id")
+			.param("id", closedBefore.seasonId())
+			.update();
+		judgeAt(closedBefore.studyId(), CONFIRMED);
+
+		JsonNode noPenalty = TestApi.json(summary(none.studyId(), none.ownerId()));
+		JsonNode before = TestApi.json(summary(closedBefore.studyId(), closedBefore.ownerId()));
+
+		assertThat(noPenalty.path("settlement").isNull()).isTrue();
+		assertThat(noPenalty.path("completionPercent").asInt()).isEqualTo(100);
+		assertThat(before.path("settlement").isNull()).isTrue();
+		assertThat(before.path("seq").asInt()).isEqualTo(1);
+		assertThat(pushedUsers(none.studyId())).containsExactly(none.ownerId(), none.memberId());
+		assertThat(pushedUsers(closedBefore.studyId())).as("배포 전에 확정된 기수는 알리지 않는다").isEmpty();
+	}
+
+	// --- 알림 ---
+
+	@Test
+	@DisplayName("S27: 정산이 확정되면 그 기수에 있던 지금 멤버마다 웹 푸시 하나를 만든다. 확정을 두 번 돌려도 하나다. 그만했거나 나갔거나 새로 온 사람은 받지 않는다")
+	void pushesOncePerMemberOfThatSeason() {
+		People people = handCountedStudy("s27-sum-push");
+		judgeAt(people.studyId(), CONFIRMED.minusSeconds(1));
+		assertThat(notifications.ofStudy(people.studyId(), "SEASON_SUMMARY")).as("확정 전").isEmpty();
+
+		judgeAt(people.studyId(), CONFIRMED);
+		judgeAt(people.studyId(), CONFIRMED.plusSeconds(600));
+
+		assertThat(notifications.ofStudy(people.studyId(), "SEASON_SUMMARY")).hasSize(2);
+		assertThat(pushedUsers(people.studyId())).containsExactly(people.owner(), people.carol());
+		NotificationRow row = pushes(people.studyId()).getFirst();
+		assertThat(row.dedupeKey()).isEqualTo("SEASON:" + people.studyId() + ":1:" + people.owner());
+		assertThat(row.studyDay()).as("기수의 마지막 날").isEqualTo(NOV_28);
+		assertThat(row.createdAt()).isEqualTo(CONFIRMED);
+		assertThat(row.expiresAt()).isEqualTo(CONFIRMED.plus(Duration.ofDays(7)));
+	}
+
+	@Test
+	@DisplayName("S27: 웹 푸시에는 완주율, 총 풀이 수, 내 가장 긴 스트릭만 있다. 이름과 금액이 없고, 누르면 그 기수의 요약을 연다 (5.8)")
+	void pushHasNoNamesOrAmounts() {
+		People people = handCountedStudy("s27-sum-payload");
+		judgeAt(people.studyId(), CONFIRMED);
+
+		List<JsonNode> payloads = pushes(people.studyId()).stream().map(row -> JSON.readTree(row.payload())).toList();
+
+		assertThat(payloads).extracting(payload -> payload.path("type").asString()).containsOnly("SEASON_SUMMARY");
+		assertThat(payloads).extracting(payload -> payload.path("title").asString()).containsOnly("알고리즘반");
+		assertThat(payloads).extracting(payload -> payload.path("url").asString())
+			.containsOnly("/studies/" + people.studyId() + "/season?seq=1");
+		assertThat(payloads).extracting(payload -> payload.path("body").asString())
+			.containsExactly("1기 요약이 나왔어요. 완주율 67%, 총 풀이 98개, 내 가장 긴 스트릭 18일",
+					"1기 요약이 나왔어요. 완주율 67%, 총 풀이 98개, 내 가장 긴 스트릭 7일");
+		assertThat(pushes(people.studyId())).allSatisfy(row -> assertThat(row.payload()).doesNotContain(loginsOf(people))
+			.doesNotContain("000", "원"));
+	}
+
+	private String[] loginsOf(People people) {
+		return List.of(people.owner(), people.alice(), people.bob(), people.carol(), people.dave())
+			.stream()
+			.map(notifications::loginOf)
+			.toArray(String[]::new);
+	}
+
+	@Test
+	@DisplayName("S27: 그만했다가 정산 확정 전에 다시 가입한 멤버는 요약을 받는다. 그 기수에 있었고 지금 멤버다")
+	void rejoinedMemberIsPushed() {
+		People people = handCountedStudy("s27-sum-back");
+		rows.join(people.studyId(), people.alice(), seoul(NOV_30, 10, 0), DEC_1);
+
+		judgeAt(people.studyId(), CONFIRMED);
+
+		assertThat(pushedUsers(people.studyId())).containsExactly(people.owner(), people.alice(), people.carol());
+		assertThat(TestApi.json(summary(people.studyId(), people.alice())).path("myLongestStreak").asInt())
+			.as("1기의 기록이다")
+			.isEqualTo(21);
+	}
+
+	@Test
+	@DisplayName("S27: 요약을 만든 뒤 보내기 전에 나간 멤버는 SKIPPED다 (5.8 발송 직전 재확인)")
+	void memberWhoLeftBeforeSendingIsSkipped() {
+		People people = handCountedStudy("s27-sum-left");
+		String endpoint = subscribe(people.carol());
+		subscribe(people.owner());
+		judgeAt(people.studyId(), CONFIRMED);
+		assertThat(api.delete(people.carol(), "/api/studies/{id}/members/me", people.studyId()))
+			.hasStatus(HttpStatus.NO_CONTENT);
+
+		dispatcher.run();
+
+		assertThat(pushes(people.studyId())).extracting(NotificationRow::status).containsExactly("SENT", "SKIPPED");
+		assertThat(WebPushStub.requestsTo(endpoint)).as("나간 멤버의 기기").isEmpty();
+	}
+
+	@Test
+	@DisplayName("S27: 혼자 쓰기 스터디는 방장 본인에게 웹 푸시 하나다 (5.8 표)")
+	void soloOwnerIsPushed() {
+		LedgerStudy study = ledger.study("s27-sum-solo", "NONE", 1000);
+		long studyId = study.studyId();
+		notifications.setOwner(studyId, study.ownerId());
+		jdbc.sql("delete from studybot.memberships where id = :id").param("id", study.membershipId()).update();
+		notifications.setStudyMode(studyId, "SOLO");
+		settlements.setLastJudgedDay(studyId, NOV_27);
+		rows.putMemberDay(studyId, study.ownerId(), NOV_28, 2, null, null);
+		judgeAt(studyId, LAST_DAY_JUDGED);
+		judgeAt(studyId, CONFIRMED);
+
+		assertThat(notifications.ofStudy(studyId, "SEASON_SUMMARY")).singleElement()
+			.satisfies(row -> assertThat(row.userId()).isEqualTo(study.ownerId()))
+			.satisfies(row -> assertThat(JSON.readTree(row.payload()).path("body").asString())
+				.isEqualTo("1기 요약이 나왔어요. 완주율 100%, 총 풀이 2개, 내 가장 긴 스트릭 1일"));
+	}
+
+	@Test
+	@DisplayName("S27: 방장이 예약해 닫은 스터디의 마지막 기수도 요약을 알리고 볼 수 있다 (R13, R14)")
+	void lastSeasonOfAClosedStudy() {
+		LedgerStudy study = ledger.study("s27-sum-closed", "FINE", 1000);
+		long studyId = study.studyId();
+		notifications.setOwner(studyId, study.ownerId());
+		settlements.setLastJudgedDay(studyId, day(19));
+		clock.setInstant(seoul(day(20), 10, 0));
+		assertThat(api.postJson(study.ownerId(), "/api/studies/{id}/closing", "{}", studyId)).hasStatus(HttpStatus.OK);
+		judgeAt(studyId, seoul(day(21), 0, 40));
+		judgeAt(studyId, seoul(day(24), 0, 40));
+
+		assertThat(pushedUsers(studyId)).containsExactly(study.ownerId(), study.memberId());
+		JsonNode json = TestApi.json(summary(studyId, study.memberId()));
+		assertThat(json.path("endDay").asString()).isEqualTo("2026-11-20");
+		assertThat(json.path("completionPercent").asInt()).isEqualTo(100);
+	}
+
+	// --- 디스코드 ---
+
+	@Test
+	@DisplayName("S27: 디스코드가 켜져 있으면 채널에 한 번 더 올린다. 이름이 없고 가장 긴 스트릭은 숫자만이다. 금액은 켜지 않으면 없다 (5.8, 5.9)")
+	void postsToTheChannelOnce() {
+		People people = handCountedStudy("s27-sum-discord");
+		Webhook webhook = registered(people);
+
+		judgeAt(people.studyId(), CONFIRMED);
+		judgeAt(people.studyId(), CONFIRMED.plusSeconds(600));
+
+		assertThat(pushedUsers(people.studyId())).containsExactly(people.owner(), people.carol());
+		NotificationRow row = channelPost(people.studyId());
+		assertThat(row.dedupeKey()).isEqualTo("SEASON:" + people.studyId() + ":1");
+		assertThat(row.studyDay()).isEqualTo(NOV_28);
+		assertThat(row.payload()).doesNotContain(loginsOf(people)).doesNotContain("000");
+
+		dispatcher.run();
+
+		assertThat(notifications.byId(row.id()).status()).isEqualTo("SENT");
+		JsonNode body = summaryPost(webhook);
+		assertThat(body.path("allowed_mentions").path("parse")).isEmpty();
+		assertThat(body.toString()).doesNotContain(loginsOf(people));
+		JsonNode embed = body.path("embeds").get(0);
+		assertThat(embed.path("title").asString()).isEqualTo("\\[알고리즘반\\] 1기 요약");
+		assertThat(embed.path("description").asString())
+			.isEqualTo("완주율 67% (3명 중 2명) · 총 풀이 98개 · 가장 긴 스트릭 21일 · 낼 돈 있음 2명\n" + NOTICE);
+		assertThat(embed.path("url").asString())
+			.isEqualTo("https://studybot.example.invalid/studies/" + people.studyId() + "/season?seq=1");
+	}
+
+	@Test
+	@DisplayName("S27: '공유 카드 벌금 금액 표시'를 켜면 채널 게시에 합계 금액이 들어간다. 사람마다의 금액은 없다")
+	void channelPostShowsTheTotalWhenTurnedOn() {
+		People people = handCountedStudy("s27-sum-amount");
+		Webhook webhook = registered(people);
+		jdbc.sql("update studybot.study_rules set show_fine_amount = true where study_id = :id")
+			.param("id", people.studyId())
+			.update();
+		judgeAt(people.studyId(), CONFIRMED);
+
+		dispatcher.run();
+
+		assertThat(summaryPost(webhook).path("embeds").get(0).path("description").asString())
+			.isEqualTo("완주율 67% (3명 중 2명) · 총 풀이 98개 · 가장 긴 스트릭 21일 · 낼 돈 3,000원 (2명)\n" + NOTICE);
+	}
+
+	@Test
+	@DisplayName("S27: 벌금 방식이 '없음'이면 채널 게시에 정산과 돈 안내가 없다")
+	void channelPostWithoutPenalty() {
+		LedgerStudy study = ledger.study("s27-sum-discord-none", "NONE", 1000);
+		notifications.setOwner(study.studyId(), study.ownerId());
+		Webhook webhook = registered(study.studyId(), study.ownerId());
+		settlements.setLastJudgedDay(study.studyId(), NOV_27);
+		judgeAt(study.studyId(), LAST_DAY_JUDGED);
+		judgeAt(study.studyId(), CONFIRMED);
+
+		dispatcher.run();
+
+		assertThat(summaryPost(webhook).path("embeds").get(0).path("description").asString())
+			.isEqualTo("완주율 100% (2명 중 2명) · 총 풀이 0개 · 가장 긴 스트릭 0일");
+	}
+
+	@Test
+	@DisplayName("S27: 보내기 전에 디스코드를 껐으면 SKIPPED로 두고 방장에게 대신 보내지 않는다. 방장도 자기 웹 푸시를 받는다")
+	void channelPostHasNoOwnerFallback() {
+		People people = handCountedStudy("s27-sum-off");
+		registered(people);
+		judgeAt(people.studyId(), CONFIRMED);
+		assertThat(api.putJson(people.owner(), "/api/studies/{id}/channels/discord", "{\"webhookUrl\":null}",
+				people.studyId()))
+			.hasStatusOk();
+
+		dispatcher.run();
+
+		assertThat(channelPost(people.studyId()).status()).isEqualTo("SKIPPED");
+		assertThat(pushedUsers(people.studyId())).containsExactly(people.owner(), people.carol());
+	}
+
+	/** 이 웹훅으로 온 기수 요약 게시. 하나여야 한다. 판정 결과 게시도 같은 웹훅으로 온다. */
+	private static JsonNode summaryPost(Webhook webhook) {
+		List<JsonNode> posts = DiscordStub.requestsTo(webhook)
+			.stream()
+			.map(request -> JSON.readTree(request.getBodyAsString()))
+			.filter(body -> body.path("embeds").get(0).path("title").asString().endsWith("요약"))
+			.toList();
+		assertThat(posts).as("기수 요약 게시").hasSize(1);
+		return posts.getFirst();
+	}
+
+	private Webhook registered(People people) {
+		return registered(people.studyId(), people.owner());
+	}
+
+	private Webhook registered(long studyId, long ownerId) {
+		Webhook webhook = DiscordStub.newWebhook();
+		DiscordStub.reply(webhook, 204);
+		assertThat(api.putJson(ownerId, "/api/studies/{id}/channels/discord",
+				"{\"webhookUrl\":\"" + webhook.officialUrl() + "\"}", studyId))
+			.hasStatusOk();
+		return webhook;
+	}
+
+	private NotificationRow channelPost(long studyId) {
+		List<NotificationRow> posts = notifications.ofStudy(studyId, "SEASON_SUMMARY")
+			.stream()
+			.filter(row -> row.channel().equals("DISCORD"))
+			.toList();
+		assertThat(posts).as("채널에는 하나").hasSize(1);
+		assertThat(posts.getFirst().userId()).isNull();
+		return posts.getFirst();
+	}
+
+	private String subscribe(long userId) {
+		String endpoint = WebPushStub.newEndpoint();
+		WebPushStub.reply(endpoint, 201);
+		notifications.insertSubscription(userId, endpoint, PushReceiver.create());
+		return endpoint;
+	}
+
+	// --- 동시성 ---
+
+	@Test
+	@DisplayName("S27: 정산 확정과 멤버의 계정 삭제가 겹쳐도 서로 기다리지 않는다. 삭제하는 사람의 알림만 만들지 않는다 (결정 제안서 011)")
+	void settlementDoesNotDeadlockWithAccountDeletion() throws Exception {
+		People people = handCountedStudy("s27-sum-race");
+		clock.setInstant(CONFIRMED);
+
+		try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+			List<Future<?>> runs = new TransactionTemplate(transactionManager).execute(status -> {
+				// 확정이 스터디 행을 잡은 채 기수 행에서 기다리게 한다 (늦은 풀이 정정과 같은 잠금)
+				jdbc.sql("select id from studybot.seasons where id = :id for share")
+					.param("id", people.seasonId())
+					.query(Long.class)
+					.single();
+				Future<?> settling = executor.submit(() -> judgment.judgeStudy(people.studyId()));
+				awaitWaiters("update studybot.seasons");
+				// 계정 삭제는 사용자 행을 잡고 스터디 행을 기다린다
+				Future<?> deleting = executor
+					.submit(() -> assertThat(api.delete(people.carol(), "/api/me")).hasStatus(HttpStatus.OK));
+				awaitWaiters("studybot.studies");
+				return List.of(settling, deleting);
+			});
+			for (Future<?> run : runs) {
+				run.get(30, TimeUnit.SECONDS);
+			}
+		}
+
+		assertThat(pushedUsers(people.studyId())).containsExactly(people.owner());
+		assertThat(settlements.ofStudy(people.studyId(), "SEASON")).as("정산은 확정됐다").hasSize(1);
+	}
+
+	private void awaitWaiters(String query) {
+		await().atMost(Duration.ofSeconds(10)).until(() -> new LockWaiters(jdbc).on(query) == 1);
+	}
+
+}

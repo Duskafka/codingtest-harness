@@ -208,6 +208,57 @@ class AdminMetricsIntegrationTest {
 		assertMetric(metrics(week), OpsMetricKey.SEASON_COMPLETION, 0.6, 3L, 5L);
 	}
 
+	@Test
+	@DisplayName("S27: 다음 기수 이어가기율은 그 주에 끝난 기수를 완주한 사람 가운데 그만하지 않은 비율이다. 묻지 않는 방장·혼자 쓰기·다음 기수가 없는 기수는 뺀다")
+	void seasonContinuation() {
+		LocalDate week = LocalDate.of(2020, 5, 4);
+		clock.setInstant(seoul(week.plusWeeks(2), 9, 0));
+		LocalDate start = LocalDate.of(2020, 4, 13);
+		LocalDate end = week.plusDays(6);
+		Instant boundary = seoul(end.plusDays(1), 0, 0);
+		Instant early = seoul(start.minusDays(3), 9, 0);
+		long study = seasonStudy(start, end);
+		rows.joinAsOwner(study, rows.newUser("s27-owner"), start);
+		rows.join(study, rows.newUser("s27-continued"), early, start);
+		stoppedAt(rows.join(study, rows.newUser("s27-stopped"), early, start), end, boundary);
+		// 이어간 뒤 다음 기수에 나간 사람은 이어간 것이다
+		rows.leave(rows.join(study, rows.newUser("s27-left-next-season"), early, start), boundary.plusSeconds(3600));
+		// 완주하지 않은 사람: 도중에 나갔거나 기수 중간에 들어왔다
+		rows.leave(rows.join(study, rows.newUser("s27-left"), early, start), seoul(end, 9, 0));
+		stoppedAt(rows.join(study, rows.newUser("s27-joined-later"), seoul(start.plusDays(3), 9, 0), start.plusDays(4)),
+				end, boundary);
+		// 닫기를 예약해 이번 기수가 마지막인 스터디, 혼자 쓰기, 다음 주에 끝나는 기수
+		long closing = seasonStudy(start, end);
+		rows.join(closing, rows.newUser("s27-closing"), early, start);
+		jdbc.sql("update studybot.studies set closing_day = :day where id = :id")
+			.param("day", end)
+			.param("id", closing)
+			.update();
+		long solo = seasonStudy(start, end);
+		rows.join(solo, rows.newUser("s27-solo"), early, start);
+		notifications.setStudyMode(solo, "SOLO");
+		long nextWeek = seasonStudy(start, end.plusDays(1));
+		rows.join(nextWeek, rows.newUser("s27-next-week"), early, start);
+
+		assertMetric(metrics(week), OpsMetricKey.SEASON_CONTINUATION, 2.0 / 3, 2L, 3L);
+	}
+
+	private long seasonStudy(LocalDate start, LocalDate end) {
+		long studyId = rows.newStudy(SEOUL);
+		rows.addRule(studyId, start, 1, LocalTime.MIDNIGHT, 30, "");
+		rows.addSeason(studyId, 1, start, end);
+		return studyId;
+	}
+
+	/** 이어가기에서 그만한 멤버십 (결정 제안서 020). */
+	private void stoppedAt(long membershipId, LocalDate lastDay, Instant leftAt) {
+		jdbc.sql("update studybot.memberships set last_day = :lastDay, left_at = :leftAt where id = :id")
+			.param("lastDay", lastDay)
+			.param("leftAt", Timestamp.from(leftAt))
+			.param("id", membershipId)
+			.update();
+	}
+
 	// --- 알림 (10.1, 10.2) ---
 
 	@Test

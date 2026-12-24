@@ -218,6 +218,40 @@ public interface MemberDayRepository extends JpaRepository<MemberDay, Long> {
 			@Param("fromDays") LocalDate[] fromDays);
 
 	/**
+	 * 한 스터디에서 사람마다 가장 긴 스트릭을 기간(기수) 안에서 센다 (기수 요약, S27). 세는 방법은 {@link #findStreaks}와 같고 기간 밖의 날을 읽지 않는
+	 * 것만 다르다. 성공이나 실패가 없는 사람은 빠진다.
+	 *
+	 * @param userIds 사용자 ID들
+	 * @param fromDays 사람마다 세기 시작하는 스터디 일. {@code userIds}와 같은 순서, 같은 길이
+	 * @param toDay 기간의 마지막 스터디 일
+	 */
+	@Query(value = """
+			with decided as (
+				select m.user_id, m.result,
+					count(*) filter (where m.result = 'FAIL') over (partition by m.user_id order by m.study_day) as run
+				from unnest(cast(:userIds as bigint[]), cast(:fromDays as date[])) as counted (user_id, from_day)
+				join studybot.member_days m
+					on m.study_id = :studyId and m.user_id = counted.user_id
+						and m.study_day between counted.from_day and :toDay
+				where m.result in ('SUCCESS', 'FAIL')
+			), runs as (
+				select user_id, run, count(*) filter (where result = 'SUCCESS') as successes
+				from decided
+				group by user_id, run
+			)
+			select user_id as "userId", max(successes) as "count" from runs group by user_id
+			""", nativeQuery = true)
+	List<UserCount> findLongestStreaks(@Param("studyId") long studyId, @Param("userIds") Long[] userIds,
+			@Param("fromDays") LocalDate[] fromDays, @Param("toDay") LocalDate toDay);
+
+	/** 한 스터디에서 기간(기수)의 날에 센 풀이 수의 합 (기수 요약, S27). 판정하지 않은 날(가입한 날)에 센 것도 들어간다. */
+	@Query(value = """
+			select coalesce(sum(solved_count), 0) from studybot.member_days
+			where study_id = :studyId and study_day between :fromDay and :toDay
+			""", nativeQuery = true)
+	long sumSolved(@Param("studyId") long studyId, @Param("fromDay") LocalDate fromDay, @Param("toDay") LocalDate toDay);
+
+	/**
 	 * 면제권을 쓴 시각을 남긴다 (5.7, S11 만들 것 5). 이미 썼으면 바꾸지 않는다. 행을 잠근 뒤에 부른다.
 	 *
 	 * @return 고친 행 수
