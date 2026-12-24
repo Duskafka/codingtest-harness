@@ -76,7 +76,7 @@
 
 ### 옛 버전으로 롤백할 때
 
-옛 버전은 `left_at`이 있으면 이미 나간 사람으로 봐요. 그래서 예약한 멤버가 바로 스터디에서 빠져요. `deploy/db/season-stop-before-rollback.sql`이 아직 오지 않은 탈퇴를 비우고, 다시 올린 뒤 `season-stop-after-rollback.sql`이 응답대로 되살려요 (`deploy/README.md`).
+옛 버전은 `left_at`이 있으면 이미 나간 사람으로 봐요. 그래서 예약한 멤버가 바로 스터디에서 빠져요. `deploy/db/season-stop-before-rollback.sql`이 아직 오지 않은 탈퇴를 비우고, 다시 올린 뒤 `season-stop-after-rollback.sql`이 응답대로 되살려요 (`deploy/README.md`). 되살릴 때는 앱이 떠 있어서, 이 SQL도 위 '잠금'처럼 스터디 행을 먼저 잠그고 응답을 읽어요.
 
 ## 근거
 
@@ -89,7 +89,7 @@
 - **경계:** `SeasonStopJudgmentIntegrationTest`가 마지막 날까지 판정하고 다음 기수 첫날의 결과가 없는지, 배치가 하루 늦게 돌아도 같은지 봐요
 - **유예:** `SeasonStopGraceIntegrationTest`가 유예 풀이, 유예 중 수동 인증과 철회, 확인 대기 지정, 다시 가입한 경우를 봐요
 - **겹침:** `SeasonContinuationIntegrationTest`(위임, 탈퇴, 내보내기, 닫기 예약과 취소, 계정 삭제)와 `SeasonContinuationConcurrencyIntegrationTest`
-- **롤백 SQL:** `SeasonStopRollbackIntegrationTest`가 두 파일을 그대로 돌려요
+- **롤백 SQL:** `SeasonStopRollbackIntegrationTest`가 두 파일을 그대로 돌려요. 되살리는 SQL이 도는 사이 답을 바꾸거나 닫기를 예약하는 경우와, 탈퇴 시각이 서머타임이 바뀌는 때인 경우도 봐요
 - **지키는 코드를 일부러 뺐을 때:** S27 PR '실행 기록'에 적어요
 
 <!-- 여기부터 사람이 정해요. 사람이 요청하면 에이전트가 받아 적고, '결정' 절 맨 위에 그렇게 표시해요 (docs/workflow.md 3장). 요청이 없으면 에이전트는 비워 둬요 -->

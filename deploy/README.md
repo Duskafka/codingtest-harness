@@ -264,7 +264,7 @@ sudo docker run --rm -it -v /opt/studybot/repo/deploy/db:/db:ro \
   -v ON_ERROR_STOP=1 -f /db/season-stop-before-rollback.sql
 ```
 
-**다시 올릴 때:** 태그를 먼저 옮기고, 배포 성공 알림이 오면 바로 아래 SQL을 돌려요. 앱은 멈추지 않아요. 순서를 바꾸면 안 되는 까닭은 S23과 같아요. 새 버전이 헬스 검사에 실패해 옛 버전이 다시 뜨면, 되살린 멤버가 바로 빠져요.
+**다시 올릴 때:** 태그를 먼저 옮기고, 배포 성공 알림이 오면 바로 아래 SQL을 돌려요. 앱은 멈추지 않아요. 순서를 바꾸면 안 되는 까닭은 S23과 같아요. 새 버전이 헬스 검사에 실패해 옛 버전이 다시 뜨면, 되살린 멤버가 바로 빠져요. SQL이 도는 사이 멤버가 답을 바꾸거나 방장이 닫기를 예약해도 괜찮아요. SQL도 앱처럼 스터디 행을 먼저 잠가서 하나씩 처리돼요.
 
 ```bash
 sudo docker run --rm -it -v /opt/studybot/repo/deploy/db:/db:ro \
