@@ -14,7 +14,7 @@
 | 5.2 | [GitHub 연결](5.02-github-connection.md) | P1 | S07 |
 | 5.3 | [자동 인증: push 웹훅 처리](5.03-push-webhook.md) | P1 → P2 | S06(수신), S08(push 처리), S18(inbox 워커), S19(빈 `commits` 보완) |
 | 5.4 | [문제 식별](5.04-problem-identification.md) | P1 | S03(파서), S10(확인 대기 지정) |
-| 5.5 | [스터디 일 배정](5.05-study-day-assignment.md) | P1 | S09, S23(닫힌 스터디의 늦은 풀이, P2) |
+| 5.5 | [스터디 일 배정](5.05-study-day-assignment.md) | P1 | S09, S23(닫힌 스터디의 늦은 풀이, P2), S27(그만한 멤버의 유예 풀이와 확인 대기, P3) |
 | 5.6 | [수동 인증](5.06-self-report.md) | P1 | S11, S22(그날의 수동 인증 모두 보기, P2) |
 | 5.7 | [면제권](5.07-exemption.md) | P1 | S11 |
 | 5.8 | [마감 전 알림](5.08-deadline-reminder.md) | P1 | S13(알림 기반·웹 푸시), S14(디스코드), S21(주간 정산, P2), S27(이어가기 질문·기수 요약, P3), S28(두 번째 알림·방해 금지 시간, P3) |

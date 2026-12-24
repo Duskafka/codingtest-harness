@@ -68,6 +68,8 @@
 | `POST /api/studies/{id}/ledger/entries`          | 납부·보증금·환급 기록                    | 방장      | P2   |
 | `GET /api/studies/{id}/settlements?period=&page=&size=` | 주간·기수 정산                    | 멤버      | P2   |
 | `POST /api/studies/{id}/seasons/next/confirm`    | 다음 기수 이어가기 응답                  | 멤버      | P3   |
+| `GET /api/studies/{id}/seasons/summary?seq=`     | 정산이 확정된 기수의 요약                | 멤버      | P3   |
+| `GET /api/me/grace-studies?page=&size=`          | 그만해 나갔지만 마지막 날의 유예가 남은 스터디 | 로그인 | P3 |
 | `GET /api/studies/{id}/stats?userId=&month=`     | 스트릭·통계                              | 멤버      | P3   |
 | `POST /webhooks/discord`                         | 디스코드 명령 수신                       | 서명      | P3   |
 | `POST /webhooks/kakao-share`                     | 카톡 공유 결과 수신 (선택)               | 확인 헤더 | P3   |
@@ -75,7 +77,7 @@
 
 - 오류 응답은 `application/problem+json`(RFC 9457) 형식으로 통일해요. Spring의 `ProblemDetail`을 써요.
     - 화면이 갈라 처리해야 하는 오류에는 확장 속성 `code`(대문자 스네이크)를 둬요. `detail` 문장은 바뀔 수 있어도 `code`는 바꾸지 않아요. 구분은 `type` URI가 아니라 `code`로 하고, `type`은 `about:blank` 그대로예요 (사람이 정함, 2026-11-26 S10 PR #26).
-    - 지금 있는 값 (`DISCORD_UNAVAILABLE`은 503, `WEEKLY_SETTLEMENT_NOT_FOUND`는 404, `TOO_MANY_REQUESTS`는 429, 나머지는 409):
+    - 지금 있는 값 (`DISCORD_UNAVAILABLE`은 503, `WEEKLY_SETTLEMENT_NOT_FOUND`와 `SEASON_SUMMARY_NOT_FOUND`는 404, `TOO_MANY_REQUESTS`는 429, 나머지는 409):
         - `STUDY_DAY_JUDGED`: 판정된 날에 풀이를 더하려 함. 확인 대기 지정(`PATCH /api/me/solves/{id}`, R6. 유예 안에 받았고 R4의 전날 후보인 전날이 실패로 판정된 경우 포함)과 수동 인증 제출. 화면은 이때만 이의 안내를 보여 줘요
         - `SOLVE_NOT_PENDING`: 확인 대기가 아님 / `PROBLEM_ALREADY_IN_COMMIT`: 같은 커밋에 그 문제가 이미 있음 (확인 대기 지정)
         - `SELF_REPORT_DAILY_LIMIT`: 하루 6건째 / `SELF_REPORT_APPROVAL_UNSUPPORTED`: '승인 필요' 스터디 / `PROBLEM_ALREADY_COUNTED`: 그날 이미 센 문제 / `PREVIOUS_DAY_NOT_OPEN`: 유예 중 전날에 R4가 보내지 않음(판정 대상 아님, 쉬는 날, 면제권 씀, 목표 채움), 오늘로 내야 함 (수동 인증 제출, R7)
@@ -88,10 +90,13 @@
         - 404 `WEEKLY_SETTLEMENT_NOT_FOUND`: 주간 정산이 아직 없음 (주간 공유 카드)
         - `SOLO_STUDY_NO_APPEALS`: 혼자 쓰기 스터디 (R15) / `APPEAL_DAY_NOT_JUDGED`: 아직 판정하지 않았거나 판정하지 않는 날의 판정 정정 / `APPEAL_DAY_NOT_FAILED`: 실패가 아닌 날의 판정 정정 / `APPEAL_PERIOD_ENDED`: 신청 기한이 지남 / `APPEAL_ALREADY_OPEN`: 같은 대상에 열린 이의가 있음. 반대할 수동 인증이 인정 상태가 아니면 위 `SELF_REPORT_NOT_ACCEPTED` (이의 신청, R11)
         - `APPEAL_CLOSED`: 이미 끝났거나 신청한 지 7일이 지남 / `APPEAL_DAY_CHANGED`: 결정하는 사이 그날의 풀이나 판정이 바뀜(`version` 충돌), 다시 결정하면 됨 (이의 결정, 5.12)
-        - `STUDY_CLOSED`: 닫혔거나 닫히는 날이 끝난 스터디 (닫기 예약·취소, 새 초대, 규칙 변경, 내보내기, 수동 인증 제출, 면제권 사용·취소). 닫힌 스터디의 초대 수락은 이 `code` 없이 410이에요 / `STUDY_CLOSING`: 닫기를 예약한 스터디, 취소하면 다시 할 수 있음 (초대 수락, 새 초대, 규칙 변경) / `REMOVED_FROM_STUDY`: 방장이 내보낸 사람 (초대 수락) / `OWNER_CANNOT_BE_REMOVED`: 방장 자신 (내보내기, R14)
+        - `STUDY_CLOSED`: 닫혔거나 닫히는 날이 끝난 스터디 (닫기 예약·취소, 새 초대, 규칙 변경, 내보내기, 수동 인증 제출, 면제권 사용·취소, 이어가기 응답). 닫힌 스터디의 초대 수락은 이 `code` 없이 410이에요 / `STUDY_CLOSING`: 닫기를 예약한 스터디, 취소하면 다시 할 수 있음 (초대 수락, 새 초대, 규칙 변경, 이어가기 응답) / `REMOVED_FROM_STUDY`: 방장이 내보낸 사람 (초대 수락) / `OWNER_CANNOT_BE_REMOVED`: 방장 자신 (내보내기, R14)
+        - `CONTINUATION_NOT_OPEN`: 아직 묻지 않았거나 없는 기수 / `CONTINUATION_CLOSED`: 마지막 날이 끝난 기수 / `OWNER_ALWAYS_CONTINUES`: 방장, 혼자 쓰기 포함 (이어가기 응답, R13)
+        - `MEMBER_STOPPING`: 이번 기수까지만 하기로 한 멤버에게 방장을 넘기려 함, 그 멤버가 이어가기로 바꾸면 할 수 있음 (방장 위임, R14)
+        - 404 `SEASON_SUMMARY_NOT_FOUND`: 정산이 확정된 기수가 없거나 고른 기수의 정산이 확정되지 않음 (기수 요약)
         - `NOTIFICATION_NOT_FAILED`: `FAILED`가 아닌 알림 / `NOTIFICATION_EXPIRED`: 보낼 수 있는 시각이 지난 알림 (관리자의 실패한 알림 다시 보내기, 5.17)
         - 429 `TOO_MANY_REQUESTS`: 같은 요청을 짧은 시간에 너무 많이 보냄 (초대 수락, 수동 인증 제출, 이의 신청. 제한 값은 security.md 9.7). `Retry-After` 헤더에 다시 보낼 수 있을 때까지 남은 초(올림)가 있어요. 처리에 들어가기 전에 끝난 요청(로그인 안 함 401, CSRF 403, 본문 검증 400)과 429로 거절한 요청은 세지 않아요. 처리에 들어간 요청은 400·403·404·409·410으로 끝나도 세요 (예: 이의 신청의 대상이 빠지거나 겹친 400)
-    - S11의 값과 응답 모양은 S11 PR #29에서 정했어요 (`code` 이름은 에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-26). 디스코드·공유 카드의 값은 S14 PR #37에서 정했어요 (같은 방식, 2026-11-28). 원장의 값은 S20 PR #115에서, 주간 공유 카드의 값은 S21 PR #117에서, 이의의 값은 S22 PR #119에서 정했어요 (같은 방식, 2026-12-22). 닫기와 내보내기의 값은 S23 PR #123에서, 알림 다시 보내기의 값은 S24 PR #130에서, 요청 수 제한의 값은 S25 PR #133에서 정했어요 (같은 방식, 2026-12-23).
+    - S11의 값과 응답 모양은 S11 PR #29에서 정했어요 (`code` 이름은 에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-26). 디스코드·공유 카드의 값은 S14 PR #37에서 정했어요 (같은 방식, 2026-11-28). 원장의 값은 S20 PR #115에서, 주간 공유 카드의 값은 S21 PR #117에서, 이의의 값은 S22 PR #119에서 정했어요 (같은 방식, 2026-12-22). 닫기와 내보내기의 값은 S23 PR #123에서, 알림 다시 보내기의 값은 S24 PR #130에서, 요청 수 제한의 값은 S25 PR #133에서 정했어요 (같은 방식, 2026-12-23). 이어가기와 기수 요약의 값은 S27 PR #139에서 정했어요 (같은 방식, 2026-12-24).
 - springdoc-openapi로 명세를 자동 생성하고, 이 명세로 프론트의 API 클라이언트를 만들어요 (7장). 사람이 정함, 2026-12-01 S16 PR #44 스펙 변경 제안 2:
     - 명세는 `frontend/openapi.json`으로 커밋해요. `OpenApiIntegrationTest`가 지금 명세와 비교해서 다르면 빌드가 실패해요. API를 바꾼 PR은 이 파일도 갱신해요 (`./gradlew test --tests 'com.duskafka.studybot.OpenApiIntegrationTest' -PupdateOpenApi=true`).
     - 요청·응답 record의 구성 요소는 jspecify `@Nullable`이 없으면 required, `@Nullable`만 있으면 null을 허용하는 선택 항목으로 명세에 적혀요 (`common.openapi`). 응답에서 null이 될 수 있는 값은 `@Nullable`을 붙여야 프론트 타입이 맞아요.
@@ -105,8 +110,8 @@
 - **설치된 레포 목록 (`GET /api/me/github/repositories`):** 앞의 1,000개까지 보여 줘요. `page`는 0부터예요. `(page + 1) × size`가 1,000을 넘는 페이지는 400이에요. 사람이 정함, 2026-12-08 S16 PR #65 스펙 변경 제안 2.
 - **수동 인증 (`/api/studies/{id}/self-reports`, R7, S11):**
     - 제출 본문은 `studyDay`(오늘 또는 유예 중 전날), `platform`, `problemNo`, `evidenceUrl`(선택, `http`·`https`, 2000자까지), `memo`(선택, 500자까지)예요. 201과 `{id, studyId, studyDay, platform, problemNo, evidenceUrl, memo, status, createdAt}`을 줘요.
-    - 기한 밖 날·형식 오류·`http`·`https`가 아닌 링크는 400, 멤버가 아니면 404예요. P3 예외: 이어가기에서 그만한 멤버는 탈퇴한 뒤에도 유예 중인 전날(이전 기수 마지막 날) 수동 인증을 낼 수 있어요 (R14 '이어가기에서 그만한 멤버', 사람이 정함 2026-12-23, PR #136 리뷰 뒤 선택창 "유예 풀이는 셈, 이의는 지금대로"). 응답 모양과 철회는 S27에서 정해요.
-    - 철회는 204예요. 남의 것·다른 스터디의 것·없는 것, 지금 그 스터디의 멤버가 아니면 404예요.
+    - 기한 밖 날·형식 오류·`http`·`https`가 아닌 링크는 400, 멤버가 아니면 404예요. P3 예외: 이어가기에서 그만한 멤버는 탈퇴한 뒤에도 유예 중인 전날(이전 기수 마지막 날) 수동 인증을 낼 수 있어요 (R14 '이어가기에서 그만한 멤버', 사람이 정함 2026-12-23, PR #136 리뷰 뒤 선택창 "유예 풀이는 셈, 이의는 지금대로"). 응답 모양은 같고, 그 밖의 날이면 404예요. 낼 수 있는 스터디는 아래 `/api/me/grace-studies`가 알려 줘요 (PR #139 스펙 변경 제안 5, 사람이 스펙 반영을 정함 2026-12-24).
+    - 철회는 204예요. 남의 것·다른 스터디의 것·없는 것, 지금 그 스터디의 멤버가 아니면 404예요. 위 P3 예외는 철회도 같아요.
     - 승인 API(위 표 '미정' 세 줄)는 '승인 필요' 모드에 필요한 계약으로 열어 둬요 (알려진 충돌 6번). 맡을 단계와, 승인할 때 그날이 이미 판정됐으면 어떻게 할지는 정하지 않았어요.
 - **면제권 (`/api/studies/{id}/exemptions`, R8, OD-09, S11):**
     - 사용 본문은 `studyDay`(오늘이어야 함)예요. 사용과 취소 모두 200과 `{studyDay, exemptionUsed, exemptionsPerSeason, exemptionsRemaining}`을 줘요. 같은 날 다시 써도, 쓰지 않은 날을 취소해도 200이에요.
@@ -131,6 +136,7 @@
     - `members[]`의 `failCount`: 그날이 속한 기수에 실패로 판정된 날 수(지금까지)예요. `fineTotal`은 `failCount × fineAmount`예요. 보증금 환급 방식도 같은 계산이고 보증금에서 깎일 금액이에요. 벌금 방식이 `NONE`이거나 그날이 기수 밖이면 둘 다 `null`이에요.
 - **스터디 상세 (`GET /api/studies/{id}`):** `firstStudyDay`는 스터디를 만든 시각이 속한 스터디 일이에요. 그날 상세(`/days/{date}`)는 이날 전을 400으로 막아서, 화면은 이날에 전날 링크를 두지 않아요. 기수 시작일과 다를 수 있으니 하한은 기수 시작일이 아니라 이 값이에요 (사람이 정함, 2026-12-12 S16 PR #80 스펙 변경 제안 3).
     - `closingDay` (P2): 닫히는 날이에요. 방장이 닫기를 예약하지 않았으면 `null`이에요. 닫히는 날이 끝나면 아직 판정 전이어도 서버는 닫힌 스터디로 다뤄요 (R14) (PR #123 스펙 변경 제안 11, 사람이 스펙 반영을 정함 2026-12-23).
+    - `continuation` (P3): 이어가기 질문(R13)이 열려 있는 동안 방장이 아닌 멤버에게만 있고, 그 밖에는 `null`이에요. `{seasonSeq, lastDay, closesAt, answer}`이고, `answer`는 `CONTINUE`(이어가기)·`STOP`(그만하기)이거나 아직 답하지 않았으면 `null`이에요. `closesAt`은 응답 기한(마지막 날이 끝나는 시각)이에요 (에이전트가 PR #139에서 정했고, 사람이 스펙 반영을 정함 2026-12-24, 스펙 변경 제안 5).
     - `status` (P2): 닫히는 날이 끝나면 아직 판정 전이라 저장된 상태가 `ACTIVE`여도 `CLOSED`예요. 그때부터 서버가 취소·초대·내보내기를 거절하기 때문이에요. 기수의 `status`는 판정 배치가 바꿔서 그때도 잠시 `ACTIVE`일 수 있어요 (5.13) (동작은 에이전트가 PR #124에서 정했고, 사람이 스펙 반영을 정함 2026-12-23 S23 세션 "둘 다 적기").
     - 닫기를 예약한 스터디의 규칙과 기수 (P2): `upcomingRules[]`는 예정된 변경이 있어도 `[]`예요. 예약을 취소하면 다시 나와요. 닫히는 날이 지나면 `rule`과 `season`은 닫히는 날의 값이에요 (동작은 에이전트가 PR #123에서 정했고, 사람이 스펙 반영을 정함 2026-12-23 S23 세션 "둘 다 적기").
 - **멤버 내보내기와 스터디 닫기 (S23):** S23 PR #123에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함 2026-12-23, PR #123 스펙 변경 제안 11). 모두 방장만이에요. 멤버가 아니면 404, 방장이 아닌 멤버는 403이에요. 규칙은 R14예요.
@@ -229,7 +235,16 @@
         - `platforms[]`: `{platform, count}`. 이 스터디에서 센 풀이(R5) 수를 플랫폼마다 모두 세고, 많은 것부터 줘요. 인정된 수동 인증은 들어가고, 확인 대기인 풀이는 빠져요.
         - `calendar`: `{month, firstMonth, today, days[]}`. 날짜는 모두 스터디 일(D7)이에요. `firstMonth`는 고를 수 있는 첫 달, `today`는 오늘이에요.
         - `days[]`: `{studyDay, result, notJudgedReason}`. 그 달 1일부터 말일까지, 이번 달이면 오늘까지예요. `result`는 판정 결과이고, 있으면 `notJudgedReason`은 `null`이에요. 판정하지 않는 날에는 까닭(`BEFORE_JUDGING`·`AFTER_LEAVING`·`OUTSIDE_SEASON`, glossary)이 있어요. 둘 다 `null`이면 아직 판정하지 않은 날이에요.
-    - 이어가기 응답 (`POST /api/studies/{id}/seasons/next/confirm`, S27): 질문 뒤부터 이전 기수 마지막 날이 끝날 때까지 몇 번이든 바꿀 수 있고, 그 뒤 응답은 409예요. 방장과 혼자 쓰기 스터디에는 묻지 않아요 (R13, "마지막 날 끝까지 바꿀 수 있음", "방장·혼자 쓰기는 묻지 않음")
+    - 이어가기 응답 (`POST /api/studies/{id}/seasons/next/confirm`, S27): 질문 뒤부터 이전 기수 마지막 날이 끝날 때까지 몇 번이든 바꿀 수 있고, 그 뒤 응답은 409예요. 방장과 혼자 쓰기 스터디에는 묻지 않아요 (R13, "마지막 날 끝까지 바꿀 수 있음", "방장·혼자 쓰기는 묻지 않음"). 아래 요청·응답과 기수 요약, 유예가 남은 스터디는 S27 PR #139에서 정한 모양이에요 (판단 기록 1·2, 스펙 변경 제안 5, 사람이 스펙 반영을 정함 2026-12-24)
+        - 본문은 `{seasonSeq, answer}`이고, 200과 스터디 상세를 줘요. `answer`는 `CONTINUE`·`STOP`이에요. `seasonSeq`는 답하는 기수의 번호예요. 오래 열어 둔 화면이 다음 기수의 질문에 잘못 답하지 않게 해요.
+        - 멤버가 아니면 404예요. 그만해서 이미 나간 사람이 기한 뒤에 답해도 404예요. 409의 `code`는 위 목록에 있어요.
+    - 기수 요약 (`GET /api/studies/{id}/seasons/summary`, S27): 값의 뜻은 5.13 '기수 요약의 값'이에요. 멤버가 아니면 404예요
+        - `seq`: 기수 번호예요. 없으면 정산이 확정된 가장 최근 기수예요. 확정된 그 기수가 없으면 404 `SEASON_SUMMARY_NOT_FOUND`예요.
+        - 응답: `{studyId, seq, startDay, endDay, startedMembers, completedMembers, completionPercent, totalSolves, longestStreak, myLongestStreak, settlement, previousSeq, nextSeq}`. `completionPercent`는 `completedMembers ÷ startedMembers`를 반올림한 정수(%)예요. `longestStreak`는 스터디 최고값이고 누구의 것인지는 주지 않아요.
+        - `myLongestStreak`: 요청한 사람의 값이에요. 그 기수에 판정받은 날이 없으면 `null`이에요.
+        - `settlement`: `{createdAt, members[]}`이고, 정산이 없는 기수면 `null`이에요. `members[]`는 `{userId, login, active, deleted, amountOwed, amountRefundable}`이고, 위 정산의 `period=SEASON`에 있는 그 기수의 `members[]`에서 `change`를 뺀 값과 같아요. 원장의 `balances[]`와 달리 그 기수 하나의 금액이에요.
+        - `previousSeq`·`nextSeq`: 요약을 볼 수 있는 앞·뒤 기수의 번호이고, 없으면 `null`이에요.
+    - 유예가 남은 스터디 (`GET /api/me/grace-studies`, S27): 이어가기에서 그만해 나갔지만 마지막 날의 유예가 끝나지 않은 스터디예요 (R14). 평소에는 비어 있고, 다시 가입한 스터디는 빼요. 200과 Spring `PagedModel`이고, `content[]`는 `{id, name, timezone, studyDay, graceEndsAt}`예요. `studyDay`는 수동 인증을 낼 수 있는 마지막 날이고, `graceEndsAt` 전까지 낼 수 있어요. `page`는 0부터(기본 0), `size`는 기본 20·최대 50이고 범위 밖이면 400이에요
     - 카카오톡 공유 결과 (`POST /webhooks/kakao-share`, S29): 요청 확인에 쓰는 키(infra.md 9.6)가 없어도 앱은 떠요. 그때는 이 웹훅을 받지 않고 방장 공유율은 비어 있어요 ("두되 없으면 기능만 꺼짐")
     - 디스코드 `/현황` (5.15, S30): 어느 스터디인지 명령 인자로 골라요. 내 스터디가 하나뿐이면 생략할 수 있어요 ("명령 인자로 고름"). 응답은 부른 사람에게만 보여요 (ephemeral, 같은 날 CodeRabbit 지적 뒤 선택창 "부른 사람에게만")
 - **관리자 도구 (`/admin/**`, 5.17, S15):** 로그인하지 않았으면 401, 허용 목록에 없으면 403이에요. 상태를 바꾸는 요청은 다른 요청처럼 CSRF 토큰이 필요해요 (결정 012). 아래 요청·응답은 S15 PR #39에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함 2026-11-29).
@@ -242,7 +257,7 @@
     - 실패한 알림 다시 보내기 (P2, S24): 본문 없이 부르고, 응답은 200과 되돌린 알림이에요. 모양은 알림 조회의 `items[]` 한 줄과 같아요. 없는 알림 404, `FAILED`가 아니면 409 `NOTIFICATION_NOT_FAILED`, 만료 시각이 지났으면 409 `NOTIFICATION_EXPIRED`. 세부는 5.17 'P2 (S24)'예요 (PR #130 스펙 변경 제안 2, 사람이 스펙 반영을 정함 2026-12-23).
     - 운영 지표 (P2, S24): `week`는 그 주의 월요일(yyyy-MM-dd)이에요. 없으면 끝난 마지막 주예요. 날짜 형식이 틀리거나, 월요일이 아니거나, 아직 시작하지 않은 주면 400이에요. 진행 중인 주는 지금까지의 값이에요 (주를 고르는 것은 사람이 정함 2026-12-23 S24 세션 "한 주씩 고르기", 모양은 PR #130 스펙 변경 제안 2, 사람이 스펙 반영을 정함 2026-12-23).
         - 응답: `{weekStart, weekEnd, complete, metrics[], funnel, unsentAlerts}`. `complete`는 그 주가 끝났는지, `unsentAlerts`는 운영 채널로 보내지 못했거나 아직 보내지 않은 알림 수예요 (9.9).
-        - `metrics[]`는 `{key, value, numerator, denominator}`이고, 화면에 나오는 지표가 늘 모두 들어 있어요 (다음 기수 이어가기율은 P3라 없어요). `value`는 비율이면 0~1, 시간이면 ms, 아니면 개수예요. `numerator`는 비율에만 있어요. `denominator`는 비율의 분모이거나, 시간·쿼리 수를 잰 횟수예요. 지표의 뜻은 10.1·10.2예요.
+        - `metrics[]`는 `{key, value, numerator, denominator}`이고, 화면에 나오는 지표가 늘 모두 들어 있어요 (다음 기수 이어가기율은 `SEASON_CONTINUATION`, P3 S27부터). `value`는 비율이면 0~1, 시간이면 ms, 아니면 개수예요. `numerator`는 비율에만 있어요. `denominator`는 비율의 분모이거나, 시간·쿼리 수를 잰 횟수예요. 지표의 뜻은 10.1·10.2예요.
             - `value`가 `null`일 때 `denominator`가 0이면 대상이 없는 것, `denominator`도 `null`이면 그 주의 값을 알 수 없는 것이에요 (10.3). 방장 공유율은 P3 전까지 분모만 있어요 (10.1).
         - `funnel`은 `{invitationOpensSince, steps[]}`이고, `steps[]`는 `{step, count, base, ratio}`예요. `base`는 견주는 수예요. 보통 앞 단계의 `count`와 같은데 둘은 달라요: 가입의 `base`는 처음 로그인한 때를 가리지 않은 전체 로그인 수이고(로그인의 `count`는 초대 열기를 처음 센 날부터만 셈), 7일 유지의 `base`는 가입한 지 7일이 지난 사람 수예요. 견줄 것이 없으면(초대 열기 단계, 초대 열기를 센 적이 없을 때의 로그인 단계) `base`와 `ratio`가 `null`이에요. `base`가 0이면 `ratio`만 `null`이에요. `invitationOpensSince`는 초대 열기를 처음 센 날(서울)이고, 그 주 끝까지 센 적이 없으면 `null`이에요 (10.1 '전환 깔때기').
 

@@ -31,7 +31,7 @@ assignStudyDay(plan, md, receivedAt):              -- 잠근 뒤: md는 잠근 �
 recordSolve(user, problem, receivedAt, source):    -- push·누락 복구. 수동 인증은 이 길을 쓰지 않고 그 스터디의 고른 날에만 센다 (R7)
     solve = insert solve_records(...) on conflict do nothing
     if solve was duplicate: return
-    plans = [planStudyDay(study, user, receivedAt) for study in activeStudiesAt(user, receivedAt)]   -- 인정 시각에 멤버였던(joined_at <= t, left_at이 없거나 t < left_at) 활성 스터디와 방장의 예약으로 닫힌 스터디. 계정 삭제로 닫힌 스터디는 빠짐 (R4·R14, 5.5 '배정 대상')
+    plans = [planStudyDay(study, user, receivedAt) for study in activeStudiesAt(user, receivedAt)]   -- 인정 시각에 멤버였던(joined_at <= t, left_at이 없거나 t < left_at) 활성 스터디와 방장의 예약으로 닫힌 스터디. 계정 삭제로 닫힌 스터디는 빠짐. P3 이어가기에서 그만한 스터디는 마지막 날의 유예가 끝날 때까지 들어감 (R4·R14, 5.5 '배정 대상')
     rows = 모든 plan의 (후보 전날, N) 행, (스터디 일, 스터디 ID) 순서로 정렬               -- 결정 제안서 007. 닫히는 날 뒤의 N 행은 뺌 (P2)
     for row in rows:                               -- 한 트랜잭션(풀이들의 인정 시각이 같음), 전날로 배정해도 N 행을 잠금
         locked[row] = lockMemberDay(row.study, user, row.day)   -- INSERT ON CONFLICT DO NOTHING + SELECT FOR UPDATE
@@ -39,7 +39,7 @@ recordSolve(user, problem, receivedAt, source):    -- push·누락 복구. 수�
         md = plan.candidate ? locked[(plan.study, plan.candidate)] : none
         day = assignStudyDay(plan, md, receivedAt)
         if plan.study.closingDay is not null and day > plan.study.closingDay:
-            continue                               -- P2 닫히는 날 뒤의 풀이는 이 스터디에서 세지 않음 (R4 '닫힌 스터디')
+            continue                               -- P2 닫히는 날 뒤의 풀이는 이 스터디에서 세지 않음 (R4 '닫힌 스터디'). P3 이어가기에서 그만한 스터디는 마지막 날 뒤의 풀이도 같음 (R14)
         target = locked[(plan.study, day)]
         correcting = target.judgedAt > receivedAt  -- P2 늦게 처리된 풀이: 배정한 날이 받은 뒤 판정됨 (R4). 판정하지 않는 날은 거짓이라 확정 기수여도 셈
         if correcting
@@ -115,7 +115,11 @@ every 5 minutes with ShedLock:
                 md.judgedAt = now
         if any member failed: stop this study         -- 다음 실행이 그날부터 (5.10 처리 순서 3)
         transaction:                                  -- 하루치가 모두 끝난 뒤 (study.markJudged)
-            if not advance(study.lastJudgedDay = day): stop   -- 이미 그날 뒤면(두 실행이 겹침) 발행하지 않음
+            owner = study.owner
+            if not holdActive(owner): stop            -- 결과 알림을 받을 수 있는 방장의 사용자 행을 스터디 행보다 먼저 (결정 제안서 011)
+                                                      -- 혼자 남은 방장이 계정을 삭제했으면 그날을 지나가지 않음 (R14 예외)
+            if not advance(study.lastJudgedDay = day, study.owner == owner): stop
+                                                      -- 이미 그날 뒤면(두 실행이 겹침) 발행하지 않음. 그사이 방장이 바뀌었으면 다음 실행이 새 방장으로 다시 함
             if day가 진행 기수의 마지막 날: season.status = SETTLING      -- R13
             if day == study.closingDay: study.status = CLOSED           -- P2 닫기 예약 (R14, 결정 제안서 018)
             publish StudyDayJudged(study, day)        -- 결과 알림은 같은 트랜잭션 (결정 제안서 010)
