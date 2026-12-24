@@ -1088,6 +1088,115 @@ describe('하루가 바뀐 뒤 (화면 7 수동 인증, R7 오늘·유예 중인
   });
 });
 
+describe('스터디 목록을 받지 못했을 때 (화면 7 수동 인증)', () => {
+  const STALE = '스터디 목록을 새로 불러오지 못했어요. 아래는 마지막으로 받은 내용이라 지금과 다를 수 있어요.';
+
+  /** failing이 참인 동안 GET /api/studies가 실패한다. */
+  function flakyList(studies = [morning]) {
+    const list = { failing: false };
+    return {
+      list,
+      routes: {
+        ...solvesApi([]),
+        'GET /api/studies': () => (list.failing ? problem(500, '서버 오류') : json(studyPage(studies))),
+      },
+    };
+  }
+
+  function typed(form: HTMLElement): string[] {
+    return ['스터디', '플랫폼', '문제 번호', '증거 링크 (선택)', '메모 (선택)'].map(
+      (label) => within(form).getByLabelText<HTMLInputElement>(label).value,
+    );
+  }
+
+  it('S16: 처음부터 받지 못하면 수동 인증 대신 안내를 보여 준다', async () => {
+    const { list, routes } = flakyList();
+    list.failing = true;
+    installFakeApi(routes);
+
+    renderRoute('/solves');
+
+    const form = await screen.findByRole('region', { name: '수동 인증' });
+    expect(await within(form).findByText('서버 오류')).toBeTruthy();
+    expect(within(form).queryByRole('button', { name: '수동 인증 내기' })).toBeNull();
+  });
+
+  it('S16: 다시 받지 못해도 쓰던 수동 인증은 그대로 남는다. 옛 목록이라고 알리고, 다시 불러오면 안내만 사라진다', async () => {
+    const { list, routes } = flakyList([morning, evening]);
+    installFakeApi(routes);
+    const { queryClient } = renderRoute('/solves');
+    const form = await screen.findByRole('region', { name: '수동 인증' });
+    fireEvent.change(await within(form).findByLabelText('스터디'), { target: { value: '2' } });
+    fireEvent.change(within(form).getByLabelText('플랫폼'), { target: { value: 'PROGRAMMERS' } });
+    fireEvent.change(within(form).getByLabelText('문제 번호'), { target: { value: '42576' } });
+    fireEvent.change(within(form).getByLabelText('증거 링크 (선택)'), { target: { value: 'https://example.com/1' } });
+    fireEvent.change(within(form).getByLabelText('메모 (선택)'), { target: { value: '해시로 풀었어요' } });
+    const written = ['2', 'PROGRAMMERS', '42576', 'https://example.com/1', '해시로 풀었어요'];
+
+    list.failing = true;
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['studies'] });
+    });
+
+    expect(await within(form).findByText(STALE)).toBeTruthy();
+    expect(typed(form)).toEqual(written);
+
+    list.failing = false;
+    fireEvent.click(within(form).getByRole('button', { name: '다시 불러오기' }));
+
+    await waitFor(() => {
+      expect(within(form).queryByText(STALE)).toBeNull();
+    });
+    expect(typed(form)).toEqual(written);
+  });
+
+  it('S16: 낸 뒤 목록을 다시 받지 못해도 냈다는 안내와 철회가 남는다', async () => {
+    const { list, routes } = flakyList();
+    installFakeApi({
+      ...routes,
+      'POST /api/studies/1/self-reports': () => {
+        list.failing = true;
+        return json(selfReport(31), 201);
+      },
+    });
+
+    renderRoute('/solves');
+
+    const form = await screen.findByRole('region', { name: '수동 인증' });
+    fireEvent.change(await within(form).findByLabelText('문제 번호'), { target: { value: '1000' } });
+    fireEvent.click(within(form).getByRole('button', { name: '수동 인증 내기' }));
+
+    expect(await within(form).findByText(STALE)).toBeTruthy();
+    expect(within(form).getByText('수동 인증을 냈어요: 12월 12일 · 알고리즘 아침반 · 백준 1000')).toBeTruthy();
+    expect(within(form).getByRole('button', { name: '철회' })).toBeTruthy();
+  });
+
+  it('S16: 하루가 끝나 내기 전에 목록을 다시 받다가 실패하면 보내지 않고, 쓰던 내용이 남아 다시 누르면 낸다', async () => {
+    const { list, routes } = flakyList();
+    const fake = installFakeApi({ ...routes, 'POST /api/studies/1/self-reports': () => json(selfReport(31), 201) });
+
+    renderRoute('/solves');
+
+    const form = await screen.findByRole('region', { name: '수동 인증' });
+    await within(form).findByLabelText('오늘 (12월 12일)');
+    clock.mockReturnValue(Date.parse('2026-12-12T15:01:00Z')); // 12/12(한국 시간 0시 기준)의 마감이 지났다
+    fireEvent.change(within(form).getByLabelText('문제 번호'), { target: { value: '1000' } });
+    list.failing = true;
+    fireEvent.click(within(form).getByRole('button', { name: '수동 인증 내기' }));
+
+    expect(await within(form).findByText(STALE)).toBeTruthy();
+    expect(await within(form).findByText('서버 오류')).toBeTruthy();
+    expect(within(form).getByLabelText<HTMLInputElement>('문제 번호').value).toBe('1000');
+    expect(fake.requests.some((request) => request.method === 'POST')).toBe(false);
+
+    list.failing = false;
+    fireEvent.click(within(form).getByRole('button', { name: '수동 인증 내기' }));
+
+    expect(await within(form).findByText('수동 인증을 냈어요: 12월 12일 · 알고리즘 아침반 · 백준 1000')).toBeTruthy();
+    expect(within(form).queryByText(STALE)).toBeNull();
+  });
+});
+
 describe('목록에서 수동 인증 철회 (화면 7, api.md 4.4 내 풀이 selfReport, 사람이 정함 2026-12-12 "한 번 더 묻기")', () => {
   /** 스터디 2에 낸 인정된 수동 인증(31)의 풀이 기록(7). 철회 경로가 스터디 id를 selfReport에서 읽는지 보려고 스터디 2로 둔다. */
   const reported = mySolve(7, {

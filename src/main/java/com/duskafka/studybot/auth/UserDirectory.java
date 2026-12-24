@@ -60,7 +60,9 @@ public class UserDirectory {
 
 	/**
 	 * {@link #holdActive}와 같지만 기다리지 않는다. 지금 계정 삭제가 진행 중이면 바로 거짓이다 (S22). 계정 삭제가 다른 사용자에게 알림을 남길 때
-	 * 쓴다. 그 사람도 동시에 계정을 삭제하고 있으면 서로 기다리게 되기 때문이다.
+	 * 쓴다. 그 사람도 동시에 계정을 삭제하고 있으면 서로 기다리게 되기 때문이다. 스터디 행을 이미 잡은 쓰기가 그사이 들어온 멤버에게 알림을 남길 때도 같은 까닭으로 쓴다
+	 * (규칙 변경, S15 후속). 받는 사람을 미리 알면 이것 말고 {@link #holdAllActive}로 스터디 행보다 먼저 잡는다. 거짓이었던 계정 삭제가 거절돼 되돌아가면 그
+	 * 사람은 알림을 받지 못하기 때문이다. 다음 실행에 맡길 수 있는 쓰기는 거짓이면 이번에 하지 않는다 (기수 정산 확정, S27).
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public boolean tryHoldActive(long userId) {

@@ -5,7 +5,7 @@ import { ApiError, api, unwrap, type Schemas } from '../api/client';
 import { appealsPath } from '../appeals/appealText';
 import { useMe } from '../auth/useMe';
 import { browser } from '../browser';
-import { ErrorNotice, Loading } from '../components/Notice';
+import { ErrorNotice, Loading, StaleNotice } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
 import { HTTP_LINK, LINK_ERROR, LINK_MAX } from '../httpLink';
 import {
@@ -162,15 +162,27 @@ function SelfReportSection({ preselected, withdrawals }: { preselected: number |
       </p>
       {studies.isPending ? (
         <Loading />
-      ) : studies.isError ? (
+      ) : studies.isLoadingError ? (
         <ErrorNotice error={studies.error} fallback="스터디 목록을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요." />
       ) : (
-        <SelfReportForm
-          joined={studies.data}
-          left={grace.isPending ? null : (grace.data ?? [])}
-          preselected={preselected}
-          withdrawals={withdrawals}
-        />
+        <>
+          {/* 다시 받지 못해도 받아 둔 목록으로 폼을 그대로 둔다. 폼을 안내로 바꾸면 쓰던 내용과 낸 직후 안내(철회)가 사라진다 */}
+          {studies.isRefetchError ? (
+            <StaleNotice
+              text="스터디 목록을 새로 불러오지 못했어요. 아래는 마지막으로 받은 내용이라 지금과 다를 수 있어요."
+              onRetry={() => {
+                void studies.refetch();
+              }}
+              retrying={studies.isFetching}
+            />
+          ) : null}
+          <SelfReportForm
+            joined={studies.data}
+            left={grace.isPending ? null : (grace.data ?? [])}
+            preselected={preselected}
+            withdrawals={withdrawals}
+          />
+        </>
       )}
     </section>
   );

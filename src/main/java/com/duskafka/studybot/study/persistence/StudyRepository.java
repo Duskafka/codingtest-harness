@@ -53,16 +53,19 @@ public interface StudyRepository extends JpaRepository<Study, Long> {
 	List<Long> findActiveIds();
 
 	/**
-	 * 판정 배치의 진행 지점을 그 스터디 일로 올린다 (5.10 처리 순서 3, S12 만들 것 5). 이미 그날이나 그 뒤면 바꾸지 않는다. 엔티티를 거치지 않는다.
+	 * 판정 배치의 진행 지점을 그 스터디 일로 올린다 (5.10 처리 순서 3, S12 만들 것 5). 이미 그날이나 그 뒤면 바꾸지 않는다. 방장이
+	 * {@code ownerUserId}가 아니어도 바꾸지 않는다. 다른 트랜잭션이 스터디 행을 잡고 있었으면 그 트랜잭션이 끝난 뒤의 방장으로 본다 (READ COMMITTED). 엔티티를 거치지
+	 * 않는다.
 	 *
+	 * @param ownerUserId 먼저 사용자 행을 잡아 둔 방장 (S15 후속)
 	 * @return 바뀐 행 수
 	 */
 	@Modifying(flushAutomatically = true, clearAutomatically = true)
 	@Query(value = """
 			update studybot.studies set last_judged_day = :day
-			where id = :id and (last_judged_day is null or last_judged_day < :day)
+			where id = :id and owner_id = :ownerUserId and (last_judged_day is null or last_judged_day < :day)
 			""", nativeQuery = true)
-	int advanceLastJudgedDay(@Param("id") long id, @Param("day") LocalDate day);
+	int advanceLastJudgedDay(@Param("id") long id, @Param("day") LocalDate day, @Param("ownerUserId") long ownerUserId);
 
 	/**
 	 * 닫히는 날까지 판정한 스터디를 닫는다 (R14, 5.10, S23). 진행 지점을 올린 트랜잭션에서 부른다. 이미 닫혔거나 예약이 없으면 바꾸지 않는다. 엔티티를

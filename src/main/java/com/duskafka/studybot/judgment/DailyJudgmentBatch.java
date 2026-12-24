@@ -171,7 +171,8 @@ public class DailyJudgmentBatch {
 				break;
 			}
 			if (!advanced) {
-				log.warn("진행 지점이 이미 그날 뒤라 멈춰요: study={}, day={}", studyId, day.studyDay());
+				log.warn("진행 지점을 올리지 않고 멈춰요 (이미 그날 뒤이거나, 그 사이 방장이 바뀌었거나 계정을 삭제함): study={}, day={}", studyId,
+						day.studyDay());
 				break;
 			}
 			days++;
