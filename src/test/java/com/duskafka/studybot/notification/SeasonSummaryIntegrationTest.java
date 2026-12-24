@@ -275,6 +275,26 @@ class SeasonSummaryIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("S27: 기수의 마지막 날에 다시 가입했으면 그 멤버십은 이 기수에 판정받은 날이 없어, 스트릭은 판정받은 앞 멤버십으로 센다 (3.1, CodeRabbit 리뷰)")
+	void streakWhenRejoinedOnTheLastDay() {
+		LedgerStudy study = ledger.study("s27-sum-rejoin-last", "NONE", 1000);
+		long studyId = study.studyId();
+		notifications.setOwner(studyId, study.ownerId());
+		rows.leave(study.membershipId(), seoul(NOV_28, 12, 0));
+		rows.join(studyId, study.memberId(), seoul(NOV_28, 13, 0), NOV_29);
+		for (int day = 1; day <= 27; day++) {
+			rows.putMemberDay(studyId, study.memberId(), day(day), day <= 14 ? 1 : 0, day <= 14 ? "SUCCESS" : "FAIL", null);
+		}
+		settlements.setLastJudgedDay(studyId, NOV_27);
+		judgeAt(studyId, LAST_DAY_JUDGED);
+		judgeAt(studyId, CONFIRMED);
+
+		assertThat(TestApi.json(summary(studyId, study.memberId())).path("myLongestStreak").asInt()).as("11/1~11/14")
+			.isEqualTo(14);
+		assertThat(pushedUsers(studyId)).as("이 기수에 판정받은 날이 있고 지금 멤버다").contains(study.memberId());
+	}
+
+	@Test
 	@DisplayName("S27: 정산이 확정되기 전이거나 없는 기수의 요약은 404 SEASON_SUMMARY_NOT_FOUND다. seq가 숫자가 아니면 400이다")
 	void notFoundBeforeTheSettlement() {
 		People people = handCountedStudy("s27-sum-early");

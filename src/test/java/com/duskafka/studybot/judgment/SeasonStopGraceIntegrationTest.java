@@ -12,6 +12,8 @@ import java.time.LocalTime;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.JsonNode;
@@ -241,6 +243,30 @@ class SeasonStopGraceIntegrationTest extends SeasonStopTestSupport {
 
 		assertThat(daysOf(study.studyId(), study.memberId(), "1000")).containsExactly(NOV_28);
 		assertThat(daysOf(study.studyId(), study.memberId(), "1001")).containsExactly(NOV_29);
+	}
+
+	@ParameterizedTest(name = "내보냄: {0}")
+	@ValueSource(booleans = { false, true })
+	@DisplayName("S27 (R7, R14): 유예 중에 다시 가입했다가 또 나가거나 내보내져도 마지막 날의 예외는 유예가 끝날 때까지 남는다. 그날은 그만한 멤버십이 판정받는 날이다 (CodeRabbit 리뷰)")
+	void exceptionStaysAfterLeavingAgain(boolean removed) {
+		LedgerStudy study = stoppedStudy("s27-grace-left-again-" + removed);
+		clock.setInstant(seoul(NOV_29, 0, 5));
+		joinAgain(study, study.memberId());
+		clock.setInstant(seoul(NOV_29, 0, 8));
+		assertThat(removed ? api.delete(study.ownerId(), "/api/studies/{id}/members/{userId}", study.studyId(), study.memberId())
+				: api.delete(study.memberId(), "/api/studies/{id}/members/me", study.studyId()))
+			.hasStatus(HttpStatus.NO_CONTENT);
+		clock.setInstant(IN_GRACE);
+
+		push(study.memberId(), "1000", IN_GRACE);
+
+		assertThat(daysOf(study.studyId(), study.memberId(), "1000")).containsExactly(NOV_28);
+		assertThat(graceStudies(study.memberId())).hasSize(1);
+		assertThat(selfReport(study, study.memberId(), NOV_29, "1001")).as("다시 가입했던 날").hasStatus(HttpStatus.NOT_FOUND);
+		judgeAt(study, JUDGE_LAST_DAY);
+		judgeAt(study, JUDGE_NEXT_FIRST_DAY);
+		assertThat(judgments.result(study.studyId(), study.memberId(), NOV_28)).isEqualTo("SUCCESS");
+		assertThat(judgments.result(study.studyId(), study.memberId(), NOV_29)).as("다시 가입한 날은 판정하지 않는다").isNull();
 	}
 
 	@Test
