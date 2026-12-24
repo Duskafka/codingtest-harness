@@ -58,7 +58,8 @@ public class MyStudyDays {
 	 */
 	@Transactional(readOnly = true)
 	public Page<MyStudyDay> page(long userId, int page, int size) {
-		Page<MyStudyRow> rows = this.membershipRepository.findMyStudies(userId, PageRequest.of(page, size));
+		Instant now = this.clock.instant();
+		Page<MyStudyRow> rows = this.membershipRepository.findMyStudies(userId, now, PageRequest.of(page, size));
 		if (rows.isEmpty()) {
 			return new PageImpl<>(List.of(), rows.getPageable(), rows.getTotalElements());
 		}
@@ -76,7 +77,6 @@ public class MyStudyDays {
 			.findByUserIdAndStudyIdInOrderByIdAsc(userId, studyIds)
 			.stream()
 			.collect(Collectors.groupingBy(Membership::getStudyId));
-		Instant now = this.clock.instant();
 		return rows.map(row -> dayOf(row, studies.get(row.id()), rules.getOrDefault(row.id(), List.of()),
 				seasons.getOrDefault(row.id(), List.of()), memberships.getOrDefault(row.id(), List.of()), now));
 	}
@@ -89,17 +89,17 @@ public class MyStudyDays {
 		Instant endsAt = calendar.startOf(day.plusDays(1));
 		boolean inSeason = seasons.stream().anyMatch(season -> season.contains(day));
 		List<Membership> during = StudyDays.during(memberships, startsAt, endsAt);
-		boolean judged = StudyDays.rosterOf(during, day, inSeason).stream().anyMatch(RosterMember::judged);
+		boolean judged = StudyDays.rosterOf(during, day, inSeason, now).stream().anyMatch(RosterMember::judged);
 		StudyRule rule = StudyTimeline.ruleOn(rules, day);
 		boolean restDay = StudyCalendar.of(calendar.ruleFor(day)).isRestDay(day);
 		return new MyStudyDay(row.id(), row.name(), row.mode(), row.role(), study.zoneId().getId(), day, startsAt, endsAt,
-				rule.getDailyGoal(), restDay, judged, study.getClosingDay(), judgedFromOf(memberships));
+				rule.getDailyGoal(), restDay, judged, study.getClosingDay(), judgedFromOf(memberships, now));
 	}
 
-	/** 지금 멤버십이 판정을 시작하는 날. 목록에는 탈퇴하지 않은 내 스터디만 있어서 늘 하나 있다 (부분 UNIQUE). */
-	private static LocalDate judgedFromOf(List<Membership> memberships) {
+	/** 지금 멤버십이 판정을 시작하는 날. 목록에는 탈퇴하지 않은 내 스터디만 있어서 늘 하나 있다. */
+	private static LocalDate judgedFromOf(List<Membership> memberships, Instant now) {
 		return memberships.stream()
-			.filter(membership -> membership.getLeftAt() == null)
+			.filter(membership -> membership.isActive(now))
 			.map(Membership::getJudgedFrom)
 			.findFirst()
 			.orElseThrow(() -> new IllegalStateException("내 스터디 목록에 지금 멤버십이 없는 스터디가 있어요"));

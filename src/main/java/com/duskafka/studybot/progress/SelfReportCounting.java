@@ -19,7 +19,8 @@ public interface SelfReportCounting {
 	 * 수동 인증 하나를 그 스터디의 고른 날에 센다. 그날 멤버 일 행을 만들고 잠근 뒤 {@code study_day_solves}에 넣고 센 수를 다시 센다.
 	 *
 	 * <ul>
-	 * <li>그 스터디의 (탈퇴하지 않은) 멤버가 아니면 404 (T19).</li>
+	 * <li>그 스터디의 (탈퇴하지 않은) 멤버가 아니면 404 (T19). 이어가기에서 그만해 탈퇴한 사람은 마지막 날의 유예 동안 그 마지막 날에만 낼 수 있다 (R14,
+	 * S27).</li>
 	 * <li>고른 날이 오늘도, 유예 중인 전날도 아니면 400 (R7, T29).</li>
 	 * <li>유예 중인 전날이 R4의 전날 후보가 아니면(판정 대상 아님, 쉬는 날, 면제권 씀, 목표 채움) 409 (사람이 정함 2026-11-26 "R4 전날 조건
 	 * 적용").</li>
@@ -34,8 +35,8 @@ public interface SelfReportCounting {
 	 * 철회한 수동 인증의 풀이 기록을 그날 집계에서 뺀다 (R7 '판정 전까지는 본인이 철회'). 그날 멤버 일 행을 잠그고 뺀 뒤 다시 센다. 그날 받은 같은
 	 * 문제의 다른 풀이(push 등, 이 스터디에서 아직 세지 않음)가 있으면 빼지 않고 그 풀이로 바꾼다 (사람이 정함 2026-11-26 "다른 풀이로 바꿔
 	 * 끼움"). 바꿔 끼울 풀이가 없는데 같은 문제의 push가 다음 날 유예 안에 와 있으면 철회하면 그날 센 문제가 줄므로 409다
-	 * ({@code SAME_PROBLEM_PUSHED_IN_GRACE}, 사람이 정함 2026-11-26 "그런 push가 있으면 철회를 막음"). 멤버가 아니면 404, 그날이 이미
-	 * 판정됐으면 409 ({@code SELF_REPORT_DAY_JUDGED}).
+	 * ({@code SAME_PROBLEM_PUSHED_IN_GRACE}, 사람이 정함 2026-11-26 "그런 push가 있으면 철회를 막음"). 멤버가 아니면 404(이어가기에서
+	 * 그만한 사람의 예외는 {@link #count}와 같음), 그날이 이미 판정됐으면 409 ({@code SELF_REPORT_DAY_JUDGED}).
 	 */
 	void uncount(long studyId, long userId, LocalDate studyDay, long solveRecordId);
 

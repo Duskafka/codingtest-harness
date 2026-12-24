@@ -387,6 +387,24 @@
         "tags" : [ "github-connection-controller" ]
       }
     },
+    "/api/me/grace-studies" : {
+      "get" : {
+        "operationId" : "list_3",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/GraceStudiesResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "grace-study-controller" ]
+      }
+    },
     "/api/me/linked-repository" : {
       "put" : {
         "operationId" : "link",
@@ -1536,6 +1554,43 @@
         "tags" : [ "study-controller" ]
       }
     },
+    "/api/studies/{studyId}/seasons/next/confirm" : {
+      "post" : {
+        "operationId" : "confirmNextSeason",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ConfirmNextSeasonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StudyDetailResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "study-controller" ]
+      }
+    },
     "/api/studies/{studyId}/self-reports" : {
       "post" : {
         "operationId" : "submit",
@@ -2034,6 +2089,43 @@
         },
         "required" : [ "enabled", "registered" ]
       },
+      "ConfirmNextSeasonRequest" : {
+        "type" : "object",
+        "properties" : {
+          "answer" : {
+            "type" : "string",
+            "enum" : [ "CONTINUE", "STOP" ]
+          },
+          "seasonSeq" : {
+            "type" : "integer",
+            "format" : "int32",
+            "exclusiveMinimum" : 0
+          }
+        },
+        "required" : [ "answer", "seasonSeq" ]
+      },
+      "ContinuationResponse" : {
+        "type" : "object",
+        "properties" : {
+          "answer" : {
+            "type" : [ "string", "null" ],
+            "enum" : [ "CONTINUE", "STOP", null ]
+          },
+          "closesAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "lastDay" : {
+            "type" : "string",
+            "format" : "date"
+          },
+          "seasonSeq" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "closesAt", "lastDay", "seasonSeq" ]
+      },
       "Counts" : {
         "type" : "object",
         "properties" : {
@@ -2202,6 +2294,39 @@
           }
         },
         "required" : [ "steps" ]
+      },
+      "GraceStudiesResponse" : {
+        "type" : "object",
+        "properties" : {
+          "studies" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/GraceStudyResponse"
+            }
+          }
+        },
+        "required" : [ "studies" ]
+      },
+      "GraceStudyResponse" : {
+        "type" : "object",
+        "properties" : {
+          "graceEndsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "studyDay" : {
+            "type" : "string",
+            "format" : "date"
+          }
+        },
+        "required" : [ "graceEndsAt", "id", "name", "studyDay" ]
       },
       "IdentifyProblemRequest" : {
         "type" : "object",
@@ -3848,6 +3973,13 @@
           "closingDay" : {
             "type" : [ "string", "null" ],
             "format" : "date"
+          },
+          "continuation" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/ContinuationResponse"
+            }, {
+              "type" : "null"
+            } ]
           },
           "firstStudyDay" : {
             "type" : "string",

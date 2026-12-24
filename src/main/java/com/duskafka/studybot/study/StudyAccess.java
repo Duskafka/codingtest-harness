@@ -3,6 +3,7 @@ package com.duskafka.studybot.study;
 import com.duskafka.studybot.common.error.ForbiddenException;
 import com.duskafka.studybot.common.error.NotFoundException;
 import com.duskafka.studybot.study.persistence.MembershipRepository;
+import java.time.Clock;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -20,6 +21,9 @@ import org.springframework.transaction.annotation.Transactional;
  * </ul>
  *
  * 검사를 통과해도 조회 쿼리는 스터디 ID로 범위를 묶는다 (api.md 4.5 '주의할 것').
+ *
+ * <p>멤버인지는 지금 시각으로 본다. 이어가기에서 그만한 멤버는 마지막 날이 끝나는 순간부터 멤버가 아니다. 배치가 늦게 돌아도 같다 (R14, S27, 결정 제안서
+ * 020).
  */
 @Component
 @RequiredArgsConstructor
@@ -31,10 +35,12 @@ public class StudyAccess {
 
 	private final MembershipRepository membershipRepository;
 
+	private final Clock clock;
+
 	/** 탈퇴하지 않은 멤버(방장 포함)인지 확인한다. 아니면 404. */
 	@Transactional(readOnly = true)
 	public StudyMember requireMember(long studyId, long userId) {
-		return this.membershipRepository.findByStudyIdAndUserIdAndLeftAtIsNull(studyId, userId)
+		return this.membershipRepository.findActive(studyId, userId, this.clock.instant())
 			.orElseThrow(() -> new NotFoundException(NOT_FOUND_DETAIL))
 			.toStudyMember();
 	}
@@ -47,7 +53,7 @@ public class StudyAccess {
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public StudyMember lockMember(long studyId, long userId) {
-		long membershipId = this.membershipRepository.lockActive(studyId, userId)
+		long membershipId = this.membershipRepository.lockActive(studyId, userId, this.clock.instant())
 			.orElseThrow(() -> new NotFoundException(NOT_FOUND_DETAIL));
 		return this.membershipRepository.findById(membershipId)
 			.orElseThrow(() -> new NotFoundException(NOT_FOUND_DETAIL))
@@ -57,7 +63,7 @@ public class StudyAccess {
 	/** 지금 탈퇴하지 않은 멤버(방장 포함)인지. 알림을 보내기 직전에 확인한다 (S13, 사람이 정함 2026-11-27 '탈퇴한 멤버에게 보내지 않음'). */
 	@Transactional(readOnly = true)
 	public boolean isActiveMember(long studyId, long userId) {
-		return this.membershipRepository.findByStudyIdAndUserIdAndLeftAtIsNull(studyId, userId).isPresent();
+		return this.membershipRepository.findActive(studyId, userId, this.clock.instant()).isPresent();
 	}
 
 	/**
@@ -66,7 +72,7 @@ public class StudyAccess {
 	 */
 	@Transactional(readOnly = true)
 	public Set<Long> activeMemberIds(long studyId) {
-		return Set.copyOf(this.membershipRepository.findActiveUserIds(studyId));
+		return Set.copyOf(this.membershipRepository.findActiveUserIds(studyId, this.clock.instant()));
 	}
 
 	/**
@@ -75,7 +81,7 @@ public class StudyAccess {
 	 */
 	@Transactional(readOnly = true)
 	public List<StudyMemberHistory> membersEver(long studyId) {
-		return this.membershipRepository.findMembersEver(studyId)
+		return this.membershipRepository.findMembersEver(studyId, this.clock.instant())
 			.stream()
 			.map(row -> new StudyMemberHistory(row.getUserId(), row.getActive()))
 			.toList();

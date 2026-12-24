@@ -66,7 +66,7 @@ class StudyOpsMetrics implements OpsMetricSource, FunnelSource {
 			}
 			Set<Long> starters = usersOf(this.memberships.findMembersDuring(studyId, calendar.startOf(season.getStartDay()),
 					calendar.startOf(season.getStartDay().plusDays(1))));
-			Set<Long> remaining = usersOf(this.memberships.findMembersDuring(studyId, endsAt, endsAt));
+			Set<Long> remaining = usersOf(this.memberships.findRemainingUntil(studyId, endsAt));
 			started += starters.size();
 			completed += starters.stream().filter(remaining::contains).count();
 		}

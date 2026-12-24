@@ -41,13 +41,14 @@ public class MembershipService {
 	public void leave(long studyId, long userId) {
 		this.studyRepository.findByIdForUpdate(studyId)
 			.orElseThrow(() -> new NotFoundException("스터디를 찾을 수 없어요."));
+		Instant now = this.clock.instant();
 		StudyMember me = this.studyAccess.requireMember(studyId, userId);
 		if (me.isOwner()) {
 			throw new ConflictException("방장은 다른 멤버에게 방장을 넘긴 뒤에 탈퇴할 수 있어요.");
 		}
-		Membership membership = this.membershipRepository.findByStudyIdAndUserIdAndLeftAtIsNull(studyId, userId)
+		Membership membership = this.membershipRepository.findActive(studyId, userId, now)
 			.orElseThrow(() -> new NotFoundException("스터디를 찾을 수 없어요."));
-		membership.leave(this.clock.instant());
+		membership.leave(now);
 	}
 
 	/**
@@ -70,7 +71,7 @@ public class MembershipService {
 		if (targetUserId == actorUserId) {
 			throw new ConflictException(OWNER_CANNOT_BE_REMOVED, "방장은 내보낼 수 없어요.");
 		}
-		Membership membership = this.membershipRepository.findByStudyIdAndUserIdAndLeftAtIsNull(studyId, targetUserId)
+		Membership membership = this.membershipRepository.findActive(studyId, targetUserId, now)
 			.orElseThrow(() -> new NotFoundException("이 스터디의 멤버가 아니에요."));
 		membership.remove(now);
 	}

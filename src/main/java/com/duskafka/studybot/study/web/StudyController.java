@@ -2,6 +2,7 @@ package com.duskafka.studybot.study.web;
 
 import com.duskafka.studybot.auth.LoginUser;
 import com.duskafka.studybot.study.service.MembershipService;
+import com.duskafka.studybot.study.service.SeasonContinuationService;
 import com.duskafka.studybot.study.service.StudyClosingService;
 import com.duskafka.studybot.study.service.StudyCreationService;
 import com.duskafka.studybot.study.service.StudyQueryService;
@@ -45,6 +46,8 @@ class StudyController {
 	private final StudyRuleService ruleService;
 
 	private final StudyClosingService closingService;
+
+	private final SeasonContinuationService continuationService;
 
 	/** 스터디 만들기 (권한: 로그인). 201과 스터디 상세. */
 	@PostMapping
@@ -109,6 +112,17 @@ class StudyController {
 	@DeleteMapping("/{studyId}/closing")
 	StudyDetailResponse cancelClosing(@AuthenticationPrincipal LoginUser loginUser, @PathVariable long studyId) {
 		this.closingService.cancel(studyId, loginUser.userId());
+		return StudyDetailResponse.from(this.queryService.detail(studyId, loginUser.userId()));
+	}
+
+	/**
+	 * 다음 기수를 이어갈지 답한다 (권한: 멤버, S27). 기수가 끝나기 7일 전부터 마지막 날이 끝날 때까지 몇 번이든 바꿀 수 있고, 답하지 않으면 이어간다 (R13).
+	 * 그만하면 마지막 날까지 하고 탈퇴한다 (R14). 방장에게는 묻지 않는다 (409). 바뀐 스터디 상세를 돌려준다 ({@code continuation}).
+	 */
+	@PostMapping("/{studyId}/seasons/next/confirm")
+	StudyDetailResponse confirmNextSeason(@AuthenticationPrincipal LoginUser loginUser, @PathVariable long studyId,
+			@Valid @RequestBody ConfirmNextSeasonRequest request) {
+		this.continuationService.answer(studyId, loginUser.userId(), request.seasonSeq(), request.answer());
 		return StudyDetailResponse.from(this.queryService.detail(studyId, loginUser.userId()));
 	}
 
