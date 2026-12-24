@@ -1086,6 +1086,13 @@ a.member-login {
   background: var(--surface);
 }
 
+/* 방해 금지 시간의 시작과 끝 (화면 10) */
+.time-range {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
 .channel-state {
   display: flex;
   flex-wrap: wrap;

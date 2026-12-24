@@ -721,3 +721,248 @@ describe('알림 설정 (화면 10)', () => {
     expect(screen.queryByRole('button', { name: '알림 받기' })).toBeNull();
   });
 });
+
+describe('알림 시간: 두 번째 알림과 방해 금지 시간 (화면 10, S28)', () => {
+  const PATH = '/api/me/notification-settings';
+  const OFF = { secondReminderMinutes: null, quietHours: null };
+
+  /** 화면을 열고 '알림 시간' 칸을 돌려준다. 저장은 본문을 그대로 돌려주는 서버로 흉내 낸다. */
+  async function openTimes(
+    settings: Record<string, unknown> | (() => Response | Promise<Response>),
+    put?: (request: Request) => Response | Promise<Response>,
+  ) {
+    installFakePush({ permission: 'default' });
+    const fake = installFakeApi({
+      'GET /api/me': me,
+      'GET /api/push/vapid-public-key': { publicKey: VAPID_PUBLIC_KEY },
+      'GET /api/me/push-subscriptions': devicePage([]),
+      [`GET ${PATH}`]: settings,
+      [`PUT ${PATH}`]: put ?? (async (request) => json(await request.json())),
+    });
+    const view = renderRoute('/notifications');
+    const section = within(await screen.findByRole('region', { name: '알림 시간' }));
+    await section.findByRole('button', { name: '알림 시간 저장' });
+    return { ...fake, ...view, section };
+  }
+
+  type Section = Awaited<ReturnType<typeof openTimes>>['section'];
+
+  const second = (section: Section) => section.getByRole<HTMLInputElement>('checkbox', { name: '두 번째 알림 받기' });
+  const quiet = (section: Section) => section.getByRole<HTMLInputElement>('checkbox', { name: '방해 금지 시간 쓰기' });
+  const input = (section: Section, label: string) => section.getByLabelText<HTMLInputElement>(label);
+  const minutes = (section: Section) => input(section, '두 번째 알림 시각(마감 몇 분 전)');
+  const saveButton = (section: Section) => section.getByRole<HTMLButtonElement>('button', { name: '알림 시간 저장' });
+  const change = (element: HTMLInputElement, value: string) => {
+    fireEvent.change(element, { target: { value } });
+  };
+
+  async function sentBody(requests: Request[]): Promise<unknown> {
+    await waitFor(() => {
+      expect(find(requests, 'PUT', PATH)).toBeTruthy();
+    });
+    return find(requests, 'PUT', PATH)?.json();
+  }
+
+  it('S28: 설정한 적이 없으면 둘 다 꺼져 있고, 바꾼 것이 없으면 저장할 수 없다 (기본은 꺼짐)', async () => {
+    const { section } = await openTimes(OFF);
+
+    expect(second(section).checked).toBe(false);
+    expect(quiet(section).checked).toBe(false);
+    expect(section.queryByLabelText('두 번째 알림 시각(마감 몇 분 전)')).toBeNull();
+    expect(section.queryByLabelText('시작')).toBeNull();
+    expect(saveButton(section).disabled).toBe(true);
+  });
+
+  it('S28: 두 번째 알림을 켜고 몇 분 전인지 정해 저장하면 서버에 보내고 저장했다고 알린다', async () => {
+    document.cookie = 'XSRF-TOKEN=tok-times; path=/';
+    const { section, requests } = await openTimes(OFF);
+
+    fireEvent.click(second(section));
+    expect(minutes(section).value).toBe('60');
+    change(minutes(section), '45');
+    fireEvent.click(saveButton(section));
+
+    expect(await section.findByRole('status')).toHaveProperty('textContent', '알림 시간을 저장했어요.');
+    expect(await sentBody(requests)).toEqual({ secondReminderMinutes: 45, quietHours: null });
+    expect(find(requests, 'PUT', PATH)?.headers.get('X-XSRF-TOKEN')).toBe('tok-times');
+    expect(minutes(section).value).toBe('45');
+    expect(saveButton(section).disabled).toBe(true);
+  });
+
+  it('S28: 방해 금지 시간을 켜고 저장한다. 바꾸지 않은 두 번째 알림도 함께 보낸다 (PUT은 전체를 바꿈)', async () => {
+    const { section, requests } = await openTimes({ secondReminderMinutes: 30, quietHours: null });
+
+    expect(minutes(section).value).toBe('30');
+    fireEvent.click(quiet(section));
+    expect(input(section, '시작').value).toBe('23:00');
+    expect(input(section, '끝').value).toBe('07:00');
+    change(input(section, '끝'), '06:30');
+    fireEvent.click(saveButton(section));
+
+    expect(await sentBody(requests)).toEqual({
+      secondReminderMinutes: 30,
+      quietHours: { start: '23:00', end: '06:30' },
+    });
+  });
+
+  it('S28: 저장된 값을 보여 주고, 끄고 저장하면 꺼짐으로 보낸다', async () => {
+    const { section, requests } = await openTimes({
+      secondReminderMinutes: 90,
+      quietHours: { start: '22:30', end: '08:00' },
+    });
+
+    expect(second(section).checked).toBe(true);
+    expect(minutes(section).value).toBe('90');
+    expect(quiet(section).checked).toBe(true);
+    expect(input(section, '시작').value).toBe('22:30');
+    expect(input(section, '끝').value).toBe('08:00');
+    fireEvent.click(second(section));
+    fireEvent.click(quiet(section));
+    fireEvent.click(saveButton(section));
+
+    expect(await sentBody(requests)).toEqual(OFF);
+  });
+
+  it('S28: 방해 금지가 마감 뒤에 끝나면 그날 알림이 오지 않는다는 것과, 두 번째 알림이 가는 조건을 알려 준다', async () => {
+    const { section } = await openTimes({ secondReminderMinutes: 60, quietHours: { start: '23:00', end: '07:00' } });
+
+    expect(section.getByText(/마감이 지나서 끝나면 그날 마감 전 알림은 오지 않아요/)).toBeTruthy();
+    expect(section.getByText(/스터디의 시간대로/)).toBeTruthy();
+    expect(section.getByText(/첫 알림보다 늦을 때만 가요/)).toBeTruthy();
+  });
+
+  it.each([
+    ['비어 있음', '', '두 번째 알림은 마감 10~180분 전으로 정해 주세요.'],
+    ['너무 가까움', '9', '두 번째 알림은 마감 10~180분 전으로 정해 주세요.'],
+    ['너무 멂', '181', '두 번째 알림은 마감 10~180분 전으로 정해 주세요.'],
+    ['정수가 아님', '30.5', '두 번째 알림은 마감 10~180분 전으로 정해 주세요.'],
+  ])('S28: 두 번째 알림 시각이 범위를 벗어나면 보내지 않고 알린다 (%s)', async (_name, value, message) => {
+    const { section, requests } = await openTimes({ secondReminderMinutes: 60, quietHours: null });
+
+    change(minutes(section), value);
+    fireEvent.click(saveButton(section));
+
+    expect(section.getByRole('alert').textContent).toBe(message);
+    expect(find(requests, 'PUT', PATH)).toBeUndefined();
+    change(minutes(section), '50');
+    expect(section.queryByRole('alert')).toBeNull();
+  });
+
+  it.each([
+    ['끝이 비어 있음', '', '방해 금지 시간의 시작과 끝을 모두 정해 주세요.'],
+    ['시작과 끝이 같음', '23:00', '방해 금지 시간의 시작과 끝은 달라야 해요.'],
+  ])('S28: 방해 금지 시간이 온전하지 않으면 보내지 않고 알린다 (%s)', async (_name, end, message) => {
+    const { section, requests } = await openTimes({
+      secondReminderMinutes: null,
+      quietHours: { start: '23:00', end: '07:00' },
+    });
+
+    change(input(section, '끝'), end);
+    fireEvent.click(saveButton(section));
+
+    expect(section.getByRole('alert').textContent).toBe(message);
+    expect(find(requests, 'PUT', PATH)).toBeUndefined();
+  });
+
+  it('S28: 저장이 실패하면 알리고 고친 값을 그대로 둔다. 다시 누르면 다시 보낸다', async () => {
+    let fails = true;
+    const { section, requests } = await openTimes(OFF, async (request) =>
+      fails ? problem(503, '잠시 뒤 다시 시도해 주세요.') : json(await request.json()),
+    );
+
+    fireEvent.click(second(section));
+    change(minutes(section), '20');
+    fireEvent.click(saveButton(section));
+
+    expect((await section.findByRole('alert')).textContent).toBe('잠시 뒤 다시 시도해 주세요.');
+    expect(minutes(section).value).toBe('20');
+    fails = false;
+    fireEvent.click(saveButton(section));
+    expect(await section.findByRole('status')).toBeTruthy();
+    expect(section.queryByRole('alert')).toBeNull();
+    expect(requests.filter((request) => request.method === 'PUT')).toHaveLength(2);
+  });
+
+  it('S28: 고치는 중에 서버의 값을 다시 받아도 고치던 값을 덮지 않는다', async () => {
+    let settings: Record<string, unknown> = OFF;
+    const { section, queryClient, requests } = await openTimes(OFF);
+    vi.mocked(fetch).mockImplementation((request) => {
+      requests.push((request as Request).clone());
+      return Promise.resolve(json(settings));
+    });
+
+    fireEvent.click(second(section));
+    change(minutes(section), '25');
+    settings = { secondReminderMinutes: 100, quietHours: { start: '01:00', end: '05:00' } };
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['me', 'notification-settings'] });
+    });
+
+    expect(minutes(section).value).toBe('25');
+    expect(quiet(section).checked).toBe(false);
+  });
+
+  it('S28: 저장하기 전에 보낸 조회가 늦게 와도 저장한 값을 옛 값으로 되돌리지 않는다', async () => {
+    const late: { answer?: (response: Response) => void } = {};
+    let slow = false;
+    const { section, queryClient } = await openTimes(() =>
+      slow
+        ? new Promise<Response>((resolve) => {
+            late.answer = resolve;
+          })
+        : json(OFF),
+    );
+    slow = true;
+    void queryClient.invalidateQueries({ queryKey: ['me', 'notification-settings'] });
+    await waitFor(() => {
+      expect(late.answer).toBeDefined();
+    });
+
+    fireEvent.click(second(section));
+    fireEvent.click(saveButton(section));
+    expect(await section.findByRole('status')).toBeTruthy();
+    await act(async () => {
+      late.answer?.(json(OFF));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+
+    expect(second(section).checked).toBe(true);
+    expect(saveButton(section).disabled).toBe(true);
+  });
+
+  it('S28: 설정을 불러오지 못하면 알리고 다시 불러올 수 있다. 기기 칸은 그대로 쓴다', async () => {
+    let fails = true;
+    installFakePush({ permission: 'default' });
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/push/vapid-public-key': { publicKey: VAPID_PUBLIC_KEY },
+      'GET /api/me/push-subscriptions': devicePage([device(51)]),
+      [`GET ${PATH}`]: () => (fails ? problem(503, '잠시 뒤 다시 시도해 주세요.') : json(OFF)),
+    });
+
+    renderRoute('/notifications');
+
+    const section = within(await screen.findByRole('region', { name: '알림 시간' }));
+    expect((await section.findByRole('alert')).textContent).toBe('잠시 뒤 다시 시도해 주세요.');
+    expect(section.queryByRole('checkbox')).toBeNull();
+    expect(await screen.findByRole('list', { name: '알림을 받는 기기' })).toBeTruthy();
+    fails = false;
+    fireEvent.click(section.getByRole('button', { name: '다시 불러오기' }));
+    expect(await section.findByRole('checkbox', { name: '두 번째 알림 받기' })).toBeTruthy();
+  });
+
+  it('S28: 알림을 받을 수 없는 브라우저에서도 정할 수 있다 (기기가 아니라 사람마다 한 벌)', async () => {
+    installFakePush({ support: { push: false, ios: false, standalone: false } });
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/me/push-subscriptions': devicePage([]),
+      [`GET ${PATH}`]: OFF,
+    });
+
+    renderRoute('/notifications');
+
+    const section = within(await screen.findByRole('region', { name: '알림 시간' }));
+    expect(await section.findByRole('checkbox', { name: '두 번째 알림 받기' })).toBeTruthy();
+    expect(screen.getByText(/이 브라우저는 알림을 받을 수 없어요/)).toBeTruthy();
+  });
+});
