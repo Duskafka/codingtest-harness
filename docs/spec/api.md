@@ -68,7 +68,7 @@
 | `POST /api/studies/{id}/ledger/entries`          | 납부·보증금·환급 기록                    | 방장      | P2   |
 | `GET /api/studies/{id}/settlements?period=&page=&size=` | 주간·기수 정산                    | 멤버      | P2   |
 | `POST /api/studies/{id}/seasons/next/confirm`    | 다음 기수 이어가기 응답                  | 멤버      | P3   |
-| `GET /api/studies/{id}/stats`                    | 스트릭·통계                              | 멤버      | P3   |
+| `GET /api/studies/{id}/stats?userId=&month=`     | 스트릭·통계                              | 멤버      | P3   |
 | `POST /webhooks/discord`                         | 디스코드 명령 수신                       | 서명      | P3   |
 | `POST /webhooks/kakao-share`                     | 카톡 공유 결과 수신 (선택)               | 확인 헤더 | P3   |
 | `GET /actuator/health`                           | 헬스체크 (외부 노출은 이것만)            | 공개      | P1   |
@@ -98,7 +98,7 @@
 - 목록 API는 전부 페이지네이션해요 (Supabase egress 보호, 9.4).
 - **내 스터디 목록 (`GET /api/studies`):** 한 줄마다 요청한 사람의 오늘 멤버 일 `today: {studyDay, status, exemptReason, result, solvedCount, dailyGoal, endsAt}`가 있어요. 값의 뜻은 현황(`/today`)의 같은 이름과 같아요 (`status`·`exemptReason`·`result`·`solvedCount`는 `members[]`, `studyDay`·`dailyGoal`·`endsAt`은 최상위). 화면 2(내 스터디)의 '오늘 내 상태'가 카드마다 `/today`를 부르지 않게 해요 (egress, 9.4). 사람이 정함, 2026-12-01 S16 PR #44 스펙 변경 제안 1. `exemptReason`은 면제일 때 까닭(`REST_DAY`·`TICKET`)이고 아니면 `null`이에요. 화면 2가 면제를 '쉬는 날'과 '면제권 사용'으로 나눠 보여 줘요 (사람이 정함, 2026-12-01 S16 후속 PR #46 스펙 변경 제안 1). 한 줄의 `timezone`은 스터디 시간대이고, 스터디 상세의 `timezone`과 같은 IANA 이름이에요. 화면 2가 마감을 '마감 표기'(product.md 2.6)대로 `24:00`처럼 보일 때 써요 (사람이 정함, 2026-12-12 S16 후속 PR #82 스펙 변경 제안 1).
     - `closingDay` (P2): 닫히는 날이에요. 방장이 닫기를 예약하지 않았으면 `null`이에요 (R14). `today.studyDay`가 이날보다 뒤면 닫힌 스터디예요. 닫힌 스터디도 목록에 있어요 (PR #123 스펙 변경 제안 11, 사람이 스펙 반영을 정함 2026-12-23).
-    - 스트릭 (P3): 한 줄마다 요청한 사람의 그 스터디 지금 스트릭(domain-rules 3.1)이 있어요. 화면 2(내 스터디)의 카드가 보여 줘요. 다른 멤버의 스트릭은 넣지 않고, 오늘 현황(`/today`)은 그대로예요. 이름과 모양은 S26 PR에서 정해요 (사람이 정함 2026-12-23, PR #136 열린 질문 "화면 2 내 카드에 내 숫자만").
+    - `currentStreak` (P3): 요청한 사람의 그 스터디 지금 스트릭(domain-rules 3.1)이에요. 0 이상의 정수이고, 닫힌 스터디에도 있어요. 화면 2(내 스터디)의 카드가 보여 줘요. 다른 멤버의 스트릭은 넣지 않고, 오늘 현황(`/today`)은 그대로예요 (사람이 정함 2026-12-23, PR #136 열린 질문 "화면 2 내 카드에 내 숫자만". 이름은 PR #137 스펙 변경 제안 2, 사람이 스펙 반영을 정함 2026-12-23).
 - **내 풀이 (`GET /api/me/solves`):** `status`는 선택이고, 풀이 기록 상태(`CONFIRMED`·`PENDING_IDENTIFICATION`·`IGNORED`) 하나로 걸러요. 모르는 값은 400이에요. `from`·`to`·페이지와 함께 쓸 수 있어요. 화면 7번은 확인 대기만 모아 볼 때 `status=PENDING_IDENTIFICATION`을 써요 (사람이 정함, 2026-11-26 S10 PR #26).
     - `source`는 선택이고, 풀이 출처(`GITHUB`·`SELF_REPORT`·`RECOVERY`)로 걸러요. `source=GITHUB&source=RECOVERY`처럼 여러 번 쓰면 그 출처들을 함께 줘요. 없으면 모두 주고, 모르는 값은 400이에요. `status`·`from`·`to`·페이지와 함께 쓸 수 있어요 (PR #133 스펙 변경 제안 2, 사람이 스펙 반영을 정함 2026-12-23). 화면 5의 '테스트 커밋 확인'이 `GITHUB`와 `RECOVERY`로 써요 (사람이 정함, 2026-12-23 S25 세션 "함께 보여 주기")
     - 출처가 `SELF_REPORT`인 줄에는 수동 인증 `selfReport: {id, studyId, studyDay, status}`가 있고, 아니면 `null`이에요. 화면 7이 목록에서 수동 인증을 철회할 때(`DELETE /api/studies/{id}/self-reports/{rid}`에 `studyId`와 `id`를 넣어) 써요. `status`는 수동 인증 상태(`ACCEPTED`·`WITHDRAWN` 등, 3.4)예요 (사람이 정함, 2026-12-12 S16 PR #80 스펙 변경 제안 2).
@@ -222,7 +222,13 @@
     - 기한 조회: `{fileBy}`예요. 그날 내 판정의 정정을 신청할 수 있는 끝 시각(R11 '기한의 기준')이고, 지났어도 그대로 줘요. 실패한 날이 아니거나 혼자 쓰기 스터디면 `null`이에요.
     - 결정: 방장만이에요. 방장이 아닌 멤버는 403이에요. 본문은 `{decision: "ACCEPTED" | "REJECTED"}`이고, 200과 닫힌 이의예요. 이 스터디에 없는 이의는 404예요 (T19).
 - **P3에서 사람이 정한 것 (2026-12-23, PR #136 열린 질문):** 응답 모양은 각 단계 PR에서 정해요.
-    - 통계 (`GET /api/studies/{id}/stats`, S26): 멤버는 다른 멤버의 통계도 봐요. 멤버끼리 정렬하거나 순위를 매기지 않아요 (product.md 2.4). 멤버가 아니면 다른 조회처럼 404예요 ("멤버 모두, 순위는 없이")
+    - 통계 (`GET /api/studies/{id}/stats`, S26): 멤버는 다른 멤버의 통계도 봐요. 멤버끼리 정렬하거나 순위를 매기지 않아요 (product.md 2.4). 멤버가 아니면 다른 조회처럼 404예요 ("멤버 모두, 순위는 없이"). 아래 요청·응답은 S26 PR #137에서 정한 모양이에요 (스펙 변경 제안 2, 사람이 스펙 반영을 정함 2026-12-23)
+        - `userId`: 볼 사람이에요. 없으면 요청한 사람이에요. 지금 이 스터디의 멤버가 아니면(나감, 내보내짐, 계정 삭제) 404예요. 원장 조회의 `userId`는 멤버였던 적이 없는 사람만 404라서 서로 달라요.
+        - `month`: 달력의 달(`2026-12`)이에요. 없으면 이번 달이에요. 스터디를 만든 달부터 이번 달까지 고를 수 있고, 그 밖이거나 형식이 틀리면 400이에요. 달력은 한 달씩, 플랫폼 분포는 누적이에요 (사람이 정함 2026-12-23 S26 세션 "달력은 한 달, 분포는 누적").
+        - 응답: `{studyId, userId, login, avatarUrl, currentStreak, longestStreak, platforms[], calendar}`. 한 사람 것만 줘요. `avatarUrl`은 없으면 `null`이에요. 스트릭 둘은 고른 달과 상관없어요 (domain-rules 3.1).
+        - `platforms[]`: `{platform, count}`. 이 스터디에서 센 풀이(R5) 수를 플랫폼마다 모두 세고, 많은 것부터 줘요. 인정된 수동 인증은 들어가고, 확인 대기인 풀이는 빠져요.
+        - `calendar`: `{month, firstMonth, today, days[]}`. 날짜는 모두 스터디 일(D7)이에요. `firstMonth`는 고를 수 있는 첫 달, `today`는 오늘이에요.
+        - `days[]`: `{studyDay, result, notJudgedReason}`. 그 달 1일부터 말일까지, 이번 달이면 오늘까지예요. `result`는 판정 결과이고, 있으면 `notJudgedReason`은 `null`이에요. 판정하지 않는 날에는 까닭(`BEFORE_JUDGING`·`AFTER_LEAVING`·`OUTSIDE_SEASON`, glossary)이 있어요. 둘 다 `null`이면 아직 판정하지 않은 날이에요.
     - 이어가기 응답 (`POST /api/studies/{id}/seasons/next/confirm`, S27): 질문 뒤부터 이전 기수 마지막 날이 끝날 때까지 몇 번이든 바꿀 수 있고, 그 뒤 응답은 409예요. 방장과 혼자 쓰기 스터디에는 묻지 않아요 (R13, "마지막 날 끝까지 바꿀 수 있음", "방장·혼자 쓰기는 묻지 않음")
     - 카카오톡 공유 결과 (`POST /webhooks/kakao-share`, S29): 요청 확인에 쓰는 키(infra.md 9.6)가 없어도 앱은 떠요. 그때는 이 웹훅을 받지 않고 방장 공유율은 비어 있어요 ("두되 없으면 기능만 꺼짐")
     - 디스코드 `/현황` (5.15, S30): 어느 스터디인지 명령 인자로 골라요. 내 스터디가 하나뿐이면 생략할 수 있어요 ("명령 인자로 고름"). 응답은 부른 사람에게만 보여요 (ephemeral, 같은 날 CodeRabbit 지적 뒤 선택창 "부른 사람에게만")
