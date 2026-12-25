@@ -130,11 +130,13 @@ select status, count(*) from studybot.webhook_inbox where status in ('RECEIVED',
 - **수신함에 없는 요청:** 거절한 요청(키가 다르면 401, 모양이 다르면 400·413)과 세지 않는 공유(204, 토큰이 없거나 맞지 않음·'나와의 채팅')는 앱 로그에만 있어요. 1번의 로그 명령에서 `grep 카카오톡`으로 찾아요.
 
 ```sql
--- 최근에 받은 공유 결과. counted가 true면 그날을 공유한 날로 셌다 (payload는 받은 지 14일이 지나면 비워진다)
+-- 최근에 받은 공유 결과. counted가 true면 그날을 공유한 날로 셌다.
+-- 받은 지 14일이 지나 원본이 비워진 행은 어느 날의 공유인지 알 수 없어 study_id, study_day, counted가 비어 있다
 select w.id, w.delivery_id, w.status, w.attempts, left(w.last_error, 120) as last_error, w.received_at,
 	w.payload ->> 'studyId' as study_id, w.payload ->> 'studyDay' as study_day,
-	exists (select 1 from studybot.kakao_share_days d where d.study_id = (w.payload ->> 'studyId')::bigint
-		and d.study_day = (w.payload ->> 'studyDay')::date) as counted
+	case when w.payload is not null then exists (select 1 from studybot.kakao_share_days d
+		where d.study_id = (w.payload ->> 'studyId')::bigint
+			and d.study_day = (w.payload ->> 'studyDay')::date) end as counted
 from studybot.webhook_inbox w where w.source = 'KAKAO' order by w.received_at desc limit 20;
 ```
 
