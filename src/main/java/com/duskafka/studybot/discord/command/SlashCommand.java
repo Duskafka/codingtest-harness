@@ -14,14 +14,16 @@ import java.util.Objects;
  * @param name 명령 이름 (예: {@code 현황})
  * @param options 칸 이름과 넣은 값
  * @param sentAt 디스코드가 요청에 서명한 시각 (초 단위). 명령을 친 때다
+ * @param receivedAt 앱이 요청을 받은 시각. 첫 응답 한도 3초를 여기서부터 센다
  */
 public record SlashCommand(String interactionId, long discordUserId, String name, Map<String, String> options,
-		Instant sentAt) {
+		Instant sentAt, Instant receivedAt) {
 
 	public SlashCommand {
 		Objects.requireNonNull(interactionId, "interactionId");
 		Objects.requireNonNull(name, "name");
 		Objects.requireNonNull(sentAt, "sentAt");
+		Objects.requireNonNull(receivedAt, "receivedAt");
 		options = Map.copyOf(options);
 	}
 

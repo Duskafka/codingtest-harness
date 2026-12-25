@@ -13,7 +13,6 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -60,7 +59,8 @@ final class StatusCard {
 	private static List<String> summary(MyStudy study, StudyToday today) {
 		List<String> lines = new ArrayList<>();
 		LocalDate closingDay = study.closingDay();
-		if (closingDay != null && today.studyDay().isAfter(closingDay)) {
+		boolean closed = closingDay != null && today.studyDay().isAfter(closingDay);
+		if (closed) {
 			lines.add("닫힌 스터디예요. " + dateText(closingDay) + "까지의 풀이만 세요.");
 		}
 		else {
@@ -80,16 +80,25 @@ final class StatusCard {
 		lines.add("완료 " + today.count(MemberDayStatus.DONE) + "명" + SEPARATOR + "남음 "
 				+ today.count(MemberDayStatus.REMAINING) + "명" + SEPARATOR + "면제 " + today.count(MemberDayStatus.EXEMPT)
 				+ "명");
-		if (today.exemptionsPerSeason() > 0) {
+		if (!closed) {
 			today.members()
 				.stream()
-				.filter(TodayMember::me)
-				.map(TodayMember::exemptionsRemaining)
-				.filter(Objects::nonNull)
-				.forEach(remaining -> lines
-					.add("내 남은 면제권 " + remaining + "/" + today.exemptionsPerSeason() + "개"));
+				.filter(member -> member.me() && canUseExemption(member, today))
+				.forEach(me -> lines.add(exemptionLine(me, today)));
 		}
 		return lines;
+	}
+
+	/** 화면 6이 면제권 칸을 보이는 때와 같다. 쉬는 날, 판정하지 않는 날(가입한 날, 기수 밖), 이미 판정한 날에는 면제권을 쓸 일이 없다. */
+	private static boolean canUseExemption(TodayMember me, StudyToday today) {
+		return !today.restDay() && me.progress().status() != MemberDayStatus.NOT_JUDGED && me.result() == null;
+	}
+
+	private static String exemptionLine(TodayMember me, StudyToday today) {
+		if (today.exemptionsPerSeason() == 0 && !me.exemptionUsed()) {
+			return "이번 기수에는 면제권이 없어요.";
+		}
+		return "내 남은 면제권 " + me.exemptionsRemaining() + "/" + today.exemptionsPerSeason() + "개";
 	}
 
 	private static String memberLine(TodayMember member, StudyToday today) {

@@ -69,6 +69,8 @@ class DiscordWebhookController {
 
 	private final JsonMapper jsonMapper;
 
+	private final Clock clock;
+
 	/** 공개키가 있는데 형식이 틀리면 여기서 실패해 앱이 뜨지 않는다. */
 	DiscordWebhookController(DiscordCommandsProperties properties, Clock clock, DiscordCommands commands,
 			JsonMapper jsonMapper) {
@@ -77,6 +79,7 @@ class DiscordWebhookController {
 				: new DiscordSignatureVerifier(publicKey, clock);
 		this.commands = commands;
 		this.jsonMapper = jsonMapper;
+		this.clock = clock;
 	}
 
 	@PostMapping("/webhooks/discord")
@@ -86,6 +89,7 @@ class DiscordWebhookController {
 		if (this.verifier == null) {
 			throw new NotFoundException("디스코드 명령을 받지 않는 서버예요.");
 		}
+		Instant receivedAt = this.clock.instant();
 		byte[] body = readBody(request);
 		if (timestamp == null || !this.verifier.verify(signature, timestamp, body)) {
 			// 디스코드도 확인하려고 일부러 틀린 서명을 보낸다. 늘 있는 일이라 info다
@@ -95,8 +99,8 @@ class DiscordWebhookController {
 		JsonNode interaction = readObject(body);
 		return switch (interaction.path("type").isInt() ? interaction.path("type").intValue() : 0) {
 			case PING -> InteractionResponse.pong();
-			case APPLICATION_COMMAND -> InteractionResponse
-				.message(this.commands.run(commandOf(interaction, Instant.ofEpochSecond(Long.parseLong(timestamp)))));
+			case APPLICATION_COMMAND -> InteractionResponse.message(this.commands
+				.run(commandOf(interaction, Instant.ofEpochSecond(Long.parseLong(timestamp)), receivedAt)));
 			case APPLICATION_COMMAND_AUTOCOMPLETE -> InteractionResponse.choices(this.commands.complete(
 					commandNameOf(interaction), discordUserIdOf(interaction), typedTextOf(interaction)));
 			default -> throw badRequest("모르는 상호작용 종류예요");
@@ -126,7 +130,7 @@ class DiscordWebhookController {
 		throw badRequest("본문이 JSON 객체가 아니에요");
 	}
 
-	private static SlashCommand commandOf(JsonNode interaction, Instant sentAt) {
+	private static SlashCommand commandOf(JsonNode interaction, Instant sentAt, Instant receivedAt) {
 		String interactionId = interaction.path("id").asString("");
 		if (!SNOWFLAKE.matcher(interactionId).matches()) {
 			throw badRequest("상호작용 ID가 없어요");
@@ -135,7 +139,8 @@ class DiscordWebhookController {
 		for (JsonNode option : interaction.path("data").path("options")) {
 			options.put(option.path("name").asString(""), option.path("value").asString(""));
 		}
-		return new SlashCommand(interactionId, discordUserIdOf(interaction), commandNameOf(interaction), options, sentAt);
+		return new SlashCommand(interactionId, discordUserIdOf(interaction), commandNameOf(interaction), options, sentAt,
+				receivedAt);
 	}
 
 	private static String commandNameOf(JsonNode interaction) {

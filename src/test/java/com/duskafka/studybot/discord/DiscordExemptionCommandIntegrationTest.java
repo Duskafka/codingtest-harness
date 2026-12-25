@@ -284,6 +284,47 @@ class DiscordExemptionCommandIntegrationTest {
 		assertThat(textOf(discord.send(body))).as("같은 요청이 다시 오면 처리한다").contains("남은 면제권 3/4개");
 	}
 
+	@Test
+	@DisplayName("S30: 어디서 늦었든 요청을 받고 2.5초가 지났으면 커밋하지 않는다. 디스코드가 실패로 보인 뒤에 몰래 면제권을 쓰지 않는다 [S31]")
+	void commandsThatFinishTooLateAreRolledBack() throws Exception {
+		TestStudy study = rows.standardStudy(user);
+		String interactionId = newInteractionId();
+		String body = commandBody(interactionId, discordUser, "면제", Map.of());
+		CountDownLatch locked = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+			Future<?> holding = executor.submit(() -> holdMembership(study, locked, release));
+			assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+			Future<String> reply = executor.submit(() -> textOf(discord.send(body)));
+			await().atMost(Duration.ofSeconds(10)).pollInterval(Duration.ofMillis(20)).until(this::someoneWaitsForMembership);
+
+			// 처리는 곧 끝나지만 시계로는 받은 지 2.5초가 넘었다. DB 연결을 오래 기다린 요청과 같다
+			clock.setInstant(NOW.plus(Duration.ofMillis(2501)));
+			release.countDown();
+
+			holding.get(10, TimeUnit.SECONDS);
+			assertThat(reply.get(10, TimeUnit.SECONDS)).isEqualTo(FAILED);
+		}
+		finally {
+			release.countDown();
+		}
+		assertThat(rows.memberDay(study.studyId(), user, NOV_20)).isEmpty();
+		assertThat(links.inbox(interactionId)).isEmpty();
+		assertThat(textOf(discord.send(body))).as("같은 요청이 다시 오면 처리한다").contains("남은 면제권 3/4개");
+	}
+
+	@Test
+	@DisplayName("S30: 서버의 시계가 디스코드보다 4분 빨라도 처리한다. 2.5초는 서명한 때가 아니라 받은 때부터 센다")
+	void timeIsCountedFromTheArrival() {
+		TestStudy study = rows.standardStudy(user);
+		String timestamp = Long.toString(NOW.minus(Duration.ofMinutes(4)).getEpochSecond());
+		String body = commandBody(newInteractionId(), discordUser, "면제", Map.of());
+
+		assertThat(textOf(discord.send(body, timestamp, sign(timestamp, body)))).contains("남은 면제권 3/4개");
+
+		assertThat(exemptionUsedAt(study)).isEqualTo(NOW);
+	}
+
 	private void holdMembership(TestStudy study, CountDownLatch locked, CountDownLatch release) {
 		new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
 			jdbc.sql("select id from studybot.memberships where id = :id for update")
@@ -328,11 +369,7 @@ class DiscordExemptionCommandIntegrationTest {
 	}
 
 	private boolean someoneWaitsForMembership() {
-		return jdbc.sql("""
-				select count(*) from pg_stat_activity
-				where datname = current_database() and pid <> pg_backend_pid()
-					and wait_event_type = 'Lock' and query ilike '%memberships%'
-				""").query(Long.class).single() > 0;
+		return links.someoneWaits("memberships");
 	}
 
 	// --- 고르기와 연결 ---

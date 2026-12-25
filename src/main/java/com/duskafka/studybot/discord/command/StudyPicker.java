@@ -14,11 +14,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * {@code /현황}과 {@code /면제}가 어느 스터디에 하는 명령인지 고른다 (5.15 '한 명이 여러 스터디에 있으면 명령 인자로 스터디를 골라요').
+ * {@code /현황}과 {@code /면제}가 어느 스터디에 하는 명령인지 고른다 (5.15 '명령 인자로 내 스터디 중 하나를 골라요').
  *
  * <ul>
  * <li>스터디 칸에 글자를 치면 내 스터디만 이름으로 보인다. 고르면 칸에 스터디 ID가 들어간다.</li>
- * <li>칸을 비우면 닫히지 않은 내 스터디가 하나일 때 그것이다. 여럿이면 고르라고 한다. 닫히지 않은 것이 없고 닫힌 것이 하나면 그것이다.</li>
+ * <li>칸을 비우면 내 스터디가 하나일 때 그것이다. 여럿이면 고르라고 한다. 닫힌 스터디도 내 스터디라서 센다.</li>
  * <li>ID는 사용자가 직접 칠 수도 있다. 내 스터디가 아니면 없는 스터디와 같은 말로 거절한다 (T19). 이름을 쳤으면 비슷한 것을 짐작하지 않고 목록에서 고르라고
  * 한다. 면제권을 엉뚱한 스터디에 쓰지 않기 위해서다.</li>
  * </ul>
@@ -52,12 +52,10 @@ class StudyPicker {
 		if (mine.isEmpty()) {
 			throw new BadRequestException("참여 중인 스터디가 없어요. 웹에서 스터디를 만들거나 초대 링크로 들어가 주세요.");
 		}
-		List<MyStudy> open = mine.stream().filter(study -> !study.closed()).toList();
-		List<MyStudy> candidates = open.isEmpty() ? mine : open;
-		if (candidates.size() > 1) {
-			throw new BadRequestException("참여 중인 스터디가 여럿이에요. `" + OPTION + "` 칸에서 하나를 골라 주세요.");
+		if (mine.size() > 1) {
+			throw new BadRequestException("내 스터디가 여럿이에요. `" + OPTION + "` 칸에서 하나를 골라 주세요.");
 		}
-		return candidates.getFirst();
+		return mine.getFirst();
 	}
 
 	private static MyStudy chosen(List<MyStudy> mine, String chosen) {

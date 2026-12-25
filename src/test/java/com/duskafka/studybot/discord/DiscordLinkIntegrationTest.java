@@ -5,6 +5,7 @@ import static com.duskafka.studybot.discord.DiscordInteractions.newDiscordUserId
 import static com.duskafka.studybot.discord.DiscordInteractions.newInteractionId;
 import static com.duskafka.studybot.discord.DiscordInteractions.textOf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import com.duskafka.studybot.IntegrationTest;
 import com.duskafka.studybot.MutableClock;
@@ -19,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -31,6 +33,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -54,6 +58,9 @@ class DiscordLinkIntegrationTest {
 
 	@Autowired
 	private MutableClock clock;
+
+	@Autowired
+	private PlatformTransactionManager transactionManager;
 
 	private DiscordInteractions discord;
 
@@ -345,6 +352,56 @@ class DiscordLinkIntegrationTest {
 		assertThat(links.usersOf(discordUser)).hasSize(1);
 		assertThat(List.of(links.codeHashOf(user).isPresent(), links.codeHashOf(other).isPresent()))
 			.containsExactlyInAnyOrder(true, false);
+	}
+
+	@Test
+	@DisplayName("S30: 연결하는 중에 웹에서 해제하면 막 이어진 연결까지 지운다. 해제했다고 답하고 연결을 남기지 않는다")
+	void unlinkingWhileLinkingRemovesTheNewLink() throws Exception {
+		String code = newCode(user);
+		long discordUser = newDiscordUserId();
+		long other = rows.newUser("s30-link-other");
+		CountDownLatch inserted = new CountDownLatch(1);
+		CountDownLatch release = new CountDownLatch(1);
+		try (ExecutorService executor = Executors.newFixedThreadPool(3)) {
+			// 같은 디스코드 계정을 잇다가 마는 트랜잭션. /연결이 코드를 지운 뒤 연결을 넣으려다 이것을 기다린다
+			Future<?> blocker = executor
+				.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+					links.link(other, discordUser);
+					inserted.countDown();
+					awaitRelease(release);
+					status.setRollbackOnly();
+				}));
+			assertThat(inserted.await(10, TimeUnit.SECONDS)).isTrue();
+			Future<String> linking = executor.submit(() -> link(discordUser, code));
+			awaitLockWait("insert into studybot.discord_links ");
+			Future<MvcTestResult> unlinking = executor.submit(() -> api.delete(user, "/api/me/discord-link"));
+			awaitLockWait("delete from studybot.discord_link_codes where user_id = $1");
+			release.countDown();
+
+			blocker.get(10, TimeUnit.SECONDS);
+			assertThat(linking.get(10, TimeUnit.SECONDS)).contains("연결했어요");
+			assertThat(unlinking.get(10, TimeUnit.SECONDS)).hasStatus(204);
+		}
+		finally {
+			release.countDown();
+		}
+		assertThat(links.discordUserOf(user)).isEmpty();
+	}
+
+	private void awaitLockWait(String sqlPart) {
+		await().atMost(Duration.ofSeconds(10)).pollInterval(Duration.ofMillis(20)).until(() -> links.someoneWaits(sqlPart));
+	}
+
+	private static void awaitRelease(CountDownLatch latch) {
+		try {
+			if (!latch.await(60, TimeUnit.SECONDS)) {
+				throw new IllegalStateException("테스트가 60초 안에 놓아 주지 않았어요");
+			}
+		}
+		catch (InterruptedException ex) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException("놓아 주기를 기다리다 인터럽트됐어요", ex);
+		}
 	}
 
 	// --- 요청 수 제한 (9.7) ---

@@ -98,14 +98,8 @@ class DiscordAccountDeletionIntegrationTest {
 		long stayerWithCode = new StudyDayRows(jdbc).newUser("s30-stayer-code");
 		newCode(leaverWithCode);
 		newCode(stayerWithCode);
-		// 옛 버전의 계정 삭제는 이 테이블들을 모른다
-		for (long userId : new long[] { leaver, leaverWithCode }) {
-			jdbc.sql("""
-					update studybot.users set github_id = null, github_login = '탈퇴한 사용자', avatar_url = null,
-						deleted_at = :at
-					where id = :id
-					""").param("at", Timestamp.from(NOW)).param("id", userId).update();
-		}
+		deleteWithTheOldVersion(leaver);
+		deleteWithTheOldVersion(leaverWithCode);
 
 		String sql = Files.readString(Path.of("deploy", "db", "discord-links-erase-deleted-users.sql"));
 		jdbc.sql(sql).update();
@@ -115,6 +109,26 @@ class DiscordAccountDeletionIntegrationTest {
 		assertThat(links.codeHashOf(leaverWithCode)).isEmpty();
 		assertThat(links.discordUserOf(stayer)).isPresent();
 		assertThat(links.codeHashOf(stayerWithCode)).isPresent();
+	}
+
+	@Test
+	@DisplayName("S30: 되돌린 동안 삭제한 계정에 코드가 남아 있어도 그 코드로는 연결할 수 없다. 탈퇴한 사람에게 디스코드 사용자 ID가 다시 생기지 않는다")
+	void codesLeftByTheOldVersionCannotBeUsed() {
+		String code = newCode(leaver);
+		deleteWithTheOldVersion(leaver);
+		assertThat(links.codeHashOf(leaver)).isPresent();
+
+		assertThat(textOf(discord.command(newDiscordUserId(), "연결", "코드", code))).contains("코드가 맞지 않거나 만료됐어요");
+
+		assertThat(links.discordUserOf(leaver)).isEmpty();
+	}
+
+	/** S30 이전 버전의 계정 삭제. 디스코드 연결 테이블을 몰라서 그대로 둔다. */
+	private void deleteWithTheOldVersion(long userId) {
+		jdbc.sql("""
+				update studybot.users set github_id = null, github_login = '탈퇴한 사용자', avatar_url = null, deleted_at = :at
+				where id = :id
+				""").param("at", Timestamp.from(NOW)).param("id", userId).update();
 	}
 
 	private String newCode(long userId) {

@@ -58,6 +58,15 @@ public final class DiscordRows {
 			.optional();
 	}
 
+	/** 이 글이 들어 있는 SQL이 다른 트랜잭션의 잠금을 기다리고 있는지. */
+	public boolean someoneWaits(String sqlPart) {
+		return jdbc.sql("""
+				select count(*) from pg_stat_activity
+				where datname = current_database() and pid <> pg_backend_pid()
+					and wait_event_type = 'Lock' and strpos(query, :part) > 0
+				""").param("part", sqlPart).query(Long.class).single() > 0;
+	}
+
 	/** 이 상호작용의 수신함 행들. */
 	public List<InboxRow> inbox(String interactionId) {
 		return jdbc.sql("""

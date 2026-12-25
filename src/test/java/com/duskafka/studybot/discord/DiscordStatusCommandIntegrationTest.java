@@ -22,6 +22,8 @@ import java.util.Locale;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
@@ -93,7 +95,7 @@ class DiscordStatusCommandIntegrationTest {
 		String text = textOf(discord.command(links.link(fixture.owner()), "현황"));
 
 		assertMatchesTheScreen(text, fixture.owner(), fixture.studyId());
-		assertThat(text).contains("수동 인증 50%");
+		assertThat(text).as("센 풀이 셋 중 둘이 수동 인증이다").contains("수동 인증 67%");
 	}
 
 	@Test
@@ -186,8 +188,11 @@ class DiscordStatusCommandIntegrationTest {
 				where study_id = :id
 				""").param("id", studyId).update();
 		solveOnGithub(done, "1000");
-		assertThat(api.postJson(done, "/api/studies/{id}/self-reports",
-				"{\"studyDay\": \"2026-11-20\", \"platform\": \"BOJ\", \"problemNo\": \"1001\"}", studyId)).hasStatus(201);
+		for (String problemNo : new String[] { "1001", "1002" }) {
+			assertThat(api.postJson(done, "/api/studies/{id}/self-reports",
+					"{\"studyDay\": \"2026-11-20\", \"platform\": \"BOJ\", \"problemNo\": \"%s\"}".formatted(problemNo),
+					studyId)).hasStatus(201);
+		}
 		rows.putMemberDay(studyId, done, NOV_18, 0, "FAIL", null);
 		long owner = rows.newUser("s30-owner");
 		rows.joinAsOwner(studyId, owner, NOV_1);
@@ -255,6 +260,50 @@ class DiscordStatusCommandIntegrationTest {
 			.doesNotContain("남은 면제권");
 	}
 
+	/** 화면 6에 면제권 칸이 없는 날. */
+	enum NoTicketDay {
+
+		REST_DAY, JOINED_TODAY, ALREADY_JUDGED, OUTSIDE_SEASON, CLOSED_STUDY
+
+	}
+
+	@ParameterizedTest
+	@EnumSource(NoTicketDay.class)
+	@DisplayName("S30: 쉬는 날, 가입한 날, 이미 판정한 날, 기수 밖, 닫힌 뒤에는 면제권을 쓸 일이 없어 화면처럼 남은 면제권이 없다 (R8)")
+	void ticketsAreHiddenWhenTheScreenHidesThem(NoTicketDay day) {
+		long user = rows.newUser("s30-no-ticket");
+		switch (day) {
+			case REST_DAY -> rows.standardStudy(user, StudyDayRows.SEOUL, LocalTime.MIDNIGHT, 30, "FRIDAY");
+			case JOINED_TODAY -> rows.join(rows.standardStudy(rows.newUser("s30-no-ticket-other")).studyId(), user,
+					seoul(NOV_20, 9, 0), NOV_21);
+			case ALREADY_JUDGED -> rows.putMemberDay(rows.standardStudy(user).studyId(), user, NOV_20, 0, "FAIL", null);
+			case OUTSIDE_SEASON -> {
+				rows.standardStudy(user);
+				clock.setInstant(seoul(LocalDate.of(2026, 12, 1), 10, 0));
+			}
+			case CLOSED_STUDY -> close(rows.standardStudy(user).studyId(), NOV_19);
+		}
+
+		assertThat(textOf(discord.command(links.link(user), "현황"))).contains("인증 현황").doesNotContain("남은 면제권");
+	}
+
+	@Test
+	@DisplayName("S30: 다 쓴 면제권은 0개로 보이고, 기수당 면제권이 0개인 스터디는 화면처럼 면제권이 없다고 알린다")
+	void studiesWithoutTicketsAreExplained() {
+		long user = rows.newUser("s30-zero-ticket");
+		TestStudy study = rows.standardStudy(user);
+		rows.setExemptionsPerSeasonOfStudy(study.studyId(), 1);
+		rows.putMemberDay(study.studyId(), user, NOV_19, 0, "EXEMPT_TICKET", seoul(NOV_19, 9, 0));
+		long discordUser = links.link(user);
+		assertThat(textOf(discord.command(discordUser, "현황"))).contains("내 남은 면제권 0/1개");
+
+		TestStudy without = rows.standardStudy(user);
+		rows.setExemptionsPerSeasonOfStudy(without.studyId(), 0);
+		assertThat(textOf(discord.command(discordUser, "현황", "스터디", Long.toString(without.studyId()))))
+			.contains("이번 기수에는 면제권이 없어요.")
+			.doesNotContain("남은 면제권");
+	}
+
 	@Test
 	@DisplayName("S30: 기준 시각이 02:00인 스터디의 마감은 26:00이다. 자정이 지나도 아직 전날의 현황이다")
 	void deadlineFollowsTheDayBoundary() {
@@ -310,21 +359,20 @@ class DiscordStatusCommandIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("S30: 닫힌 스터디는 인자를 생략할 때 세지 않는다. 직접 고르면 볼 수 있고 닫혔다고 알린다 (R14)")
-	void closedStudiesAreOnlyShownWhenChosen() {
+	@DisplayName("S30: 닫힌 스터디도 내 스터디로 센다. 하나뿐이면 인자 없이 보이고, 하는 스터디와 함께 있으면 고르라고 안내한다 (5.15)")
+	void closedStudiesCountAsMyStudies() {
 		long user = rows.newUser("s30-closed");
 		long closed = rows.standardStudy(user).studyId();
 		rename(closed, "닫은 곳");
 		close(closed, NOV_19);
 		long discordUser = links.link(user);
-		assertThat(textOf(discord.command(discordUser, "현황"))).as("닫힌 것 하나뿐이면 그것을 보여 준다").startsWith("[닫은 곳]");
-
-		rename(rows.standardStudy(user).studyId(), "하는 곳");
-		assertThat(textOf(discord.command(discordUser, "현황"))).startsWith("[하는 곳]").doesNotContain("닫힌");
-
-		assertThat(textOf(discord.command(discordUser, "현황", "스터디", Long.toString(closed)))).startsWith("[닫은 곳]")
+		assertThat(textOf(discord.command(discordUser, "현황"))).startsWith("[닫은 곳]")
 			.contains("닫힌 스터디예요. 11/19까지의 풀이만 세요.")
 			.doesNotContain("마감");
+
+		rename(rows.standardStudy(user).studyId(), "하는 곳");
+		assertThat(textOf(discord.command(discordUser, "현황"))).contains("스터디", "골라").doesNotContain("인증 현황");
+		assertThat(textOf(discord.command(discordUser, "현황", "스터디", Long.toString(closed)))).startsWith("[닫은 곳]");
 	}
 
 	@Test
