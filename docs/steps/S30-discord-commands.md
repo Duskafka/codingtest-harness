@@ -19,7 +19,7 @@
 - `docs/spec/processes/5.15-discord-commands.md` 전체 (만들 것의 '`/현황`의 스터디')
 - `docs/spec/processes/5.03-push-webhook.md`: 'P2: inbox + 비동기 워커 + 누락 복구', '응답 코드 규칙'
 - `docs/spec/processes/5.07-exemption.md` 전체
-- `docs/spec/processes/5.16-account-deletion.md`: 그림의 지우는 것과 주의할 것 (디스코드 연결은 아직 없어요)
+- `docs/spec/processes/5.16-account-deletion.md`: 그림의 지우는 것과 주의할 것 ('디스코드 연결')
 - `docs/spec/domain-rules.md`: R8, R14 (닫힌 스터디에서 할 수 없는 것), R15
 - `docs/spec/architecture.md`: 4.1 구성도의 '디스코드 명령 (P3)', 4.2 모듈 구조(`discord`)와 화살표(`discord --> progress`, `discord --> notification`), 6장 ①
 - `docs/spec/api.md`: 4.4 `POST /webhooks/discord`·`GET /api/studies`·`GET …/today`·면제권 줄, 'P3에서 사람이 정한 것', 4.5 권한 표
@@ -37,7 +37,7 @@
 
 1. **결정 제안서 (ADR-009 디스코드 상호작용 방식):** HTTP 상호작용 엔드포인트(5.15 그림)와 상주 연결(게이트웨이) 등을 비교하고, 3초 첫 응답과 inbox 중복 제거를 함께 어떻게 지키는지, 명령을 어떻게 등록하는지 정한다. 추천안대로 구현하고 같은 PR에 넣는다 (3장).
 2. **명령 수신:** `POST /webhooks/discord` (서명, api.md 4.4). 타임스탬프와 원본 바이트로 Ed25519 서명을 확인하고 오래된 요청을 거절한다 [S32]. 디스코드가 주는 32바이트 공개키는 X.509 형식으로 감싸 `KeyFactory`에 넣는다 (5.15). PING에는 PONG, interaction id는 inbox(`source = 'DISCORD'`)에서 중복을 걸러낸다. 3초 안에 첫 응답을 보낸다 [S31].
-3. **계정 연결:** 웹에서 1회용 코드를 발급하고 디스코드에서 `/연결 코드`로 잇는다 (5.15). `discord_links`(data-model 4.3, `discord_user_id` UNIQUE)를 새 마이그레이션으로 만든다. 연결을 해제하면 행을 지운다 (9.8). 계정 삭제 때 지우는 것은 9.8·5.16에 아직 없어서 '판단 기록'이에요.
+3. **계정 연결:** 웹에서 1회용 코드를 발급하고 디스코드에서 `/연결 코드`로 잇는다 (5.15). `discord_links`(data-model 4.3, `discord_user_id` UNIQUE)를 새 마이그레이션으로 만든다. 연결을 해제하면 행을 지운다 (9.8). 계정을 삭제할 때도 지운다 (5.16·9.8, 사람이 정함 2026-12-25 S30 세션 "함께 지우기").
 4. **`/현황`·`/면제`:** 웹과 같은 규칙과 같은 값이다. `/현황`은 오늘 현황(`GET …/today`), `/면제`는 면제권 사용(R8 당일만, 남은 개수, 닫힌 스터디의 409와 같은 거절)이다. `/현황`은 명령 인자로 내 스터디 중 하나를 고르고(자동완성), 내 스터디가 하나뿐이면 인자를 생략할 수 있다 (5.15, 사람이 정함 2026-12-23, PR #136 열린 질문 "명령 인자로 고름"). `/현황` 응답은 명령을 친 사람에게만 보인다(ephemeral). 채널에 현황을 알리는 것은 지금처럼 스터디 채널의 자동 게시(`DISCORD_STATUS`)가 맡는다 (사람이 정함 2026-12-23, PR #136 CodeRabbit 지적 뒤 선택창 "부른 사람에게만"). `/면제`가 스터디를 고르는 법은 '판단 기록'이에요.
 5. **명령 등록:** 개발 중에는 서버 단위 명령으로 빠르게 반영한다 (5.15).
 6. **연결 화면:** 1회용 코드 발급과 연결 상태·해제. 화면 위치는 '판단 기록'이에요. `frontend/openapi.json` 갱신.
