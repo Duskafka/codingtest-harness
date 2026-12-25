@@ -1948,6 +1948,32 @@
         },
         "tags" : [ "github-webhook-controller" ]
       }
+    },
+    "/webhooks/kakao-share" : {
+      "post" : {
+        "operationId" : "receiveShareResult",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Authorization",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "in" : "header",
+          "name" : "X-Kakao-Resource-ID",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "kakao-share-webhook-controller" ]
+      }
     }
   },
   "components" : {
@@ -4114,6 +4140,9 @@
             }, {
               "type" : "null"
             } ]
+          },
+          "kakaoCallbackToken" : {
+            "type" : [ "string", "null" ]
           },
           "notice" : {
             "type" : [ "string", "null" ]

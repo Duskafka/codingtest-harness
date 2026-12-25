@@ -167,7 +167,36 @@ describe('운영 지표 (/admin/ops)', () => {
     expect(await row('웹훅 처리 지연 p95')).toContain('대상 없음');
     expect(await row('누락 복구로 메운 웹훅')).toContain('0');
     expect(await row('판정 배치 최대 시간')).toContain('기록 없음');
-    expect(await row('방장 공유율')).toMatch(/측정할 수 없음 \(P3\).*공유 유도를 받은 날 4일/);
+    expect(await row('방장 공유율')).toMatch(/측정할 수 없음.*공유 유도를 받은 날 4일/);
+  });
+
+  it('S29: 방장 공유율을 공유 유도를 받은 날 가운데 며칠인지와 함께 보여 준다', async () => {
+    adminApi({ [METRICS]: metrics({ OWNER_SHARE_RATIO: { value: 0.75, numerator: 3, denominator: 4 } }) });
+
+    renderRoute('/admin/ops');
+
+    expect(await row('방장 공유율')).toBe('방장 공유율75%공유 유도를 받은 날 4일 중 3일');
+  });
+
+  it('S29: 재기 시작한 뒤 아무도 공유하지 않은 주의 방장 공유율은 0%다', async () => {
+    adminApi({ [METRICS]: metrics({ OWNER_SHARE_RATIO: { value: 0, numerator: 0, denominator: 2 } }) });
+
+    renderRoute('/admin/ops');
+
+    expect(await row('방장 공유율')).toBe('방장 공유율0%공유 유도를 받은 날 2일 중 0일');
+  });
+
+  it.each([
+    ['공유 결과를 아직 재지 않은 주', { value: null, numerator: null, denominator: 4 }, '측정할 수 없음', '공유 유도를 받은 날 4일'],
+    ['재지 않았고 공유 유도도 없던 주', { value: null, numerator: null, denominator: 0 }, '대상 없음', '공유 유도를 받은 날 0일'],
+    ['재기 시작했고 공유 유도가 없던 주', { value: null, numerator: 0, denominator: 0 }, '대상 없음', '공유 유도를 받은 날 0일 중 0일'],
+    ['알림 기록을 지운 주', { value: null, numerator: null, denominator: null }, '기록 없음', ''],
+  ])('S29: 값이 없는 까닭: %s', async (_week, metric, value, detail) => {
+    adminApi({ [METRICS]: metrics({ OWNER_SHARE_RATIO: metric }) });
+
+    renderRoute('/admin/ops');
+
+    expect(await row('방장 공유율')).toBe(`방장 공유율${value}${detail}`);
   });
 
   it('S24: 이전 주와 다음 주로 넘긴다. 주소에 주가 남고, 끝나지 않은 주에서는 다음 주로 가지 않는다', async () => {

@@ -106,6 +106,7 @@ function WeekView({ metrics, loading }: { metrics: Metrics; loading: boolean }) 
       <p className="hint">
         한 주는 서울 시각으로 월요일부터 일요일까지예요. 판정과 마감 전 알림은 그 주의 스터디 일로 세요. p95는 시간
         구간으로 어림한 값이에요. &lsquo;기록 없음&rsquo;은 재기 시작하기 전이거나 90일이 지나 알림 기록을 지운 주예요.
+        &lsquo;측정할 수 없음&rsquo;은 카카오톡 공유 결과를 아직 재지 않은 주예요.
       </p>
     </div>
   );
@@ -135,6 +136,14 @@ const outOf = (whole: string, unit: string) => (metric: Metric) =>
     ? null
     : `${whole} ${count(unit)(metric.denominator)} 중 ${count(unit)(metric.numerator)}`;
 
+/** 방장 공유율의 근거. 공유 결과를 아직 재지 않은 주라 분자가 없어도 분모는 보여 준다 (10.3 '측정할 수 없음'). */
+function promptedDays(metric: Metric): string | null {
+  const prompted = '공유 유도를 받은 날';
+  return metric.denominator != null && metric.numerator == null
+    ? `${prompted} ${count('일')(metric.denominator)}`
+    : outOf(prompted, '일')(metric);
+}
+
 const samples = (what: string) => (metric: Metric) =>
   metric.denominator == null ? null : `${what} ${count('번')(metric.denominator)}`;
 
@@ -158,7 +167,7 @@ const PRODUCT_ROWS: Row[] = [
     key: 'OWNER_SHARE_RATIO',
     label: '방장 공유율',
     format: percent,
-    detail: (metric) => (metric.denominator == null ? null : `공유 유도를 받은 날 ${count('일')(metric.denominator)}`),
+    detail: promptedDays,
   },
 ];
 
@@ -209,9 +218,9 @@ function MetricSection({ id, title, rows, metrics }: { id: string; title: string
 
 /** 값이 없는 까닭. 0과 헷갈리지 않게 말로 보여 준다. */
 function missing(metric: Metric | undefined): string {
-  if (metric?.key === 'OWNER_SHARE_RATIO' && metric.denominator != null) {
-    // 공유했는지는 P3에서 잰다 (단계 문서 S24)
-    return '측정할 수 없음 (P3)';
+  if (metric?.key === 'OWNER_SHARE_RATIO' && metric.denominator != null && metric.denominator > 0) {
+    // 공유 유도는 보냈지만 카카오톡 공유 결과를 아직 재지 않은 주다 (10.3, S29)
+    return '측정할 수 없음';
   }
   return metric?.denominator == null ? '기록 없음' : '대상 없음';
 }

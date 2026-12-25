@@ -79,7 +79,7 @@ class KakaoShareWebhookController {
 	private final JsonMapper jsonMapper;
 
 	@PostMapping("/webhooks/kakao-share")
-	ResponseEntity<Void> receive(HttpServletRequest request,
+	ResponseEntity<Void> receiveShareResult(HttpServletRequest request,
 			@RequestHeader(name = HttpHeaders.AUTHORIZATION, required = false) @Nullable String authorization,
 			@RequestHeader(name = DELIVERY_HEADER, required = false) @Nullable String deliveryId) throws IOException {
 		requireAdminKey(authorization);
