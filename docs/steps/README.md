@@ -46,7 +46,7 @@
 | [S27](S27-season-continuation-summary.md) | 기수 이어가기와 기수 요약 | P3 | S21, S23, S24, S26 | — | — | 완료 |
 | [S28](S28-reminder-extras.md) | 두 번째 알림과 방해 금지 시간 | P3 | S13, S16 | — | — | 완료 |
 | [S29](S29-kakao-share-result.md) | 카카오톡 공유 결과와 방장 공유율 | P3 | S16, S18, S21, S24 | — | H-16 (실제 전송 확인만) | 완료 |
-| [S30](S30-discord-commands.md) | 디스코드 명령 | P3 | S14, S16, S18, S29 | — | H-15 (실제 명령 확인만) | 대기 |
+| [S30](S30-discord-commands.md) | 디스코드 명령 | P3 | S14, S16, S18, S29 | — | H-15 (실제 명령 확인만) | 완료 |
 
 결정을 기다리는 동안 할 수 있는 순서: **S01 → S02 → S03 → S06**(OD-05·OD-06이 정해지면) → S04 …
 
