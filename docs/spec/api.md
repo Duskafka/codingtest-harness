@@ -178,12 +178,13 @@
         - 꺼져 있으면 409 `DISCORD_NOT_REGISTERED`, 404·401·403이면 끄고 409 `DISCORD_WEBHOOK_GONE`, 그 밖의 4xx는 409 `DISCORD_WEBHOOK_REJECTED`, 429·5xx·연결 실패는 503 `DISCORD_UNAVAILABLE`이에요.
 - **공유 카드 (`GET /api/studies/{id}/share-card?type=`, 5.9, S14, S21):** S14 PR #37에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-28). `weekly`와 `notice`는 S21 PR #117에서 정했어요 (같은 방식, 2026-12-22, PR #117 스펙 변경 제안 1).
     - 멤버만이에요. 멤버가 아니면 404예요. 혼자 쓰기 스터디는 409 `SOLO_STUDY_NO_SHARING`이에요. `type`은 `today`와 `weekly`(P2, 가장 최근 주간 정산)를 받고, 없거나 다르면 400이에요(권한을 먼저 봄). 주간 정산이 아직 없으면 `weekly`는 404 `WEEKLY_SETTLEMENT_NOT_FOUND`예요.
-    - 200과 `{type, studyId, studyDay, periodStart, periodEnd, title, summary, notice, url, text, counts: {done, remaining, exempt}}`예요.
+    - 200과 `{type, studyId, studyDay, periodStart, periodEnd, title, summary, notice, url, text, counts: {done, remaining, exempt}, kakaoCallbackToken}`예요.
         - `today`는 `periodStart`·`periodEnd`가 `null`이고, `weekly`는 `studyDay`·`counts`가 `null`이에요. `periodStart`·`periodEnd`는 그 주의 월요일과 일요일이에요.
         - `notice`는 "서비스는 돈을 받거나 보내지 않아요"예요. `weekly`에는 늘 있고, `today`에는 벌금 금액을 넣었을 때만 있어요. 없으면 `null`이에요.
         - `title`·`summary`·`text`는 5.9 '카드 예시'·'벌금 금액을 켰을 때'·'주간 정산 카드'의 문구예요. `text`는 '텍스트 복사'용이고 제목, 요약, `notice`(있을 때), 링크를 한 줄씩 써요.
         - `url`은 오늘 현황 화면(`weekly`는 정산 화면)의 절대 주소예요(운영 도메인, 9.6 `STUDYBOT_PUBLIC_BASE_URL`).
         - `counts`는 판정 대상인 멤버를 상태별로 센 수예요. 지금 탈퇴한 멤버는 빼요 (사람이 정함, 2026-11-28).
+        - `kakaoCallbackToken`(P3, S29)은 카카오톡으로 공유할 때 `serverCallbackArgs`로 함께 보내는 서명한 토큰이에요 (5.9 '공유 결과 웹훅'). 방장이 `today`를 받고 서버에 키(9.6 `KAKAO_PRIMARY_ADMIN_KEY`)가 있을 때만 있어요. 방장이 아닌 멤버, `weekly`, 키가 없는 서버에서는 `null`이에요 (결정 제안서 022, 사람이 정함 2026-12-25).
         - 벌금 금액은 넣지 않아요 (사람이 정함, 2026-11-28). P2에서 규칙 항목 '공유 카드 벌금 금액 표시'(R1)를 켠 스터디만 넣어요 (사람이 정함 2026-12-17, PR #100). 넣는 문구는 5.9예요.
 
 - **탈퇴 (`DELETE /api/me`, 5.16, S15):** S15 PR #39에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함, 2026-11-29, PR #39 스펙 변경 제안 4).
@@ -251,7 +252,9 @@
         - 모양: `{secondReminderMinutes, quietHours: {start, end}}`. `secondReminderMinutes`는 마감 몇 분 전인지(10~180)이고, `start`·`end`는 `HH:mm`이에요. 꺼져 있으면 그 값이 `null`이에요. 저장한 적이 없으면 둘 다 `null`이에요.
         - 바꾸기: 본문이 같은 모양이고, 전체를 바꿔요. 뺀 항목은 꺼짐이에요. 200과 저장한 값을 줘요.
         - `secondReminderMinutes`가 범위 밖이거나, `start`·`end` 중 하나만 있거나, 둘이 같거나, 시각이 `HH:mm`이 아니면 400이에요. 소수와 빈 문자열은 화면만 막아요. 서버는 원장 금액 말고 다른 정수 값처럼 `30.5`를 30으로, `""`를 꺼짐으로 받아요.
-    - 카카오톡 공유 결과 (`POST /webhooks/kakao-share`, S29): 요청 확인에 쓰는 키(infra.md 9.6)가 없어도 앱은 떠요. 그때는 이 웹훅을 받지 않고 방장 공유율은 비어 있어요 ("두되 없으면 기능만 꺼짐")
+    - 카카오톡 공유 결과 (`POST /webhooks/kakao-share`, S29): 요청 확인에 쓰는 키(infra.md 9.6)가 없어도 앱은 떠요. 그때는 이 웹훅을 받지 않고 방장 공유율은 비어 있어요 ("두되 없으면 기능만 꺼짐"). 아래 응답은 결정 제안서 022예요 (사람이 정함 2026-12-25)
+        - 이 순서로 보고 먼저 맞는 것으로 답해요: 서버에 키가 없으면 404, 확인 헤더가 없거나 키가 다르면 401, 본문이 16KB를 넘으면 413, 본문이 JSON 객체가 아니거나 전달 ID(`X-Kakao-Resource-ID`)가 없거나 200자를 넘으면 400, 토큰이 없거나 맞지 않거나 '나와의 채팅'에 보낸 것이면 204, 처음 받은 전달이면 202, 이미 받은 전달이면 200, DB 장애로 저장하지 못하면 503.
+        - 키는 본문을 읽기 전에 확인해요. 수신함에 새로 남는 것은 202일 때뿐이에요.
     - 디스코드 `/현황` (5.15, S30): 어느 스터디인지 명령 인자로 골라요. 내 스터디가 하나뿐이면 생략할 수 있어요 ("명령 인자로 고름"). 응답은 부른 사람에게만 보여요 (ephemeral, 같은 날 CodeRabbit 지적 뒤 선택창 "부른 사람에게만")
 - **관리자 도구 (`/admin/**`, 5.17, S15):** 로그인하지 않았으면 401, 허용 목록에 없으면 403이에요. 상태를 바꾸는 요청은 다른 요청처럼 CSRF 토큰이 필요해요 (결정 012). 아래 요청·응답은 S15 PR #39에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함 2026-11-29).
     - 다시 처리: `{inboxId, status, attempts, lastError}`. 없는 행 404, 실패한 행이 아니면 409 `INBOX_NOT_FAILED`, 원본을 지웠으면(14일) 409 `INBOX_PAYLOAD_PURGED`.
@@ -264,7 +267,7 @@
     - 운영 지표 (P2, S24): `week`는 그 주의 월요일(yyyy-MM-dd)이에요. 없으면 끝난 마지막 주예요. 날짜 형식이 틀리거나, 월요일이 아니거나, 아직 시작하지 않은 주면 400이에요. 진행 중인 주는 지금까지의 값이에요 (주를 고르는 것은 사람이 정함 2026-12-23 S24 세션 "한 주씩 고르기", 모양은 PR #130 스펙 변경 제안 2, 사람이 스펙 반영을 정함 2026-12-23).
         - 응답: `{weekStart, weekEnd, complete, metrics[], funnel, unsentAlerts}`. `complete`는 그 주가 끝났는지, `unsentAlerts`는 운영 채널로 보내지 못했거나 아직 보내지 않은 알림 수예요 (9.9).
         - `metrics[]`는 `{key, value, numerator, denominator}`이고, 화면에 나오는 지표가 늘 모두 들어 있어요 (다음 기수 이어가기율은 `SEASON_CONTINUATION`, P3 S27부터). `value`는 비율이면 0~1, 시간이면 ms, 아니면 개수예요. `numerator`는 비율에만 있어요. `denominator`는 비율의 분모이거나, 시간·쿼리 수를 잰 횟수예요. 지표의 뜻은 10.1·10.2예요.
-            - `value`가 `null`일 때 `denominator`가 0이면 대상이 없는 것, `denominator`도 `null`이면 그 주의 값을 알 수 없는 것이에요 (10.3). 방장 공유율은 P3 전까지 분모만 있어요 (10.1).
+            - `value`가 `null`일 때 `denominator`가 0이면 대상이 없는 것, `denominator`도 `null`이면 그 주의 값을 알 수 없는 것이에요 (10.3). 방장 공유율은 `denominator`가 1 이상이어도 `value`가 `null`일 수 있어요. 카카오톡 공유 결과를 아직 재지 않은 주예요 (10.1, P3 S29).
         - `funnel`은 `{invitationOpensSince, steps[]}`이고, `steps[]`는 `{step, count, base, ratio}`예요. `base`는 견주는 수예요. 보통 앞 단계의 `count`와 같은데 둘은 달라요: 가입의 `base`는 처음 로그인한 때를 가리지 않은 전체 로그인 수이고(로그인의 `count`는 초대 열기를 처음 센 날부터만 셈), 7일 유지의 `base`는 가입한 지 7일이 지난 사람 수예요. 견줄 것이 없으면(초대 열기 단계, 초대 열기를 센 적이 없을 때의 로그인 단계) `base`와 `ratio`가 `null`이에요. `base`가 0이면 `ratio`만 `null`이에요. `invitationOpensSince`는 초대 열기를 처음 센 날(서울)이고, 그 주 끝까지 센 적이 없으면 `null`이에요 (10.1 '전환 깔때기').
 
 ## 4.5 로그인과 권한
@@ -298,7 +301,7 @@ sequenceDiagram
 **주의할 것**
 
 - Spring Security 6부터 CSRF 토큰 처리 방식이 바뀌었어요. SPA는 공식 문서의 'Single-Page Applications' 설정을 그대로 따르세요. 대충 하면 POST가 전부 403이 나요.
-- 웹훅 경로 (`/webhooks/**`)는 CSRF와 세션에서 빼고, 서명으로만 인증해요.
+- 웹훅 경로 (`/webhooks/**`)는 CSRF와 세션에서 빼고, 서명으로만 인증해요. 카카오톡 공유 결과(P3)는 카카오가 서명을 주지 않아서 헤더의 키로만 인증해요 (9.7, 결정 제안서 022).
 - **조회 쿼리도 스터디 ID로 범위를 묶어요.** 권한 검사를 통과해도 쿼리가 `id`만으로 찾으면 다른 스터디 데이터가 섞일 수 있어요 (IDOR).
 - 세션 만료는 30일 롤링으로 해요. 길수록 편하지만 탈취 위험이 커지는 트레이드오프예요. 선택지 비교와 결정은 결정 제안서 002에 있어요.
 

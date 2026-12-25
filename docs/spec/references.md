@@ -41,7 +41,8 @@
 
 - **[S27]** 카카오 데브톡, 친구·메시지 API 체크리스트 — 자동 메시지 지양, 수동 공유는 검수 없이 가능: <https://devtalk.kakao.com/t/api-api/116052>
 - **[S28]** 카카오 디벨로퍼스, 카카오톡 공유 — 사용자가 대상을 골라 공유: <https://developers.kakao.com/docs/ko/kakaotalk-share/common>
-- **[S29]** 카카오 디벨로퍼스, 카카오톡 공유 웹훅 — 3초 안에 2XX: <https://developers.kakao.com/docs/latest/ko/kakaotalk-share/callback>
+- **[S29]** 카카오 디벨로퍼스, 카카오톡 공유 웹훅 — 3초 안에 2XX: <https://developers.kakao.com/docs/ko/kakaotalk-share/callback>, 웹훅 공통 안내 — 다시 보내는 간격과
+  횟수: <https://developers.kakao.com/docs/ko/getting-started/callback>
 - **[S30]** Pushly, Safari on iOS — iOS 16.4 이상, 홈 화면 추가 시 웹
   푸시: <https://documentation.pushly.com/integration/web-browser-push/safari/safari-on-mobile-ios-ipados>
 - **[S31]** Discord Docs, *Receiving and Responding* — 첫 응답 3초, 토큰
