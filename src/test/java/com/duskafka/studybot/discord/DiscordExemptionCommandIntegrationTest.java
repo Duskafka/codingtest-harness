@@ -375,6 +375,19 @@ class DiscordExemptionCommandIntegrationTest {
 	// --- 고르기와 연결 ---
 
 	@Test
+	@DisplayName("S30: 스터디를 고르지 않으면 닫힌 스터디는 빼고, 하나뿐인 하는 스터디에 쓴다 (5.15)")
+	void usesTheOnlyOpenStudyWhenNotChosen() {
+		TestStudy open = rows.standardStudy(user);
+		// 내 스터디 목록은 나중에 들어간 것이 먼저다. 닫힌 스터디가 맨 앞에 있어도 하는 스터디를 고르는지 본다
+		close(rows.standardStudy(user).studyId(), NOV_19);
+
+		String reply = textOf(discord.command(discordUser, "면제"));
+
+		assertThat(reply).contains("11/20", "남은 면제권 3/4개", "/studies/" + open.studyId() + "/today");
+		assertThat(exemptionUsedAt(open)).isEqualTo(NOW);
+	}
+
+	@Test
 	@DisplayName("S30: 스터디가 여럿이면 고른 스터디에만 쓴다. 고르지 않으면 고르라고 하고 아무 데도 쓰지 않는다")
 	void usesOnlyTheChosenStudy() {
 		TestStudy first = rows.standardStudy(user);
