@@ -230,6 +230,20 @@ class KakaoShareWebhookIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("S29: 키가 맞는데 모양이 틀려 거절하면 까닭을 로그에 남긴다. 카카오의 요청이 문서와 다른지 운영자가 알 수 있다. 본문은 남기지 않는다")
+	void malformedRequestsWithTheRightKeyAreLogged(CapturedOutput output) {
+		send(newDeliveryId(), "CHAT_TYPE=MultiChat&token=" + token);
+		send(AUTHORIZATION, null, body("MultiChat", token));
+		send(newDeliveryId(), body("MultiChat", token) + " ".repeat(MAX_BODY_BYTES));
+
+		assertThat(output.getAll())
+			.contains("카카오톡 공유 결과 웹훅을 400으로 거절했어요. 본문이 JSON 객체가 아니에요: contentType=application/json")
+			.contains("카카오톡 공유 결과 웹훅을 400으로 거절했어요. X-Kakao-Resource-ID 헤더가 없거나 너무 길어요")
+			.contains("카카오톡 공유 결과 웹훅을 413으로 거절했어요")
+			.doesNotContain(token, CHAT_HASH);
+	}
+
+	@Test
 	@DisplayName("S29: GET은 받지 않는다. 채팅방 해시와 토큰이 주소에 붙어 접속 기록에 남기 때문이다 (H-16은 POST로 등록)")
 	void getIsNotAllowed() {
 		assertThat(mvc.get()

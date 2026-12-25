@@ -6,6 +6,7 @@ import com.duskafka.studybot.common.error.UnauthorizedException;
 import com.duskafka.studybot.common.inbox.InboxIntake;
 import com.duskafka.studybot.common.inbox.InboxIntake.Receipt;
 import com.duskafka.studybot.common.inbox.WebhookBodyReader;
+import com.duskafka.studybot.common.inbox.WebhookBodyTooLargeException;
 import com.duskafka.studybot.common.inbox.WebhookSource;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
@@ -85,7 +86,7 @@ class KakaoShareWebhookController {
 		requireAdminKey(authorization);
 		JsonNode body = readObject(request);
 		if (deliveryId == null || deliveryId.isBlank() || deliveryId.length() > MAX_DELIVERY_ID_LENGTH) {
-			throw new BadRequestException(DELIVERY_HEADER + " 헤더가 없거나 너무 길어요");
+			throw badRequest(request, DELIVERY_HEADER + " 헤더가 없거나 너무 길어요");
 		}
 		if (MEMO_CHAT.equals(body.path("CHAT_TYPE").asString(""))) {
 			return ignored(deliveryId, "나와의 채팅에 보냈어요");
@@ -112,9 +113,8 @@ class KakaoShareWebhookController {
 	}
 
 	private JsonNode readObject(HttpServletRequest request) throws IOException {
-		byte[] body = WebhookBodyReader.read(request.getInputStream(), request.getContentLengthLong(), MAX_BODY_BYTES);
 		try {
-			JsonNode json = this.jsonMapper.readTree(body);
+			JsonNode json = this.jsonMapper.readTree(readBody(request));
 			if (json != null && json.isObject()) {
 				return json;
 			}
@@ -122,7 +122,23 @@ class KakaoShareWebhookController {
 		catch (JacksonException ex) {
 			// 아래에서 400으로 답한다. 예외의 글에 본문이 섞여 있을 수 있어 원인으로도 넘기지 않는다
 		}
-		throw new BadRequestException("본문이 JSON 객체가 아니에요");
+		throw badRequest(request, "본문이 JSON 객체가 아니에요");
+	}
+
+	private static byte[] readBody(HttpServletRequest request) throws IOException {
+		try {
+			return WebhookBodyReader.read(request.getInputStream(), request.getContentLengthLong(), MAX_BODY_BYTES);
+		}
+		catch (WebhookBodyTooLargeException ex) {
+			log.warn("카카오톡 공유 결과 웹훅을 413으로 거절했어요. 본문이 {}바이트를 넘어요", MAX_BODY_BYTES);
+			throw ex;
+		}
+	}
+
+	/** 키가 맞는데 모양이 틀렸으면 카카오의 요청이 문서와 다른 것일 수 있다. 운영자가 알 수 있게 까닭만 로그에 남긴다. 본문은 적지 않는다. */
+	private static BadRequestException badRequest(HttpServletRequest request, String reason) {
+		log.warn("카카오톡 공유 결과 웹훅을 400으로 거절했어요. {}: contentType={}", reason, request.getContentType());
+		return new BadRequestException(reason);
 	}
 
 	/** 세지 않는 공유. 다시 보내도 달라지지 않으니 2XX로 답한다. */
