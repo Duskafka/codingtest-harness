@@ -1,10 +1,12 @@
 package com.duskafka.studybot.common.inbox;
 
 /**
- * 확인한 웹훅을 수신함에 남기는 곳 (5.3 P2, architecture.md 4.2, 결정 제안서 022). 수신함({@code webhook_inbox})은 github 모듈에 있고 카카오톡 공유 결과(S29)의
- * 웹훅 주소는 notification 모듈에 있는데, 두 모듈 사이에는 화살표가 없다. 그래서 여기 인터페이스를 두고 github이 구현한다.
+ * 확인한 웹훅을 수신함에 남기는 곳 (5.3 P2, architecture.md 4.2, 결정 제안서 022). 수신함({@code webhook_inbox})은 github 모듈에 있고
+ * 카카오톡 공유 결과(S29)의 웹훅 주소는 notification 모듈에 있는데, 두 모듈 사이에는 화살표가 없다. 그래서 여기 인터페이스를 두고 github이
+ * 구현한다.
  *
- * <p>보낸 곳이 맞는지는 부르는 쪽이 먼저 확인한다 (GitHub는 서명, 카카오는 헤더의 키). 남긴 뒤에는 수신함 워커가 처리하고 실패하면 다시 시도한다.
+ * <p>보낸 곳이 맞는지는 부르는 쪽이 먼저 확인한다 (GitHub는 서명, 카카오는 헤더의 키). 남긴 뒤에는 수신함 워커가 처리하고 실패하면 다시
+ * 시도한다.
  */
 public interface InboxIntake {
 
