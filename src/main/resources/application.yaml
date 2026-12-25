@@ -154,8 +154,9 @@ studybot:
       previous-key: ${DISCORD_WEBHOOK_ENCRYPTION_KEY_PREVIOUS:}
 # 카카오톡 공유 결과 (S29, processes 5.9, 결정 제안서 022). notification.kakao.KakaoShareProperties
   kakao:
-    # 카카오 앱의 대표 어드민 키. 카카오가 보낸 웹훅인지 확인하는 데만 쓴다. 앱 전체 권한을 가진 비밀이라 서버 .env의 환경 변수로만 받는다
-    # (infra.md 9.6 '카카오 앱 대표 어드민 키', 사람 할 일 H-16). 비어 있어도 앱은 뜨고, 공유 결과 웹훅을 받지 않으며 방장 공유율은 분모만 보여 준다.
+    # 카카오 앱의 대표 어드민 키. 카카오가 보낸 웹훅인지 확인하고 공유 카드의 토큰에 서명하는 데만 쓴다. 앱 전체 권한을 가진 비밀이라
+    # 서버 .env의 환경 변수로만 받는다 (infra.md 9.6 '카카오 앱 대표 어드민 키', 사람 할 일 H-16).
+    # 비어 있어도 앱은 뜨고, 공유 결과 웹훅을 받지 않으며 방장 공유율은 분모만 보여 준다.
     primary-admin-key: ${KAKAO_PRIMARY_ADMIN_KEY:}
 # 운영 채널 알림과 운영 지표 (S24, 결정 제안서 019)
   ops:

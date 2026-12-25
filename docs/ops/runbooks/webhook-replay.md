@@ -1,6 +1,6 @@
 # 웹훅 다시 받기·다시 처리 (webhook-replay)
 
-> S17에서 만든 런북이고 S18(inbox 워커)·S19(누락 복구)에서 고쳤어요. 웹훅 처리는 `docs/spec/processes/5.03-push-webhook.md`, 누락 복구는 `5.14-recovery.md`, 관리자 도구는 `5.17-admin-tools.md`와 `docs/spec/api.md` 4.4 '관리자 도구'가 기준이에요. S18부터 수신은 저장만 하고 워커가 처리하며, 실패하면 자동으로 다시 시도해요. S19부터 앱까지 오지 못한 전달은 누락 복구 작업이 15분마다 GitHub에 재전송을 요청해 메워요. 손으로 할 일은 자동으로 메우지 못한 것뿐이에요.
+> S17에서 만든 런북이고 S18(inbox 워커)·S19(누락 복구)에서 고쳤어요. 웹훅 처리는 `docs/spec/processes/5.03-push-webhook.md`, 누락 복구는 `5.14-recovery.md`, 관리자 도구는 `5.17-admin-tools.md`와 `docs/spec/api.md` 4.4 '관리자 도구'가 기준이에요. S18부터 수신은 저장만 하고 워커가 처리하며, 실패하면 자동으로 다시 시도해요. S19부터 앱까지 오지 못한 전달은 누락 복구 작업이 15분마다 GitHub에 재전송을 요청해 메워요. 손으로 할 일은 자동으로 메우지 못한 것뿐이에요. 카카오톡 공유 결과(S29)도 같은 수신함에 들어와요. 다른 점은 아래 '카카오톡 공유 결과 행'에 있어요.
 
 ## 수신함 행의 상태 (S18)
 
@@ -48,7 +48,7 @@ GitHub에서 보낸 push 웹훅이 인증으로 이어지지 않았을 때예요
 
 - **앱까지 오지 못했거나 앱이 거절함:** 배포·재시작 중 컨테이너를 바꾸는 수십 초(502, 9.2 '배포 중 웹훅'), 본문 한도 초과(413, 로그 `웹훅 본문이 한도를 넘어 413으로 거절했어요`), 서명 불일치(401, 웹훅 시크릿 교체 중 실수), DB 장애로 수신함에 저장하지 못함(503, 로그 `웹훅을 수신함에 저장하지 못했어요`)
 - **받아서 저장했지만 처리에 실패함:** 로그 `웹훅 처리에 실패했어요: delivery=…, event=…, inbox=…, attempt=…`, 수신함 행 상태 `FAILED`(워커가 다시 시도 중) 또는 `DEAD`(로그 `수신함 행이 DEAD가 됐어요`)
-- **운영 채널 알림 (S24):** `웹훅 처리 실패(DEAD): 수신함 …`이면 그 수신함 ID로 2-b(알림에 `다시 처리할 수 없어요`가 있으면 '도구로 못 메우는 경우'), `웹훅 누락 복구 포기(GAVE_UP): GUID …`이면 원래 전달이 3일 안일 때 그 GUID를 2-a대로 손으로 다시 보내요. 행과 GUID마다 한 번만 와요. 그 주에 남은 수는 화면 `/admin/ops`에서 봐요
+- **운영 채널 알림 (S24):** `웹훅 처리 실패(DEAD): 수신함 …`이면 그 수신함 ID로 2-b(알림에 `다시 처리할 수 없어요`가 있으면 '도구로 못 메우는 경우'), `웹훅 누락 복구 포기(GAVE_UP): GUID …`이면 원래 전달이 3일 안일 때 그 GUID를 2-a대로 손으로 다시 보내요. 이벤트가 `kakao-share`면 '카카오톡 공유 결과 행'부터 봐요. 행과 GUID마다 한 번만 와요. 그 주에 남은 수는 화면 `/admin/ops`에서 봐요
 
 ## 순서
 
@@ -62,7 +62,7 @@ select id, delivery_id, event_type, status, attempts, next_attempt_at, last_erro
 from studybot.webhook_inbox
 where source = 'GITHUB' and delivery_id = '<GUID>';
 -- GUID를 모르면 최근 실패부터 (DEAD 먼저)
-select id, delivery_id, event_type, status, attempts, next_attempt_at, left(last_error, 120) as last_error, received_at
+select id, source, delivery_id, event_type, status, attempts, next_attempt_at, left(last_error, 120) as last_error, received_at
 from studybot.webhook_inbox where status in ('DEAD', 'FAILED') order by status, received_at desc limit 20;
 -- 상태별 남은 행 수 (앱 지표 studybot.webhook.inbox.rows와 같음)
 select status, count(*) from studybot.webhook_inbox where status in ('RECEIVED', 'FAILED', 'DEAD') group by status;
@@ -118,6 +118,25 @@ select status, count(*) from studybot.webhook_inbox where status in ('RECEIVED',
   - `DEAD` 행과 `next_attempt_at`이 비어 있는 `FAILED` 행(P1이 남긴 행)은 워커가 가져가지 않아요. 관리자 재처리에서 이렇게 됐으면 응답이 500이에요. DB가 돌아온 뒤 관리자 재처리를 다시 해요.
 - 오늘이나 유예 중인 전날이면 멤버가 수동 인증(D8, 5.6, R7)으로 메워요.
 - 그보다 지난 날이 실패로 판정됐으면 판정 후 72시간 안에 멤버가 이의함에서 판정 정정을 신청하고, 방장이 결정해요 (5.12, R11). 반대가 인정돼 실패로 바뀐 날은 그 결정부터 72시간이에요. 멤버의 그날 상세에 실제 기한이 나와요. 기한이 지난 날과 혼자 쓰기 스터디(이의가 없음, R15)의 지난 날은 고칠 도구가 없어요. 누락 복구가 그만둔(`GAVE_UP`) 전달과 어떤 전달이 빠졌는지 `docs/ops/`의 장애 기록에 남겨요 (D21).
+
+## 카카오톡 공유 결과 행 (S29)
+
+방장이 오늘 현황을 카카오톡으로 공유하면 카카오가 알려 주는 결과예요 (`source = 'KAKAO'`, `event_type = 'kakao-share'`). 위의 상태 표, 자동 재시도, `DEAD` 알림, 2-b가 그대로 적용돼요. 다른 점은 아래예요.
+
+- **빠졌을 때의 영향:** 방장 공유율(10.1)만 낮아져요. 인증·판정·벌금에는 쓰지 않아요.
+- **원본:** 스터디 ID와 날짜만 남겨요. 채팅방 정보와 토큰은 저장하지 않아요 (9.8).
+- **다시 받기:** 누락 복구 작업과 Recent Deliveries는 GitHub만의 것이에요. 카카오에는 다시 보내 달라고 할 수 없고, 앱이 제때 답하지 못하면 카카오가 스스로 5번까지 더 보내요(마지막은 130분쯤 뒤, [카카오 문서](https://developers.kakao.com/docs/ko/getting-started/callback)의 '재전송').
+- **`DEAD`:** 원인을 고친 뒤 받은 지 14일 안에 2-b로 다시 처리해요. 원본이 지워진 뒤에는 그날의 공유를 세지 못해요.
+- **수신함에 없는 요청:** 키가 다른 요청(401)과 세지 않는 공유(204, 토큰이 없거나 맞지 않음·'나와의 채팅')는 앱 로그에만 있어요. 1번의 로그 명령에서 `grep 카카오톡`으로 찾아요.
+
+```sql
+-- 최근에 받은 공유 결과. counted가 true면 그날을 공유한 날로 셌다 (payload는 받은 지 14일이 지나면 비워진다)
+select w.id, w.delivery_id, w.status, w.attempts, left(w.last_error, 120) as last_error, w.received_at,
+	w.payload ->> 'studyId' as study_id, w.payload ->> 'studyDay' as study_day,
+	exists (select 1 from studybot.kakao_share_days d where d.study_id = (w.payload ->> 'studyId')::bigint
+		and d.study_day = (w.payload ->> 'studyDay')::date) as counted
+from studybot.webhook_inbox w where w.source = 'KAKAO' order by w.received_at desc limit 20;
+```
 
 ## 확인 방법
 
