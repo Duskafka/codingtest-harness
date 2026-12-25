@@ -2,7 +2,7 @@ package com.duskafka.studybot.notification.discord;
 
 import com.duskafka.studybot.ledger.SeasonSettlements;
 import com.duskafka.studybot.ledger.WeeklySettlements;
-import com.duskafka.studybot.notification.link.PublicLinks;
+import com.duskafka.studybot.notification.PublicLinks;
 import com.duskafka.studybot.notification.persistence.StudyChannelRepository;
 import com.duskafka.studybot.notification.result.OwnerPushFallback;
 import com.duskafka.studybot.notification.season.SeasonSummaries;

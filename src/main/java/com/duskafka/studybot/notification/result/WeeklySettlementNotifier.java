@@ -1,8 +1,8 @@
 package com.duskafka.studybot.notification.result;
 
 import com.duskafka.studybot.ledger.WeeklySettled;
+import com.duskafka.studybot.notification.PublicLinks;
 import com.duskafka.studybot.notification.card.Cards;
-import com.duskafka.studybot.notification.link.PublicLinks;
 import com.duskafka.studybot.notification.outbox.NotificationOutbox;
 import com.duskafka.studybot.notification.outbox.NotificationOutbox.NewDiscordPost;
 import com.duskafka.studybot.notification.outbox.NotificationOutbox.NewWebPush;
