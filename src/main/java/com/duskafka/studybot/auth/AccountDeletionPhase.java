@@ -27,6 +27,9 @@ public enum AccountDeletionPhase {
 	/** notification: 푸시 구독 삭제. 알림 기록은 남긴다 (지표, data-model '알림 테이블'). */
 	NOTIFICATIONS,
 
+	/** discord: 디스코드 연결(디스코드 사용자 ID)과 아직 쓰지 않은 연결 코드 삭제 (사람이 정함 2026-12-25, S30). */
+	DISCORD,
+
 	/** ledger: 당사자의 원장 줄에 방장이 쓴 메모 삭제. 줄과 금액은 남긴다 (사람이 정함 2026-12-22, S20). */
 	LEDGER,
 
