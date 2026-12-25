@@ -165,6 +165,24 @@ describe('카카오톡 텍스트 템플릿 (사람이 정함 2026-12-16 "텍스�
   });
 });
 
+describe('카카오톡 공유 결과의 콜백 인자 (5.9 \'공유 결과 웹훅\', S29)', () => {
+  it('S29: 카드에 토큰이 있으면 콜백 인자로 함께 보낸다. 글, 링크, 버튼은 그대로다', async () => {
+    const { kakaoTextTemplate } = await freshModule();
+
+    expect(kakaoTextTemplate(shareCard({ kakaoCallbackToken: 'signed-token' }))).toStrictEqual({
+      ...kakaoTextTemplate(shareCard()),
+      serverCallbackArgs: { token: 'signed-token' },
+    });
+  });
+
+  it('S29: 카드에 토큰이 없으면(키가 없는 서버, 주간 카드) 콜백 인자를 보내지 않는다', async () => {
+    const { kakaoTextTemplate } = await freshModule();
+
+    expect(kakaoTextTemplate(shareCard())).not.toHaveProperty('serverCallbackArgs');
+    expect(kakaoTextTemplate(weeklyShareCard())).not.toHaveProperty('serverCallbackArgs');
+  });
+});
+
 describe('주간 정산과 벌금 금액이 있는 카드 (S21)', () => {
   it('S21: 안내 문구가 있으면 셋째 줄로 넣고, 주간 카드는 "정산 보기" 버튼이다', async () => {
     const { kakaoTextTemplate } = await freshModule();

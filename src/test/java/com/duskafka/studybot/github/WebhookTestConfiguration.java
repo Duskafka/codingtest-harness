@@ -1,9 +1,9 @@
 package com.duskafka.studybot.github;
 
+import com.duskafka.studybot.common.inbox.HandlingResult;
 import com.duskafka.studybot.github.webhook.GithubEvent;
 import com.duskafka.studybot.github.webhook.GithubEventHandler;
 import com.duskafka.studybot.github.webhook.GithubWebhookEvent;
-import com.duskafka.studybot.github.webhook.HandlingResult;
 import com.duskafka.studybot.progress.SolveToAssign;
 import com.duskafka.studybot.progress.StudyDayAssignment;
 import java.lang.reflect.InvocationTargetException;

@@ -65,6 +65,10 @@ studybot:
     # 알림 기록 정리 스케줄도 끈다 (S15 후속). 테스트는 notification.retention.NotificationRetention을 직접 부른다.
     retention:
       cron: "-"
+  # 카카오톡 공유 결과 (S29). 운영에서는 환경 변수로만 받고 비어 있어도 된다 (main application.yaml). 아래는 실제 카카오 앱과 관계없는 가짜 값이다.
+  # 키가 없는 서버는 notification.kakao의 KakaoShareDisabledIntegrationTest가 따로 띄워 본다.
+  kakao:
+    primary-admin-key: test-kakao-primary-admin-key
   # 운영 알림 발송·확인·정리와 하루 합계 스케줄을 끈다 (S24). 테스트는 작업을 직접 부른다. 운영 채널 웹훅은 테스트가 뜰 때 정한다
   # (DiscordTestConfiguration: 가짜 주소, WireMock).
   ops:

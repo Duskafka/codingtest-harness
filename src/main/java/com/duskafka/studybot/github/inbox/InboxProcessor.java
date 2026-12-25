@@ -2,17 +2,18 @@ package com.duskafka.studybot.github.inbox;
 
 import com.duskafka.studybot.common.error.ConflictException;
 import com.duskafka.studybot.common.error.NotFoundException;
+import com.duskafka.studybot.common.inbox.HandlingResult;
+import com.duskafka.studybot.common.inbox.InboxDelivery;
+import com.duskafka.studybot.common.inbox.WebhookSource;
 import com.duskafka.studybot.github.ops.WebhookAlerts;
 import com.duskafka.studybot.github.persistence.WebhookInbox;
 import com.duskafka.studybot.github.persistence.WebhookInboxRepository;
 import com.duskafka.studybot.github.persistence.WebhookInboxStatus;
 import com.duskafka.studybot.github.persistence.WebhookRedeliveries;
 import com.duskafka.studybot.github.persistence.WebhookRedeliveries.Redelivery;
-import com.duskafka.studybot.github.persistence.WebhookSource;
 import com.duskafka.studybot.github.webhook.GithubEvent;
 import com.duskafka.studybot.github.webhook.GithubEventHandlers;
 import com.duskafka.studybot.github.webhook.GithubWebhookEvent;
-import com.duskafka.studybot.github.webhook.HandlingResult;
 import com.duskafka.studybot.github.webhook.WebhookFailureDescription;
 import jakarta.persistence.EntityManagerFactory;
 import java.time.Clock;
@@ -36,6 +37,9 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * 수신함 행 하나를 처리한다 (S18 만들 것 2·3·5, 5.3 P2). 워커({@link InboxWorker})와 관리자 재처리({@link #reprocess})가 부른다. 처리기는
  * P1과 같은 것({@link GithubEventHandlers})이고, 처리기에는 처음 받은 시각을 넘긴다 (풀이 인정 시각, D5, 5.3 push 처리 순서 6).
+ *
+ * <p><b>GitHub가 아닌 소스 (S29, 결정 제안서 022):</b> 카카오톡 공유 결과의 행은 그 소스의 처리기({@link InboxHandlers})로 처리한다.
+ * 잠금, 재시도, DEAD 알림, 지표, 관리자 재처리는 GitHub 행과 같다. 아래의 준비와 재전송 알아보기는 GitHub 행에만 있다.
  *
  * <p>워커의 처리({@link #process})는 트랜잭션을 둘로 나눈다. 트랜잭션 경계를 코드에서 보이게 하려고 {@link TransactionTemplate}을 쓴다.
  * <ol>
@@ -88,6 +92,8 @@ public class InboxProcessor {
 
 	private final GithubEventHandlers handlers;
 
+	private final InboxHandlers sourceHandlers;
+
 	private final InboxRetryPolicy retryPolicy;
 
 	private final InboxMetrics metrics;
@@ -104,11 +110,13 @@ public class InboxProcessor {
 
 	private final EntityManagerFactory entityManagerFactory;
 
-	InboxProcessor(WebhookInboxRepository inboxRepository, GithubEventHandlers handlers, InboxRetryPolicy retryPolicy,
-			InboxMetrics metrics, WebhookRedeliveries redeliveries, WebhookAlerts opsAlerts, JsonMapper jsonMapper,
-			Clock clock, PlatformTransactionManager transactionManager, EntityManagerFactory entityManagerFactory) {
+	InboxProcessor(WebhookInboxRepository inboxRepository, GithubEventHandlers handlers, InboxHandlers sourceHandlers,
+			InboxRetryPolicy retryPolicy, InboxMetrics metrics, WebhookRedeliveries redeliveries, WebhookAlerts opsAlerts,
+			JsonMapper jsonMapper, Clock clock, PlatformTransactionManager transactionManager,
+			EntityManagerFactory entityManagerFactory) {
 		this.inboxRepository = inboxRepository;
 		this.handlers = handlers;
+		this.sourceHandlers = sourceHandlers;
 		this.retryPolicy = retryPolicy;
 		this.metrics = metrics;
 		this.redeliveries = redeliveries;
@@ -172,14 +180,15 @@ public class InboxProcessor {
 
 	/**
 	 * 잠그기 전에 행을 읽어 처리기의 준비 단계를 트랜잭션 밖에서 부른다 (머리말 '준비'). 행이 없거나, 고른 상태가 아니거나, 원본을 지웠거나, 받지
-	 * 않는 이벤트면 준비하지 않는다. 그런 행은 잠근 뒤 원래 규칙대로 건너뛰거나 거절하거나 실패로 남는다.
+	 * 않는 이벤트면 준비하지 않는다. 그런 행은 잠근 뒤 원래 규칙대로 건너뛰거나 거절하거나 실패로 남는다. GitHub가 아닌
+	 * 소스의 행도 준비할 것이 없다.
 	 *
 	 * @throws RuntimeException 행을 읽지 못함 (DB 장애)
 	 */
 	private Prepared prepare(long inboxId, Predicate<WebhookInbox> eligible) {
 		PreRead preRead = this.newTransaction.execute(status -> {
 			Optional<WebhookInbox> found = this.inboxRepository.findById(inboxId);
-			if (found.isEmpty() || !eligible.test(found.get())) {
+			if (found.isEmpty() || !eligible.test(found.get()) || found.get().getSource() != WebhookSource.GITHUB) {
 				return null;
 			}
 			WebhookInbox inbox = found.get();
@@ -356,11 +365,21 @@ public class InboxProcessor {
 			.orElseThrow(() -> new IllegalStateException("잠근 수신함 행이 없어요: " + inboxId));
 	}
 
-	/**
-	 * 처리기를 부른다. 누락 복구가 요청한 재전송이면 원래 전달 시각과 복구 표시를 넘기고, 재전송 기록을 RECEIVED로 바꾼다 (머리말 '재전송
-	 * 알아보기').
-	 */
+	/** 소스에 맞는 처리기를 부른다 (머리말 'GitHub가 아닌 소스'). */
 	private Handled handle(WebhookInbox inbox, String payloadJson, @Nullable JsonNode supplement) {
+		if (inbox.getSource() == WebhookSource.GITHUB) {
+			return handleGithub(inbox, payloadJson, supplement);
+		}
+		InboxDelivery delivery = new InboxDelivery(inbox.getId(), inbox.getDeliveryId(), inbox.getEventType(),
+				this.jsonMapper.readTree(payloadJson), inbox.getReceivedAt());
+		return new Handled(this.sourceHandlers.handle(inbox.getSource(), delivery), false);
+	}
+
+	/**
+	 * GitHub 이벤트의 처리기를 부른다. 누락 복구가 요청한 재전송이면 원래 전달 시각과 복구 표시를 넘기고, 재전송 기록을 RECEIVED로 바꾼다 (머리말
+	 * '재전송 알아보기').
+	 */
+	private Handled handleGithub(WebhookInbox inbox, String payloadJson, @Nullable JsonNode supplement) {
 		GithubEvent githubEvent = GithubEvent.fromHeader(inbox.getEventType())
 			.orElseThrow(() -> new IllegalStateException("처리기가 없는 이벤트예요: " + inbox.getEventType()));
 		long inboxId = inbox.getId();
@@ -368,8 +387,7 @@ public class InboxProcessor {
 		GithubWebhookEvent event = new GithubWebhookEvent(inboxId, inbox.getDeliveryId(), githubEvent,
 				this.jsonMapper.readTree(payloadJson), receivedAt)
 			.withSupplement(supplement);
-		Optional<Redelivery> redelivery = inbox.getSource() == WebhookSource.GITHUB
-				? this.redeliveries.findByGuid(inbox.getDeliveryId()) : Optional.empty();
+		Optional<Redelivery> redelivery = this.redeliveries.findByGuid(inbox.getDeliveryId());
 		boolean recovered = redelivery.filter(found -> isRedelivered(found, inbox)).isPresent();
 		if (recovered) {
 			event = event.recoveredFrom(redelivery.get().originalDeliveredAt());

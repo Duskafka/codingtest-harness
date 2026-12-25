@@ -1,5 +1,6 @@
 package com.duskafka.studybot.github.persistence;
 
+import com.duskafka.studybot.common.inbox.WebhookSource;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

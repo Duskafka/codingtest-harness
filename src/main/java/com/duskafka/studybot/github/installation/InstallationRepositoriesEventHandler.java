@@ -1,11 +1,11 @@
 package com.duskafka.studybot.github.installation;
 
+import com.duskafka.studybot.common.inbox.HandlingResult;
 import com.duskafka.studybot.github.installation.InstallationPayloads.InstallationRepositoriesEvent;
 import com.duskafka.studybot.github.installation.InstallationPayloads.Repository;
 import com.duskafka.studybot.github.webhook.GithubEvent;
 import com.duskafka.studybot.github.webhook.GithubEventHandler;
 import com.duskafka.studybot.github.webhook.GithubWebhookEvent;
-import com.duskafka.studybot.github.webhook.HandlingResult;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;

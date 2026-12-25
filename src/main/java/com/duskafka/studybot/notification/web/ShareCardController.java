@@ -44,14 +44,17 @@ class ShareCardController {
 	 * @param url 카드가 여는 화면의 절대 주소 (로그인한 멤버만 볼 수 있음)
 	 * @param text '텍스트 복사'용: 제목, 요약, 안내(있을 때), {@code 현황 보기: 주소}나 {@code 정산 보기: 주소}
 	 * @param counts {@code today}의 완료·남음·면제 수 (판정 대상이 아닌 멤버는 세지 않음). {@code weekly}면 {@code null}
+	 * @param kakaoCallbackToken 카카오톡으로 공유할 때 {@code serverCallbackArgs}로 함께 보내는 서명한 토큰 (S29, 방장 공유율).
+	 * 방장의 {@code today}에만 있다. 다른 멤버, {@code weekly}, 카카오 키가 없는 서버면 {@code null}
 	 */
 	record ShareCardResponse(String type, long studyId, @Nullable LocalDate studyDay, @Nullable LocalDate periodStart,
 			@Nullable LocalDate periodEnd, String title, String summary, @Nullable String notice, String url, String text,
-			ShareCards.@Nullable Counts counts) {
+			ShareCards.@Nullable Counts counts, @Nullable String kakaoCallbackToken) {
 
 		static ShareCardResponse from(ShareCard card) {
 			return new ShareCardResponse(card.type(), card.studyId(), card.studyDay(), card.periodStart(), card.periodEnd(),
-					card.title(), card.summary(), card.notice(), card.url(), card.text(), card.counts());
+					card.title(), card.summary(), card.notice(), card.url(), card.text(), card.counts(),
+					card.kakaoCallbackToken());
 		}
 
 	}
