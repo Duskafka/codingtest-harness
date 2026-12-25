@@ -183,18 +183,31 @@ class RegisterDiscordCommandsScriptTest {
 				DiscordStub.apiBaseUrl()), arguments);
 	}
 
-	/** 다른 디렉터리에서 돌려, 정의 파일을 스크립트의 자리에서 찾는지도 본다. 표준 입력은 비어 있다. */
+	/**
+	 * 다른 디렉터리에서 돌려, 정의 파일을 스크립트의 자리에서 찾는지도 본다. 표준 입력은 비어 있다. 출력은 파일로 받는다. 여기서 끝까지 읽으며 기다리면 스크립트가
+	 * 멈췄을 때 시간 제한이 듣지 않는다.
+	 */
 	private Result run(Map<String, String> environment, String... arguments) throws Exception {
 		List<String> command = new ArrayList<>(List.of("bash", SCRIPT.toAbsolutePath().toString()));
 		command.addAll(Arrays.asList(arguments));
-		ProcessBuilder builder = new ProcessBuilder(command).directory(tempDir.toFile()).redirectErrorStream(true);
+		Path outputFile = tempDir.resolve("output.txt");
+		ProcessBuilder builder = new ProcessBuilder(command).directory(tempDir.toFile())
+			.redirectErrorStream(true)
+			.redirectOutput(outputFile.toFile());
 		builder.environment().putAll(environment);
 		builder.environment().put("no_proxy", "*");
 		builder.environment().put("PATH", tempDir + ":" + builder.environment().get("PATH"));
 		Process process = builder.start();
 		process.getOutputStream().close();
-		String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-		assertThat(process.waitFor(30, TimeUnit.SECONDS)).as("30초 안에 끝남").isTrue();
+		boolean finished = process.waitFor(30, TimeUnit.SECONDS);
+		if (!finished) {
+			// 멈춘 스크립트와 스크립트가 부른 curl을 남기지 않는다. 스크립트부터 꺼야 그사이 다음 명령을 부르지 않는다
+			List<ProcessHandle> children = process.descendants().toList();
+			process.destroyForcibly();
+			children.forEach(ProcessHandle::destroyForcibly);
+		}
+		String output = Files.readString(outputFile);
+		assertThat(finished).as("30초 안에 끝남. 그때까지의 출력: %s", output).isTrue();
 		return new Result(process.exitValue(), output);
 	}
 

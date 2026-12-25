@@ -119,8 +119,8 @@ public final class DiscordInteractions {
 	}
 
 	/** 스터디 칸에 글자를 치는 중 (type 4). */
-	static String autocompleteBody(long discordUserId, String command, String typed) {
-		return body(newInteractionId(), 4, discordUserId, command,
+	static String autocompleteBody(String interactionId, long discordUserId, String command, String typed) {
+		return body(interactionId, 4, discordUserId, command,
 				"{\"type\":3,\"name\":\"스터디\",\"value\":%s,\"focused\":true}".formatted(quoted(typed)));
 	}
 
@@ -173,7 +173,7 @@ public final class DiscordInteractions {
 
 	/** 스터디 칸에 글자를 쳤을 때 뜨는 목록. */
 	List<Choice> autocomplete(long discordUserId, String command, String typed) {
-		MvcTestResult result = send(autocompleteBody(discordUserId, command, typed));
+		MvcTestResult result = send(autocompleteBody(newInteractionId(), discordUserId, command, typed));
 		assertThat(result).hasStatus(200);
 		JsonNode response = TestApi.json(result);
 		assertThat(response.path("type").asInt()).isEqualTo(8);
