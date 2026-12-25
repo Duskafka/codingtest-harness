@@ -8,6 +8,7 @@ import com.duskafka.studybot.common.ops.OpsMetric;
 import com.duskafka.studybot.common.ops.OpsMetricKey;
 import com.duskafka.studybot.common.ops.OpsMetricSource;
 import com.duskafka.studybot.common.time.OpsWeek;
+import com.duskafka.studybot.notification.kakao.KakaoShareProperties;
 import com.duskafka.studybot.notification.retention.NotificationRetention;
 import com.duskafka.studybot.progress.MemberDayResults;
 import com.duskafka.studybot.progress.MemberDayResults.Day;
@@ -34,6 +35,8 @@ class NotificationOpsMetrics implements OpsMetricSource, FunnelSource {
 	private final MemberDayResults memberDays;
 
 	private final DailyStats stats;
+
+	private final KakaoShareProperties kakao;
 
 	private final Clock clock;
 
@@ -86,12 +89,26 @@ class NotificationOpsMetrics implements OpsMetricSource, FunnelSource {
 				reminded.size());
 	}
 
-	/** 방장 공유율: 공유했는지는 P3 전에는 재지 않는다 (단계 문서). 분모인 '공유 유도를 받은 날 수'만 준다. */
+	/**
+	 * 방장 공유율 (10.1, S29): 공유 유도를 보낸 날 가운데 카카오톡 공유 결과를 받은 날의 비율. 스터디마다 따로 센다. 서버에 키가 없거나 이 주까지
+	 * 받은 결과가 하나도 없으면 아직 재지 않은 주라 분모만 준다. 그래서 재기 전의 주가 0%로 보이지 않는다 (결정 제안서 022 8-A).
+	 */
 	private OpsMetric ownerShares(OpsWeek week) {
-		return OpsMetric.unmeasurable(OpsMetricKey.OWNER_SHARE_RATIO, this.jdbc.sql("""
-				select count(distinct (study_id, study_day)) from studybot.notifications
-				where type = 'SHARE_PROMPT' and status = 'SENT' and study_day between :from and :to
-				""").param("from", week.startDay()).param("to", week.endDay()).query(Long.class).single());
+		OwnerShares shares = this.jdbc.sql("""
+				select count(*) as prompted,
+					count(*) filter (where exists (select 1 from studybot.kakao_share_days s
+						where s.study_id = p.study_id and s.study_day = p.study_day)) as shared,
+					exists (select 1 from studybot.kakao_share_days where study_day <= :to) as measured
+				from (select distinct study_id, study_day from studybot.notifications
+					where type = 'SHARE_PROMPT' and status = 'SENT' and study_day between :from and :to) p
+				""")
+			.param("from", week.startDay())
+			.param("to", week.endDay())
+			.query(OwnerShares.class)
+			.single();
+		return this.kakao.enabled() && shares.measured()
+				? OpsMetric.ratio(OpsMetricKey.OWNER_SHARE_RATIO, shares.shared(), shares.prompted())
+				: OpsMetric.unmeasurable(OpsMetricKey.OWNER_SHARE_RATIO, shares.prompted());
 	}
 
 	@Override
@@ -102,6 +119,9 @@ class NotificationOpsMetrics implements OpsMetricSource, FunnelSource {
 	}
 
 	private record Delivery(long sent, long failed, long noSubscription) {
+	}
+
+	private record OwnerShares(long prompted, long shared, boolean measured) {
 	}
 
 }

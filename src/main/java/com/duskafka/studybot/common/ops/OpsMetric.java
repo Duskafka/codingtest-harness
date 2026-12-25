@@ -36,7 +36,7 @@ public record OpsMetric(OpsMetricKey key, @Nullable Double value, @Nullable Long
 		return new OpsMetric(key, null, null, null);
 	}
 
-	/** 값을 잴 수 없고 분모만 안다. */
+	/** 값을 아직 재지 않은 주라 분모만 안다 (방장 공유율, 10.3 '측정할 수 없음'). */
 	public static OpsMetric unmeasurable(OpsMetricKey key, long denominator) {
 		return new OpsMetric(key, null, null, denominator);
 	}

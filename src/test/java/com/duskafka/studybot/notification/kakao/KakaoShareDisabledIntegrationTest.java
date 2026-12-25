@@ -4,6 +4,7 @@ import static com.duskafka.studybot.progress.StudyDayRows.NOV_1;
 import static com.duskafka.studybot.progress.StudyDayRows.seoul;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.duskafka.studybot.AdminUsers;
 import com.duskafka.studybot.IntegrationTest;
 import com.duskafka.studybot.MutableClock;
 import com.duskafka.studybot.TestApi;
@@ -11,6 +12,7 @@ import com.duskafka.studybot.common.inbox.InboxIntake;
 import com.duskafka.studybot.common.inbox.WebhookSource;
 import com.duskafka.studybot.github.inbox.InboxOutcome;
 import com.duskafka.studybot.github.inbox.InboxProcessor;
+import com.duskafka.studybot.notification.NotificationRows;
 import com.duskafka.studybot.progress.StudyDayRows;
 import java.time.LocalDate;
 import org.junit.jupiter.api.BeforeEach;
@@ -86,6 +88,35 @@ class KakaoShareDisabledIntegrationTest {
 
 		assertThat(card.path("type").asString()).isEqualTo("today");
 		assertThat(card.path("kakaoCallbackToken").isNull()).isTrue();
+	}
+
+	@Test
+	@DisplayName("S29: 키가 없는 서버의 방장 공유율은 전에 받은 공유 결과가 있어도 값 없이 분모만이다")
+	void ratioHasOnlyTheDenominator() {
+		LocalDate monday = LocalDate.of(2021, 3, 8);
+		clock.setInstant(seoul(monday.plusWeeks(1), 9, 0));
+		NotificationRows notifications = new NotificationRows(jdbc);
+		long promptId = notifications.insertPending("SHARE_PROMPT", studyId, owner, monday, "{}", seoul(monday, 21, 0),
+				seoul(monday, 23, 0));
+		jdbc.sql("update studybot.notifications set status = 'SENT', sent_at = created_at where id = :id")
+			.param("id", promptId)
+			.update();
+		jdbc.sql("insert into studybot.kakao_share_days (study_id, study_day) values (:study, :day)")
+			.param("study", studyId)
+			.param("day", monday)
+			.update();
+
+		JsonNode metric = TestApi
+			.json(new TestApi(mvc, jdbc).get(AdminUsers.adminUserId(jdbc), "/admin/metrics?week=" + monday))
+			.get("metrics")
+			.valueStream()
+			.filter(node -> node.get("key").asString().equals("OWNER_SHARE_RATIO"))
+			.findFirst()
+			.orElseThrow();
+
+		assertThat(metric.get("value").isNull()).isTrue();
+		assertThat(metric.get("numerator").isNull()).isTrue();
+		assertThat(metric.get("denominator").asLong()).isEqualTo(1);
 	}
 
 	@Test
