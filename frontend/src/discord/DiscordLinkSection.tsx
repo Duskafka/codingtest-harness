@@ -127,7 +127,7 @@ function LinkCode({ issued }: { issued: IssuedCode }) {
   return (
     <div className="invite-box">
       <label htmlFor="discord-link-code">연결 코드</label>
-      <div className="copy-row">
+      <div className="copy-row copy-row-code">
         <input
           id="discord-link-code"
           ref={codeInput}

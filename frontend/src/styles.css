@@ -548,6 +548,15 @@ h1 {
   min-width: 0;
 }
 
+/* 디스코드 연결 코드 (화면 10): 짧은 코드가 잘리지 않게, 자리가 모자라면 단추를 아래 줄로 내린다. */
+.copy-row-code {
+  flex-wrap: wrap;
+}
+
+.copy-row-code input {
+  flex-basis: 10rem;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
