@@ -34,6 +34,24 @@ public interface WebhookInboxRepository extends JpaRepository<WebhookInbox, Long
 			@Param("receivedAt") Instant receivedAt);
 
 	/**
+	 * 요청 안에서 바로 처리하는 웹훅을 처음부터 PROCESSED로 남기고 새 행의 ID를 돌려준다 (S30 디스코드 명령, 결정 제안서 023). 처리한 일과 같은
+	 * 트랜잭션에서 부른다. 같은 전달이 이미 있으면 빈 값이고, 다른 트랜잭션이 처리하는 중이면 끝날 때까지 기다리는 것은 {@link #insertIfAbsent}와
+	 * 같다. 워커({@link #findDueIds})는 PROCESSED인 행을 가져가지 않는다.
+	 *
+	 * @param handledAt 받아서 처리한 시각. 받은 시각과 처리한 시각에 함께 쓴다
+	 */
+	@Query(value = """
+			insert into studybot.webhook_inbox
+				(source, delivery_id, event_type, payload, received_at, status, attempts, processed_at)
+			values (:source, :deliveryId, :eventType, cast(:payload as jsonb), :handledAt, 'PROCESSED', 1, :handledAt)
+			on conflict (source, delivery_id) do nothing
+			returning id
+			""", nativeQuery = true)
+	Optional<Long> insertHandledIfAbsent(@Param("source") String source, @Param("deliveryId") String deliveryId,
+			@Param("eventType") String eventType, @Param("payload") String payloadJson,
+			@Param("handledAt") Instant handledAt);
+
+	/**
 	 * 받은 지 오래된 웹훅 원본({@code payload})을 비운다 (R16 '웹훅 원본은 14일 뒤 삭제', S15 만들 것 4). 행과 다른 컬럼은 남긴다. 한 번에
 	 * {@code limit}행까지만 바꿔 긴 잠금을 피한다. 이미 비운 행은 다시 세지 않는다.
 	 *
