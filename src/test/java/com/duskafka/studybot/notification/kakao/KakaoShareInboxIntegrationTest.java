@@ -16,6 +16,7 @@ import com.duskafka.studybot.progress.StudyDayRows;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
@@ -28,6 +29,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * S29: 수신함에 있는 카카오톡 공유 결과를 워커가 '공유한 날'로 남긴다 (만들 것 1·3, 결정 제안서 022 '처리', T2). 웹훅 주소는
@@ -51,12 +54,27 @@ class KakaoShareInboxIntegrationTest {
 	@Autowired
 	private InboxProcessor processor;
 
+	@Autowired
+	private PlatformTransactionManager transactionManager;
+
 	private long studyId;
 
 	@BeforeEach
 	void setUp() {
 		clock.setInstant(seoul(DAY, 21, 0));
 		studyId = new StudyDayRows(jdbc).newStudy(SEOUL);
+	}
+
+	@Test
+	@DisplayName("S29: 수신함에 남기는 것은 부르는 쪽 트랜잭션과 따로 커밋한다. 부르는 쪽이 롤백해도 받은 웹훅은 남는다")
+	void receivedWebhooksSurviveTheCallersRollback() {
+		long inboxId = Objects.requireNonNull(new TransactionTemplate(transactionManager).execute(status -> {
+			status.setRollbackOnly();
+			return store(studyId, DAY);
+		}));
+
+		assertThat(processor.process(inboxId)).isEqualTo(InboxOutcome.PROCESSED);
+		assertThat(sharedDays()).containsExactly(DAY);
 	}
 
 	@Test

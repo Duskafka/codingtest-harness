@@ -168,8 +168,8 @@ class KakaoShareWebhookIntegrationTest {
 	@NullSource
 	@ValueSource(strings = { "", "KakaoAK", "KakaoAK ", "KakaoAK other-key", "KakaoAK " + ADMIN_KEY + "x",
 			"Bearer " + ADMIN_KEY, ADMIN_KEY })
-	@DisplayName("S29: 확인 헤더가 없거나 키가 다르면 401이고 수신함에 남지 않는다")
-	void rejectsRequestsWithoutTheAdminKey(@Nullable String authorization) {
+	@DisplayName("S29: 확인 헤더가 없거나 키가 다르면 401이고 수신함에 남지 않는다. 운영자가 알 수 있게 로그에 남긴다")
+	void rejectsRequestsWithoutTheAdminKey(@Nullable String authorization, CapturedOutput output) {
 		String delivery = newDeliveryId();
 
 		MvcTestResult result = send(authorization, delivery, body("MultiChat", token));
@@ -177,6 +177,7 @@ class KakaoShareWebhookIntegrationTest {
 		assertThat(result).hasStatus(401);
 		assertThat(result).hasContentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON);
 		assertThat(inboxRows(delivery)).isEmpty();
+		assertThat(output.getAll()).contains("카카오톡 공유 결과 웹훅을 401로 거절했어요");
 	}
 
 	@Test
@@ -232,11 +233,12 @@ class KakaoShareWebhookIntegrationTest {
 	@Test
 	@DisplayName("S29: 키가 맞는데 모양이 틀려 거절하면 까닭을 로그에 남긴다. 카카오의 요청이 문서와 다른지 운영자가 알 수 있다. 본문은 남기지 않는다")
 	void malformedRequestsWithTheRightKeyAreLogged(CapturedOutput output) {
+		int start = output.getAll().length();
 		send(newDeliveryId(), "CHAT_TYPE=MultiChat&token=" + token);
 		send(AUTHORIZATION, null, body("MultiChat", token));
 		send(newDeliveryId(), body("MultiChat", token) + " ".repeat(MAX_BODY_BYTES));
 
-		assertThat(output.getAll())
+		assertThat(logsSince(start, output))
 			.contains("카카오톡 공유 결과 웹훅을 400으로 거절했어요. 본문이 JSON 객체가 아니에요: contentType=application/json")
 			.contains("카카오톡 공유 결과 웹훅을 400으로 거절했어요. X-Kakao-Resource-ID 헤더가 없거나 너무 길어요")
 			.contains("카카오톡 공유 결과 웹훅을 413으로 거절했어요")
@@ -254,8 +256,8 @@ class KakaoShareWebhookIntegrationTest {
 	// --- 세지 않는 공유 ---
 
 	@Test
-	@DisplayName("S29: 콜백 인자가 없거나 모르는 값이면 204로 답하고, 다시 시도할 행을 남기지 않는다")
-	void sharesWithoutAKnownTokenAreIgnored() {
+	@DisplayName("S29: 콜백 인자가 없거나 모르는 값이면 204로 답하고, 다시 시도할 행을 남기지 않는다. 까닭은 로그에 남긴다")
+	void sharesWithoutAKnownTokenAreIgnored(CapturedOutput output) {
 		List<String> bodies = List.of("{}", "{\"CHAT_TYPE\":\"MultiChat\",\"HASH_CHAT_ID\":\"" + CHAT_HASH + "\"}",
 				"{\"studyId\":" + studyId + ",\"studyDay\":\"2026-11-20\"}", "{\"token\":null}", "{\"token\":7}",
 				"{\"token\":{\"studyId\":" + studyId + "}}", "{\"token\":\"\"}", body("MultiChat", "모르는 값"));
@@ -264,6 +266,8 @@ class KakaoShareWebhookIntegrationTest {
 			String delivery = newDeliveryId();
 			assertThat(send(delivery, body)).as(body).hasStatus(204);
 			assertThat(inboxRows(delivery)).as(body).isEmpty();
+			assertThat(output.getAll()).as(body)
+				.contains("카카오톡 공유 결과를 세지 않아요. 토큰이 없거나 맞지 않아요: delivery=" + delivery);
 		}
 	}
 
@@ -287,12 +291,13 @@ class KakaoShareWebhookIntegrationTest {
 
 	@Test
 	@DisplayName("S29: '나와의 채팅'에 보낸 것은 단톡방에 알린 것이 아니라서 204로 답하고 세지 않는다 (결정 022 4번)")
-	void memoChatIsIgnored() {
+	void memoChatIsIgnored(CapturedOutput output) {
 		String delivery = newDeliveryId();
 
 		assertThat(send(delivery, body("MemoChat", token))).hasStatus(204);
 
 		assertThat(inboxRows(delivery)).isEmpty();
+		assertThat(output.getAll()).contains("카카오톡 공유 결과를 세지 않아요. 나와의 채팅에 보냈어요: delivery=" + delivery);
 	}
 
 	// --- 다시 보낸 것 ---
@@ -355,6 +360,7 @@ class KakaoShareWebhookIntegrationTest {
 	@Test
 	@DisplayName("S29: 받거나 거절하거나 실패할 때 어드민 키, 받은 헤더 값, 토큰, 채팅방 해시가 로그와 응답에 없다 (9.7, 9.8)")
 	void secretsNeverReachLogsOrResponses(CapturedOutput output) throws UnsupportedEncodingException {
+		int start = output.getAll().length();
 		String wrongKey = "wrong-key-" + UUID.randomUUID();
 		String alteredToken = token + "x";
 		String accepted = newDeliveryId();
@@ -375,7 +381,7 @@ class KakaoShareWebhookIntegrationTest {
 
 		assertThat(results).extracting(result -> result.getResponse().getStatus())
 			.containsExactly(202, 200, 401, 400, 400, 400, 413, 204, 204, 503);
-		assertThat(output.getAll()).contains("카카오톡 공유 결과")
+		assertThat(logsSince(start, output)).contains("카카오톡 공유 결과")
 			.doesNotContain(ADMIN_KEY, wrongKey, token, alteredToken, CHAT_HASH);
 		for (MvcTestResult result : results) {
 			assertThat(result.getResponse().getContentAsString()).doesNotContain(ADMIN_KEY, wrongKey, token, CHAT_HASH);
@@ -407,6 +413,11 @@ class KakaoShareWebhookIntegrationTest {
 	/** 카카오가 보내는 본문: 채팅방 종류와 해시, 그리고 화면이 넣은 콜백 인자. */
 	private static String body(String chatType, String token) {
 		return "{\"CHAT_TYPE\":\"%s\",\"HASH_CHAT_ID\":\"%s\",\"token\":\"%s\"}".formatted(chatType, CHAT_HASH, token);
+	}
+
+	/** 이 테스트가 남긴 로그만 본다. 앞 테스트가 실패하면 스프링이 그 요청을 헤더와 본문까지 찍어서 {@code getAll()}에 섞인다. */
+	private static String logsSince(int start, CapturedOutput output) {
+		return output.getAll().substring(start);
 	}
 
 	private static String newDeliveryId() {

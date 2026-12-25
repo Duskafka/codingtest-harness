@@ -90,7 +90,8 @@ class OwnerShareRatioIntegrationTest {
 		share(first, monday);
 		share(first, monday.plusDays(2));
 		share(second, monday.plusDays(6));
-		// 세지 않는 것: 공유 유도가 없던 날, 보내지 못한 날, 앞 주와 다음 주
+		// 세지 않는 것: 공유 유도가 없던 날(다른 알림은 보냄), 보내지 못한 날, 앞 주와 다음 주
+		send("REMINDER", first, monday.plusDays(4), "SENT");
 		share(first, monday.plusDays(4));
 		share(second, monday.plusDays(1));
 		prompt(first, monday.minusDays(1), "SENT");
@@ -131,9 +132,14 @@ class OwnerShareRatioIntegrationTest {
 		assertOwnerShares(monday, "null", "0", "0");
 	}
 
+	/** 방장에게 그날의 공유 유도를 보냈다 (또는 보내지 못했다). */
 	private void prompt(long study, LocalDate day, String status) {
+		send("SHARE_PROMPT", study, day, status);
+	}
+
+	private void send(String type, long study, LocalDate day, String status) {
 		Instant at = seoul(day, 21, 0);
-		long id = notifications.insertPending("SHARE_PROMPT", study, owner, day, "{}", at, at.plusSeconds(3600));
+		long id = notifications.insertPending(type, study, owner, day, "{}", at, at.plusSeconds(3600));
 		jdbc.sql("update studybot.notifications set status = :status, sent_at = :sentAt where id = :id")
 			.param("status", status)
 			.param("sentAt", "SENT".equals(status) ? Timestamp.from(at) : null)
