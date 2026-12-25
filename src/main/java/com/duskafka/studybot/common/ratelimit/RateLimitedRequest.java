@@ -10,6 +10,15 @@ public enum RateLimitedRequest {
 	SELF_REPORT,
 
 	/** 이의 신청 ({@code POST /api/studies/{id}/appeals}). */
-	APPEAL
+	APPEAL,
+
+	/** 디스코드 계정을 잇는 코드 발급 ({@code POST /api/me/discord-link/code}, S30). */
+	DISCORD_LINK_CODE,
+
+	/**
+	 * 디스코드의 {@code /연결} (S30). 아직 누구인지 모르는 요청이라 우리 사용자가 아니라 <b>디스코드 사용자 ID</b>마다 센다. 코드를 여러 번 넣어 맞혀 보지
+	 * 못하게 한다.
+	 */
+	DISCORD_LINK
 
 }

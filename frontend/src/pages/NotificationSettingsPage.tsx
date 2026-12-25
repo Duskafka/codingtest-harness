@@ -3,6 +3,7 @@ import type { Schemas } from '../api/client';
 import { useMe } from '../auth/useMe';
 import { ErrorNotice, Loading } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
+import { DiscordLinkSection } from '../discord/DiscordLinkSection';
 import { deviceName } from '../push/deviceName';
 import { NotificationTimes } from '../push/NotificationTimes';
 import { pushDevice } from '../push/pushDevice';
@@ -14,7 +15,8 @@ type DeviceList = Schemas['PagedModelSubscriptionItemResponse'];
 
 /**
  * 알림 설정 (화면 10, `/notifications`, 경로는 사람이 정함 2026-12-14): 이 기기의 푸시 허용, iPhone 홈 화면 안내, 기기 안 테스트 알림,
- * 두 번째 알림과 방해 금지 시간(S28), 알림을 받는 기기 목록과 해제 (2.6 화면 10, 5.8, api.md 4.4 '웹 푸시 구독').
+ * 두 번째 알림과 방해 금지 시간(S28), 알림을 받는 기기 목록과 해제 (2.6 화면 10, 5.8, api.md 4.4 '웹 푸시 구독'),
+ * 디스코드 명령에 쓸 계정 연결(S30, 5.15, 위치는 사람이 정함 2026-12-25 "화면 10에 섹션").
  */
 export function NotificationSettingsPage() {
   return (
@@ -43,6 +45,7 @@ function Settings({ userId }: { userId: number }) {
       <ThisDevice userId={userId} device={device} />
       <NotificationTimes userId={userId} />
       <DeviceListSection userId={userId} devices={devices} thisDeviceId={device.stored?.subscriptionId ?? null} />
+      <DiscordLinkSection userId={userId} />
     </section>
   );
 }

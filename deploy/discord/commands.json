@@ -1,0 +1,44 @@
+[
+  {
+    "type": 1,
+    "name": "현황",
+    "description": "오늘 스터디 현황을 나에게만 보여 줘요",
+    "contexts": [0],
+    "options": [
+      {
+        "type": 3,
+        "name": "스터디",
+        "description": "내 스터디가 하나면 고르지 않아도 돼요",
+        "autocomplete": true
+      }
+    ]
+  },
+  {
+    "type": 1,
+    "name": "면제",
+    "description": "오늘 면제권을 써요",
+    "contexts": [0],
+    "options": [
+      {
+        "type": 3,
+        "name": "스터디",
+        "description": "내 스터디가 하나면 고르지 않아도 돼요",
+        "autocomplete": true
+      }
+    ]
+  },
+  {
+    "type": 1,
+    "name": "연결",
+    "description": "웹에서 받은 코드로 studybot 계정을 연결해요",
+    "contexts": [0],
+    "options": [
+      {
+        "type": 3,
+        "name": "코드",
+        "description": "웹의 알림 설정 화면에서 받은 연결 코드 (예: ABCD-2345)",
+        "required": true
+      }
+    ]
+  }
+]

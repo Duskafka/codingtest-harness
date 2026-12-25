@@ -1,19 +1,18 @@
 package com.duskafka.studybot.notification.card;
 
+import com.duskafka.studybot.common.time.DayClock;
 import com.duskafka.studybot.ledger.SeasonSettlements.MemberAmount;
 import com.duskafka.studybot.ledger.SeasonSettlements.SeasonSettlement;
 import com.duskafka.studybot.ledger.WeeklySettlements.MemberBalance;
 import com.duskafka.studybot.ledger.WeeklySettlements.WeeklySettlement;
+import com.duskafka.studybot.notification.MoneyNotice;
 import com.duskafka.studybot.notification.season.SeasonSummaries.SeasonSummary;
 import com.duskafka.studybot.progress.JudgmentResult;
 import com.duskafka.studybot.progress.MemberDayStatus;
 import com.duskafka.studybot.progress.StudyDayBoards.BoardMember;
 import com.duskafka.studybot.progress.StudyDayBoards.StudyDayBoard;
-import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -45,17 +44,15 @@ import org.jspecify.annotations.Nullable;
  * 같은 모양으로 이어 쓴다. 지금 탈퇴한 멤버는 현황처럼 뺀다.</li>
  * <li>기수 요약: 제목 {@code [스터디 이름] 1기 요약}, 요약 {@code 완주율 67% (3명 중 2명) · 총 풀이 98개 · 가장 긴 스트릭 21일 · 낼 돈 있음 2명}. 이름을
  * 쓰지 않는다 (사람이 정함 2026-12-23 PR #136 "각자 자기 것 + 최고값은 숫자만"). 정산은 주간 정산처럼 지금 멤버만 세고, 금액은 켰을 때만 합계로 쓴다.</li>
- * <li>돈을 말하는 카드에는 {@link #MONEY_NOTICE}를 함께 준다 (D6, 5.11).</li>
- * <li>마감은 스터디 시간대의 24시간+ 표기다: 다음 날 00:00은 {@code 24:00}, 다음 날 02:00은 {@code 26:00} (S14 PR 판단 기록).</li>
+ * <li>돈을 말하는 카드에는 {@link MoneyNotice}를 함께 준다 (D6, 5.11).</li>
+ * <li>마감은 스터디 시간대의 24시간+ 표기다: 다음 날 00:00은 {@code 24:00}, 다음 날 02:00은 {@code 26:00} ({@link DayClock}, S14 PR 판단
+ * 기록).</li>
  * </ul>
  */
 public final class Cards {
 
 	/** 요약에 쓰는 이름 수. */
 	public static final int MAX_NAMES = 10;
-
-	/** 돈을 말하는 카드에 함께 쓰는 안내 (D6, 5.11). */
-	public static final String MONEY_NOTICE = "서비스는 돈을 받거나 보내지 않아요";
 
 	private static final String SEPARATOR = " · ";
 
@@ -88,13 +85,13 @@ public final class Cards {
 				text.append(" (").append(names(remaining)).append(")");
 				if (fineAmount.isPresent()) {
 					text.append(SEPARATOR).append("벌금 ").append(won(fineAmount.getAsInt()));
-					notice = MONEY_NOTICE;
+					notice = MoneyNotice.TEXT;
 				}
 			}
 			if (!exempt.isEmpty()) {
 				text.append(SEPARATOR).append("면제 ").append(exempt.size()).append("명");
 			}
-			text.append(SEPARATOR).append("마감 ").append(deadlineText(board.studyDay(), board.endsAt(), zoneId));
+			text.append(SEPARATOR).append("마감 ").append(DayClock.format(board.endsAt(), board.studyDay(), zoneId));
 			summary = text.toString();
 		}
 		return new StatusCard(title, summary, notice, url, done.size(), remaining.size(), exempt.size());
@@ -117,7 +114,7 @@ public final class Cards {
 			parts.add("실패 " + counts.fail() + "명 (" + names(board.withResult(JudgmentResult.FAIL)) + ")");
 			if (fineAmount.isPresent()) {
 				parts.add("벌금 " + won(fineAmount.getAsInt()) + "씩");
-				notice = MONEY_NOTICE;
+				notice = MoneyNotice.TEXT;
 			}
 		}
 		if (counts.exempt() > 0) {
@@ -141,7 +138,7 @@ public final class Cards {
 					balanceText("더 낸 돈", members, member -> negative(member.amountOwed()), showAmounts))
 			.flatMap(Optional::stream)
 			.collect(Collectors.joining(SEPARATOR));
-		return new WeeklyCard(title, summary.isEmpty() ? "남은 돈이 없어요" : summary, MONEY_NOTICE, url);
+		return new WeeklyCard(title, summary.isEmpty() ? "남은 돈이 없어요" : summary, MoneyNotice.TEXT, url);
 	}
 
 	/** 방장에게 공유를 권하는 주간 정산 웹 푸시 본문 (이름·금액 없음, 5.8 'payload는 개인정보 최소로'). */
@@ -164,7 +161,7 @@ public final class Cards {
 		if (settlement == null) {
 			return new SeasonCard(title, figures, null, url);
 		}
-		return new SeasonCard(title, figures + SEPARATOR + totalsText(settlement, showAmounts), MONEY_NOTICE, url);
+		return new SeasonCard(title, figures + SEPARATOR + totalsText(settlement, showAmounts), MoneyNotice.TEXT, url);
 	}
 
 	/** 기수 요약 웹 푸시 본문 (이름·금액 없음, 5.8 'payload는 개인정보 최소로'). 가장 긴 스트릭은 받는 사람의 것이다. */
@@ -284,20 +281,12 @@ public final class Cards {
 		return Stream.of(title, summary, notice, link).filter(Objects::nonNull).collect(Collectors.joining("\n"));
 	}
 
-	/** 마감 시각의 24시간+ 표기. 스터디 일 다음 날의 시각은 24를 더한다. */
-	static String deadlineText(LocalDate studyDay, Instant endsAt, ZoneId zoneId) {
-		LocalDateTime local = endsAt.atZone(zoneId).toLocalDateTime();
-		long days = ChronoUnit.DAYS.between(studyDay, local.toLocalDate());
-		long hours = days * 24 + local.getHour();
-		return String.format("%02d:%02d", hours, local.getMinute());
-	}
-
 	/**
 	 * 현황 카드.
 	 *
 	 * @param title 제목
 	 * @param summary 요약 한 줄
-	 * @param notice 벌금 금액을 넣었을 때의 안내 ({@link #MONEY_NOTICE}). 넣지 않았으면 {@code null}
+	 * @param notice 벌금 금액을 넣었을 때의 안내 ({@link MoneyNotice}). 넣지 않았으면 {@code null}
 	 * @param url 오늘 현황 화면 (절대 주소)
 	 * @param done 완료 수
 	 * @param remaining 남음 수
@@ -323,7 +312,7 @@ public final class Cards {
 	 *
 	 * @param title 제목
 	 * @param summary 요약 한 줄 (실패한 멤버 이름 포함)
-	 * @param notice 벌금 금액을 넣었을 때의 안내 ({@link #MONEY_NOTICE}). 넣지 않았으면 {@code null}
+	 * @param notice 벌금 금액을 넣었을 때의 안내 ({@link MoneyNotice}). 넣지 않았으면 {@code null}
 	 * @param url 그날 상세 화면 (절대 주소)
 	 */
 	public record ResultCard(String title, String summary, @Nullable String notice, String url) {

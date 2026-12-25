@@ -18,6 +18,7 @@ GitHub master ─CI─▶ GHCR (studybot:<sha>, studybot-web:<sha>, 둘 다 :pro
 | `scripts/backup.sh` | 백업: pg_dump → age → R2 (9.6) |
 | `scripts/notify.sh` | 운영 채널(디스코드) 알림. 위 두 스크립트가 써요 |
 | `scripts/check-compose.sh` | Compose 구성 검사(CI가 돌림) |
+| `scripts/register-discord-commands.sh`, `discord/commands.json` | 디스코드 명령 등록과 명령 정의 (S30). 사람이 자기 PC에서 돌려요 |
 | `systemd/` | 배포 1분 타이머, 백업 04시 타이머 |
 | `db/roles.sql`, `db/schema.sql` | DB 역할 셋(마이그레이션·앱·백업)과 스키마·기본 권한 (9.4) |
 
@@ -92,7 +93,7 @@ env 파일을 셋으로 나눈 건 컨테이너가 자기 비밀만 보게 하�
    sudo install -o 10001 -g 10001 -m 400 <내려받은 키>.pem /etc/studybot/secrets/github-app-private-key.pem
    ```
 
-7. **env 파일:** 예시를 복사하고 값을 채워요. 각 값의 뜻은 예시 파일의 주석과 9.6 '비밀 관리'에 있어요. 앱은 VAPID 키, 디스코드 암호화 키, 앱용 운영 채널 웹훅 주소(`STUDYBOT_OPS_DISCORD_WEBHOOK_URL`, S24), 화면 주소가 없거나 틀리면 뜨지 않아요. 카카오 키(`KAKAO_PRIMARY_ADMIN_KEY`, S29)는 비워 둬도 돼요.
+7. **env 파일:** 예시를 복사하고 값을 채워요. 각 값의 뜻은 예시 파일의 주석과 9.6 '비밀 관리'에 있어요. 앱은 VAPID 키, 디스코드 암호화 키, 앱용 운영 채널 웹훅 주소(`STUDYBOT_OPS_DISCORD_WEBHOOK_URL`, S24), 화면 주소가 없거나 틀리면 뜨지 않아요. 카카오 키(`KAKAO_PRIMARY_ADMIN_KEY`, S29)와 디스코드 명령의 공개키(`DISCORD_PUBLIC_KEY`, S30)는 비워 둬도 돼요.
 
    ```bash
    for f in app tunnel ops; do sudo install -m 600 /opt/studybot/repo/deploy/env/$f.env.example /etc/studybot/$f.env; done
@@ -204,6 +205,45 @@ S24부터 앱이 운영 채널로 직접 알려요 (9.9). 서버를 처음 만�
 
 근거: 카카오 문서 [앱 설정](https://developers.kakao.com/docs/ko/app-setting/app)(어드민 키, 웹훅 등록), [카카오톡 공유 웹훅](https://developers.kakao.com/docs/ko/kakaotalk-share/callback), [웹훅 테스트](https://developers.kakao.com/docs/ko/tool/webhook-test)
 
+## S30 배포 뒤 아무 때나: 디스코드 명령 (선택)
+
+디스코드에서 `/현황`, `/면제`, `/연결`을 쓰고 싶을 때만 해요 (H-15). 하지 않아도 앱은 그대로 뜨고, 알림 설정 화면에 '디스코드 명령' 칸이 보이지 않을 뿐이에요. 스터디 채널의 자동 게시(S14)와는 따로예요.
+
+**순서를 지켜요.** 주소를 저장할 때 디스코드가 바로 요청을 보내 확인하니, 서버에 공개키가 먼저 있어야 해요.
+
+1. [디스코드 개발자 포털](https://discord.com/developers/applications)에서 애플리케이션을 만들어요. 이름은 명령 목록에 그대로 보여요. [General Information]의 Application ID와 Public Key를 적어 둬요. 둘 다 비밀이 아니에요.
+2. [Installation]에서 Installation Contexts는 Guild Install만 켜고, Default Install Settings의 Scopes는 `applications.commands`만 골라요. `bot`은 필요 없어요.
+3. 서버의 `app.env`에 `DISCORD_PUBLIC_KEY=<Public Key>`를 넣고 app 컨테이너를 다시 만들어요 (`docs/ops/runbooks/secret-rotation.md` '공통' 3·4번). 값의 모양이 틀리면 앱이 뜨지 않으니, 다시 만든 뒤 화면이 열리는지 봐요.
+4. [General Information]의 Interactions Endpoint URL에 `https://<운영 도메인>/webhooks/discord`를 넣고 저장해요. 저장이 안 되면 앱 로그를 봐요.
+
+   ```bash
+   cd /opt/studybot/repo/deploy
+   sudo docker compose --env-file /var/lib/studybot/images.env -f compose.yaml logs --since 10m app | grep '디스코드 상호작용'
+   ```
+
+    - `디스코드 상호작용을 401로 거절했어요`만 있고 저장도 안 됨: 공개키가 이 애플리케이션의 것이 아니거나 서버 시계가 5분 넘게 틀려요. 저장이 됐으면 이 줄은 정상이에요. 디스코드가 거절하는지 보려고 일부러 틀린 서명을 보내요.
+    - 아무것도 없음: 주소가 틀렸거나 `DISCORD_PUBLIC_KEY`가 비어 있어서 404로 답한 거예요.
+5. [Installation]의 Install Link를 열어 확인할 디스코드 서버에 설치해요. 그 서버의 '서버 관리' 권한이 있어야 해요.
+6. 레포가 있는 PC에서 **그 서버에만** 명령을 등록해요. client secret은 [OAuth2]에 있어요. 스크립트가 물어보면 붙여 넣어요. 서버(`app.env`)나 채팅에는 남기지 않아요. 서버 ID는 디스코드 설정에서 개발자 모드를 켜고 서버 이름을 오른쪽 눌러 복사해요.
+
+   ```bash
+   deploy/scripts/register-discord-commands.sh <Application ID> <서버 ID>
+   ```
+
+7. 디스코드에서 확인해요. 웹의 알림 설정(`/notifications`)에서 연결 코드를 받아 `/연결`에 넣고, `/현황`과 `/면제`를 쳐 봐요. 답은 나에게만 보여요. `/면제`는 진짜로 면제권을 쓰니, 확인만 하려면 웹의 오늘 현황에서 마감 전에 취소해요.
+8. 잘 되면 전역으로 등록하고, 6번에서 등록한 것은 지워요. 지우지 않으면 그 서버에는 같은 명령이 두 개씩 보여요.
+
+   ```bash
+   deploy/scripts/register-discord-commands.sh <Application ID>
+   deploy/scripts/register-discord-commands.sh --clear <Application ID> <서버 ID>
+   ```
+
+그 뒤로는 `deploy/discord/commands.json`이 바뀐 버전을 배포했을 때만 8번의 첫 줄을 다시 돌려요. 다른 스터디의 디스코드 서버에는 5번의 링크로 설치해요.
+
+**끌 때:** `app.env`의 `DISCORD_PUBLIC_KEY`를 비우고 app 컨테이너를 다시 만든 다음, `register-discord-commands.sh --clear <Application ID>`로 명령을 지워요. 지우지 않으면 명령이 계속 보이고, 치면 실패해요. 이미 연결한 사람은 알림 설정 화면에서 해제할 수 있어요.
+
+근거: 디스코드 문서 [Getting Started](https://docs.discord.com/developers/quick-start/getting-started)(개발자 포털의 칸 이름, 설치 권한), [Interactions Overview](https://docs.discord.com/developers/interactions/overview)(주소를 저장할 때의 확인, 일부러 틀린 서명), [Application Commands](https://docs.discord.com/developers/interactions/application-commands)(등록, 서버 단위와 전역, 봇 없이 설치). client secret의 자리와 서버 ID를 복사하는 법은 문서에서 찾지 못해 추측이에요.
+
 ## S20 배포 뒤 한 번: 원장 백필
 
 S20(원장)을 배포하기 전의 실패는 원장에 없어요. 배포가 성공한 뒤 관리자가 한 번 불러서 벌금(`CHARGE`)으로 옮겨요 (5.11, 사람이 정함 2026-12-21 S20 세션 "관리자 명령"). 판정할 때 쓴 규칙의 금액을 쓰고, 벌금 방식이 없던 날은 옮기지 않아요. 여러 번 불러도 같은 실패를 두 번 옮기지 않아요(T23).
@@ -270,6 +310,21 @@ docker buildx imagetools create --tag ghcr.io/duskafka/studybot-web:prod ghcr.io
 1분 안에 서버가 바꿔요. 그 짝이 전에 실패해 `images.failed.env`에 적혀 있으면 다시 시도하지 않으니 그 파일을 지워요. master에 다음 커밋이 병합되면 CI가 prod를 다시 옮겨요.
 
 롤백과 별개로, **옛 master 실행은 GitHub에서 다시 돌리지 않아요** (전체든 `publish`만이든). prod가 그 옛 커밋으로 되돌아가요. `publish`가 실패해 다시 돌릴 때는 master의 최신 커밋 실행만 골라요.
+
+### S30 이전 버전으로 롤백할 때
+
+옛 버전은 디스코드 명령과 계정 연결(`discord_links`, `discord_link_codes`)을 몰라요. 판정·알림·스터디 채널의 자동 게시는 달라지지 않고, 롤백할 때 돌릴 SQL도 없어요. 연결은 남아서 다시 올리면 그대로 써요. `app.env`의 `DISCORD_PUBLIC_KEY`는 그대로 둬요. 롤백한 동안에는 아래가 달라요.
+
+- **디스코드 명령:** 모두 실패로 보여요. 웹에서 하면 돼요. 다시 올린 뒤 개발자 포털의 Interactions Endpoint URL이 비어 있으면 다시 넣어요. 디스코드가 확인 요청에 실패한 주소를 지웠을 수 있어요.
+- **계정 연결 해제:** 화면이 없어서 할 수 없어요. 다시 올린 뒤에 해요.
+- **계정 삭제:** 그동안 계정을 삭제한 사람의 디스코드 사용자 ID가 남아요. 그 사람은 새 계정에 같은 디스코드 계정을 연결할 수도 없어요. 다시 올린 뒤 바로 아래 SQL을 돌려요. 앱은 멈추지 않아요. 여러 번 돌려도 돼요.
+
+```bash
+sudo docker run --rm -it -v /opt/studybot/repo/deploy/db:/db:ro \
+  -v /etc/studybot/secrets/supabase-ca.crt:/ca.crt:ro postgres:17 \
+  psql "host=<Session pooler 호스트> port=5432 dbname=postgres user=studybot_migrator.<프로젝트 ref> sslmode=verify-full sslrootcert=/ca.crt" \
+  -v ON_ERROR_STOP=1 -f /db/discord-links-erase-deleted-users.sql
+```
 
 ### S29 이전 버전으로 롤백할 때
 

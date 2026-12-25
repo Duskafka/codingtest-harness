@@ -69,6 +69,11 @@ studybot:
   # 키가 없는 서버는 notification.kakao의 KakaoShareDisabledIntegrationTest가 따로 띄워 본다.
   kakao:
     primary-admin-key: test-kakao-primary-admin-key
+  # 디스코드 명령 (S30). 공개키는 테스트가 뜰 때 만든다 (DiscordTestConfiguration). 그 설정 없이 앱을 직접 띄우는 테스트에서는 비어 있고, 운영처럼
+  # 명령만 꺼진다. 공개키가 없는 서버가 무엇을 답하는지는 discord의 DiscordCommandsDisabledIntegrationTest가 본다.
+  discord:
+    commands:
+      public-key: ${test.discord.public-key:}
   # 운영 알림 발송·확인·정리와 하루 합계 스케줄을 끈다 (S24). 테스트는 작업을 직접 부른다. 운영 채널 웹훅은 테스트가 뜰 때 정한다
   # (DiscordTestConfiguration: 가짜 주소, WireMock).
   ops:

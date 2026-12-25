@@ -14,6 +14,7 @@ import com.duskafka.studybot.study.StudyClosingErrors;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -76,10 +77,24 @@ public class ExemptionService {
 	 */
 	@Transactional
 	public ExemptionResult use(long studyId, long userId, LocalDate studyDay) {
+		return use(studyId, userId, study -> studyDay);
+	}
+
+	/**
+	 * 날짜를 고르지 않은 요청으로 오늘 면제권을 쓴다 (S30 디스코드 {@code /면제}). 쓰는 날은 요청한 시각이 속한 스터디 일이다. 그날이 지금 시각의 오늘과
+	 * 다르면 {@link #use(long, long, LocalDate)}처럼 400이다. 그래서 기준 시각 직전에 보낸 요청이 지난 뒤에 처리돼도 다음 날 면제권을 대신 쓰지 않는다.
+	 */
+	@Transactional
+	public ExemptionResult useOnDayOf(long studyId, long userId, Instant requestedAt) {
+		return use(studyId, userId, study -> study.studyDayOf(requestedAt));
+	}
+
+	private ExemptionResult use(long studyId, long userId, Function<MemberStudy, LocalDate> dayToUse) {
 		Instant now = this.clock.instant();
 		this.studyAccess.lockMember(studyId, userId);
 		MemberStudyRules rules = rulesOf(studyId, userId);
 		MemberStudy study = rules.study();
+		LocalDate studyDay = dayToUse.apply(study);
 		requireToday(study, studyDay, now);
 		requireNotOver(study, studyDay);
 		if (study.isRestDay(studyDay)) {
