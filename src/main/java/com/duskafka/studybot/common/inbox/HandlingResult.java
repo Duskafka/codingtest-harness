@@ -1,6 +1,6 @@
 package com.duskafka.studybot.common.inbox;
 
-/** 수신함의 웹훅 처리기가 정상으로 끝났을 때의 결과. 수신함 상태가 된다. 실패는 예외로 알린다. */
+/** 수신함의 웹훅 처리기가 정상으로 끝났을 때의 결과. 수신함 상태가 된다. 실패는 예외로 알린다 ({@link InboxHandler}). */
 public enum HandlingResult {
 
 	/** 처리했다 → {@code PROCESSED}. */
