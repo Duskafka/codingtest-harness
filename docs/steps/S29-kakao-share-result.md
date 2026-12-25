@@ -29,7 +29,7 @@
 - `docs/spec/architecture.md`: 4.1 Nginx 경로 (`/webhooks/*`), 4.2 의존 방향의 P3 줄 (수신함 인터페이스), 6장 ①
 - `docs/spec/frontend.md`, `frontend/src/share/kakao.ts`
 - `docs/decisions/014-inbox-worker-p2.md`
-- `docs/decisions/022-kakao-share-result.md` 전체 (이 단계의 판단을 모두 정했어요. 작업 순서와 테스트 목록은 '구현 계획')
+- `docs/decisions/022-kakao-share-result.md` 전체 (이 단계의 판단을 모두 정했어요)
 
 ## 만들 것
 
