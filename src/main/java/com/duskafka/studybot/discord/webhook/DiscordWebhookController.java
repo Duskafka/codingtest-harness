@@ -34,8 +34,9 @@ import tools.jackson.databind.json.JsonMapper;
  * <tr><td>서버에 공개키가 없음</td><td>404</td></tr>
  * <tr><td>본문이 한도보다 큼</td><td>413</td></tr>
  * <tr><td>서명이 없거나 맞지 않음, 오래된 타임스탬프</td><td>401</td></tr>
- * <tr><td>본문이 JSON 객체가 아님, 모르는 종류, 부른 사람·명령 이름·ID가 없음</td><td>400</td></tr>
+ * <tr><td>본문이 JSON 객체가 아님, 모르는 종류</td><td>400</td></tr>
  * <tr><td>PING</td><td>200, type 1</td></tr>
+ * <tr><td>부른 사람이나 명령 이름이 없음, 명령인데 ID가 없음</td><td>400</td></tr>
  * <tr><td>자동완성</td><td>200, type 8</td></tr>
  * <tr><td>명령 (거절과 처리 실패 포함)</td><td>200, type 4</td></tr>
  * </table>
