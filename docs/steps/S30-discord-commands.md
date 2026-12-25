@@ -5,7 +5,7 @@
 | 항목 | 내용 |
 |---|---|
 | 단계 | P3 |
-| 선행 | S14, S16, S18 |
+| 선행 | S14, S16, S18, S29 |
 | 결정 게이트 | 없음 (ADR-009 디스코드 상호작용 방식은 이 단계 PR의 결정 제안서로, `docs/workflow.md` 3장) |
 | 사람 할 일 | H-15 (디스코드 애플리케이션 등록, Interactions Endpoint URL, 공개키 등을 `app.env`에. 실제 명령 확인. 이 단계의 완료를 막지 않음) |
 | T번호 | T24, T19 |
@@ -30,6 +30,7 @@
 - `docs/spec/references.md`: [S31], [S32] (구현 전에 공식 문서로 다시 확인)
 - `docs/spec/testing.md`: T24
 - `docs/decisions/README.md`: 'ADR-009', `docs/decisions/011-account-deletion-across-modules.md`
+- `docs/decisions/022-kakao-share-result.md`: 1번 (GitHub가 아닌 소스가 inbox를 함께 쓰는 법)
 - `docs/spec/frontend.md`
 
 ## 만들 것
@@ -66,7 +67,7 @@
 ## 주의할 것
 
 - 3초 안에 첫 응답을 보내지 않으면 실패로 처리되고 토큰도 무효예요. 첫 응답 뒤 토큰은 15분 유효해요 [S31].
-- 서명 헤더는 GitHub와 달라요(`X-Signature-Ed25519`, `X-Signature-Timestamp`). 수신 구조는 공통이고 검증기만 소스별로 둬요 (5.15, 6장 ①).
+- 서명 헤더는 GitHub와 달라요(`X-Signature-Ed25519`, `X-Signature-Timestamp`). 수신 구조는 공통이고 검증기만 소스별로 둬요 (5.15, 6장 ①). inbox에 넣는 것과 소스별 처리기는 S29가 `common`에 둔 인터페이스 둘을 써요 (4.2, 결정 제안서 022, 사람이 정함 2026-12-25).
 - 다른 사람에게 보이는 응답에는 개인정보를 줄이고, `allowed_mentions`를 비우고 이스케이프해요 (9.7 디스코드 게시물).
 - 디스코드 사용자 ID도 개인정보예요. 로그에 남기지 않고 연결을 끊으면 지워요 (9.8).
 - 지금 4.2에는 `discord --> study`가 없어요. 인자의 자동완성(내 스터디 목록)이나 스터디 고르기에 study가 필요하면 스펙 변경 제안으로 화살표를 먼저 더해요 (결정 001 ②).
