@@ -8,7 +8,7 @@
 - 사람이 정한 것 (2026-12-25): 네 곳을 어떻게 고칠지 적은 'S29 마무리 계획'을 승인함
 - 다음: 이 PR 검토·병합(사람) → 새 세션에서 S30. 공유율을 재고 싶을 때 H-16(`deploy/README.md` 'S29 배포 뒤 아무 때나'). 보안 점검(#145)은 사람이 시작하라고 할 때
 - 막힌 것: 없음
-- PR: #
+- PR: #147
 
 ## 2026-12-25 S29 카카오톡 공유 결과와 방장 공유율 (세션 1/1, S29 완료)
 - 한 일: `POST /webhooks/kakao-share`(대표 어드민 키로 확인, 수신함에는 스터디와 날짜만), 방장의 오늘 카드에 서명한 토큰 `kakaoCallbackToken`을 넣어 `serverCallbackArgs`로 보내기, V23 `kakao_share_days`, `/admin/ops` 방장 공유율의 값. 수신함이 소스별로 처리하게 나눔(`common/inbox`의 `InboxIntake`·`InboxHandler`, GitHub의 동작은 그대로). 환경 변수 `KAKAO_PRIMARY_ADMIN_KEY`가 없으면 이 기능만 꺼짐. `deploy/README.md`와 런북 둘. 022의 '구현 계획' 절을 지움. 전체 기록이 16개가 되어 가장 오래된 전체 기록(#126)을 한 줄로 줄임
