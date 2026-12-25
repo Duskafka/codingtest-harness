@@ -5,9 +5,9 @@ import static org.awaitility.Awaitility.await;
 
 import com.duskafka.studybot.IntegrationTest;
 import com.duskafka.studybot.MutableClock;
+import com.duskafka.studybot.common.inbox.HandlingResult;
 import com.duskafka.studybot.github.GithubConnectionRows;
 import com.duskafka.studybot.github.GithubConnectionRows.TestUser;
-import com.duskafka.studybot.github.webhook.HandlingResult;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;

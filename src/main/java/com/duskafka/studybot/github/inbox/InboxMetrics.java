@@ -1,11 +1,11 @@
 package com.duskafka.studybot.github.inbox;
 
+import com.duskafka.studybot.common.inbox.HandlingResult;
 import com.duskafka.studybot.common.ops.DailyStat;
 import com.duskafka.studybot.common.ops.DailyStats;
 import com.duskafka.studybot.github.persistence.WebhookInboxRepository;
 import com.duskafka.studybot.github.persistence.WebhookInboxRepository.StatusCount;
 import com.duskafka.studybot.github.persistence.WebhookInboxStatus;
-import com.duskafka.studybot.github.webhook.HandlingResult;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;

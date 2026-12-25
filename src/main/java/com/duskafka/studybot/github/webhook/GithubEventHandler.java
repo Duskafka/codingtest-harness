@@ -1,5 +1,6 @@
 package com.duskafka.studybot.github.webhook;
 
+import com.duskafka.studybot.common.inbox.HandlingResult;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
 

@@ -1,12 +1,12 @@
 package com.duskafka.studybot.github.push;
 
 import com.duskafka.studybot.auth.UserDirectory;
+import com.duskafka.studybot.common.inbox.HandlingResult;
 import com.duskafka.studybot.github.persistence.LinkedRepository;
 import com.duskafka.studybot.github.persistence.LinkedRepositoryRepository;
 import com.duskafka.studybot.github.webhook.GithubEvent;
 import com.duskafka.studybot.github.webhook.GithubEventHandler;
 import com.duskafka.studybot.github.webhook.GithubWebhookEvent;
-import com.duskafka.studybot.github.webhook.HandlingResult;
 import com.duskafka.studybot.github.webhook.WebhookHandlingException;
 import com.duskafka.studybot.verification.GithubCommit;
 import com.duskafka.studybot.verification.GithubPush;

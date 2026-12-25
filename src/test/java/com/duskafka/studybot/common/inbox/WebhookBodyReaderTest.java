@@ -1,4 +1,4 @@
-package com.duskafka.studybot.github.webhook;
+package com.duskafka.studybot.common.inbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

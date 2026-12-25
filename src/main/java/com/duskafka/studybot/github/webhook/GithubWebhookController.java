@@ -2,7 +2,11 @@ package com.duskafka.studybot.github.webhook;
 
 import com.duskafka.studybot.common.error.BadRequestException;
 import com.duskafka.studybot.common.error.UnauthorizedException;
-import com.duskafka.studybot.github.webhook.GithubWebhookReceiver.Receipt;
+import com.duskafka.studybot.common.inbox.InboxIntake;
+import com.duskafka.studybot.common.inbox.InboxIntake.Receipt;
+import com.duskafka.studybot.common.inbox.WebhookBodyReader;
+import com.duskafka.studybot.common.inbox.WebhookBodyTooLargeException;
+import com.duskafka.studybot.common.inbox.WebhookSource;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -54,16 +58,16 @@ class GithubWebhookController {
 
 	private final GithubSignatureVerifier signatureVerifier;
 
-	private final GithubWebhookReceiver receiver;
+	private final InboxIntake inbox;
 
 	private final JsonMapper jsonMapper;
 
 	private final long maxBodyBytes;
 
-	GithubWebhookController(GithubSignatureVerifier signatureVerifier, GithubWebhookReceiver receiver,
-			JsonMapper jsonMapper, GithubWebhookProperties properties) {
+	GithubWebhookController(GithubSignatureVerifier signatureVerifier, InboxIntake inbox, JsonMapper jsonMapper,
+			GithubWebhookProperties properties) {
 		this.signatureVerifier = signatureVerifier;
-		this.receiver = receiver;
+		this.inbox = inbox;
 		this.jsonMapper = jsonMapper;
 		this.maxBodyBytes = properties.maxBodySize().toBytes();
 	}
@@ -89,7 +93,8 @@ class GithubWebhookController {
 		}
 		parseObject(body);
 
-		Receipt receipt = receiver.receive(event.get(), deliveryId, new String(body, StandardCharsets.UTF_8));
+		Receipt receipt = inbox.receive(WebhookSource.GITHUB, deliveryId, event.get().headerValue(),
+				new String(body, StandardCharsets.UTF_8));
 
 		if (receipt == Receipt.DUPLICATE || event.get() == GithubEvent.PING) {
 			return ResponseEntity.ok().build();

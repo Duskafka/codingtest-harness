@@ -1,5 +1,6 @@
 package com.duskafka.studybot.github.webhook;
 
+import com.duskafka.studybot.common.inbox.HandlingResult;
 import jakarta.annotation.PostConstruct;
 import java.util.Arrays;
 import java.util.EnumMap;
