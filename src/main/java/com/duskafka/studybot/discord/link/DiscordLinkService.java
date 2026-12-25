@@ -79,7 +79,7 @@ public class DiscordLinkService {
 	@Transactional
 	public IssuedCode issueCode(long userId) {
 		if (!this.properties.enabled()) {
-			throw new ConflictException(COMMANDS_DISABLED_CODE, "디스코드 명령을 쓰지 않는 서버예요.");
+			throw new ConflictException(COMMANDS_DISABLED_CODE, "지금은 디스코드 명령을 쓸 수 없어요.");
 		}
 		this.userDirectory.requireActive(userId);
 		if (this.repository.findLinkedAt(userId).isPresent()) {

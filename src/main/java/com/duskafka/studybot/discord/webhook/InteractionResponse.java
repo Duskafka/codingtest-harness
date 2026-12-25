@@ -17,7 +17,7 @@ import org.jspecify.annotations.Nullable;
  * @param data 응답의 내용. PONG에는 없다
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-record InteractionResponse(int type, @Nullable Data data) {
+record InteractionResponse(int type, @Nullable InteractionData data) {
 
 	private static final int PONG = 1;
 
@@ -39,17 +39,19 @@ record InteractionResponse(int type, @Nullable Data data) {
 	}
 
 	static InteractionResponse message(CommandReply reply) {
-		return new InteractionResponse(CHANNEL_MESSAGE, switch (reply) {
+		InteractionData data = switch (reply) {
 			case CommandReply.Text text ->
-				new Data(text.content(), null, EPHEMERAL | SUPPRESS_EMBEDS, AllowedMentions.NOBODY, null);
-			case CommandReply.Card card ->
-				new Data(null, List.of(new Embed(card.title(), card.url(), card.description(), CARD_COLOR)), EPHEMERAL,
-						AllowedMentions.NOBODY, null);
-		});
+				new InteractionData(text.content(), null, EPHEMERAL | SUPPRESS_EMBEDS, AllowedMentions.NOBODY, null);
+			case CommandReply.Card card -> {
+				InteractionEmbed embed = new InteractionEmbed(card.title(), card.url(), card.description(), CARD_COLOR);
+				yield new InteractionData(null, List.of(embed), EPHEMERAL, AllowedMentions.NOBODY, null);
+			}
+		};
+		return new InteractionResponse(CHANNEL_MESSAGE, data);
 	}
 
 	static InteractionResponse choices(List<StudyChoice> choices) {
-		return new InteractionResponse(AUTOCOMPLETE_RESULT, new Data(null, null, null, null, choices));
+		return new InteractionResponse(AUTOCOMPLETE_RESULT, new InteractionData(null, null, null, null, choices));
 	}
 
 	/**
@@ -62,13 +64,13 @@ record InteractionResponse(int type, @Nullable Data data) {
 	 * @param choices 자동완성 목록 (25개까지)
 	 */
 	@JsonInclude(JsonInclude.Include.NON_NULL)
-	record Data(@Nullable String content, @Nullable List<Embed> embeds, @Nullable Integer flags,
+	record InteractionData(@Nullable String content, @Nullable List<InteractionEmbed> embeds, @Nullable Integer flags,
 			@JsonProperty("allowed_mentions") @Nullable AllowedMentions allowedMentions,
 			@Nullable List<StudyChoice> choices) {
 	}
 
 	/** 카드 (디스코드의 임베드). */
-	record Embed(String title, String url, String description, int color) {
+	record InteractionEmbed(String title, String url, String description, int color) {
 	}
 
 	/** 멘션을 허용할 종류. 늘 비운다. */
