@@ -117,7 +117,9 @@ class KakaoShareInboxIntegrationTest {
 		assertThat(sharedDays()).containsExactly(DAY);
 
 		long deadId = store(studyId, DAY.plusDays(1));
-		jdbc.sql("update studybot.webhook_inbox set status = 'DEAD', attempts = 6 where id = :id").param("id", deadId).update();
+		jdbc.sql("update studybot.webhook_inbox set status = 'DEAD', attempts = 6 where id = :id")
+			.param("id", deadId)
+			.update();
 		assertThat(processor.reprocess(deadId).status()).isEqualTo(WebhookInboxStatus.PROCESSED);
 		assertThat(sharedDays()).containsExactly(DAY, DAY.plusDays(1));
 	}
