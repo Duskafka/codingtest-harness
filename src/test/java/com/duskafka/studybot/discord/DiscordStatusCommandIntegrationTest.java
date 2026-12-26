@@ -359,8 +359,8 @@ class DiscordStatusCommandIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("S30: 닫힌 스터디도 내 스터디로 센다. 하나뿐이면 인자 없이 보이고, 하는 스터디와 함께 있으면 고르라고 안내한다 (5.15)")
-	void closedStudiesCountAsMyStudies() {
+	@DisplayName("S30: 스터디를 고르지 않으면 닫힌 스터디는 하는 스터디가 없을 때만 센다. 하는 스터디가 하나면 그것이 보이고, 닫힌 것은 골라서 본다 (5.15)")
+	void closedStudiesCountOnlyWhenNoneIsOpen() {
 		long user = rows.newUser("s30-closed");
 		long closed = rows.standardStudy(user).studyId();
 		rename(closed, "닫은 곳");
@@ -371,8 +371,26 @@ class DiscordStatusCommandIntegrationTest {
 			.doesNotContain("마감");
 
 		rename(rows.standardStudy(user).studyId(), "하는 곳");
-		assertThat(textOf(discord.command(discordUser, "현황"))).contains("스터디", "골라").doesNotContain("인증 현황");
+		assertThat(textOf(discord.command(discordUser, "현황"))).startsWith("[하는 곳]");
 		assertThat(textOf(discord.command(discordUser, "현황", "스터디", Long.toString(closed)))).startsWith("[닫은 곳]");
+	}
+
+	@Test
+	@DisplayName("S30: 닫힌 것만 여럿이거나 하는 스터디가 여럿이면 고르라고 안내한다. 오늘 닫히는 스터디는 아직 하는 스터디다 (5.15)")
+	void asksToChooseWhenMoreThanOneCounts() {
+		long user = rows.newUser("s30-many");
+		long discordUser = links.link(user);
+		close(rows.standardStudy(user).studyId(), NOV_18);
+		close(rows.standardStudy(user).studyId(), NOV_19);
+		assertThat(textOf(discord.command(discordUser, "현황"))).contains("스터디", "골라").doesNotContain("인증 현황");
+
+		long closingToday = rows.standardStudy(user).studyId();
+		rename(closingToday, "오늘까지 하는 곳");
+		close(closingToday, NOV_20);
+		assertThat(textOf(discord.command(discordUser, "현황"))).startsWith("[오늘까지 하는 곳]");
+
+		rows.standardStudy(user);
+		assertThat(textOf(discord.command(discordUser, "현황"))).contains("스터디", "골라").doesNotContain("인증 현황");
 	}
 
 	@Test

@@ -19,8 +19,8 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 내 디스코드 계정 연결 (S30 만들 것 3·6, 화면 10 '디스코드 명령'). 권한은 로그인이고 내 것만 다룬다. 4.4에 없는 경로라 PR 스펙 변경 제안이다. 디스코드
- * 사용자 ID는 화면에 쓸 일이 없어 응답에 담지 않는다 (9.8).
+ * 내 디스코드 계정 연결 (S30 만들 것 3·6, api.md 4.4, 화면 10 '디스코드 명령'). 권한은 로그인이고 내 것만 다룬다. 디스코드 사용자 ID는 화면에 쓸 일이 없어
+ * 응답에 담지 않는다 (9.8).
  */
 @RestController
 @RequestMapping("/api/me/discord-link")

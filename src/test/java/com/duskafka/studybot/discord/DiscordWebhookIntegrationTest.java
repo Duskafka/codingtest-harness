@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.duskafka.studybot.IntegrationTest;
 import com.duskafka.studybot.MutableClock;
+import com.duskafka.studybot.progress.StudyDayRows;
 import java.io.UnsupportedEncodingException;
 import java.time.Duration;
 import java.time.Instant;
@@ -171,13 +172,21 @@ class DiscordWebhookIntegrationTest {
 	@Test
 	@DisplayName("S30: PING, 자동완성, 읽기만 하는 /현황은 수신함에 남기지 않는다 (결정 제안서 023)")
 	void readsAreNotStored() {
-		String interactionId = newInteractionId();
-		discord.send(commandBody(interactionId, newDiscordUserId(), "현황", Map.of()));
-		discord.send(autocompleteBody(newDiscordUserId(), "현황", ""));
+		// 연결하지 않은 사용자는 스터디를 읽기 전에 거절된다. 끝까지 답을 받는 사용자로 본다
+		StudyDayRows rows = new StudyDayRows(jdbc);
+		long user = rows.newUser("s30-reads");
+		long studyId = rows.standardStudy(user).studyId();
+		long discordUser = new DiscordRows(jdbc).link(user);
+		String status = newInteractionId();
+		String autocomplete = newInteractionId();
+
+		assertThat(textOf(discord.send(commandBody(status, discordUser, "현황", Map.of())))).contains("인증 현황");
+		assertThat(discord.send(autocompleteBody(autocomplete, discordUser, "현황", ""))).bodyText()
+			.contains("\"" + studyId + "\"");
 		discord.send(PING);
 
 		assertThat(jdbc.sql("select count(*) from studybot.webhook_inbox where source = 'DISCORD' and delivery_id in (:ids)")
-			.param("ids", List.of(interactionId, "1200000000000000009"))
+			.param("ids", List.of(status, autocomplete, "1200000000000000009"))
 			.query(Long.class)
 			.single()).isZero();
 	}
