@@ -88,6 +88,10 @@ tasks.named('test') {
 	inputs.files('deploy/discord/commands.json', 'deploy/scripts/register-discord-commands.sh')
 		.withPropertyName('deployDiscordCommands')
 		.withPathSensitivity(PathSensitivity.RELATIVE)
+	// 운영 Nginx 설정과 web 이미지 (S17 후속). DeployWebConnectionLimitTest가 이 파일들로 Nginx를 띄우니, 이 파일들만 바뀌어도 테스트가 다시 돈다.
+	inputs.files(fileTree('deploy/web/nginx') { include '*.conf' }, 'deploy/web/Dockerfile')
+		.withPropertyName('deployWebNginx')
+		.withPathSensitivity(PathSensitivity.RELATIVE)
 	// 명세 파일 갱신: ./gradlew test --tests 'com.duskafka.studybot.OpenApiIntegrationTest' -PupdateOpenApi=true
 	systemProperty 'studybot.openapi.update', providers.gradleProperty('updateOpenApi').orElse('false').get()
 }
