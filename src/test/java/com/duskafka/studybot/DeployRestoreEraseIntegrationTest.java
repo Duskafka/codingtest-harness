@@ -22,12 +22,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -120,7 +125,7 @@ class DeployRestoreEraseIntegrationTest {
 		assertThat(api.delete(leaver, "/api/me")).hasStatus(HttpStatus.OK);
 		// 런북 2-b와 같은 문장으로 목록을 뽑는다
 		run("psql", "-U", postgres.getUsername(), "-d", postgres.getDatabaseName(), "-v", "ON_ERROR_STOP=1", "-c",
-				"\\copy (select id, deleted_at from studybot.users where deleted_at is not null) to '" + LIST + "' csv");
+				"\\copy (select id, created_at, deleted_at from studybot.users where deleted_at is not null) to '" + LIST + "' csv");
 		assertThat(differences()).as("SQL을 돌리기 전에는 지운 정보가 복원한 DB에 있다")
 			.containsKeys("users", "solve_records", "push_subscriptions", "github_installations", "spring_session");
 		eraseDeletedAccounts();
@@ -136,6 +141,22 @@ class DeployRestoreEraseIntegrationTest {
 		eraseDeletedAccounts();
 		assertThat(differences()).as("다시 돌림").isEqualTo(differences);
 		assertThat(tableRows(restored, "users")).isEqualTo(users);
+	}
+
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	@DisplayName("S17 후속: DB가 읽히지 않을 때는 앱 로그의 줄에서 목록을 뽑는다. 줄에 사용자 ID와 가입 시각이 있고, DB의 값과 같다")
+	void listCanBeRebuiltFromTheApplicationLog(CapturedOutput output) {
+		clock.setInstant(DELETED_AT);
+		long leaver = rows.newUser("restore-from-log");
+
+		assertThat(api.delete(leaver, "/api/me")).hasStatus(HttpStatus.OK);
+
+		// restore.md 2-b 4번의 sed와 같은 정규식
+		Pattern line = Pattern.compile("^([^ ]+) .*계정을 삭제했어요: user=([0-9]+), createdAt=([^ ]+)$");
+		assertThat(output.getOut().lines().map(line::matcher).filter(Matcher::matches)).singleElement()
+			.satisfies(found -> assertThat(found.group(2)).isEqualTo(Long.toString(leaver)))
+			.satisfies(found -> assertThat(Instant.parse(found.group(3))).isEqualTo(createdAt(leaver)));
 	}
 
 	@Test
@@ -161,7 +182,7 @@ class DeployRestoreEraseIntegrationTest {
 		jdbc.sql("update studybot.studies set closing_day = date '2026-12-20' where id = :id").param("id", nobody).update();
 		backUpAndRestore();
 
-		writeList(owner + "," + DELETED_AT + "\n" + alsoDeleted + "," + DELETED_AT + "\n");
+		writeList(listed(owner, createdAt(owner), DELETED_AT) + listed(alsoDeleted, createdAt(alsoDeleted), DELETED_AT));
 		String output = eraseDeletedAccounts();
 
 		assertThat(ownerOf(busy)).isEqualTo(new Owner(early, "ACTIVE", early));
@@ -189,28 +210,29 @@ class DeployRestoreEraseIntegrationTest {
 	}
 
 	@Test
-	@DisplayName("S17 후속: 삭제한 뒤에 같은 번호로 가입한 사람과 백업에 이미 지워져 있던 사람은 건드리지 않고, 한 사람이 두 번 적혀 있으면 이른 시각을 쓴다")
+	@DisplayName("S17 후속: 번호가 같아도 가입한 시각이 다른 사람과 백업에 이미 지워져 있던 사람은 건드리지 않고, 한 사람이 두 번 적혀 있으면 이른 시각을 쓴다")
 	void onlyAccountsThatTheBackupBroughtBackAreErased() throws Exception {
 		long twice = rows.newUser("restore-twice");
-		long newcomer = rows.newUser("restore-newcomer");
+		// 전에 한 번 복원했으면 사용자 번호도 되돌아가서, 삭제한 사람과 번호가 같은 다른 사람이 백업에 있을 수 있다
+		long joinedEarlier = rows.newUser("restore-joined-earlier");
+		long joinedLater = rows.newUser("restore-joined-later");
 		long before = rows.newUser("restore-before");
 		long unlisted = rows.newUser("restore-unlisted");
-		jdbc.sql("update studybot.users set created_at = :at where id = :id")
-			.param("at", Timestamp.from(DELETED_AT.plusSeconds(1)))
-			.param("id", newcomer)
-			.update();
 		jdbc.sql("update studybot.users set github_id = null, github_login = '탈퇴한 사용자', deleted_at = :at where id = :id")
 			.param("at", Timestamp.from(CREATED_AT))
 			.param("id", before)
 			.update();
 		backUpAndRestore();
 
-		writeList("%d,%s%n%d,%s%n%d,%s%n%d,%s%n%d,%s%n".formatted(twice, DELETED_AT.plusSeconds(5), twice, DELETED_AT,
-				newcomer, DELETED_AT, before, DELETED_AT, Long.MAX_VALUE, DELETED_AT));
+		writeList(listed(twice, createdAt(twice), DELETED_AT.plusSeconds(5)) + listed(twice, createdAt(twice), DELETED_AT)
+				+ listed(joinedEarlier, createdAt(joinedEarlier).plusMillis(1), DELETED_AT)
+				+ listed(joinedLater, createdAt(joinedLater).minusMillis(1), DELETED_AT)
+				+ listed(before, createdAt(before), DELETED_AT) + listed(Long.MAX_VALUE, CREATED_AT, DELETED_AT));
 		eraseDeletedAccounts();
 
 		assertThat(deletedAt(twice)).isEqualTo(DELETED_AT);
-		assertThat(deletedAt(newcomer)).isNull();
+		assertThat(deletedAt(joinedEarlier)).isNull();
+		assertThat(deletedAt(joinedLater)).isNull();
 		assertThat(deletedAt(before)).isEqualTo(CREATED_AT);
 		assertThat(deletedAt(unlisted)).isNull();
 	}
@@ -473,6 +495,19 @@ class DeployRestoreEraseIntegrationTest {
 		run("createdb", "-U", postgres.getUsername(), RESTORED);
 		run("pg_restore", "-U", postgres.getUsername(), "-d", RESTORED, "--no-owner", "--no-privileges", "--exit-on-error",
 				DUMP);
+	}
+
+	/** 목록의 한 줄: 사용자 ID, 가입 시각, 삭제 시각. */
+	private static String listed(long userId, Instant createdAt, Instant deletedAt) {
+		return userId + "," + createdAt + "," + deletedAt + "\n";
+	}
+
+	private Instant createdAt(long userId) {
+		return jdbc.sql("select created_at from studybot.users where id = :id")
+			.param("id", userId)
+			.query(Timestamp.class)
+			.single()
+			.toInstant();
 	}
 
 	private void writeList(String csv) {

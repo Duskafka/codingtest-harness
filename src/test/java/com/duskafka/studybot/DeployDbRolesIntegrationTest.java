@@ -284,7 +284,7 @@ class DeployDbRolesIntegrationTest {
 			// 끝으로 백업 뒤에 삭제한 계정을 다시 지운다. 여기서는 마이그레이션 계정의 권한으로 되는지만 보고, 무엇을 지우는지는
 			// DeployRestoreEraseIntegrationTest가 본다.
 			ExecResult eraseAccounts = POSTGRES.execInContainer("sh", "-c",
-					"psql -U " + MIGRATOR + " -d " + RESTORE_DATABASE + " -At -c \"select id || ',' || now() from studybot.users"
+					"psql -U " + MIGRATOR + " -d " + RESTORE_DATABASE + " -At -c \"select id || ',' || created_at || ',' || now() from studybot.users"
 							+ " where github_id = 9170003\" > /deleted-accounts.csv && psql -U " + MIGRATOR + " -d "
 							+ RESTORE_DATABASE + " -v ON_ERROR_STOP=1 -f /deploy-db-all/accounts-erase-deleted-after-backup.sql");
 			assertThat(eraseAccounts.getExitCode()).as("accounts-erase-deleted-after-backup.sql: %s", eraseAccounts.getStderr())

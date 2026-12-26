@@ -63,7 +63,7 @@ public class AccountDeletionService {
 	 * @throws UnauthorizedException 이미 삭제한 사용자 (남은 인증 주체로 다시 부름)
 	 */
 	public List<AccountDeletionFollowUpResult> delete(long userId) {
-		List<AccountDeletionFollowUp> followUps = Objects.requireNonNull(this.transaction.execute(status -> {
+		Deleted deleted = Objects.requireNonNull(this.transaction.execute(status -> {
 			long githubId = this.userRepository.lockActiveForDeletion(userId)
 				.orElseThrow(() -> new UnauthorizedException("로그인이 필요해요."));
 			AccountToDelete account = new AccountToDelete(userId, githubId);
@@ -76,14 +76,24 @@ public class AccountDeletionService {
 			if (this.userRepository.anonymize(userId, ANONYMOUS_LOGIN, now) != 1) {
 				throw new IllegalStateException("잠근 사용자를 익명화하지 못했어요: " + userId);
 			}
-			return pending;
+			return new Deleted(this.userRepository.findCreatedAt(userId), pending);
 		}));
-		log.info("계정을 삭제했어요: user={}", userId);
-		List<AccountDeletionFollowUpResult> results = new ArrayList<>(followUps.size());
-		for (AccountDeletionFollowUp followUp : followUps) {
+		// 백업을 복원할 때 이 줄에서 삭제한 계정의 목록을 뽑는다 (docs/ops/runbooks/restore.md 2-b). 번호는 복원하면 다시 쓰일 수 있어 가입 시각으로 같은 사람인지 가린다
+		log.info("계정을 삭제했어요: user={}, createdAt={}", userId, deleted.createdAt());
+		List<AccountDeletionFollowUpResult> results = new ArrayList<>(deleted.followUps().size());
+		for (AccountDeletionFollowUp followUp : deleted.followUps()) {
 			results.add(followUp.run());
 		}
 		return List.copyOf(results);
+	}
+
+	/**
+	 * 커밋한 삭제 하나.
+	 *
+	 * @param createdAt 가입 시각
+	 * @param followUps 커밋 뒤 할 일
+	 */
+	private record Deleted(Instant createdAt, List<AccountDeletionFollowUp> followUps) {
 	}
 
 }
