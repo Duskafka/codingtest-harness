@@ -1,6 +1,7 @@
 package com.duskafka.studybot.ledger.web;
 
 import com.duskafka.studybot.auth.LoginUser;
+import com.duskafka.studybot.common.validation.PageLimits;
 import com.duskafka.studybot.ledger.service.LedgerEntryService;
 import com.duskafka.studybot.ledger.service.LedgerEntryService.Recorded;
 import com.duskafka.studybot.ledger.service.LedgerQueryService;
@@ -52,7 +53,7 @@ class LedgerController {
 	 */
 	@GetMapping
 	LedgerResponse view(@AuthenticationPrincipal LoginUser loginUser, @PathVariable long studyId,
-			@RequestParam(required = false) @Nullable Long userId, @RequestParam(defaultValue = "0") @Min(0) int page,
+			@RequestParam(required = false) @Nullable Long userId, @RequestParam(defaultValue = "0") @Min(0) @Max(PageLimits.MAX_PAGE) int page,
 			@RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int size) {
 		return LedgerResponse.from(this.ledgerQueryService.view(studyId, loginUser.userId(), userId, page, size));
 	}

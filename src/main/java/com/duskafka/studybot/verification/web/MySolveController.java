@@ -1,6 +1,8 @@
 package com.duskafka.studybot.verification.web;
 
 import com.duskafka.studybot.auth.LoginUser;
+import com.duskafka.studybot.common.validation.FourDigitYear;
+import com.duskafka.studybot.common.validation.PageLimits;
 import com.duskafka.studybot.verification.ProblemRef;
 import com.duskafka.studybot.verification.persistence.SolveSource;
 import com.duskafka.studybot.verification.persistence.SolveStatus;
@@ -46,11 +48,11 @@ class MySolveController {
 	 */
 	@GetMapping
 	PagedModel<MySolveResponse> list(@AuthenticationPrincipal LoginUser loginUser,
-			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) @Nullable OffsetDateTime from,
-			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) @Nullable OffsetDateTime to,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) @FourDigitYear @Nullable OffsetDateTime from,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) @FourDigitYear @Nullable OffsetDateTime to,
 			@RequestParam(required = false) @Nullable SolveStatus status,
 			@RequestParam(required = false) @Nullable List<SolveSource> source,
-			@RequestParam(defaultValue = "0") @Min(0) int page,
+			@RequestParam(defaultValue = "0") @Min(0) @Max(PageLimits.MAX_PAGE) int page,
 			@RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int size) {
 		return new PagedModel<>(this.mySolveService
 			.mySolves(loginUser.userId(), from == null ? null : from.toInstant(), to == null ? null : to.toInstant(), status,

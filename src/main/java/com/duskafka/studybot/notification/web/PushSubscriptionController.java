@@ -1,6 +1,7 @@
 package com.duskafka.studybot.notification.web;
 
 import com.duskafka.studybot.auth.LoginUser;
+import com.duskafka.studybot.common.validation.PageLimits;
 import com.duskafka.studybot.notification.subscription.PushSubscriptionService;
 import com.duskafka.studybot.notification.subscription.PushSubscriptionService.NewPushSubscription;
 import com.duskafka.studybot.notification.subscription.PushSubscriptionService.RegisteredSubscription;
@@ -65,7 +66,7 @@ class PushSubscriptionController {
 	 */
 	@GetMapping("/api/me/push-subscriptions")
 	PagedModel<SubscriptionItemResponse> mine(@AuthenticationPrincipal LoginUser loginUser,
-			@RequestParam(defaultValue = "0") @Min(0) int page,
+			@RequestParam(defaultValue = "0") @Min(0) @Max(PageLimits.MAX_PAGE) int page,
 			@RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int size) {
 		return new PagedModel<>(this.service.mine(loginUser.userId(), page, size).map(SubscriptionItemResponse::from));
 	}
