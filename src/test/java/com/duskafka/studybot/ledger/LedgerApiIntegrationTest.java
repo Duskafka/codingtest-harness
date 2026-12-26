@@ -456,6 +456,22 @@ class LedgerApiIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("S20 후속: 나갔고 원장 줄이 없는 사람도 userId로 거르면 멤버가 볼 수 있다. 목록(formerMembers)은 방장에게만 준다")
+	void membersCanFilterByAFormerMemberWithoutEntries() {
+		LedgerStudy study = ledger.study("s20-filter-left", "FINE", 1000);
+		long silent = rows.newUser("s20-filter-left-silent");
+		rows.leave(rows.join(study.studyId(), silent, NOV_29), NOW.minusSeconds(60));
+
+		JsonNode body = TestApi.json(api.getWithParams(study.memberId(), "/api/studies/" + study.studyId() + "/ledger",
+				"userId", Long.toString(silent)));
+
+		assertThat(body.get("balances").valueStream().map(row -> row.get("userId").asLong())).containsExactly(silent);
+		assertThat(balance(body, silent).get("active").asBoolean()).isFalse();
+		assertThat(body.get("entries").get("content").isEmpty()).isTrue();
+		assertThat(body.get("formerMembers").isEmpty()).isTrue();
+	}
+
+	@Test
 	@DisplayName("S20: 원장 줄은 최근 것부터 페이지로 나눈다 (기본 20개, 최대 50개). 잔액은 어느 페이지에서나 전체 줄의 합이다")
 	void entriesArePaged() {
 		LedgerStudy study = ledger.study("s20-page", "FINE", 1000);
