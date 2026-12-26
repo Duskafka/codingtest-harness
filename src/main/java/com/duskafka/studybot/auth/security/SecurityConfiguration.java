@@ -1,5 +1,6 @@
 package com.duskafka.studybot.auth.security;
 
+import com.duskafka.studybot.auth.login.GithubLoginRequestResolver;
 import com.duskafka.studybot.auth.login.GithubOAuth2UserService;
 import com.duskafka.studybot.auth.login.NoStoreAuthorizedClientRepository;
 import com.duskafka.studybot.auth.persistence.UserRepository;
@@ -74,7 +75,8 @@ public class SecurityConfiguration {
 
 	@Bean
 	@Order(2)
-	SecurityFilterChain appSecurityFilterChain(HttpSecurity http, GithubOAuth2UserService githubOAuth2UserService,
+	SecurityFilterChain appSecurityFilterChain(HttpSecurity http, GithubLoginRequestResolver loginRequestResolver,
+			GithubOAuth2UserService githubOAuth2UserService,
 			NoStoreAuthorizedClientRepository authorizedClientRepository,
 			ProblemDetailAuthenticationEntryPoint authenticationEntryPoint,
 			ProblemDetailAccessDeniedHandler accessDeniedHandler, AdminAuthorizationManager adminAuthorizationManager,
@@ -102,6 +104,7 @@ public class SecurityConfiguration {
 			.oauth2Login(login -> login
 				// 로그인 화면은 프론트의 홈이다. 이 값을 정하면 Spring이 만드는 기본 로그인 페이지(/login)가 꺼진다.
 				.loginPage(LOGIN_SUCCESS_URL)
+				.authorizationEndpoint(authorization -> authorization.authorizationRequestResolver(loginRequestResolver))
 				.authorizedClientRepository(authorizedClientRepository)
 				.userInfoEndpoint(userInfo -> userInfo.userService(githubOAuth2UserService))
 				// 기본값은 로그인 결과에 요청 정보(접속 IP, 로그인 전 세션 ID)를 붙여 세션과 함께 DB에 저장한다.
