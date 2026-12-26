@@ -291,6 +291,70 @@ class InboxWorkerIntegrationTest extends WebhookTestSupport {
 	}
 
 	@Test
+	@DisplayName("S18 후속: 처리하다 스택이 넘친 행은 실패로 남아 나중에 다시 하고, 뒤의 행을 막지 않는다")
+	void stackOverflowIsRecordedAsAFailureAndDoesNotBlockTheQueue() {
+		clock.setInstant(T0);
+		String overflowing = newDeliveryId();
+		String next = newDeliveryId();
+		pushHandler.willDo(event -> {
+			if (event.deliveryId().equals(overflowing)) {
+				throw new StackOverflowError();
+			}
+			return HandlingResult.PROCESSED;
+		});
+		sendSignedWithoutProcessing("push", overflowing, PUSH);
+		sendSignedWithoutProcessing("push", next, PUSH);
+
+		worker.drain();
+
+		InboxRow failed = onlyInboxRow(overflowing);
+		assertThat(failed.status()).isEqualTo("FAILED");
+		assertThat(failed.attempts()).isEqualTo(1);
+		assertThat(failed.nextAttemptAt()).isEqualTo(T0.plusSeconds(30));
+		assertThat(failed.lastError()).isEqualTo("java.lang.StackOverflowError");
+		assertThat(onlyInboxRow(next).status()).isEqualTo("PROCESSED");
+	}
+
+	@Test
+	@DisplayName("S18 후속: 처리하기 전의 준비에서 스택이 넘쳐도 실패로 남는다 (워커, 관리자 재처리)")
+	void stackOverflowWhilePreparingIsRecorded() {
+		clock.setInstant(T0);
+		pushHandler.willFailToPrepare(new StackOverflowError());
+		String delivery = newDeliveryId();
+		sendSignedWithoutProcessing("push", delivery, PUSH);
+		long id = onlyInboxRow(delivery).id();
+
+		assertThat(inboxProcessor.process(id)).isEqualTo(InboxOutcome.FAILED);
+		assertThat(onlyInboxRow(delivery)).satisfies(row -> {
+			assertThat(row.attempts()).isEqualTo(1);
+			assertThat(row.lastError()).isEqualTo("java.lang.StackOverflowError");
+		});
+
+		assertThat(inboxProcessor.reprocess(id).status().name()).isEqualTo("FAILED");
+		assertThat(onlyInboxRow(delivery).attempts()).isEqualTo(2);
+		assertThat(pushCallsFor(delivery)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("S18 후속: 관리자가 다시 처리하다 스택이 넘쳐도 실패로 남는다")
+	void stackOverflowWhileReprocessingIsRecorded() {
+		clock.setInstant(T0);
+		pushHandler.willDo(event -> {
+			throw new StackOverflowError();
+		});
+		String delivery = newDeliveryId();
+		sendSignedWithoutProcessing("push", delivery, PUSH);
+		long id = onlyInboxRow(delivery).id();
+		jdbc.sql("update studybot.webhook_inbox set status = 'DEAD', attempts = 6 where id = :id").param("id", id).update();
+
+		assertThat(inboxProcessor.reprocess(id).status().name()).isEqualTo("DEAD");
+
+		InboxRow row = onlyInboxRow(delivery);
+		assertThat(row.attempts()).isEqualTo(7);
+		assertThat(row.lastError()).isEqualTo("java.lang.StackOverflowError");
+	}
+
+	@Test
 	@DisplayName("S18: 다음 시도 시각이 지난 FAILED 행을 다시 처리해 성공하면 PROCESSED가 되고 다음 시도 시각과 오류를 지운다")
 	void dueFailedRowIsRetried() {
 		clock.setInstant(T0);

@@ -56,10 +56,23 @@ record PathSegments(String raw, List<String> rawSegments, List<String> segments)
 	 * <p>NFKC는 쓰지 않는다. 전각 접기 말고도 ①→1, ㈜→(주)처럼 스펙(5.4)이 말하지 않은 변환까지 하기 때문이다.
 	 */
 	static String normalize(String segment) {
+		if (isAscii(segment)) {
+			// 아래 변환은 모두 ASCII 밖의 글자만 바꾼다. 대부분의 경로가 여기서 끝난다.
+			return segment;
+		}
 		String composed = Normalizer.normalize(segment, Normalizer.Form.NFC);
 		StringBuilder folded = new StringBuilder(composed.length());
 		composed.codePoints().map(PathSegments::fold).forEach(folded::appendCodePoint);
 		return folded.toString();
+	}
+
+	private static boolean isAscii(String segment) {
+		for (int i = 0; i < segment.length(); i++) {
+			if (segment.charAt(i) > 0x7F) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private static int fold(int codePoint) {
