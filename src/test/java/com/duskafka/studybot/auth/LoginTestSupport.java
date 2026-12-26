@@ -86,6 +86,11 @@ abstract class LoginTestSupport {
 
 	/** 미리 정해 둔 GitHub 응답으로 인가 요청과 콜백을 거친다. */
 	protected Login completeLogin() {
+		return completeLogin("s04-test-code");
+	}
+
+	/** {@link #completeLogin()}과 같고, GitHub가 준 것으로 할 code를 정한다. 로그인 여럿을 함께 시험할 때 GitHub 응답을 가르는 데 쓴다. */
+	protected Login completeLogin(String code) {
 		MvcTestResult authorization = startAuthorization();
 		String location = authorization.getResponse().getHeader("Location");
 		assertThat(location).as("인가 요청은 GitHub로 보낸다").isNotNull();
@@ -93,7 +98,7 @@ abstract class LoginTestSupport {
 		String preLoginSession = cookieValue(authorization, SESSION_COOKIE)
 			.orElseThrow(() -> new AssertionError("인가 요청이 세션 쿠키를 만들지 않았다"));
 		MvcTestResult callback = mvc.get()
-			.uri(CALLBACK_PATH + "?code={code}&state={state}", "s04-test-code", state)
+			.uri(CALLBACK_PATH + "?code={code}&state={state}", code, state)
 			.cookie(new Cookie(SESSION_COOKIE, preLoginSession))
 			.with(request -> {
 				request.setRemoteAddr(CLIENT_IP);
