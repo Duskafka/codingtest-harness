@@ -67,6 +67,8 @@ public class WebhookTestConfiguration {
 
 		private volatile boolean prepareWithReal;
 
+		private volatile @Nullable Error prepareFailure;
+
 		private volatile @Nullable GithubEventHandler real;
 
 		@Override
@@ -85,6 +87,10 @@ public class WebhookTestConfiguration {
 
 					@Override
 					public @Nullable JsonNode prepare(GithubWebhookEvent event) {
+						Error toThrow = prepareFailure;
+						if (toThrow != null) {
+							throw toThrow;
+						}
 						return prepareWithReal ? handler.prepare(event) : null;
 					}
 
@@ -107,6 +113,11 @@ public class WebhookTestConfiguration {
 			this.behavior = newBehavior;
 		}
 
+		/** 이후 push는 처리하기 전의 준비에서 이 오류를 던진다. */
+		public void willFailToPrepare(Error failure) {
+			this.prepareFailure = failure;
+		}
+
 		/** 앱의 실제 push 처리기를 부른다. {@link #willDo}에서 앞뒤로 다른 일을 끼울 때 쓴다. */
 		public HandlingResult delegate(GithubWebhookEvent event) {
 			GithubEventHandler handler = this.real;
@@ -126,6 +137,7 @@ public class WebhookTestConfiguration {
 			calls.clear();
 			behavior = event -> HandlingResult.PROCESSED;
 			prepareWithReal = false;
+			prepareFailure = null;
 		}
 
 	}

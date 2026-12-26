@@ -9,6 +9,7 @@ import com.duskafka.studybot.verification.persistence.SolveSource;
 import com.duskafka.studybot.verification.persistence.SolveStatus;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,7 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 부른다 ({@link StudyDayAssignment}, S09가 채움).</li>
  * <li>문제를 하나도 식별하지 못했고, 식별하지 못한 풀이 파일 중 경로 접두사 안의 것이 있으면 그 첫 파일로 확인 대기 기록 하나를
  * 넣는다 (커밋마다 하나, 사람이 정함, 2026-11-24 S08 세션 "커밋마다 하나"). 5.4 흐름도의 단위가 커밋 하나라서다.
- * 문제를 식별한 커밋에 남은 파일은 확인 대기로 남기지 않는다.</li>
+ * 문제를 식별한 커밋에 남은 파일은 확인 대기로 남기지 않는다. 너무 긴 경로({@link ProblemParser#MAX_PATH_BYTES})는 풀이로도 확인 대기로도
+ * 남기지 않고 개수만 경고 로그에 남긴다.</li>
  * </ol>
  *
  * <p>인정 시각은 넘겨받은 수신 시각이다. 처리하는 시각을 쓰지 않는다 (R3, D5). 누락 복구가 재전송을 요청해 받은 push는 원래 전달 시각이
@@ -33,6 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>호출하는 쪽의 트랜잭션 안에서만 부른다. push라면 수신함 상태(PROCESSED)와 풀이 기록, 배정이 한 트랜잭션으로 커밋되거나 함께
  * 롤백된다 (5.3 P1·P2 "처리 결과 반영과 상태 PROCESSED를 한 트랜잭션으로", pseudocode {@code recordSolve}).
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class GithubSolveRecorder {
@@ -45,6 +48,7 @@ public class GithubSolveRecorder {
 
 	@Transactional(propagation = Propagation.MANDATORY)
 	public RecordedSolves record(GithubPush push) {
+		warnIfPathsAreTooLong(push);
 		PathPrefix prefix = PathPrefix.of(push.pathPrefix());
 		int confirmed = 0;
 		int pending = 0;
@@ -67,6 +71,15 @@ public class GithubSolveRecorder {
 		this.dailyStats.countAfterCommit(DailyStat.SOLVES_CONFIRMED_AT_FIRST, confirmed);
 		this.dailyStats.countAfterCommit(DailyStat.SOLVES_PENDING_AT_FIRST, pending);
 		return new RecordedSolves(confirmed, pending);
+	}
+
+	/** 너무 긴 경로는 확인 대기로도 남지 않는다. 사람이 "왜 인정되지 않았나"를 찾을 수 있게 개수만 남긴다 (경로는 남기지 않는다). */
+	private static void warnIfPathsAreTooLong(GithubPush push) {
+		long tooLong = push.commits().stream().flatMap(commit -> commit.changedPaths().stream()).filter(ProblemParser::isTooLong)
+			.count();
+		if (tooLong > 0) {
+			log.warn("경로가 너무 길어 무시한 파일이 있어요: inbox={}, 파일 수={}", push.inboxId(), tooLong);
+		}
 	}
 
 	private static String source(GithubPush push) {
