@@ -19,6 +19,24 @@ public enum RateLimitedRequest {
 	 * 디스코드의 {@code /연결} (S30). 아직 누구인지 모르는 요청이라 우리 사용자가 아니라 <b>디스코드 사용자 ID</b>마다 센다. 코드를 여러 번 넣어 맞혀 보지
 	 * 못하게 한다.
 	 */
-	DISCORD_LINK
+	DISCORD_LINK,
+
+	/** 스터디 만들기 ({@code POST /api/studies}). */
+	STUDY_CREATE,
+
+	/** 초대 만들기 ({@code POST /api/studies/{id}/invitations}). */
+	INVITATION_CREATE,
+
+	/** 웹 푸시 기기 등록 ({@code POST /api/me/push-subscriptions}). */
+	PUSH_SUBSCRIPTION,
+
+	/** 디스코드 채널의 테스트 게시 ({@code POST /api/studies/{id}/channels/discord/test}). 부를 때마다 디스코드에 글을 보낸다. */
+	DISCORD_TEST_POST,
+
+	/** 내 레포 목록 조회 ({@code GET /api/me/github/repositories}). App을 설치한 사람이 부르면 GitHub도 부른다. 연결 화면이 자동으로 다시 묻는 것(3초마다)은 다 받는다. */
+	GITHUB_REPOSITORIES,
+
+	/** 풀이 레포 선택 ({@code PUT /api/me/linked-repository}). 고른 레포를 찾을 때까지 GitHub를 여러 번 부른다. */
+	GITHUB_REPOSITORY_LINK
 
 }

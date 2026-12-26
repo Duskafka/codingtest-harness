@@ -85,6 +85,13 @@ public interface MembershipRepository extends JpaRepository<Membership, Long> {
 	@Query("select count(m) from Membership m where m.studyId = :studyId and" + ACTIVE)
 	long countActive(@Param("studyId") long studyId, @Param("now") Instant now);
 
+	/** 이 사람이 하는 스터디 수: 탈퇴하지 않은 멤버십 중 아직 닫히지 않은 스터디의 것. 닫기를 예약한 스터디도 센다 (한 사람이 하는 스터디 수의 한도, security.md 9.7). */
+	@Query("""
+			select count(m) from Membership m join Study s on s.id = m.studyId
+			where m.userId = :userId and s.status = com.duskafka.studybot.study.persistence.StudyStatus.ACTIVE and"""
+			+ ACTIVE)
+	long countActiveStudiesOf(@Param("userId") long userId, @Param("now") Instant now);
+
 	/**
 	 * 내 스터디 목록 (api.md 4.4 {@code GET /api/studies}). 탈퇴하지 않은 멤버십만, 최근에 가입한 것부터.
 	 * 정렬은 쿼리에 고정한다. 요청의 정렬 값을 쿼리에 넣지 않는다.

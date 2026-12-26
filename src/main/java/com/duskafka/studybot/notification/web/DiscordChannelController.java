@@ -2,6 +2,8 @@ package com.duskafka.studybot.notification.web;
 
 import com.duskafka.studybot.auth.LoginUser;
 import com.duskafka.studybot.common.error.BadRequestException;
+import com.duskafka.studybot.common.ratelimit.RateLimitedRequest;
+import com.duskafka.studybot.common.ratelimit.RequestRateLimiter;
 import com.duskafka.studybot.notification.discord.DiscordChannels;
 import com.duskafka.studybot.notification.discord.DiscordChannels.ChannelStatus;
 import lombok.RequiredArgsConstructor;
@@ -28,6 +30,8 @@ class DiscordChannelController {
 
 	private final DiscordChannels discordChannels;
 
+	private final RequestRateLimiter rateLimiter;
+
 	/**
 	 * 상태 조회. 설정 화면이 처음 열릴 때 쓴다. 등록한 적이 없거나 혼자 쓰기 스터디면 200과 빈 상태다. 권한(404·403)을 본다 (T19).
 	 */
@@ -46,9 +50,10 @@ class DiscordChannelController {
 		return ChannelResponse.from(this.discordChannels.change(studyId, loginUser.userId(), () -> webhookUrlOf(body)));
 	}
 
-	/** 테스트 게시. */
+	/** 테스트 게시. 너무 자주 보내면 429. */
 	@PostMapping("/api/studies/{studyId}/channels/discord/test")
 	ChannelResponse test(@AuthenticationPrincipal LoginUser loginUser, @PathVariable long studyId) {
+		this.rateLimiter.check(RateLimitedRequest.DISCORD_TEST_POST, loginUser.userId());
 		return ChannelResponse.from(this.discordChannels.test(studyId, loginUser.userId()));
 	}
 

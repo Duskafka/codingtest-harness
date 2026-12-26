@@ -1,0 +1,251 @@
+package com.duskafka.studybot.study;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.duskafka.studybot.RateLimitedRequests;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.RepeatedTest;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+
+/**
+ * 한 사람이 하는 스터디 수와 스터디마다 쓸 수 있는 초대 수, 만들기 요청의 수 제한 (S25 후속, security.md 9.7 '남용 방지'). 값은 사람이 정했다
+ * (2026-12-26: 하는 스터디 20개, 쓸 수 있는 초대 10개, 1분에 20번).
+ */
+class StudyCountLimitIntegrationTest extends StudyTestSupport {
+
+	private static final int STUDIES_PER_USER = 20;
+
+	private static final int USABLE_INVITATIONS_PER_STUDY = 10;
+
+	private static final String GROUP_STUDY = "{\"name\": \"한도 스터디\", \"mode\": \"GROUP\"}";
+
+	// --- 하는 스터디 20개 ---
+
+	@Test
+	@DisplayName("S25 후속: 하는 스터디가 20개면 새로 만들 수 없다 (409 STUDY_LIMIT_REACHED). 만든 것과 가입한 것을 함께 세고, 하나를 나가면 다시 만들 수 있다")
+	void createsUpToTwentyStudies() {
+		TestUser user = newUser("limit-create");
+		long own = createStudy(user, "SOLO");
+		long joined = joinOthersStudies(user, STUDIES_PER_USER - 2);
+		assertThat(postJson(user, "/api/studies", GROUP_STUDY)).as("20번째").hasStatus(HttpStatus.CREATED);
+
+		assertConflict(postJson(user, "/api/studies", GROUP_STUDY), "STUDY_LIMIT_REACHED");
+		assertThat(studiesOf(user)).isEqualTo(STUDIES_PER_USER);
+		assertThat(own).isPositive();
+
+		assertThat(delete(user, "/api/studies/" + joined + "/members/me")).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(postJson(user, "/api/studies", GROUP_STUDY)).as("하나를 나간 뒤").hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test
+	@DisplayName("S25 후속: 하는 스터디가 20개면 초대로 가입할 수도 없고 초대의 사용 횟수도 쓰지 않는다. 이미 멤버인 스터디의 초대는 전처럼 200이다")
+	void joinsUpToTwentyStudies() {
+		TestUser user = newUser("limit-join");
+		joinOthersStudies(user, STUDIES_PER_USER);
+		TestUser owner = newUser("limit-join-owner");
+		long studyId = createStudy(owner, "GROUP");
+		var invitation = createInvitation(owner, studyId, null);
+		String token = invitation.get("token").asString();
+
+		assertConflict(accept(user, token), "STUDY_LIMIT_REACHED");
+		assertThat(membershipsOf(studyId, user)).isEmpty();
+		assertThat(jdbc.sql("select used_count from studybot.invitations where id = :id")
+			.param("id", invitation.get("id").asLong())
+			.query(Integer.class)
+			.single()).isZero();
+
+		insertActiveMember(studyId, user);
+		assertThat(accept(user, token)).as("이미 멤버 (한도를 이미 넘은 사람)").hasStatus(HttpStatus.OK);
+	}
+
+	@Test
+	@DisplayName("S25 후속: 닫힌 스터디와 나간 스터디는 세지 않는다")
+	void closedAndLeftStudiesAreNotCounted() {
+		TestUser user = newUser("limit-closed");
+		joinOthersStudies(user, STUDIES_PER_USER);
+		jdbc.sql("""
+				update studybot.studies set status = 'CLOSED' where id =
+					(select min(study_id) from studybot.memberships where user_id = :userId)
+				""").param("userId", user.id()).update();
+		assertThat(postJson(user, "/api/studies", GROUP_STUDY)).as("하나가 닫힌 뒤").hasStatus(HttpStatus.CREATED);
+
+		jdbc.sql("""
+				update studybot.memberships set left_at = joined_at where id =
+					(select max(m.id) from studybot.memberships m where m.user_id = :userId and m.role = 'MEMBER')
+				""").param("userId", user.id()).update();
+		assertThat(postJson(user, "/api/studies", GROUP_STUDY)).as("하나를 나간 뒤").hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test
+	@DisplayName("S25 후속: 닫기를 예약한 스터디와 이번 기수까지만 하는 스터디는 끝날 때까지 세고, 내보낸 스터디는 세지 않는다")
+	void endingStudiesAreCountedUntilTheyEnd() {
+		TestUser user = newUser("limit-ending");
+		joinOthersStudies(user, STUDIES_PER_USER - 3);
+		long closing = createStudy(user, "GROUP");
+		assertThat(postJson(user, "/api/studies/" + closing + "/closing", "")).hasStatus(HttpStatus.OK);
+		long stopping = joinOthersStudies(user, 1);
+		jdbc.sql("""
+				update studybot.memberships set last_day = '2099-12-31', left_at = '2100-01-01T00:00:00Z'
+				where study_id = :studyId and user_id = :userId
+				""").param("studyId", stopping).param("userId", user.id()).update();
+		TestUser host = newUser("limit-ending-host");
+		long removing = createStudy(host, "GROUP");
+		insertActiveMember(removing, user);
+		assertConflict(postJson(user, "/api/studies", GROUP_STUDY), "STUDY_LIMIT_REACHED");
+
+		assertThat(delete(host, "/api/studies/" + removing + "/members/" + user.id())).hasStatus(HttpStatus.NO_CONTENT);
+
+		assertThat(postJson(user, "/api/studies", GROUP_STUDY)).as("내보낸 뒤").hasStatus(HttpStatus.CREATED);
+		assertConflict(postJson(user, "/api/studies", GROUP_STUDY), "STUDY_LIMIT_REACHED");
+	}
+
+	@RepeatedTest(5)
+	@DisplayName("S25 후속: 19개를 하는 사람이 만들기와 가입을 동시에 보내도 20개를 넘지 않는다")
+	void concurrentRequestsDoNotExceedTheLimit() throws Exception {
+		TestUser user = newUser("limit-race");
+		joinOthersStudies(user, STUDIES_PER_USER - 1);
+		TestUser owner = newUser("limit-race-owner");
+		String first = createInvitation(owner, createStudy(owner, "GROUP"), null).get("token").asString();
+		String second = createInvitation(owner, createStudy(owner, "GROUP"), null).get("token").asString();
+
+		List<Integer> statuses = concurrently(() -> postJson(user, "/api/studies", GROUP_STUDY),
+				() -> postJson(user, "/api/studies", GROUP_STUDY), () -> accept(user, first), () -> accept(user, second));
+
+		assertThat(statuses).filteredOn(status -> status == HttpStatus.CONFLICT.value()).hasSize(3);
+		assertThat(studiesOf(user)).isEqualTo(STUDIES_PER_USER);
+	}
+
+	// --- 스터디마다 쓸 수 있는 초대 10개 ---
+
+	@Test
+	@DisplayName("S25 후속: 쓸 수 있는 초대가 10개면 새로 만들 수 없다 (409 INVITATION_LIMIT_REACHED). 다른 스터디와는 따로 세고, 철회·만료·소진된 것은 세지 않는다")
+	void keepsUpToTenUsableInvitations() {
+		TestUser owner = newUser("limit-invite");
+		long studyId = createStudy(owner, "GROUP");
+		String path = "/api/studies/" + studyId + "/invitations";
+		long first = createInvitation(owner, studyId, null).get("id").asLong();
+		String once = createInvitation(owner, studyId, 1).get("token").asString();
+		for (int i = 2; i < USABLE_INVITATIONS_PER_STUDY; i++) {
+			createInvitation(owner, studyId, null);
+		}
+
+		assertConflict(postJson(owner, path, "{}"), "INVITATION_LIMIT_REACHED");
+		createInvitation(owner, createStudy(owner, "GROUP"), null);
+
+		assertThat(delete(owner, path + "/" + first)).hasStatus(HttpStatus.NO_CONTENT);
+		createInvitation(owner, studyId, null);
+		assertConflict(postJson(owner, path, "{}"), "INVITATION_LIMIT_REACHED");
+
+		assertThat(accept(newUser("limit-invite-joiner"), once)).hasStatus(HttpStatus.OK);
+		createInvitation(owner, studyId, null);
+		assertConflict(postJson(owner, path, "{}"), "INVITATION_LIMIT_REACHED");
+
+		clock.advance(Duration.ofDays(7));
+		createInvitation(owner, studyId, null);
+	}
+
+	@RepeatedTest(3)
+	@DisplayName("S25 후속: 쓸 수 있는 초대가 9개일 때 동시에 만들어도 10개를 넘지 않는다")
+	void concurrentInvitationsDoNotExceedTheLimit() throws Exception {
+		TestUser owner = newUser("limit-invite-race");
+		long studyId = createStudy(owner, "GROUP");
+		for (int i = 1; i < USABLE_INVITATIONS_PER_STUDY; i++) {
+			createInvitation(owner, studyId, null);
+		}
+		Callable<MvcTestResult> create = () -> postJson(owner, "/api/studies/" + studyId + "/invitations", "{}");
+
+		assertThat(concurrently(create, create, create)).containsExactlyInAnyOrder(201, 409, 409);
+	}
+
+	// --- 1분에 20번 ---
+
+	@Test
+	@DisplayName("S25 후속: 스터디 만들기는 1분에 20번까지다. 넘으면 429와 Retry-After이고 만들지 않는다. 다른 사용자는 막지 않는다")
+	void studyCreationIsRateLimited() {
+		TestUser user = newUser("rate-create");
+		RateLimitedRequests.useUp(HttpStatus.BAD_REQUEST,
+				() -> postJson(user, "/api/studies", "{\"name\": \"x\", \"mode\": \"GROUP\", \"timezone\": \"+09:00\"}"));
+
+		RateLimitedRequests.assertRejected(postJson(user, "/api/studies", GROUP_STUDY));
+		assertThat(studiesOf(user)).isZero();
+		assertThat(postJson(newUser("rate-create-other"), "/api/studies", GROUP_STUDY)).hasStatus(HttpStatus.CREATED);
+		clock.advance(Duration.ofSeconds(RateLimitedRequests.SECONDS_PER_REQUEST));
+		assertThat(postJson(user, "/api/studies", GROUP_STUDY)).as("시간이 지난 뒤").hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test
+	@DisplayName("S25 후속: 초대 만들기는 1분에 20번까지다. 넘으면 429와 Retry-After이고, 초대 수락과는 따로 센다")
+	void invitationCreationIsRateLimited() {
+		TestUser owner = newUser("rate-invite");
+		long studyId = createStudy(owner, "GROUP");
+		RateLimitedRequests.useUp(() -> postJson(owner, "/api/studies/999999999/invitations", "{}"));
+
+		RateLimitedRequests.assertRejected(postJson(owner, "/api/studies/" + studyId + "/invitations", "{}"));
+		assertThat(accept(owner, "A".repeat(43))).as("초대 수락").hasStatus(HttpStatus.NOT_FOUND);
+	}
+
+	// --- 도우미 ---
+
+	/** 다른 사람이 만든 스터디 여러 개에 이 사람을 멤버로 넣고, 마지막 스터디의 ID를 돌려준다. 만들기 요청을 쓰지 않게 DB에 바로 넣는다. */
+	private long joinOthersStudies(TestUser user, int count) {
+		long studyId = 0;
+		for (int i = 0; i < count; i++) {
+			studyId = createStudy(newUser("limit-host"), "GROUP");
+			insertActiveMember(studyId, user);
+		}
+		return studyId;
+	}
+
+	private long studiesOf(TestUser user) {
+		return jdbc.sql("select count(*) from studybot.memberships where user_id = :userId and left_at is null")
+			.param("userId", user.id())
+			.query(Long.class)
+			.single();
+	}
+
+	private static void assertConflict(MvcTestResult result, String code) {
+		assertThat(result).hasStatus(HttpStatus.CONFLICT).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+		assertThat(json(result).path("code").asString("(없음)")).isEqualTo(code);
+	}
+
+	/** 요청들을 한꺼번에 보내고 상태 코드를 돌려준다. */
+	@SafeVarargs
+	private static List<Integer> concurrently(Callable<MvcTestResult>... requests) throws Exception {
+		CountDownLatch ready = new CountDownLatch(requests.length);
+		CountDownLatch go = new CountDownLatch(1);
+		ExecutorService executor = Executors.newFixedThreadPool(requests.length);
+		try {
+			List<Future<MvcTestResult>> futures = new ArrayList<>();
+			for (Callable<MvcTestResult> request : requests) {
+				futures.add(executor.submit(() -> {
+					ready.countDown();
+					go.await();
+					return request.call();
+				}));
+			}
+			assertThat(ready.await(10, TimeUnit.SECONDS)).isTrue();
+			go.countDown();
+			List<Integer> statuses = new ArrayList<>();
+			for (Future<MvcTestResult> future : futures) {
+				statuses.add(future.get(30, TimeUnit.SECONDS).getResponse().getStatus());
+			}
+			return statuses;
+		}
+		finally {
+			executor.shutdownNow();
+		}
+	}
+
+}

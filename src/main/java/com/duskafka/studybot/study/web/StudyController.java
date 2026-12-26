@@ -1,6 +1,8 @@
 package com.duskafka.studybot.study.web;
 
 import com.duskafka.studybot.auth.LoginUser;
+import com.duskafka.studybot.common.ratelimit.RateLimitedRequest;
+import com.duskafka.studybot.common.ratelimit.RequestRateLimiter;
 import com.duskafka.studybot.study.service.MembershipService;
 import com.duskafka.studybot.study.service.SeasonContinuationService;
 import com.duskafka.studybot.study.service.StudyClosingService;
@@ -49,10 +51,13 @@ class StudyController {
 
 	private final SeasonContinuationService continuationService;
 
-	/** 스터디 만들기 (권한: 로그인). 201과 스터디 상세. */
+	private final RequestRateLimiter rateLimiter;
+
+	/** 스터디 만들기 (권한: 로그인). 201과 스터디 상세. 너무 자주 보내면 429. */
 	@PostMapping
 	ResponseEntity<StudyDetailResponse> create(@AuthenticationPrincipal LoginUser loginUser,
 			@Valid @RequestBody CreateStudyRequest request) {
+		this.rateLimiter.check(RateLimitedRequest.STUDY_CREATE, loginUser.userId());
 		long studyId = this.creationService.create(loginUser.userId(), request.toNewStudy());
 		return ResponseEntity.created(URI.create("/api/studies/" + studyId))
 			.body(StudyDetailResponse.from(this.queryService.detail(studyId, loginUser.userId())));

@@ -3,13 +3,21 @@ package com.duskafka.studybot.notification;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.duskafka.studybot.IntegrationTest;
+import com.duskafka.studybot.RateLimitedRequests;
 import com.duskafka.studybot.TestApi;
 import com.duskafka.studybot.notification.NotificationRows.SubscriptionRow;
 import com.duskafka.studybot.progress.StudyDayRows;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -247,6 +255,87 @@ class PushSubscriptionIntegrationTest {
 		assertThat(notifications.subscription(id)).isPresent();
 		assertThat(api.delete(mallory, "/api/me/push-subscriptions/{id}", Long.MAX_VALUE))
 			.hasStatus(HttpStatus.NOT_FOUND);
+	}
+
+	@Test
+	@DisplayName("S25 후속: 알림을 받는 기기는 한 사람당 20개까지다 (409 PUSH_SUBSCRIPTION_LIMIT_REACHED). 이미 등록한 기기는 다시 등록할 수 있고, 하나를 해제하면 새 기기를 등록할 수 있다")
+	void registersUpToTwentyDevices() {
+		long alice = rows.newUser("s25-devices");
+		String first = fcmEndpoint();
+		long firstId = notifications.insertSubscription(alice, first, PushReceiver.create());
+		for (int i = 2; i <= 19; i++) {
+			notifications.insertSubscription(alice, fcmEndpoint(), PushReceiver.create());
+		}
+		assertThat(register(alice, fcmEndpoint(), PushReceiver.create())).as("20번째").hasStatus(HttpStatus.CREATED);
+
+		String extra = fcmEndpoint();
+		MvcTestResult rejected = register(alice, extra, PushReceiver.create());
+
+		assertThat(rejected).hasStatus(HttpStatus.CONFLICT);
+		assertThat(TestApi.json(rejected).path("code").asString("(없음)")).isEqualTo("PUSH_SUBSCRIPTION_LIMIT_REACHED");
+		assertThat(notifications.subscriptionsByEndpoint(extra)).isEmpty();
+		assertThat(register(alice, first, PushReceiver.create())).as("이미 등록한 기기").hasStatus(HttpStatus.CREATED);
+		assertThat(api.delete(alice, "/api/me/push-subscriptions/{id}", firstId)).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(register(alice, extra, PushReceiver.create())).as("하나를 해제한 뒤").hasStatus(HttpStatus.CREATED);
+	}
+
+	@Test
+	@DisplayName("S25 후속: 기기가 20개인 사람은 다른 계정이 쓰던 기기도 가져올 수 없다. 이미 20개를 넘은 사람도 등록한 기기는 다시 등록할 수 있다")
+	void deviceLimitAppliesWhenTakingOverAnotherAccountsDevice() {
+		long alice = rows.newUser("s25-devices-full");
+		long bob = rows.newUser("s25-devices-other");
+		String own = fcmEndpoint();
+		notifications.insertSubscription(alice, own, PushReceiver.create());
+		for (int i = 2; i <= 21; i++) {
+			notifications.insertSubscription(alice, fcmEndpoint(), PushReceiver.create());
+		}
+		String shared = fcmEndpoint();
+		notifications.insertSubscription(bob, shared, PushReceiver.create());
+
+		assertThat(register(alice, shared, PushReceiver.create())).hasStatus(HttpStatus.CONFLICT);
+		assertThat(notifications.subscriptionsByEndpoint(shared)).singleElement()
+			.extracting(SubscriptionRow::userId)
+			.isEqualTo(bob);
+		assertThat(register(alice, own, PushReceiver.create())).hasStatus(HttpStatus.CREATED);
+	}
+
+	@RepeatedTest(5)
+	@DisplayName("S25 후속: 기기가 19개일 때 동시에 등록해도 20개를 넘지 않는다")
+	void concurrentRegistrationsDoNotExceedTheLimit() throws Exception {
+		long alice = rows.newUser("s25-devices-race");
+		for (int i = 1; i <= 19; i++) {
+			notifications.insertSubscription(alice, fcmEndpoint(), PushReceiver.create());
+		}
+		CountDownLatch go = new CountDownLatch(1);
+		List<Integer> statuses = new ArrayList<>();
+		try (ExecutorService executor = Executors.newFixedThreadPool(4)) {
+			List<Future<MvcTestResult>> results = new ArrayList<>();
+			for (int i = 0; i < 4; i++) {
+				TestApi own = new TestApi(mvc, jdbc);
+				results.add(executor.submit(() -> {
+					go.await();
+					return own.postJson(alice, "/api/me/push-subscriptions", subscription(fcmEndpoint(), PushReceiver.create()));
+				}));
+			}
+			go.countDown();
+			for (Future<MvcTestResult> result : results) {
+				statuses.add(result.get(30, TimeUnit.SECONDS).getResponse().getStatus());
+			}
+		}
+
+		assertThat(statuses).containsExactlyInAnyOrder(201, 409, 409, 409);
+	}
+
+	@Test
+	@DisplayName("S25 후속: 기기 등록은 1분에 20번까지다. 넘으면 429와 Retry-After이고 저장하지 않는다")
+	void registrationIsRateLimited() {
+		long alice = rows.newUser("s25-devices-rate");
+		RateLimitedRequests.useUp(HttpStatus.BAD_REQUEST,
+				() -> register(alice, "https://push.example.com/x", PushReceiver.create()));
+		String endpoint = fcmEndpoint();
+
+		RateLimitedRequests.assertRejected(register(alice, endpoint, PushReceiver.create()));
+		assertThat(notifications.subscriptionsByEndpoint(endpoint)).isEmpty();
 	}
 
 }

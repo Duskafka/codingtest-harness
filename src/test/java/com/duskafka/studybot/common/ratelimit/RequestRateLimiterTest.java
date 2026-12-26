@@ -140,4 +140,16 @@ class RequestRateLimiterTest {
 		assertThat(total).isEqualTo(20);
 	}
 
+	@Test
+	@DisplayName("S25 후속: GitHub 연결 화면의 자동 확인(3초마다 1분까지)은 한도에 걸리지 않는다. 그 앞에 화면을 여러 번 새로 열었어도 그렇다")
+	void pollingOfTheConnectionPageIsNeverRejected() {
+		for (int opened = 1; opened <= 10; opened++) {
+			assertThat(accepts(RateLimitedRequest.GITHUB_REPOSITORIES, ALICE)).as("%d번째 새로 고침", opened).isTrue();
+		}
+		for (int second = 3; second <= 60; second += 3) {
+			clock.advance(Duration.ofSeconds(3));
+			assertThat(accepts(RateLimitedRequest.GITHUB_REPOSITORIES, ALICE)).as("%d초 뒤 자동 확인", second).isTrue();
+		}
+	}
+
 }

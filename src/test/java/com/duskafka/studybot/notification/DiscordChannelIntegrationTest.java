@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.duskafka.studybot.IntegrationTest;
 import com.duskafka.studybot.MutableClock;
+import com.duskafka.studybot.RateLimitedRequests;
 import com.duskafka.studybot.TestApi;
 import com.duskafka.studybot.notification.DiscordStub.Webhook;
 import com.duskafka.studybot.notification.NotificationRows.ChannelRow;
@@ -403,6 +404,20 @@ class DiscordChannelIntegrationTest {
 		assertThat(result).hasStatus(HttpStatus.SERVICE_UNAVAILABLE);
 		assertThat(TestApi.json(result).path("code").asString()).isEqualTo("DISCORD_UNAVAILABLE");
 		assertThat(notifications.channel(studyId).orElseThrow().enabled()).isTrue();
+	}
+
+	@Test
+	@DisplayName("S25 후속: 테스트 게시는 1분에 20번까지다. 넘으면 429와 Retry-After이고 디스코드에 보내지 않는다. 다른 사용자는 막지 않는다")
+	void testPostIsRateLimited() {
+		Webhook webhook = DiscordStub.newWebhook();
+		DiscordStub.reply(webhook, 204);
+		assertThat(register(owner, studyId, webhook.officialUrl())).hasStatus(HttpStatus.OK);
+		RateLimitedRequests.useUp(() -> testPost(owner, 999_999_999L));
+
+		RateLimitedRequests.assertRejected(testPost(owner, studyId));
+
+		assertThat(DiscordStub.requestsTo(webhook)).isEmpty();
+		assertThat(testPost(member, studyId)).as("다른 사용자(방장이 아닌 멤버)").hasStatus(HttpStatus.FORBIDDEN);
 	}
 
 	@Test

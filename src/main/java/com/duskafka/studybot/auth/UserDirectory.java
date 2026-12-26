@@ -71,16 +71,36 @@ public class UserDirectory {
 
 	/**
 	 * {@link #holdActive}와 같지만, 탈퇴했으면 401로 거절한다 (S15 후속, PR #39 열린 질문 6). 요청한 사용자 자신의 개인정보·멤버십을 새로
-	 * 남기는 쓰기(초대 수락, 수동 인증, 푸시 구독 등록, 레포 연결, 스터디 만들기)가 맨 앞에서 부른다. 계정 삭제와 겹치면 삭제가 끝날 때까지
-	 * 기다렸다가 401로 끝나서, 삭제 뒤에 그 사용자의 행이 남지 않는다.
+	 * 남기는 쓰기(수동 인증, 레포 연결 등)가 맨 앞에서 부른다. 계정 삭제와 겹치면 삭제가 끝날 때까지 기다렸다가 401로 끝나서, 삭제 뒤에 그
+	 * 사용자의 행이 남지 않는다. 개수 한도가 있는 쓰기(초대 수락, 푸시 구독 등록, 스터디 만들기)는 {@link #requireActiveInTurn}을 부른다.
 	 *
 	 * @throws UnauthorizedException 탈퇴한 사용자
 	 */
 	@Transactional(propagation = Propagation.MANDATORY)
 	public void requireActive(long userId) {
 		if (!holdActive(userId)) {
-			throw new UnauthorizedException("로그인이 필요해요.");
+			throw loginRequired();
 		}
+	}
+
+	/**
+	 * {@link #requireActive}와 같고, 같은 사용자의 이런 쓰기를 한 줄로 세운다. 사용자마다 개수 한도가 있는 것(하는 스터디, 알림을 받는 기기)을 세고
+	 * 넣을 때 쓴다. 겹친 요청이 서로의 새 행을 보지 못하고 함께 한도를 넘는 일을 막는다. 사용자 행을 {@code FOR NO KEY UPDATE}로 잠가서, 같은 행을
+	 * {@code FOR KEY SHARE}로 잡는 다른 쓰기(push로 풀이 기록 등)는 기다리게 하지 않는다. 같은 사람의 로그인 갱신은 기다린다.
+	 * {@link #requireActive}처럼 스터디 행보다 먼저 부른다
+	 * (결정 제안서 011 '잠금').
+	 *
+	 * @throws UnauthorizedException 탈퇴한 사용자
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void requireActiveInTurn(long userId) {
+		if (this.userRepository.lockActive(userId).isEmpty()) {
+			throw loginRequired();
+		}
+	}
+
+	private static UnauthorizedException loginRequired() {
+		return new UnauthorizedException("로그인이 필요해요.");
 	}
 
 }
