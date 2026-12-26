@@ -2,8 +2,12 @@ package com.duskafka.studybot.github;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
@@ -46,6 +50,23 @@ class GithubWebhookDatabaseFailureIntegrationTest extends WebhookTestSupport {
 		InboxRow row = onlyInboxRow(delivery);
 		assertThat(row.status()).isEqualTo("RECEIVED");
 		assertThat(row.attempts()).isZero();
+	}
+
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	@DisplayName("9.8·S06 후속: DB가 본문을 거절해도 앱 로그에 본문의 값이 남지 않는다. 어떤 오류인지는 남는다")
+	void rejectedPayloadIsNotCopiedIntoTheLog(CapturedOutput output) {
+		String delivery = newDeliveryId();
+		// JSON으로는 맞지만 jsonb에 넣을 수 없는 글자(NUL)가 있는 본문. PostgreSQL은 이때 본문의 일부를 오류에 붙여 준다
+		byte[] body = """
+				{"commits": [{"author": {"email": "committer@example.com"}, "message": "nul \\u0000"}]}
+				""".getBytes(StandardCharsets.UTF_8);
+
+		MvcTestResult result = sendSignedWithoutProcessing("push", delivery, body);
+
+		assertThat(result).hasStatus(503);
+		assertThat(output).contains(delivery).contains("unsupported Unicode escape sequence");
+		assertThat(output).doesNotContain("committer@example.com");
 	}
 
 }
