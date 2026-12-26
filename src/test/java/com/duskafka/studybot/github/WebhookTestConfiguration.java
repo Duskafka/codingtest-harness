@@ -184,8 +184,7 @@ public class WebhookTestConfiguration {
 	 * 모두 {@link SQLTransientConnectionException}으로 실패한다 (DB에 닿지 못할 때와 같은 예외 종류). 연결을 풀에 돌려주는
 	 * {@code close()}는 그대로 된다. 테스트마다 {@link #stop()}한다.
 	 *
-	 * <p>이미 받아 둔 연결도 막는 이유: {@code spring.jpa.open-in-view}가 켜져 있어 한 요청 안의 트랜잭션들이 요청에 묶인
-	 * EntityManager와 그 연결을 이어 쓴다. 새 연결만 막으면 요청 중간에 난 장애를 흉내 낼 수 없다.
+	 * <p>이미 받아 둔 연결도 막는 이유: 새 연결만 막으면 트랜잭션 중간에 난 장애를 흉내 낼 수 없다.
 	 */
 	public static class DatabaseOutage implements BeanPostProcessor {
 

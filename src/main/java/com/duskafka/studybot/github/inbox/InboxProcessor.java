@@ -48,7 +48,7 @@ import tools.jackson.databind.json.JsonMapper;
  * 같이 남긴다 (아래 실패 기록, 사람이 정함 2026-12-20 S19 세션 "처리 실패로 재시도"). 잠그기 전에 읽어서, 준비한 뒤 잠글 때까지 행 상태나
  * 연결이 바뀔 수 있다 (예: 관리자 재처리가 RECEIVED를 보고 준비를 건너뛰었는데 그사이 워커가 FAILED를 남김). 그래서 처리기가 처리할 때 준비
  * 결과가 지금 상태와 맞는지 보고, 맞지 않으면 처리 실패로 알려 다음 시도에서 다시 준비하게 한다 (push, S19 리뷰 반영). 관리자 재처리도 준비는
- * 요청에 묶인 EntityManager 밖에서 한다 ({@link #reprocess}, open-in-view).</li>
+ * 요청에 묶인 EntityManager 밖에서 한다 ({@link #reprocess}).</li>
  * <li><b>처리:</b> 행을 {@code FOR NO KEY UPDATE SKIP LOCKED}로 잠그고({@link WebhookInboxRepository#claim}) 처리기를 부른 뒤, 같은
  * 트랜잭션에서 PROCESSED·IGNORED로 바꾼다. 처리 결과와 상태가 함께 커밋되거나 함께 롤백된다 (5.3 P2 그림). 다른 워커가 잡고 있거나 처리할
  * 차례가 아니면 건너뛴다.</li>
@@ -212,8 +212,9 @@ public class InboxProcessor {
 	}
 
 	/**
-	 * 관리자 재처리의 준비를 요청에 묶인 EntityManager 밖에서 부른다. 관리자 재처리는 HTTP 요청 안에서 돌고 {@code spring.jpa.open-in-view}가
-	 * 켜져 있어, 그대로 부르면 준비의 조회가 요청의 EntityManager를 쓴다. 그러면 두 가지가 틀어진다 (S19 리뷰 반영 2차·3차).
+	 * 관리자 재처리의 준비를 요청에 묶인 EntityManager 밖에서 부른다. 지금은 {@code spring.jpa.open-in-view}를 꺼서 묶인 것이 없고, 다시 켜도
+	 * 이 처리가 틀어지지 않게 둔다. 관리자 재처리는 HTTP 요청 안에서 돌아서, 켜져 있으면 준비의 조회가 요청의 EntityManager를 쓴다. 그러면 두
+	 * 가지가 틀어진다 (S19 리뷰 반영 2차·3차).
 	 * <ul>
 	 * <li>그 EntityManager는 요청이 끝날 때까지 DB 연결을 놓지 않아(Spring의 Hibernate 연결 처리 {@code DELAYED_ACQUISITION_AND_HOLD}),
 	 * GitHub 응답을 기다리는 동안 연결을 잡는다 (머리말 '준비').</li>
@@ -221,10 +222,8 @@ public class InboxProcessor {
 	 * 준비하는 사이 워커가 끝낸 행을 옛 FAILED로 보고 다시 처리하거나, 바뀐 기본 브랜치를 보지 못한다.</li>
 	 * </ul>
 	 * 그래서 준비하는 동안만 요청의 EntityManager를 스레드에서 떼어 두고, 준비가 워커처럼 조회마다 EntityManager를 새로 열고 닫게 한다. 끝나면
-	 * 다시 붙인다 (요청이 끝날 때 open-in-view가 떼어 닫는다). 트랜잭션이나 트랜잭션 동기화 범위 안에서 불렸으면 그 범위가 붙인 것일 수 있어
-	 * 떼지 않는다 (떼면 그 범위가 멈추거나 끝날 때 다시 떼려다 실패한다). 떼어도 요청의 EntityManager가 이미 얻은 연결은 놓지 않으니, 요청 안에서
-	 * 재처리 전에 그 EntityManager로 DB를 읽지 않아야 한다 (지금 관리자 컨트롤러는 세션의 로그인 사용자만 쓴다). 워커({@link #process})는
-	 * 요청 밖이라 부를 필요가 없다.
+	 * 다시 붙인다 (요청이 끝날 때 붙인 쪽이 떼어 닫는다). 트랜잭션이나 트랜잭션 동기화 범위 안에서 불렸으면 그 범위가 붙인 것일 수 있어
+	 * 떼지 않는다 (떼면 그 범위가 멈추거나 끝날 때 다시 떼려다 실패한다). 워커({@link #process})는 요청 밖이라 부를 필요가 없다.
 	 */
 	private Prepared prepareOutsideRequest(long inboxId) {
 		boolean inTransactionScope = TransactionSynchronizationManager.isSynchronizationActive()

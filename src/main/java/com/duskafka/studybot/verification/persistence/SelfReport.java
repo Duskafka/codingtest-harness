@@ -21,7 +21,7 @@ import org.jspecify.annotations.Nullable;
  * 수동 인증 한 행 (data-model.md 4.3 {@code self_reports}, R7, 5.6, S11).
  *
  * <p>새 행은 이 엔티티로 넣는다. 상태를 바꾸는 철회는 행을 잠근 뒤 네이티브 UPDATE로 한다
- * ({@link SelfReportRepository#withdraw}). open-in-view로 열려 있는 영속성 컨텍스트의 옛 값에 기대지 않기 위해서다.
+ * ({@link SelfReportRepository#withdraw}). 같은 트랜잭션에서 앞서 읽어 영속성 컨텍스트에 남은 옛 값에 기대지 않기 위해서다.
  */
 @Entity
 @Table(name = "self_reports")

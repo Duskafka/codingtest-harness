@@ -14,7 +14,7 @@ import org.springframework.data.repository.query.Param;
 /**
  * 멤버 일 행을 만들고 잠그고 센 수를 고친다 (5.5 '만들 것', S09 만들 것 2·4). 현황을 위해 하루치를 읽는다 (S10).
  *
- * <p>쓰기와 잠금은 엔티티를 거치지 않고 네이티브 쿼리만 쓴다. open-in-view로 요청 내내 열려 있는 EntityManager에 앞서 읽은 엔티티가 남아 있으면,
+ * <p>쓰기와 잠금은 엔티티를 거치지 않고 네이티브 쿼리만 쓴다. 같은 트랜잭션에서 앞서 읽은 엔티티가 영속성 컨텍스트에 남아 있으면,
  * 잠금 쿼리가 행을 잠그더라도 그 엔티티를 DB 값으로 다시 채우지 않고 그대로 돌려준다 (S07 PR #14 리뷰,
  * {@code GithubInstallationRepository#lockCurrentState}). 모두 쓰기 트랜잭션 안에서 부른다.
  */

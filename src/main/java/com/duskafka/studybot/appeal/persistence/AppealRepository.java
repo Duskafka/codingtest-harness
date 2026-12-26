@@ -13,7 +13,7 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
 /**
- * 이의를 넣고 잠그고 닫는다 (S22). 조회는 DTO로, 쓰기와 잠금은 네이티브 쿼리로만 한다. open-in-view로 열려 있는 EntityManager의 옛 엔티티를
+ * 이의를 넣고 잠그고 닫는다 (S22). 조회는 DTO로, 쓰기와 잠금은 네이티브 쿼리로만 한다. 같은 트랜잭션에서 앞서 읽은 옛 엔티티를
  * 보지 않기 위해서다 ({@code progress.persistence.MemberDayRepository} 머리말).
  */
 public interface AppealRepository extends Repository<Appeal, Long> {

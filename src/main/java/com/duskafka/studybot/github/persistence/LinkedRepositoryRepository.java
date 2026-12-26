@@ -38,7 +38,7 @@ public interface LinkedRepositoryRepository extends JpaRepository<LinkedReposito
 	 * 설치의 레포 목록 전체를 봤는데 이 레포가 없다: 목록을 읽기 전에 본 그 연결 행이 아직 활성이면 끊는다. 그사이 그 행이 끊겼거나
 	 * 다른 연결(새 행)이 생겼으면 아무것도 하지 않는다 (PR #14 2차 리뷰 반영).
 	 *
-	 * 요청 내내 열려 있는 EntityManager(open-in-view)에 옛 상태의 엔티티가 남지 않게 비운다.
+	 * 같은 트랜잭션의 영속성 컨텍스트에 옛 상태의 엔티티가 남지 않게 비운다.
 	 *
 	 * @param linkId 목록을 읽기 전에 본 연결 행
 	 * @param installationId 목록을 읽은 설치

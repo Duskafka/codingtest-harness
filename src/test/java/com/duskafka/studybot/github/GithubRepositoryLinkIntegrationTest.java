@@ -2,14 +2,17 @@ package com.duskafka.studybot.github;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.duskafka.studybot.ActiveDbConnections;
 import com.duskafka.studybot.github.GithubApiStub.Repo;
 import com.duskafka.studybot.github.GithubConnectionRows.LinkRow;
 import com.duskafka.studybot.github.GithubConnectionRows.TestUser;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
@@ -29,6 +32,9 @@ import tools.jackson.databind.JsonNode;
  */
 @ExtendWith(OutputCaptureExtension.class)
 class GithubRepositoryLinkIntegrationTest extends GithubConnectionTestSupport {
+
+	@Autowired
+	private DataSource dataSource;
 
 	@Test
 	@DisplayName("S07: 설치가 없으면 설치·연결 없이 빈 목록이고 GitHub를 부르지 않는다")
@@ -512,6 +518,26 @@ class GithubRepositoryLinkIntegrationTest extends GithubConnectionTestSupport {
 		jdbc.sql("update studybot.github_installations set " + assignment + " where installation_id = :id")
 			.param("id", installationId)
 			.update();
+	}
+
+	@Test
+	@DisplayName("S07 후속: 레포 목록 조회와 레포 선택이 GitHub의 답을 기다리는 동안 DB 연결을 잡지 않는다 (GitHub가 느려도 다른 요청이 연결을 쓴다)")
+	void doesNotHoldDbConnectionWhileWaitingForGithub() {
+		TestUser user = newUser("waiting");
+		long installationId = rows.insertLinkedInstallation(user, clock.instant());
+		long repoId = GithubConnectionRows.newRepoId();
+		stubInstallation(installationId, Repo.of(repoId, user.login() + "/algo"),
+				Repo.of(GithubConnectionRows.newRepoId(), user.login() + "/other"));
+		ActiveDbConnections whileListing = new ActiveDbConnections(dataSource);
+		ActiveDbConnections whileLinking = new ActiveDbConnections(dataSource);
+
+		GithubApiStub.beforeNextRepositoriesResponse(whileListing::record);
+		assertThat(repositories(user)).hasStatus(HttpStatus.OK);
+		GithubApiStub.beforeNextRepositoriesResponse(whileLinking::record);
+		assertThat(linkRepository(user, repoId)).hasStatus(HttpStatus.OK);
+
+		assertThat(whileListing.fewest()).as("목록을 기다리는 동안 풀에서 빌려 간 연결 수").isZero();
+		assertThat(whileLinking.fewest()).as("고른 레포를 확인하는 동안 풀에서 빌려 간 연결 수").isZero();
 	}
 
 }
