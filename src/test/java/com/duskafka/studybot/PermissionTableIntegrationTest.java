@@ -115,6 +115,7 @@ class PermissionTableIntegrationTest {
 						 "selfReportMode": "IMMEDIATE", "seasonLengthDays": 28, "showFineAmount": false}
 						"""),
 				owner("POST", "/invitations", HttpStatus.CREATED, "{}"),
+				owner("DELETE", "/invitations", HttpStatus.NO_CONTENT, null),
 				owner("DELETE", "/invitations/{invitationId}", HttpStatus.NO_CONTENT, null),
 				owner("DELETE", "/members/{userId}", HttpStatus.NO_CONTENT, null),
 				owner("POST", "/closing", HttpStatus.OK, null),

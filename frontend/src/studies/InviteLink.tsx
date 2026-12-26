@@ -10,7 +10,15 @@ import { formatInstant } from './ruleText';
  * 초대 링크 만들기와 복사 (POST /api/studies/{id}/invitations, 방장). 토큰 원문은 만든 응답에만 있어 지금만 보인다.
  * 스터디를 만든 직후 화면(화면 3)과 스터디 설정(화면 9)이 함께 쓴다 (사람이 정함 2026-12-06 "만든 직후 화면 + 설정(묶음 5)").
  */
-export function InviteLink({ studyId, timeZone }: { studyId: number; timeZone: string }) {
+export function InviteLink({
+  studyId,
+  timeZone,
+  onCreated,
+}: {
+  studyId: number;
+  timeZone: string;
+  onCreated?: () => void;
+}) {
   const [copied, setCopied] = useState<boolean | null>(null);
   const urlInput = useRef<HTMLInputElement>(null);
   const invite = useMutation({
@@ -25,7 +33,7 @@ export function InviteLink({ studyId, timeZone }: { studyId: number; timeZone: s
           type="button"
           className="button button-primary"
           onClick={() => {
-            invite.mutate();
+            invite.mutate(undefined, { onSuccess: onCreated });
           }}
           disabled={invite.isPending}
         >

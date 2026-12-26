@@ -93,6 +93,49 @@ class StudyClosingConcurrencyIntegrationTest extends StudyClosingTestSupport {
 	}
 
 	@Test
+	@DisplayName("S05 후속: 위임이 먼저면 겹친 옛 방장의 초대 만들기는 403이고, 초대 만들기가 먼저면 위임이 그 링크도 끈다. 옛 방장의 링크는 남지 않는다")
+	void delegationAndNewInvitation() throws Exception {
+		LedgerStudy delegateFirst = study("s05-delegate-invite-a", "NONE");
+		LedgerStudy inviteFirst = study("s05-delegate-invite-b", "NONE");
+
+		assertThat(inOrder(delegateFirst, () -> delegate(delegateFirst), () -> newInvitation(delegateFirst)))
+			.containsExactly(200, 403);
+		assertThat(inOrder(inviteFirst, () -> newInvitation(inviteFirst), () -> delegate(inviteFirst)))
+			.containsExactly(201, 200);
+
+		assertThat(usableInvitations(delegateFirst)).isZero();
+		assertThat(usableInvitations(inviteFirst)).isZero();
+	}
+
+	@Test
+	@DisplayName("S05 후속: 초대 만들기가 먼저면 모두 끄기가 그 링크도 끄고, 모두 끄기가 먼저면 그 뒤에 만든 링크는 쓸 수 있다")
+	void turningOffAndNewInvitation() throws Exception {
+		LedgerStudy inviteFirst = study("s05-off-invite-a", "NONE");
+		LedgerStudy offFirst = study("s05-off-invite-b", "NONE");
+
+		assertThat(inOrder(inviteFirst, () -> newInvitation(inviteFirst), () -> turnOff(inviteFirst)))
+			.containsExactly(201, 204);
+		assertThat(inOrder(offFirst, () -> turnOff(offFirst), () -> newInvitation(offFirst))).containsExactly(204, 201);
+
+		assertThat(usableInvitations(inviteFirst)).isZero();
+		assertThat(usableInvitations(offFirst)).isOne();
+	}
+
+	@Test
+	@DisplayName("S05 후속: 초대 만들기가 먼저면 만들어지고, 닫기 예약이 먼저면 겹친 초대 만들기는 409다")
+	void closingAndNewInvitation() throws Exception {
+		LedgerStudy inviteFirst = study("s05-close-invite-a", "NONE");
+		LedgerStudy closeFirst = study("s05-close-invite-b", "NONE");
+
+		assertThat(inOrder(inviteFirst, () -> newInvitation(inviteFirst), () -> schedule(inviteFirst)))
+			.containsExactly(201, 200);
+		assertThat(inOrder(closeFirst, () -> schedule(closeFirst), () -> newInvitation(closeFirst)))
+			.containsExactly(200, 409);
+
+		assertThat(usableInvitations(closeFirst)).isZero();
+	}
+
+	@Test
 	@DisplayName("S23: 초대 수락이 먼저면 가입하고, 닫기 예약이 먼저면 수락은 409다")
 	void closingAndAccept() throws Exception {
 		LedgerStudy acceptFirst = study("s23-close-accept-a", "NONE");
@@ -203,6 +246,23 @@ class StudyClosingConcurrencyIntegrationTest extends StudyClosingTestSupport {
 			.json(api.postJson(study.ownerId(), "/api/studies/{id}/invitations", "{\"maxUses\": 5}", study.studyId()))
 			.get("token")
 			.asString();
+	}
+
+	private int newInvitation(LedgerStudy study) {
+		return api.postJson(study.ownerId(), "/api/studies/{id}/invitations", "{}", study.studyId())
+			.getResponse()
+			.getStatus();
+	}
+
+	private int turnOff(LedgerStudy study) {
+		return api.delete(study.ownerId(), "/api/studies/{id}/invitations", study.studyId()).getResponse().getStatus();
+	}
+
+	private long usableInvitations(LedgerStudy study) {
+		return jdbc.sql("select count(*) from studybot.invitations where study_id = :id and revoked_at is null")
+			.param("id", study.studyId())
+			.query(Long.class)
+			.single();
 	}
 
 	private int accept(long userId, String token) {

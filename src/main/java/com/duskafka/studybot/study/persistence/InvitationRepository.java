@@ -33,4 +33,12 @@ public interface InvitationRepository extends JpaRepository<Invitation, Long> {
 			""")
 	int incrementUsedCount(@Param("id") long id, @Param("now") Instant now);
 
+	/**
+	 * 이 스터디의 초대를 모두 철회한다. 이미 철회한 초대는 처음 철회한 시각을 그대로 둔다. 스터디 행을 잠근 뒤에 불러야, 겹쳐 만든 초대가 남지 않는다
+	 * (5.1). 영속성 컨텍스트의 초대 엔티티는 갱신하지 않는다.
+	 */
+	@Modifying(flushAutomatically = true)
+	@Query("update Invitation i set i.revokedAt = :now where i.studyId = :studyId and i.revokedAt is null")
+	int revokeAll(@Param("studyId") long studyId, @Param("now") Instant now);
+
 }

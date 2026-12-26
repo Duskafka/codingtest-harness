@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 초대 API (api.md 4.4, S05 만들 것 5·6). 미리보기만 공개이고 나머지는 로그인이 필요하다 ({@code SecurityConfiguration}).
  * 철회 {@code DELETE /api/studies/{id}/invitations/{invitationId}}는 api.md 4.4에 없어 PR '스펙 변경 제안'에 올렸다
- * (사람이 만들기로 정함, 2026-11-23).
+ * (사람이 만들기로 정함, 2026-11-23). 모두 끄기 {@code DELETE /api/studies/{id}/invitations}도 사람이 만들기로 정했다 (2026-12-26, 5.1).
  */
 @RestController
 @RequiredArgsConstructor
@@ -44,6 +44,13 @@ class InvitationController {
 			@Valid @RequestBody(required = false) @Nullable CreateInvitationRequest request) {
 		int maxUses = (request != null ? request : new CreateInvitationRequest(null)).maxUsesOrDefault();
 		return CreatedInvitationResponse.from(this.invitationService.create(studyId, loginUser.userId(), maxUses));
+	}
+
+	/** 초대 모두 끄기 (권한: 방장). 끌 초대가 없어도 204. */
+	@DeleteMapping("/api/studies/{studyId}/invitations")
+	@ResponseStatus(HttpStatus.NO_CONTENT)
+	void revokeAll(@AuthenticationPrincipal LoginUser loginUser, @PathVariable long studyId) {
+		this.invitationService.revokeAll(studyId, loginUser.userId());
 	}
 
 	/** 초대 철회 (권한: 방장). 204. */

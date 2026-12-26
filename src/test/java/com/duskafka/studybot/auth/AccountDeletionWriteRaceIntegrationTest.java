@@ -17,6 +17,7 @@ import jakarta.servlet.http.Cookie;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -101,6 +102,44 @@ class AccountDeletionWriteRaceIntegrationTest {
 
 		assertThat(accept).hasStatus(HttpStatus.UNAUTHORIZED);
 		assertThat(count("memberships", leaver)).as("탈퇴한 사용자의 멤버십").isZero();
+	}
+
+	@Test
+	@DisplayName("S05 후속: 계정 삭제가 커밋되기 전에 온 초대 만들기는 삭제가 끝난 뒤 401이고 초대를 남기지 않는다")
+	void invitationCreationDuringDeletion() throws Exception {
+		long leaver = rows.newUser("race-new-invite-leaver");
+		long studyId = groupStudy(leaver);
+
+		MvcTestResult create = whileDeletionPaused(leaver,
+				() -> api.postJson(leaver, "/api/studies/{id}/invitations", "{}", studyId));
+
+		assertThat(create).hasStatus(HttpStatus.UNAUTHORIZED);
+		assertThat(count("invitations", "created_by", leaver)).as("탈퇴한 사용자가 만든 초대").isZero();
+	}
+
+	@Test
+	@DisplayName("S05 후속: 초대 만들기가 스터디 행을 기다리는 동안 계정 삭제가 와도 교착 없이 둘 다 끝난다")
+	void deletionWhileInvitationCreationWaits() throws Exception {
+		long owner = rows.newUser("race-new-invite-owner");
+		long studyId = groupStudy(owner);
+		try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+			List<Future<MvcTestResult>> running = new TransactionTemplate(transactionManager).execute(status -> {
+				jdbc.sql("select id from studybot.studies where id = :id for no key update")
+					.param("id", studyId)
+					.query(Long.class)
+					.single();
+				long waitingBefore = waitingOnLock();
+				Future<MvcTestResult> create = executor
+					.submit(() -> api.postJson(owner, "/api/studies/{id}/invitations", "{}", studyId));
+				await().atMost(Duration.ofSeconds(10)).until(() -> waitingOnLock() == waitingBefore + 1);
+				Future<MvcTestResult> deletion = executor.submit(() -> api.delete(owner, "/api/me"));
+				await().atMost(Duration.ofSeconds(10)).until(() -> waitingOnLock() == waitingBefore + 2);
+				return List.of(create, deletion);
+			});
+
+			assertThat(running.get(0).get(20, TimeUnit.SECONDS)).as("초대 만들기").hasStatus(HttpStatus.CREATED);
+			assertThat(running.get(1).get(20, TimeUnit.SECONDS)).as("계정 삭제").hasStatus(HttpStatus.OK);
+		}
 	}
 
 	@Test
@@ -231,6 +270,12 @@ class AccountDeletionWriteRaceIntegrationTest {
 			release.countDown();
 			executor.shutdownNow();
 		}
+	}
+
+	private long groupStudy(long ownerId) {
+		return TestApi.json(api.postJson(ownerId, "/api/studies", "{\"name\": \"경합 초대 만들기\", \"mode\": \"GROUP\"}"))
+			.get("id")
+			.asLong();
 	}
 
 	private long count(String table, long userId) {

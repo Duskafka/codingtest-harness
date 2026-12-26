@@ -1406,6 +1406,24 @@
       }
     },
     "/api/studies/{studyId}/invitations" : {
+      "delete" : {
+        "operationId" : "revokeAll",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "studyId",
+          "required" : true,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "invitation-controller" ]
+      },
       "post" : {
         "operationId" : "create_1",
         "parameters" : [ {
