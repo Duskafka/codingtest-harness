@@ -668,6 +668,30 @@ describe('스터디 설정 (화면 9)', () => {
       expect(within(invite).queryByText(/모두 껐어요/)).toBeNull();
     });
 
+    it('S05 후속: 끄는 동안 늦게 끝난 초대 만들기가 끄기의 진행과 실패 안내를 지우지 않는다', async () => {
+      const creating = deferred();
+      const turningOff = deferred();
+      installFakeApi(
+        settingsApi(ownerStudy, {
+          [`POST ${INVITATIONS}`]: () => creating.promise,
+          [`DELETE ${INVITATIONS}`]: () => turningOff.promise,
+        }),
+      );
+      renderRoute(SETTINGS);
+      const invite = await screen.findByRole('region', { name: '초대 링크' });
+      fireEvent.click(within(invite).getByRole('button', { name: '초대 링크 만들기' }));
+      fireEvent.click(within(invite).getByRole('button', { name: '초대 링크 모두 끄기' }));
+      fireEvent.click(within(invite).getByRole('button', { name: '모두 끄기' }));
+
+      creating.resolve(created());
+      await within(invite).findByRole('textbox', { name: '초대 링크' });
+      expect(within(invite).getByRole<HTMLButtonElement>('button', { name: '모두 끄기' }).disabled).toBe(true);
+
+      turningOff.resolve(problem(500, '서버 오류'));
+      expect(await within(invite).findByRole('alert')).toBeTruthy();
+      expect(within(invite).queryByText(/모두 껐어요/)).toBeNull();
+    });
+
     it('S05 후속: 그대로 두면 요청하지 않는다', async () => {
       const fake = installFakeApi(settingsApi());
       renderRoute(SETTINGS);

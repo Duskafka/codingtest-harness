@@ -417,6 +417,7 @@ function InviteSection({ study }: { study: Study }) {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const [turnedOffCount, setTurnedOffCount] = useState(0);
+  const [showTurnedOff, setShowTurnedOff] = useState(false);
   const turnOff = useMutation({
     mutationFn: async () => {
       unwrap(await api.DELETE('/api/studies/{studyId}/invitations', { params: { path: { studyId: study.id } } }));
@@ -424,6 +425,7 @@ function InviteSection({ study }: { study: Study }) {
     onSuccess: () => {
       setConfirming(false);
       setTurnedOffCount((count) => count + 1);
+      setShowTurnedOff(true);
     },
     onError: (error) => {
       setConfirming(false);
@@ -439,7 +441,7 @@ function InviteSection({ study }: { study: Study }) {
         studyId={study.id}
         timeZone={study.timezone}
         onCreated={() => {
-          turnOff.reset();
+          setShowTurnedOff(false);
         }}
       />
       {confirming ? (
@@ -475,6 +477,7 @@ function InviteSection({ study }: { study: Study }) {
             className="button button-quiet"
             onClick={() => {
               turnOff.reset();
+              setShowTurnedOff(false);
               setConfirming(true);
             }}
           >
@@ -482,7 +485,7 @@ function InviteSection({ study }: { study: Study }) {
           </button>
         </div>
       )}
-      {turnOff.isSuccess ? (
+      {showTurnedOff ? (
         <p className="notice notice-good" role="status">
           초대 링크를 모두 껐어요. 다시 초대하려면 링크를 새로 만들어요.
         </p>
