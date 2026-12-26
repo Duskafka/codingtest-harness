@@ -28,6 +28,9 @@ import org.springframework.transaction.annotation.Transactional;
  * 남기지 않고 개수만 경고 로그에 남긴다.</li>
  * </ol>
  *
+ * <p>push 하나에서 넣는 기록은 풀이와 확인 대기를 합쳐 {@value #MAX_RECORDS_PER_PUSH}개까지다. 수신함 워커는 한 번에 하나씩 처리해서, 아주 큰
+ * push 하나가 다른 사람의 push를 오래 기다리게 하지 못하게 한다. payload에 담긴 순서대로 넣고, 넘친 것은 개수만 경고 로그에 남긴다.
+ *
  * <p>인정 시각은 넘겨받은 수신 시각이다. 처리하는 시각을 쓰지 않는다 (R3, D5). 누락 복구가 재전송을 요청해 받은 push는 원래 전달 시각이
  * 넘어오고, 출처를 {@code RECOVERY}로 남긴다 (R3, S19 만들 것 2). 기록에는 원본 경로와 파서 버전을 남기고, 커밋 메시지와
  * 작성자 정보는 남기지 않는다 (R16, 9.8).
@@ -39,6 +42,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class GithubSolveRecorder {
+
+	/** push 하나에서 넣는 기록 수의 한도 (사람이 정함, 2026-12-26). 이미 있던 기록도 센다. 그래야 같은 push가 다시 와도 넘친 것이 더 들어가지 않는다. */
+	static final int MAX_RECORDS_PER_PUSH = 5_000;
 
 	private final SolveRecordRepository solveRecords;
 
@@ -52,20 +58,29 @@ public class GithubSolveRecorder {
 		PathPrefix prefix = PathPrefix.of(push.pathPrefix());
 		int confirmed = 0;
 		int pending = 0;
+		int candidates = 0;
 		for (GithubCommit commit : push.commits()) {
 			ParsedCommit parsed = ProblemParser.parse(commit.message(), commit.changedPaths());
 			if (parsed.problems().isEmpty()) {
 				Optional<String> pendingPath = parsed.unidentifiedPaths().stream().filter(prefix::contains).findFirst();
-				if (pendingPath.isPresent() && insertPending(push, commit, pendingPath.get())) {
-					pending++;
+				if (pendingPath.isPresent()) {
+					candidates++;
+					if (candidates <= MAX_RECORDS_PER_PUSH && insertPending(push, commit, pendingPath.get())) {
+						pending++;
+					}
 				}
 				continue;
 			}
 			for (IdentifiedProblem problem : parsed.problems()) {
-				if (insertConfirmed(push, commit, problem)) {
+				candidates++;
+				if (candidates <= MAX_RECORDS_PER_PUSH && insertConfirmed(push, commit, problem)) {
 					confirmed++;
 				}
 			}
+		}
+		if (candidates > MAX_RECORDS_PER_PUSH) {
+			log.warn("push 하나에서 넣는 기록 수를 넘어 나머지는 남기지 않아요: inbox={}, 한도={}, 남기지 않은 수={}", push.inboxId(),
+					MAX_RECORDS_PER_PUSH, candidates - MAX_RECORDS_PER_PUSH);
 		}
 		// 식별 실패율은 처음 기록한 순간의 결과로 센다 (S24). 이 트랜잭션이 되돌아가면 다시 처리할 때 세니 커밋한 뒤에 센다
 		this.dailyStats.countAfterCommit(DailyStat.SOLVES_CONFIRMED_AT_FIRST, confirmed);
