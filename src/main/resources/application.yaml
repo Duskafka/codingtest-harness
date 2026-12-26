@@ -16,6 +16,7 @@ spring:
   session:
     # 30일 롤링 (결정 제안서 002 ② a). 요청마다 마지막 접근 시각이 갱신되고, 30일 동안 요청이 없으면 만료된다.
     # 쿠키 Max-Age도 이 값을 쓰고, 브라우저 쪽 쿠키도 같이 굴러가게 auth.session.RollingSessionCookieFilter가 쿠키를 다시 쓴다.
+    # 로그인한 세션의 기간이다. 로그인을 마치기 전의 세션은 30분만 둔다 (auth.session.SessionLifetime).
     timeout: 30d
     jdbc:
       table-name: studybot.SPRING_SESSION
@@ -43,6 +44,14 @@ spring:
       # API 서버는 정적 파일을 주지 않는다. 프론트 정적 파일은 Nginx가 준다 (docs/spec/architecture.md 4.1).
       # 없는 경로는 정적 리소스 탐색 없이 404 problem+json이 된다.
       add-mappings: false
+  # 파일이나 폼을 받는 API가 없다. 켜 두면 인증보다 먼저, 또는 로그인 없이 부르는 웹훅 경로에서 본문을 풀려고 하고, 잘못된 본문이 500이 된다.
+  servlet:
+    multipart:
+      enabled: false
+  mvc:
+    formcontent:
+      filter:
+        enabled: false
 
 # 세션 쿠키(이름 __Host-Http-SESSION, HttpOnly, Secure, SameSite=Lax, Max-Age 30일)는
 # server.servlet.session.cookie.*가 아니라 auth.session.SessionCookieConfiguration에 있다. 이유는 그 클래스 주석.
@@ -62,6 +71,14 @@ management:
   endpoint:
     health:
       access: read-only
+
+logging:
+  level:
+    # 요청 주소를 적는 로그를 끈다. 초대 주소(/api/invitations/{token})에는 가입 권한인 토큰이 있다 (infra.md 9.6 "로그에는 비밀을 넣지 않아요").
+    # - PageNotFound: 없는 주소(404)를 적는다. 받지 않는 메서드(405)의 로그도 함께 꺼진다. 둘 다 초대 주소가 아니면 Nginx 접속 기록에 남는다.
+    # - Http11Processor: 주소에 쓸 수 없는 글자가 있는 요청(400)을 INFO로 적는다.
+    org.springframework.web.servlet.PageNotFound: error
+    org.apache.coyote.http11.Http11Processor: warn
 
 # API 명세(/v3/api-docs)는 기본으로 끈다. 로컬 개발이나 명세 생성 때만
 # springdoc.api-docs.enabled=true로 켠다 (알려진 충돌 8번, S01 PR 판단 기록).

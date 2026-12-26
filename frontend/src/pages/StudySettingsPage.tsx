@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useState, useSyncExternalStore, type SyntheticEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { api, ApiError, unwrap, type Schemas } from '../api/client';
@@ -9,6 +9,7 @@ import { InviteLink } from '../studies/InviteLink';
 import { ClosingNotice, closingPhase } from '../studies/closing';
 import {
   discordChannelQueryKey,
+  createInvitationKey,
   parseStudyId,
   studyDetailQueryKey,
   studyQueryKey,
@@ -130,12 +131,7 @@ function OwnerSettings({ study, onDelegated }: { study: Study; onDelegated: (log
       )}
       <NameSection study={study} />
       {open ? <RulesSection study={study} /> : null}
-      {group && open ? (
-        <section className="settings-section" aria-labelledby="invite-heading">
-          <h2 id="invite-heading">초대 링크</h2>
-          <InviteLink studyId={study.id} timeZone={study.timezone} />
-        </section>
-      ) : null}
+      {group && open ? <InviteSection study={study} /> : null}
       {/* 혼자 쓰기 스터디는 공유가 없어 디스코드 칸을 숨긴다 (R15, 사람이 정함 2026-11-28). 넘길 멤버도 없다 */}
       {group ? <DiscordSection studyId={study.id} /> : null}
       {group ? <MembersSection study={study} onDelegated={onDelegated} /> : null}
@@ -413,6 +409,95 @@ const TEST_POST_FAILURES: Record<string, { text: string; refetch: boolean }> = {
   DISCORD_WEBHOOK_REJECTED: { text: '디스코드가 웹훅 요청을 거절했어요. 웹훅을 다시 만들어 등록해 주세요.', refetch: true },
   DISCORD_UNAVAILABLE: { text: '디스코드에 지금 닿지 않아요. 잠시 뒤 다시 눌러 주세요.', refetch: false },
 };
+
+/**
+ * 초대 링크 만들기와 모두 끄기 (DELETE /api/studies/{id}/invitations, 사람이 정함 2026-12-26). 토큰 원문은 만들 때만 있어 전에 만든 링크를 보여 줄
+ * 수 없으니, 하나를 고르지 않고 모두 끈다. 끄면 방금 만든 링크도 쓸 수 없어 만들기 칸을 처음으로 돌린다.
+ */
+function InviteSection({ study }: { study: Study }) {
+  const queryClient = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const [turnedOffCount, setTurnedOffCount] = useState(0);
+  const [showTurnedOff, setShowTurnedOff] = useState(false);
+  // 만들기와 끄기를 겹쳐 보내지 않는다. 응답 순서가 바뀌면 쓸 수 있는 새 링크를 꺼진 것처럼 치울 수 있다 (CodeRabbit PR #156)
+  const creating = useIsMutating({ mutationKey: createInvitationKey(study.id) }) > 0;
+  const turnOff = useMutation({
+    mutationFn: async () => {
+      unwrap(await api.DELETE('/api/studies/{studyId}/invitations', { params: { path: { studyId: study.id } } }));
+    },
+    onSuccess: () => {
+      setConfirming(false);
+      setTurnedOffCount((count) => count + 1);
+      setShowTurnedOff(true);
+    },
+    onError: (error) => {
+      setConfirming(false);
+      refreshIfNotOwner(queryClient, study.id, error);
+    },
+  });
+  return (
+    <section className="settings-section" aria-labelledby="invite-heading">
+      <h2 id="invite-heading">초대 링크</h2>
+      {/* 새 링크를 만들면 '모두 껐어요' 안내를 치운다. 쓸 수 있는 링크 옆에 남으면 그 링크도 꺼진 것으로 읽힌다 */}
+      <InviteLink
+        key={turnedOffCount}
+        studyId={study.id}
+        timeZone={study.timezone}
+        disabled={turnOff.isPending}
+        onCreated={() => {
+          setShowTurnedOff(false);
+        }}
+      />
+      {confirming ? (
+        <div className="withdraw-confirm">
+          <p>초대 링크를 모두 끌까요? 전에 만든 링크로는 더 들어올 수 없어요. 이미 들어온 멤버는 그대로예요.</p>
+          <div className="actions">
+            <button
+              type="button"
+              className="button button-quiet"
+              onClick={() => {
+                turnOff.mutate();
+              }}
+              disabled={turnOff.isPending || creating}
+            >
+              모두 끄기
+            </button>
+            <button
+              type="button"
+              className="button button-quiet"
+              onClick={() => {
+                setConfirming(false);
+              }}
+              disabled={turnOff.isPending}
+            >
+              그대로 두기
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="actions">
+          <button
+            type="button"
+            className="button button-quiet"
+            onClick={() => {
+              turnOff.reset();
+              setShowTurnedOff(false);
+              setConfirming(true);
+            }}
+          >
+            초대 링크 모두 끄기
+          </button>
+        </div>
+      )}
+      {showTurnedOff ? (
+        <p className="notice notice-good" role="status">
+          초대 링크를 모두 껐어요. 다시 초대하려면 링크를 새로 만들어요.
+        </p>
+      ) : null}
+      {turnOff.isError ? <ErrorNotice error={turnOff.error} fallback="초대 링크를 끄지 못했어요. 잠시 뒤 다시 눌러 주세요." /> : null}
+    </section>
+  );
+}
 
 /**
  * 디스코드 채널 웹훅 (api.md 4.4 '디스코드 채널', S16 만들 것 2-5). 처음 열 때 상태(등록 여부·켜짐·마지막 오류)를 조회한다.
@@ -855,7 +940,7 @@ function MembersSection({ study, onDelegated }: { study: Study; onDelegated: (lo
               </div>
               {confirmTarget !== undefined ? (
                 <div className="withdraw-confirm">
-                  <p>{`정말 ${confirmTarget.login}에게 방장을 넘길까요? 되돌리려면 ${confirmTarget.login}이 다시 넘겨 줘야 해요.`}</p>
+                  <p>{`정말 ${confirmTarget.login}에게 방장을 넘길까요? 되돌리려면 ${confirmTarget.login}이 다시 넘겨 줘야 해요. 전에 만든 초대 링크는 모두 꺼져요.`}</p>
                   <div className="actions">
                     <button
                       type="button"

@@ -10,7 +10,9 @@ import com.duskafka.studybot.TestApi;
 import com.duskafka.studybot.judgment.JudgmentRows.SeasonRow;
 import com.duskafka.studybot.ledger.LedgerRows.LedgerStudy;
 import com.duskafka.studybot.ledger.LockWaiters;
+import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
@@ -90,6 +92,79 @@ class StudyClosingConcurrencyIntegrationTest extends StudyClosingTestSupport {
 		assertThat(notifications.ownerOf(delegateFirst.studyId())).isEqualTo(delegateFirst.memberId());
 		assertThat(owners(removeFirst)).containsExactly(removeFirst.ownerId());
 		assertThat(notifications.ownerOf(removeFirst.studyId())).isEqualTo(removeFirst.ownerId());
+	}
+
+	@Test
+	@DisplayName("S05 후속: 위임이 먼저면 겹친 옛 방장의 초대 만들기는 403이고, 초대 만들기가 먼저면 위임이 그 링크도 끈다. 옛 방장의 링크는 남지 않는다")
+	void delegationAndNewInvitation() throws Exception {
+		LedgerStudy delegateFirst = study("s05-delegate-invite-a", "NONE");
+		LedgerStudy inviteFirst = study("s05-delegate-invite-b", "NONE");
+
+		assertThat(inOrder(delegateFirst, () -> delegate(delegateFirst), () -> newInvitation(delegateFirst)))
+			.containsExactly(200, 403);
+		assertThat(inOrder(inviteFirst, () -> newInvitation(inviteFirst), () -> delegate(inviteFirst)))
+			.containsExactly(201, 200);
+
+		assertThat(usableInvitations(delegateFirst)).isZero();
+		assertThat(usableInvitations(inviteFirst)).isZero();
+	}
+
+	@Test
+	@DisplayName("S05 후속: 초대 만들기가 먼저면 모두 끄기가 그 링크도 끄고, 모두 끄기가 먼저면 그 뒤에 만든 링크는 쓸 수 있다")
+	void turningOffAndNewInvitation() throws Exception {
+		LedgerStudy inviteFirst = study("s05-off-invite-a", "NONE");
+		LedgerStudy offFirst = study("s05-off-invite-b", "NONE");
+
+		assertThat(inOrder(inviteFirst, () -> newInvitation(inviteFirst), () -> turnOff(inviteFirst)))
+			.containsExactly(201, 204);
+		assertThat(inOrder(offFirst, () -> turnOff(offFirst), () -> newInvitation(offFirst))).containsExactly(204, 201);
+
+		assertThat(usableInvitations(inviteFirst)).isZero();
+		assertThat(usableInvitations(offFirst)).isOne();
+	}
+
+	@Test
+	@DisplayName("S05 후속: 모두 끄기가 먼저 커밋되면 겹친 하나 철회는 성공하되 처음 철회한 시각을 덮지 않는다")
+	void turningOffAndRevokingOne() throws Exception {
+		LedgerStudy study = study("s05-off-revoke-one", "NONE");
+		invite(study);
+		long invitationId = jdbc.sql("select id from studybot.invitations where study_id = :id")
+			.param("id", study.studyId())
+			.query(Long.class)
+			.single();
+		Instant turnedOffAt = clock.instant().minusSeconds(60);
+
+		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+			Future<Integer> revokeOne = new TransactionTemplate(transactionManager).execute(status -> {
+				jdbc.sql("update studybot.invitations set revoked_at = :at where study_id = :id and revoked_at is null")
+					.param("at", Timestamp.from(turnedOffAt))
+					.param("id", study.studyId())
+					.update();
+				Future<Integer> running = executor.submit(() -> revoke(study, invitationId));
+				await().atMost(Duration.ofSeconds(10)).until(() -> new LockWaiters(jdbc).on("invitations") == 1);
+				return running;
+			});
+			assertThat(revokeOne.get(30, TimeUnit.SECONDS)).isEqualTo(204);
+		}
+
+		assertThat(jdbc.sql("select revoked_at from studybot.invitations where id = :id")
+			.param("id", invitationId)
+			.query((rs, rowNum) -> rs.getTimestamp(1).toInstant())
+			.single()).isEqualTo(turnedOffAt);
+	}
+
+	@Test
+	@DisplayName("S05 후속: 초대 만들기가 먼저면 만들어지고, 닫기 예약이 먼저면 겹친 초대 만들기는 409다")
+	void closingAndNewInvitation() throws Exception {
+		LedgerStudy inviteFirst = study("s05-close-invite-a", "NONE");
+		LedgerStudy closeFirst = study("s05-close-invite-b", "NONE");
+
+		assertThat(inOrder(inviteFirst, () -> newInvitation(inviteFirst), () -> schedule(inviteFirst)))
+			.containsExactly(201, 200);
+		assertThat(inOrder(closeFirst, () -> schedule(closeFirst), () -> newInvitation(closeFirst)))
+			.containsExactly(200, 409);
+
+		assertThat(usableInvitations(closeFirst)).isZero();
 	}
 
 	@Test
@@ -203,6 +278,30 @@ class StudyClosingConcurrencyIntegrationTest extends StudyClosingTestSupport {
 			.json(api.postJson(study.ownerId(), "/api/studies/{id}/invitations", "{\"maxUses\": 5}", study.studyId()))
 			.get("token")
 			.asString();
+	}
+
+	private int newInvitation(LedgerStudy study) {
+		return api.postJson(study.ownerId(), "/api/studies/{id}/invitations", "{}", study.studyId())
+			.getResponse()
+			.getStatus();
+	}
+
+	private int turnOff(LedgerStudy study) {
+		return api.delete(study.ownerId(), "/api/studies/{id}/invitations", study.studyId()).getResponse().getStatus();
+	}
+
+	private int revoke(LedgerStudy study, long invitationId) {
+		return api
+			.delete(study.ownerId(), "/api/studies/{id}/invitations/{invitationId}", study.studyId(), invitationId)
+			.getResponse()
+			.getStatus();
+	}
+
+	private long usableInvitations(LedgerStudy study) {
+		return jdbc.sql("select count(*) from studybot.invitations where study_id = :id and revoked_at is null")
+			.param("id", study.studyId())
+			.query(Long.class)
+			.single();
 	}
 
 	private int accept(long userId, String token) {

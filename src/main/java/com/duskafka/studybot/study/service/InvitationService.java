@@ -32,7 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>없는 토큰은 404, 있지만 쓸 수 없는 토큰(만료·철회·사용 횟수 소진, 닫힌 스터디)은 410이다 (S05 PR 판단 기록, 닫힌 스터디는 S15 후속).
  * 미리보기는 닫힌 스터디도 막지 않는다 (수락만 막음).
- * 철회 엔드포인트는 api.md 4.4에 없지만 사람이 만들기로 정했다 (2026-11-23, S05 세션 "DELETE 엔드포인트 추가").
+ * 철회 엔드포인트는 사람이 만들기로 정했다 (2026-11-23, S05 세션 "DELETE 엔드포인트 추가").
  */
 @Service
 @RequiredArgsConstructor
@@ -66,18 +66,22 @@ public class InvitationService {
 	/**
 	 * 초대를 만든다 (권한: 방장). 혼자 쓰기 스터디는 초대할 수 없다 (R15, 409). 닫기를 예약했거나 닫힌 스터디도 초대할 수 없다 (409, 사람이 정함
 	 * 2026-12-23 S23 세션). 토큰 원문은 돌려주는 값에만 있다.
+	 *
+	 * <p>스터디 행을 잠근 뒤 권한을 본다 (결정 제안서 006과 같은 방식). 위임과 겹쳐도 옛 방장의 링크가 남지 않고, {@link #revokeAll}과 겹쳐도
+	 * 먼저 만든 링크는 함께 꺼진다.
 	 * @param maxUses 사용 횟수 (1~{@value StudyLimits#MAX_INVITATION_USES})
 	 */
 	@Transactional
 	public CreatedInvitation create(long studyId, long actorUserId, int maxUses) {
-		this.studyAccess.requireOwner(studyId, actorUserId);
-		Study study = this.studyRepository.findById(studyId)
+		// 초대가 만든 사람을 가리켜서 사용자 행도 잡는다. 계정 삭제(사용자 행 → 스터디 행)와 순서를 맞춰 스터디 행보다 먼저 잡는다 (결정 제안서 011 '잠금').
+		this.userDirectory.requireActive(actorUserId);
+		Study study = this.studyRepository.findByIdForUpdate(studyId)
 			.orElseThrow(() -> new NotFoundException("스터디를 찾을 수 없어요."));
+		this.studyAccess.requireOwner(studyId, actorUserId);
 		if (study.getMode() == StudyMode.SOLO) {
 			throw new ConflictException("혼자 쓰기 스터디에서는 초대할 수 없어요.");
 		}
 		Instant now = this.clock.instant();
-		// 스터디 행을 잠그지 않아 닫기 예약과 겹치면 초대가 만들어질 수 있다. 수락이 잠근 뒤에 다시 보니 가입되지는 않는다 (S23)
 		this.closingState.requireNotClosing(study, now);
 		String token = this.tokens.newToken();
 		Invitation invitation = this.invitationRepository.save(new Invitation(studyId, this.tokens.hash(token),
@@ -89,9 +93,21 @@ public class InvitationService {
 	@Transactional
 	public void revoke(long studyId, long actorUserId, long invitationId) {
 		this.studyAccess.requireOwner(studyId, actorUserId);
-		Invitation invitation = this.invitationRepository.findByIdAndStudyId(invitationId, studyId)
+		Invitation invitation = this.invitationRepository.findByIdAndStudyIdForUpdate(invitationId, studyId)
 			.orElseThrow(() -> new NotFoundException(NOT_FOUND_DETAIL));
 		invitation.revoke(this.clock.instant());
+	}
+
+	/**
+	 * 이 스터디의 초대를 모두 철회한다 (권한: 방장, 사람이 정함 2026-12-26). 토큰 원문을 저장하지 않아 어떤 링크를 나눴는지 보여 줄 수 없으니, 하나를 고르지
+	 * 않고 모두 끈다. 끌 초대가 없어도 성공이다. 닫기를 예약했거나 닫힌 스터디에서도 된다.
+	 */
+	@Transactional
+	public void revokeAll(long studyId, long actorUserId) {
+		this.studyRepository.findByIdForUpdate(studyId)
+			.orElseThrow(() -> new NotFoundException("스터디를 찾을 수 없어요."));
+		this.studyAccess.requireOwner(studyId, actorUserId);
+		this.invitationRepository.revokeAll(studyId, this.clock.instant());
 	}
 
 	/** 초대 미리보기 (권한: 공개). 가입 전에 규칙 요약을 보여 준다 (5.1 '주의할 것'). */

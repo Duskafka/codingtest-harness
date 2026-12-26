@@ -7,6 +7,9 @@ export const studyQueryKey = (studyId: number) => ['studies', studyId] as const;
 /** 스터디 상세 (GET /api/studies/{id}). 오늘 현황·상세·설정 화면이 같은 캐시를 쓴다. */
 export const studyDetailQueryKey = (studyId: number) => [...studyQueryKey(studyId), 'detail'] as const;
 
+/** 초대 링크를 만드는 요청의 mutationKey. 만드는 중인지 다른 곳에서 본다 (useIsMutating). */
+export const createInvitationKey = (studyId: number) => [...studyQueryKey(studyId), 'create-invitation'] as const;
+
 /** 하루 현황. 오늘은 날짜 대신 'today'로 둔다(오늘이 언제인지는 서버가 정한다). */
 export const studyDayQueryKey = (studyId: number, day: string) => [...studyQueryKey(studyId), 'day', day] as const;
 

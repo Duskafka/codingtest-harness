@@ -637,6 +637,124 @@ describe('스터디 설정 (화면 9)', () => {
     expect(writeText).toHaveBeenLastCalledWith(url.value);
   });
 
+  describe('초대 링크 모두 끄기 (DELETE /api/studies/{id}/invitations, 5.1)', () => {
+    const INVITATIONS = '/api/studies/1/invitations';
+    const created = () => json({ id: 31, token: 'tok-settings', expiresAt: '2026-12-13T03:00:00Z', maxUses: 30 }, 201);
+
+    it('S05 후속: 한 번 더 물은 뒤 모두 끄고, 방금 만든 링크도 화면에서 치운다', async () => {
+      const fake = installFakeApi(
+        settingsApi(ownerStudy, {
+          [`POST ${INVITATIONS}`]: created,
+          [`DELETE ${INVITATIONS}`]: () => new Response(null, { status: 204 }),
+        }),
+      );
+      renderRoute(SETTINGS);
+      const invite = await screen.findByRole('region', { name: '초대 링크' });
+      fireEvent.click(within(invite).getByRole('button', { name: '초대 링크 만들기' }));
+      await within(invite).findByRole('textbox', { name: '초대 링크' });
+
+      fireEvent.click(within(invite).getByRole('button', { name: '초대 링크 모두 끄기' }));
+      expect(within(invite).getByText(/초대 링크를 모두 끌까요\?/)).toBeTruthy();
+      expect(requestsOf(fake.requests, 'DELETE', INVITATIONS)).toHaveLength(0);
+      fireEvent.click(within(invite).getByRole('button', { name: '모두 끄기' }));
+
+      expect(await within(invite).findByText(/초대 링크를 모두 껐어요/)).toBeTruthy();
+      expect(requestsOf(fake.requests, 'DELETE', INVITATIONS)).toHaveLength(1);
+      expect(within(invite).queryByRole('textbox', { name: '초대 링크' })).toBeNull();
+
+      // 새로 만든 링크는 쓸 수 있으니 '모두 껐어요'가 함께 보이지 않는다
+      fireEvent.click(within(invite).getByRole('button', { name: '초대 링크 만들기' }));
+      expect(await within(invite).findByRole('textbox', { name: '초대 링크' })).toBeTruthy();
+      expect(within(invite).queryByText(/모두 껐어요/)).toBeNull();
+    });
+
+    it('S05 후속: 링크를 만드는 동안에는 끌 수 없고, 끄는 동안에는 만들 수 없다 (새 링크가 꺼진 것처럼 사라지지 않게)', async () => {
+      const creating = deferred();
+      const turningOff = deferred();
+      const fake = installFakeApi(
+        settingsApi(ownerStudy, {
+          [`POST ${INVITATIONS}`]: () => creating.promise,
+          [`DELETE ${INVITATIONS}`]: () => turningOff.promise,
+        }),
+      );
+      renderRoute(SETTINGS);
+      const invite = await screen.findByRole('region', { name: '초대 링크' });
+      const button = (name: string) => within(invite).getByRole<HTMLButtonElement>('button', { name });
+
+      // 만드는 동안: 확인 칸은 열 수 있어도 끄기를 보내지 못한다
+      fireEvent.click(button('초대 링크 모두 끄기'));
+      fireEvent.click(button('초대 링크 만들기'));
+      await waitFor(() => {
+        expect(button('모두 끄기').disabled).toBe(true);
+      });
+      fireEvent.click(button('모두 끄기'));
+      expect(requestsOf(fake.requests, 'DELETE', INVITATIONS)).toHaveLength(0);
+      creating.resolve(problem(500, '서버 오류'));
+      await waitFor(() => {
+        expect(button('모두 끄기').disabled).toBe(false);
+      });
+
+      // 끄는 동안: 새 링크를 만들지 못한다
+      fireEvent.click(button('모두 끄기'));
+      await waitFor(() => {
+        expect(button('초대 링크 만들기').disabled).toBe(true);
+      });
+      fireEvent.click(button('초대 링크 만들기'));
+      expect(requestsOf(fake.requests, 'POST', INVITATIONS)).toHaveLength(1);
+      turningOff.resolve(new Response(null, { status: 204 }));
+      expect(await within(invite).findByText(/초대 링크를 모두 껐어요/)).toBeTruthy();
+      expect(button('초대 링크 만들기').disabled).toBe(false);
+    });
+
+    it('S05 후속: 그대로 두면 요청하지 않는다', async () => {
+      const fake = installFakeApi(settingsApi());
+      renderRoute(SETTINGS);
+      const invite = await screen.findByRole('region', { name: '초대 링크' });
+
+      fireEvent.click(within(invite).getByRole('button', { name: '초대 링크 모두 끄기' }));
+      fireEvent.click(within(invite).getByRole('button', { name: '그대로 두기' }));
+
+      expect(within(invite).getByRole('button', { name: '초대 링크 모두 끄기' })).toBeTruthy();
+      expect(requestsOf(fake.requests, 'DELETE', INVITATIONS)).toHaveLength(0);
+    });
+
+    it('S05 후속: 끄지 못하면 껐다고 하지 않고, 만든 링크를 그대로 보여 준다', async () => {
+      installFakeApi(
+        settingsApi(ownerStudy, { [`POST ${INVITATIONS}`]: created, [`DELETE ${INVITATIONS}`]: () => problem(500, '서버 오류') }),
+      );
+      renderRoute(SETTINGS);
+      const invite = await screen.findByRole('region', { name: '초대 링크' });
+      fireEvent.click(within(invite).getByRole('button', { name: '초대 링크 만들기' }));
+      await within(invite).findByRole('textbox', { name: '초대 링크' });
+
+      fireEvent.click(within(invite).getByRole('button', { name: '초대 링크 모두 끄기' }));
+      fireEvent.click(within(invite).getByRole('button', { name: '모두 끄기' }));
+
+      expect(await within(invite).findByRole('alert')).toBeTruthy();
+      expect(within(invite).queryByText(/모두 껐어요/)).toBeNull();
+      expect(within(invite).getByRole('textbox', { name: '초대 링크' })).toBeTruthy();
+    });
+
+    it('S05 후속: 끄려는데 방장이 아니게 됐으면(403) 상세를 다시 불러와 방장이 아닌 화면을 보여 준다', async () => {
+      let owner = true;
+      installFakeApi(
+        settingsApi(() => json(owner ? ownerStudy : { ...ownerStudy, myRole: 'MEMBER', ownerUserId: 8 }), {
+          [`DELETE ${INVITATIONS}`]: () => {
+            owner = false;
+            return problem(403, '방장만 할 수 있어요.');
+          },
+        }),
+      );
+      renderRoute(SETTINGS);
+      const invite = await screen.findByRole('region', { name: '초대 링크' });
+
+      fireEvent.click(within(invite).getByRole('button', { name: '초대 링크 모두 끄기' }));
+      fireEvent.click(within(invite).getByRole('button', { name: '모두 끄기' }));
+
+      expect(await screen.findByText(/방장만 스터디 설정을 바꿀 수 있어요/)).toBeTruthy();
+    });
+  });
+
   it('S16: 혼자 쓰기 스터디는 초대·디스코드·방장 넘기기 칸을 숨기고 디스코드 상태를 조회하지 않는다 (사람이 정함 2026-11-28)', async () => {
     // 1기가 시작한 스터디: 규칙 칸이 1기 시작 전인지 알려고 오늘 현황을 받지 않아도 된다
     const solo = studyDetail(1, '혼자 풀기', { mode: 'SOLO', season: { ...activeStudy.season } });
@@ -1002,6 +1120,17 @@ describe('스터디 설정 (화면 9)', () => {
       expect(await screen.findByText('octo-friend에게 방장을 넘겼어요.')).toBeTruthy();
       expect(screen.getByText(/방장만 스터디 설정을 바꿀 수 있어요/)).toBeTruthy();
       expect(await bodyOf(fake.requests, 'PATCH', '/api/studies/1')).toEqual({ ownerUserId: 8 });
+    });
+
+    it('S05 후속: 넘기기를 물을 때 전에 만든 초대 링크가 모두 꺼진다고 알린다 (R14)', async () => {
+      installFakeApi(settingsApi());
+      renderRoute(SETTINGS);
+
+      const members = await screen.findByRole('region', { name: '멤버와 방장 넘기기' });
+      await within(members).findByLabelText('새 방장');
+      fireEvent.click(within(members).getByRole('button', { name: '방장 넘기기' }));
+
+      expect(within(members).getByText(/전에 만든 초대 링크는 모두 꺼져요/)).toBeTruthy();
     });
 
     it('S16: 넘기기를 물을 때 그대로 두면 요청하지 않는다', async () => {

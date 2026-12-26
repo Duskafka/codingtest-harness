@@ -5,6 +5,7 @@ import com.duskafka.studybot.common.error.BadRequestException;
 import com.duskafka.studybot.common.error.ConflictException;
 import com.duskafka.studybot.common.error.NotFoundException;
 import com.duskafka.studybot.study.StudyAccess;
+import com.duskafka.studybot.study.persistence.InvitationRepository;
 import com.duskafka.studybot.study.persistence.Membership;
 import com.duskafka.studybot.study.persistence.MembershipRepository;
 import com.duskafka.studybot.study.persistence.Study;
@@ -33,6 +34,8 @@ public class StudySettingsService {
 
 	private final MembershipRepository membershipRepository;
 
+	private final InvitationRepository invitationRepository;
+
 	private final UserDirectory userDirectory;
 
 	private final Clock clock;
@@ -45,6 +48,8 @@ public class StudySettingsService {
 	 *
 	 * <p>방장은 늘 다음 기수로 이어간다 (R13). 그래서 이어가기에서 그만하기로 한 멤버에게는 넘기지 않고 409 {@value #MEMBER_STOPPING}이다 (사람이
 	 * 정함 2026-12-24 S27 세션 "위임을 거절").
+	 *
+	 * <p>방장이 바뀌면 전에 만든 초대를 모두 철회한다 (사람이 정함 2026-12-26). 옛 방장이 나눈 링크를 새 방장은 볼 수 없기 때문이다.
 	 *
 	 * @param newName 새 이름 (앞뒤 공백을 뺀 값). 바꾸지 않으면 null
 	 * @param newOwnerUserId 새 방장의 사용자 ID. 위임하지 않으면 null. 나 자신이면 바꾸지 않는다
@@ -87,6 +92,7 @@ public class StudySettingsService {
 		this.membershipRepository.flush();
 		target.promoteToOwner();
 		study.changeOwner(newOwnerUserId);
+		this.invitationRepository.revokeAll(studyId, now);
 	}
 
 }
