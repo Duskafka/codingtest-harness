@@ -1,6 +1,7 @@
 package com.duskafka.studybot.notification.admin;
 
 import com.duskafka.studybot.auth.LoginUser;
+import com.duskafka.studybot.common.validation.PageLimits;
 import com.duskafka.studybot.notification.admin.NotificationStatusQuery.Filter;
 import com.duskafka.studybot.notification.admin.NotificationStatusQuery.NotificationStatusItem;
 import com.duskafka.studybot.notification.admin.NotificationStatusQuery.NotificationStatusPage;
@@ -40,7 +41,7 @@ class AdminNotificationController {
 	NotificationStatusPage notifications(@RequestParam(required = false) @Nullable NotificationStatus status,
 			@RequestParam(required = false) @Nullable NotificationType type,
 			@RequestParam(required = false) @Nullable Long studyId,
-			@RequestParam(required = false) @Nullable Long userId, @RequestParam(defaultValue = "0") @Min(0) int page,
+			@RequestParam(required = false) @Nullable Long userId, @RequestParam(defaultValue = "0") @Min(0) @Max(PageLimits.MAX_PAGE) int page,
 			@RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int size,
 			@AuthenticationPrincipal LoginUser admin) {
 		log.info("관리자가 알림 발송 상태를 봐요: admin={}, status={}, type={}, study={}, user={}", admin.userId(), status,

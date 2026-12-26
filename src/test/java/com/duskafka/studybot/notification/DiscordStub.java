@@ -8,9 +8,14 @@ import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMoc
 
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
+import com.github.tomakehurst.wiremock.extension.Parameters;
+import com.github.tomakehurst.wiremock.extension.ServeEventListener;
+import com.github.tomakehurst.wiremock.stubbing.ServeEvent;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import java.security.SecureRandom;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -23,7 +28,10 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class DiscordStub {
 
-	private static final WireMockServer SERVER = new WireMockServer(wireMockConfig().dynamicPort());
+	private static final Map<String, Runnable> BEFORE_RESPONSE = new ConcurrentHashMap<>();
+
+	private static final WireMockServer SERVER = new WireMockServer(
+			wireMockConfig().dynamicPort().extensions(new ResponseHook()));
 
 	private static final AtomicLong NEXT_ID = new AtomicLong(1_300_000_000_000_000_000L);
 
@@ -61,6 +69,11 @@ public final class DiscordStub {
 	/** 테스트 설정의 운영 채널 웹훅 (S24, {@code studybot.ops.discord.webhook-url}). */
 	public static Webhook opsWebhook() {
 		return OPS_WEBHOOK;
+	}
+
+	/** 이 웹훅으로 온 다음 요청에 답하기 직전에 한 번 실행한다 (디스코드가 느린 동안을 볼 때). WireMock 요청 스레드에서 돈다. */
+	public static void beforeNextResponse(Webhook webhook, Runnable action) {
+		BEFORE_RESPONSE.put(webhook.path(), action);
 	}
 
 	/** 이 웹훅으로 온 요청 기록을 지운다. 여러 테스트가 같이 쓰는 운영 채널 웹훅에 쓴다. */
@@ -102,6 +115,24 @@ public final class DiscordStub {
 	/** 이 웹훅으로 온 요청들 (받은 순서). */
 	public static List<LoggedRequest> requestsTo(Webhook webhook) {
 		return server().findAll(postRequestedFor(urlPathEqualTo(webhook.path())));
+	}
+
+	/** 응답 직전에 {@link #beforeNextResponse}로 맡긴 일을 한 번 실행한다. */
+	static final class ResponseHook implements ServeEventListener {
+
+		@Override
+		public String getName() {
+			return "studybot-discord-response-hook";
+		}
+
+		@Override
+		public void beforeResponseSent(ServeEvent serveEvent, Parameters parameters) {
+			Runnable action = BEFORE_RESPONSE.remove(serveEvent.getRequest().getUrl().split("\\?", 2)[0]);
+			if (action != null) {
+				action.run();
+			}
+		}
+
 	}
 
 	/**

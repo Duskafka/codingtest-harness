@@ -19,6 +19,7 @@ import com.github.tomakehurst.wiremock.client.ScenarioMappingBuilder;
 import com.github.tomakehurst.wiremock.extension.Parameters;
 import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.extension.ServeEventListener;
+import com.github.tomakehurst.wiremock.http.RequestMethod;
 import com.github.tomakehurst.wiremock.stubbing.ServeEvent;
 import com.github.tomakehurst.wiremock.stubbing.Scenario;
 import com.github.tomakehurst.wiremock.verification.LoggedRequest;
@@ -67,6 +68,8 @@ public final class GithubApiStub {
 
 	private static final AtomicReference<Runnable> BEFORE_COMPARE_RESPONSE = new AtomicReference<>();
 
+	private static final AtomicReference<Runnable> BEFORE_DELETE_INSTALLATION_RESPONSE = new AtomicReference<>();
+
 	private static final String DELIVERIES_PATH = "/app/hook/deliveries";
 
 	private static final WireMockServer SERVER = new WireMockServer(
@@ -94,6 +97,12 @@ public final class GithubApiStub {
 		BEFORE_DELIVERIES_RESPONSE.set(null);
 		BEFORE_REDELIVER_RESPONSE.set(null);
 		BEFORE_COMPARE_RESPONSE.set(null);
+		BEFORE_DELETE_INSTALLATION_RESPONSE.set(null);
+	}
+
+	/** 다음 설치 삭제 응답을 보내기 직전에 한 번 실행한다 (GitHub가 느린 동안 DB 연결을 잡는지 볼 때, S15 후속). WireMock 요청 스레드에서 돈다. */
+	public static void beforeNextDeleteInstallationResponse(Runnable action) {
+		BEFORE_DELETE_INSTALLATION_RESPONSE.set(action);
 	}
 
 	/** 다음 커밋 비교 응답을 보내기 직전에 한 번 실행한다 (GitHub가 느린 동안 수신이 정상인지 볼 때, S19). WireMock 요청 스레드에서 돈다. */
@@ -509,6 +518,9 @@ public final class GithubApiStub {
 			}
 			else if (url.startsWith("/repos/") && url.contains("/compare/")) {
 				runOnce(BEFORE_COMPARE_RESPONSE);
+			}
+			else if (url.startsWith("/app/installations/") && RequestMethod.DELETE.equals(serveEvent.getRequest().getMethod())) {
+				runOnce(BEFORE_DELETE_INSTALLATION_RESPONSE);
 			}
 		}
 

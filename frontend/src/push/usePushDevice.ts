@@ -82,7 +82,25 @@ export const mySubscriptionsQuery = {
 export const FORGET_DEVICE_WAIT_MS = 2000;
 
 /** 알림 받기가 실패한 까닭. 화면이 안내 문장을 고른다. */
-export type EnableFailure = 'denied' | 'dismissed' | 'push-service' | 'rejected' | 'server';
+export type EnableFailure =
+  | 'denied'
+  | 'dismissed'
+  | 'push-service'
+  | 'rejected'
+  | 'too-many-devices'
+  | 'too-often'
+  | 'server';
+
+/** 서버가 등록을 거절한 까닭. 400은 알려진 푸시 서비스가 아니거나 키 형식이 틀린 것이다 (9.7, T28). */
+function registerFailure(error: ApiError): EnableFailure {
+  if (error.code === 'PUSH_SUBSCRIPTION_LIMIT_REACHED') {
+    return 'too-many-devices';
+  }
+  if (error.status === 429) {
+    return 'too-often';
+  }
+  return error.status === 400 ? 'rejected' : 'server';
+}
 
 export class EnableError extends Error {
   readonly failure: EnableFailure;
@@ -178,8 +196,7 @@ export function usePushDevice(userId: number) {
       }
       const result = await api.POST('/api/me/push-subscriptions', { body: subscriptionRequest(subscription) });
       if (!result.response.ok) {
-        // 400: 알려진 푸시 서비스가 아니거나 키 형식이 틀림 (9.7, T28)
-        throw new EnableError(result.response.status === 400 ? 'rejected' : 'server');
+        throw new EnableError(registerFailure(ApiError.from(result.response, result.error)));
       }
       const saved = unwrap(result);
       thisDevice.save({ userId, subscriptionId: saved.id });

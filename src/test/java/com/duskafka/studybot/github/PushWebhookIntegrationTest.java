@@ -15,7 +15,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -335,6 +337,63 @@ class PushWebhookIntegrationTest extends WebhookTestSupport {
 				List.of(Commit.adding(BOJ_MESSAGE, BOJ_FILE, "util/FastReader.java"))));
 
 		assertThat(solves()).singleElement().extracting(SolveRow::status).isEqualTo("CONFIRMED");
+	}
+
+	@Test
+	@DisplayName("S18 후속: 너무 긴 경로가 섞인 push도 처리하고, 나머지 커밋과 파일은 그대로 풀이로 남긴다. 경고 로그에는 개수만 남긴다")
+	void overlongPathIsSkippedAndTheRestIsRecorded(CapturedOutput output) {
+		String folder = ThreadLocalRandom.current().ints(9_000, 'a', 'z' + 1).collect(StringBuilder::new,
+				StringBuilder::appendCodePoint, StringBuilder::append).toString();
+		String delivery = newDeliveryId();
+
+		sendSigned("push", delivery, PushPayloads.push(repoId, PushPayloads.MAIN,
+				List.of(Commit.adding("긴 경로만", folder + "/Main.java"), Commit.adding(BOJ_MESSAGE, folder + "/a.java", BOJ_FILE),
+						Commit.adding(PROGRAMMERS_MESSAGE, PROGRAMMERS_FILE))));
+
+		assertThat(onlyInboxRow(delivery).status()).isEqualTo("PROCESSED");
+		assertThat(solves()).extracting(SolveRow::rawPath).containsExactly(BOJ_FILE, PROGRAMMERS_FILE);
+		assertThat(output.getAll()).contains("inbox=" + onlyInboxRow(delivery).id() + ", 파일 수=2")
+			.doesNotContain(folder.substring(0, 50));
+	}
+
+	@Test
+	@DisplayName("S18 후속: 한도 안에서 가장 긴 경로는 풀이로 저장된다")
+	void longestAllowedPathIsStored() {
+		String random = ThreadLocalRandom.current().ints(900, 'a', 'z' + 1).collect(StringBuilder::new,
+				StringBuilder::appendCodePoint, StringBuilder::append).toString();
+		String head = "백준/Gold/1234. " + random;
+		String path = head + "x".repeat(1024 - head.getBytes(StandardCharsets.UTF_8).length - "/a.py".length()) + "/a.py";
+
+		sendSigned("push", newDeliveryId(), PushPayloads.push(repoId, PushPayloads.MAIN, List.of(Commit.adding("풀이", path))));
+
+		assertThat(solves()).singleElement().extracting(SolveRow::rawPath).isEqualTo(path);
+	}
+
+	@Test
+	@DisplayName("S18 후속: push 하나에서 풀이와 확인 대기를 합쳐 5,000개까지만 남기고, 나머지는 경고 로그에 개수만 남긴다. 같은 push가 다시 와도 더 남지 않는다")
+	void recordsAtMostFiveThousandPerPush(CapturedOutput output) {
+		String[] files = IntStream.rangeClosed(1, 4_998).mapToObj(n -> "백준/Silver/%d. 문제/문제.java".formatted(1_000 + n))
+			.toArray(String[]::new);
+		Commit pending = Commit.adding("정리", "memo/first.java");
+		Commit straddling = Commit.adding("풀이 셋", "백준/Gold/7001. 가/가.java", "백준/Gold/7002. 나/나.java", "백준/Gold/7003. 다/다.java");
+		Commit pendingAfterLimit = Commit.adding("정리", "memo/second.java");
+		byte[] push = PushPayloads.push(repoId, PushPayloads.MAIN,
+				List.of(Commit.adding("모아 올리기", files), pending, straddling, pendingAfterLimit));
+		String delivery = newDeliveryId();
+
+		sendSigned("push", delivery, push);
+
+		assertThat(onlyInboxRow(delivery).status()).isEqualTo("PROCESSED");
+		assertThat(solves()).hasSize(5_000)
+			.last()
+			.extracting(SolveRow::rawPath)
+			.isEqualTo("백준/Gold/7001. 가/가.java");
+		assertThat(output.getAll()).contains("inbox=" + onlyInboxRow(delivery).id() + ", 한도=5000, 남기지 않은 수=3")
+			.doesNotContain("7002. 나");
+
+		sendSigned("push", newDeliveryId(), push);
+
+		assertThat(solves()).hasSize(5_000);
 	}
 
 	@Test

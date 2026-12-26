@@ -1,18 +1,29 @@
 package com.duskafka.studybot.auth;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.containing;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -121,6 +132,82 @@ class LoginIntegrationTest extends LoginTestSupport {
 		assertThat(login.callback()).hasStatus(HttpStatus.FOUND).hasRedirectedUrl("/?login_error");
 		assertThat(countUsers()).isEqualTo(usersBefore);
 		assertThat(withSession(mvc.get().uri("/api/me"), login.session())).hasStatus(HttpStatus.UNAUTHORIZED);
+	}
+
+	@Test
+	@DisplayName("S04 후속: GitHub가 토큰이나 사용자 정보를 늦게 주면 기다리지 않고 로그인 실패로 끝낸다")
+	void loginDoesNotWaitForSlowGithub() throws Exception {
+		GithubOAuthStub.stubSlowGithub(Duration.ofSeconds(25));
+		long usersBefore = countUsers();
+
+		// 시간 제한(10초)을 실제로 기다린다. 두 경우를 함께 돌려 한 번만 기다린다.
+		try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+			long start = System.nanoTime();
+			Future<Login> slowToken = executor.submit(() -> completeLogin(GithubOAuthStub.SLOW_TOKEN_CODE));
+			Future<Login> slowUser = executor.submit(() -> completeLogin(GithubOAuthStub.SLOW_USER_CODE));
+
+			assertThat(slowToken.get(40, TimeUnit.SECONDS).callback()).hasStatus(HttpStatus.FOUND)
+				.hasRedirectedUrl("/?login_error");
+			assertThat(slowUser.get(40, TimeUnit.SECONDS).callback()).hasStatus(HttpStatus.FOUND)
+				.hasRedirectedUrl("/?login_error");
+			assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(18));
+		}
+		assertThat(countUsers()).isEqualTo(usersBefore);
+	}
+
+	@ParameterizedTest
+	@ValueSource(ints = { 301, 302, 303, 307, 308 })
+	@DisplayName("S04 후속: 토큰 교환과 사용자 정보의 리다이렉트를 따라가지 않고 로그인 실패로 끝낸다")
+	void loginDoesNotFollowRedirects(int status) {
+		String elsewhere = "/elsewhere";
+		ResponseDefinitionBuilder redirect = aResponse().withStatus(status)
+			.withHeader("Location", GithubOAuthStub.baseUrl() + elsewhere)
+			.withHeader("Content-Type", "application/json");
+		long usersBefore = countUsers();
+
+		// 리다이렉트 응답의 본문이 정상 응답처럼 생겨도 쓰지 않는다.
+		GithubOAuthStub.stubTokenEndpoint(redirect.withBody(GithubOAuthStub.tokenBody("redirected")));
+		assertThat(completeLogin().callback()).as("토큰 교환").hasStatus(HttpStatus.FOUND).hasRedirectedUrl("/?login_error");
+		GithubOAuthStub.server().verify(0, anyRequestedFor(urlPathEqualTo(elsewhere)));
+
+		GithubOAuthStub.stubUserEndpoint(redirect.withBody(GithubOAuthStub.userBody()));
+		assertThat(completeLogin().callback()).as("사용자 정보").hasStatus(HttpStatus.FOUND).hasRedirectedUrl("/?login_error");
+		GithubOAuthStub.server().verify(0, anyRequestedFor(urlPathEqualTo(elsewhere)));
+
+		assertThat(countUsers()).isEqualTo(usersBefore);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "", "{}", "[]", "not json", "{\"login\": \"octo\"}", "{\"id\": null, \"login\": \"octo\"}",
+			"{\"id\": 4998}" })
+	@DisplayName("S04 후속: 사용자 정보에 id나 login이 없으면 500이 아니라 로그인 실패로 끝낸다")
+	void loginFailsWhenUserInfoIsIncomplete(String body) {
+		GithubOAuthStub.stubUserEndpoint(okJson(body));
+
+		assertThat(completeLogin().callback()).hasStatus(HttpStatus.FOUND).hasRedirectedUrl("/?login_error");
+	}
+
+	@ParameterizedTest
+	@CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+			400 | {"message": "Bad Request"}
+			400 | <html>bad request</html>
+			400 | ``
+			400 | {"error": "invalid_request"}
+			403 | {"message": "Forbidden"}
+			429 | ``
+			500 | ``
+			502 | <html>bad gateway</html>
+			""")
+	@DisplayName("S04 후속: GitHub가 토큰이나 사용자 정보에 오류로 답하면 본문이 무엇이든 로그인 실패로 끝낸다")
+	void loginFailsWhenGithubAnswersWithAnError(int status, String body) {
+		ResponseDefinitionBuilder error = aResponse().withStatus(status)
+			.withHeader("Content-Type", body.startsWith("<") ? "text/html" : "application/json")
+			.withBody(body);
+
+		GithubOAuthStub.stubTokenEndpoint(error);
+		assertThat(completeLogin().callback()).as("토큰 교환").hasStatus(HttpStatus.FOUND).hasRedirectedUrl("/?login_error");
+		GithubOAuthStub.stubUserEndpoint(error);
+		assertThat(completeLogin().callback()).as("사용자 정보").hasStatus(HttpStatus.FOUND).hasRedirectedUrl("/?login_error");
 	}
 
 	@Test

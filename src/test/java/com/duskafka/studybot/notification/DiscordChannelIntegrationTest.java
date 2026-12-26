@@ -4,8 +4,10 @@ import static com.duskafka.studybot.progress.StudyDayRows.NOV_1;
 import static com.duskafka.studybot.progress.StudyDayRows.seoul;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.duskafka.studybot.ActiveDbConnections;
 import com.duskafka.studybot.IntegrationTest;
 import com.duskafka.studybot.MutableClock;
+import com.duskafka.studybot.RateLimitedRequests;
 import com.duskafka.studybot.TestApi;
 import com.duskafka.studybot.notification.DiscordStub.Webhook;
 import com.duskafka.studybot.notification.NotificationRows.ChannelRow;
@@ -15,6 +17,7 @@ import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -45,6 +48,9 @@ class DiscordChannelIntegrationTest {
 
 	@Autowired
 	private JdbcClient jdbc;
+
+	@Autowired
+	private DataSource dataSource;
 
 	@Autowired
 	private MutableClock clock;
@@ -406,6 +412,20 @@ class DiscordChannelIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("S25 후속: 테스트 게시는 1분에 20번까지다. 넘으면 429와 Retry-After이고 디스코드에 보내지 않는다. 다른 사용자는 막지 않는다")
+	void testPostIsRateLimited() {
+		Webhook webhook = DiscordStub.newWebhook();
+		DiscordStub.reply(webhook, 204);
+		assertThat(register(owner, studyId, webhook.officialUrl())).hasStatus(HttpStatus.OK);
+		RateLimitedRequests.useUp(() -> testPost(owner, 999_999_999L));
+
+		RateLimitedRequests.assertRejected(testPost(owner, studyId));
+
+		assertThat(DiscordStub.requestsTo(webhook)).isEmpty();
+		assertThat(testPost(member, studyId)).as("다른 사용자(방장이 아닌 멤버)").hasStatus(HttpStatus.FORBIDDEN);
+	}
+
+	@Test
 	@DisplayName("테스트 게시: 그 밖의 4xx(400 등)는 409(DISCORD_WEBHOOK_REJECTED)이고 마지막 오류를 남긴다. 끄지는 않는다")
 	void testPostRejected() {
 		Webhook webhook = DiscordStub.newWebhook();
@@ -419,6 +439,20 @@ class DiscordChannelIntegrationTest {
 		ChannelRow channel = notifications.channel(studyId).orElseThrow();
 		assertThat(channel.enabled()).isTrue();
 		assertThat(channel.lastError()).isEqualTo("HTTP_400");
+	}
+
+	@Test
+	@DisplayName("S14 후속: 테스트 게시가 디스코드의 답을 기다리는 동안 DB 연결을 잡지 않는다 (디스코드가 느려도 다른 요청이 연결을 쓴다)")
+	void testPostDoesNotHoldDbConnectionWhileWaitingForDiscord() {
+		Webhook webhook = DiscordStub.newWebhook();
+		DiscordStub.reply(webhook, 204);
+		assertThat(register(owner, studyId, webhook.officialUrl())).hasStatus(HttpStatus.OK);
+		ActiveDbConnections connections = new ActiveDbConnections(dataSource);
+		DiscordStub.beforeNextResponse(webhook, connections::record);
+
+		assertThat(testPost(owner, studyId)).hasStatus(HttpStatus.OK);
+
+		assertThat(connections.fewest()).as("디스코드의 답을 기다리는 동안 풀에서 빌려 간 연결 수").isZero();
 	}
 
 }

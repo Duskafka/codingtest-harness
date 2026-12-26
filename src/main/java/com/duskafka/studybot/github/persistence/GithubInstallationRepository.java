@@ -114,7 +114,7 @@ public interface GithubInstallationRepository extends JpaRepository<GithubInstal
 	 * 설치 행을 잠그고 지금 DB 값을 읽는다. 연결을 저장하는 트랜잭션이 설치가 아직 이 사용자의 ACTIVE 설치이고 레포 목록 리비전이
 	 * 그대로인지 확인할 때 쓴다.
 	 *
-	 * <p>엔티티를 거치지 않는다. open-in-view로 요청 내내 열려 있는 EntityManager에는 앞서 읽은 설치 엔티티가 남아 있고,
+	 * <p>엔티티를 거치지 않는다. 같은 트랜잭션에서 앞서 설치를 읽었으면 그 엔티티가 영속성 컨텍스트에 남아 있고,
 	 * {@link #findForUpdate}는 행을 잠그더라도 그 엔티티를 DB 값으로 다시 채우지 않고 그대로 돌려준다 (PR #14 리뷰 반영).
 	 */
 	@Query(value = """

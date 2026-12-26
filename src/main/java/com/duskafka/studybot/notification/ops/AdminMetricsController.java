@@ -5,6 +5,7 @@ import com.duskafka.studybot.common.error.BadRequestException;
 import com.duskafka.studybot.common.ops.OpsMetric;
 import com.duskafka.studybot.common.ops.OpsMetricSource;
 import com.duskafka.studybot.common.time.OpsWeek;
+import com.duskafka.studybot.common.validation.FourDigitYear;
 import com.duskafka.studybot.notification.ops.ConversionFunnel.Funnel;
 import java.time.Clock;
 import java.time.DayOfWeek;
@@ -42,7 +43,7 @@ class AdminMetricsController {
 	 */
 	@GetMapping("/admin/metrics")
 	OpsMetricsResponse metrics(
-			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) @Nullable LocalDate week,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) @FourDigitYear @Nullable LocalDate week,
 			@AuthenticationPrincipal LoginUser admin) {
 		Instant now = this.clock.instant();
 		OpsWeek opsWeek = week == null ? OpsWeek.lastCompletedAt(now) : weekStarting(week, now);

@@ -18,8 +18,8 @@ public interface StudyRuleRepository extends JpaRepository<StudyRule, Long> {
 
 	/**
 	 * 그날부터 적용할 예정이던 버전을 지운다 (규칙을 다시 바꾸면 예정 버전을 새로 만든다, S05). 이미 적용된 버전은 지우지 않도록
-	 * 부르는 쪽이 {@code from}을 다음 스터디 일 이후로 준다 (R2 소급 없음). 앞서 바꾼 엔티티를 먼저 반영하고, 지운 행이 요청 내내 열린
-	 * EntityManager(open-in-view)에 남지 않게 비운다.
+	 * 부르는 쪽이 {@code from}을 다음 스터디 일 이후로 준다 (R2 소급 없음). 앞서 바꾼 엔티티를 먼저 반영하고, 지운 행이 같은 트랜잭션의
+	 * 영속성 컨텍스트에 남지 않게 비운다.
 	 *
 	 * @return 지운 버전 수
 	 */

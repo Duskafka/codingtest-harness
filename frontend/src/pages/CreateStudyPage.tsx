@@ -9,11 +9,10 @@ import { useMe } from '../auth/useMe';
 import { InviteLink } from '../studies/InviteLink';
 import { R1_DEFAULTS, RuleEditor, type RuleValues } from '../studies/RuleEditor';
 import { formatStudyDay, ruleLines } from '../studies/ruleText';
+import { STUDY_NAME_MAX, studyNameProblem } from '../studies/studyName';
 import { myStudiesQueryKey } from './MyStudiesPage';
 
 type Mode = Schemas['CreateStudyRequest']['mode'];
-
-const STUDY_NAME_MAX = 50;
 
 /**
  * 스터디 만들기 (화면 3, product.md 2.6): 모드, 목표, 하루 기준 시각, 유예, 쉬는 요일, 벌금 방식, 면제권, 알림 시각, 시작일.
@@ -38,7 +37,7 @@ function CreateStudy() {
   const [mode, setMode] = useState<Mode>('GROUP');
   const [startDate, setStartDate] = useState('');
   const [rule, setRule] = useState<RuleValues>(R1_DEFAULTS);
-  const [nameError, setNameError] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const create = useMutation({
     mutationFn: async (body: Schemas['CreateStudyRequest']) => unwrap(await api.POST('/api/studies', { body })),
@@ -57,11 +56,11 @@ function CreateStudy() {
   const submit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmed = name.trim();
-    if (trimmed === '') {
-      setNameError(true);
+    const problem = studyNameProblem(trimmed);
+    setNameError(problem);
+    if (problem !== null) {
       return;
     }
-    setNameError(false);
     create.mutate({ name: trimmed, mode, ...(startDate === '' ? {} : { startDate }), rule: requestRule(rule) });
   };
 
@@ -116,9 +115,9 @@ function CreateStudy() {
           <summary>규칙 바꾸기</summary>
           <RuleEditor rule={rule} update={update} />
         </details>
-        {nameError ? (
+        {nameError !== null ? (
           <p className="notice notice-error" role="alert">
-            스터디 이름을 적어 주세요.
+            {nameError}
           </p>
         ) : null}
         {create.isError ? <ErrorNotice error={create.error} fallback="스터디를 만들지 못했어요. 잠시 뒤 다시 눌러 주세요." /> : null}

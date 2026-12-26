@@ -36,6 +36,12 @@ public interface PushSubscriptionRepository extends JpaRepository<PushSubscripti
 
 	Optional<PushSubscription> findByEndpoint(String endpoint);
 
+	/** 이 사용자가 이 주소를 이미 등록했는지. */
+	boolean existsByEndpointAndUserId(String endpoint, long userId);
+
+	/** 사용자의 구독 수. */
+	long countByUserId(long userId);
+
 	/** 사용자의 구독들 (ID 순서). 발송기가 알림 하나를 기기마다 보낸다. */
 	List<PushSubscription> findByUserIdOrderById(long userId);
 

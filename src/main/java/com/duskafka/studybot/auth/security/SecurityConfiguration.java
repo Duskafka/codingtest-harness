@@ -1,5 +1,6 @@
 package com.duskafka.studybot.auth.security;
 
+import com.duskafka.studybot.auth.login.GithubLoginHttp;
 import com.duskafka.studybot.auth.login.GithubLoginRequestResolver;
 import com.duskafka.studybot.auth.login.GithubOAuth2UserService;
 import com.duskafka.studybot.auth.login.NoStoreAuthorizedClientRepository;
@@ -113,6 +114,7 @@ public class SecurityConfiguration {
 				.loginPage(LOGIN_SUCCESS_URL)
 				.authorizationEndpoint(authorization -> authorization.authorizationRequestResolver(loginRequestResolver))
 				.authorizedClientRepository(authorizedClientRepository)
+				.tokenEndpoint(token -> token.accessTokenResponseClient(GithubLoginHttp.accessTokenResponseClient()))
 				.userInfoEndpoint(userInfo -> userInfo.userService(githubOAuth2UserService))
 				// 기본값은 로그인 결과에 요청 정보(접속 IP, 로그인 전 세션 ID)를 붙여 세션과 함께 DB에 저장한다.
 				// 세션은 30일 롤링이라 접속 기록이 끝없이 남을 수 있어서 붙이지 않는다 (security.md 9.8).

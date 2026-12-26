@@ -77,7 +77,7 @@ processPush(inbox):
     if p.deleted: return IGNORED
     repo = activeLinkedRepo(p.repository.id) ?: return IGNORED
     if p.ref != "refs/heads/" + repo.defaultBranch: return IGNORED   -- 연결 레포를 찾은 뒤 그 레포의 기본 브랜치와 비교
-    for c in p.commits:
+    for c in p.commits:                               -- 풀이와 확인 대기를 합쳐 5,000개를 남기면 멈춤 (5.3 '주의할 것')
         parsed = parser.parse(c.message, c.added + c.modified)
         if parsed.problems is empty:                  -- 확인 대기는 커밋마다 하나 (5.4)
             path = first(parsed.unidentifiedPaths where inPrefix(path, repo.pathPrefix))   -- 접두사가 비면 레포 전체

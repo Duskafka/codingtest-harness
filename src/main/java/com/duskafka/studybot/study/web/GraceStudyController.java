@@ -1,6 +1,7 @@
 package com.duskafka.studybot.study.web;
 
 import com.duskafka.studybot.auth.LoginUser;
+import com.duskafka.studybot.common.validation.PageLimits;
 import com.duskafka.studybot.study.MemberStudies;
 import com.duskafka.studybot.study.MemberStudies.GraceStudy;
 import jakarta.validation.constraints.Max;
@@ -32,7 +33,7 @@ class GraceStudyController {
 	/** 유예가 남은 스터디, 스터디 ID 순서. */
 	@GetMapping("/api/me/grace-studies")
 	PagedModel<GraceStudyResponse> list(@AuthenticationPrincipal LoginUser loginUser,
-			@RequestParam(defaultValue = "0") @Min(0) int page,
+			@RequestParam(defaultValue = "0") @Min(0) @Max(PageLimits.MAX_PAGE) int page,
 			@RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int size) {
 		return new PagedModel<>(
 				this.memberStudies.graceStudiesOf(loginUser.userId(), page, size).map(GraceStudyResponse::from));

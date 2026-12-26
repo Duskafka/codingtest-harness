@@ -67,6 +67,8 @@ public class WebhookTestConfiguration {
 
 		private volatile boolean prepareWithReal;
 
+		private volatile @Nullable Error prepareFailure;
+
 		private volatile @Nullable GithubEventHandler real;
 
 		@Override
@@ -85,6 +87,10 @@ public class WebhookTestConfiguration {
 
 					@Override
 					public @Nullable JsonNode prepare(GithubWebhookEvent event) {
+						Error toThrow = prepareFailure;
+						if (toThrow != null) {
+							throw toThrow;
+						}
 						return prepareWithReal ? handler.prepare(event) : null;
 					}
 
@@ -107,6 +113,11 @@ public class WebhookTestConfiguration {
 			this.behavior = newBehavior;
 		}
 
+		/** 이후 push는 처리하기 전의 준비에서 이 오류를 던진다. */
+		public void willFailToPrepare(Error failure) {
+			this.prepareFailure = failure;
+		}
+
 		/** 앱의 실제 push 처리기를 부른다. {@link #willDo}에서 앞뒤로 다른 일을 끼울 때 쓴다. */
 		public HandlingResult delegate(GithubWebhookEvent event) {
 			GithubEventHandler handler = this.real;
@@ -126,6 +137,7 @@ public class WebhookTestConfiguration {
 			calls.clear();
 			behavior = event -> HandlingResult.PROCESSED;
 			prepareWithReal = false;
+			prepareFailure = null;
 		}
 
 	}
@@ -184,8 +196,7 @@ public class WebhookTestConfiguration {
 	 * 모두 {@link SQLTransientConnectionException}으로 실패한다 (DB에 닿지 못할 때와 같은 예외 종류). 연결을 풀에 돌려주는
 	 * {@code close()}는 그대로 된다. 테스트마다 {@link #stop()}한다.
 	 *
-	 * <p>이미 받아 둔 연결도 막는 이유: {@code spring.jpa.open-in-view}가 켜져 있어 한 요청 안의 트랜잭션들이 요청에 묶인
-	 * EntityManager와 그 연결을 이어 쓴다. 새 연결만 막으면 요청 중간에 난 장애를 흉내 낼 수 없다.
+	 * <p>이미 받아 둔 연결도 막는 이유: 새 연결만 막으면 트랜잭션 중간에 난 장애를 흉내 낼 수 없다.
 	 */
 	public static class DatabaseOutage implements BeanPostProcessor {
 

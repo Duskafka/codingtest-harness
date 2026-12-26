@@ -61,6 +61,14 @@ public interface UserRepository extends JpaRepository<User, Long> {
 			nativeQuery = true)
 	Optional<Long> holdActive(@Param("id") long id);
 
+	/**
+	 * 탈퇴하지 않은 사용자 행을 {@code FOR NO KEY UPDATE}로 잠근다. {@link #holdActive}처럼 계정 삭제를 기다리고, 이 잠금끼리도 한 줄로 선다.
+	 * {@code FOR KEY SHARE}({@link #holdActive}, 이 사용자를 가리키는 행의 외래 키 확인)와는 서로 기다리지 않는다. 로그인 갱신({@link #upsertByGithubId})과는 서로 기다린다.
+	 */
+	@Query(value = "select id from studybot.users where id = :id and deleted_at is null for no key update",
+			nativeQuery = true)
+	Optional<Long> lockActive(@Param("id") long id);
+
 	/** 여러 사용자를 {@link #holdActive}처럼 ID 순서로 잡는다 (S22). */
 	@Query(value = """
 			select id from studybot.users where id in (:ids) and deleted_at is null order by id for key share

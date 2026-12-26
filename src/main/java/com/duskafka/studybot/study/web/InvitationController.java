@@ -37,11 +37,12 @@ class InvitationController {
 
 	private final RequestRateLimiter rateLimiter;
 
-	/** 초대 만들기 (권한: 방장). 201. 토큰 원문은 이 응답에만 있다. */
+	/** 초대 만들기 (권한: 방장). 201. 토큰 원문은 이 응답에만 있다. 너무 자주 보내면 429. */
 	@PostMapping("/api/studies/{studyId}/invitations")
 	@ResponseStatus(HttpStatus.CREATED)
 	CreatedInvitationResponse create(@AuthenticationPrincipal LoginUser loginUser, @PathVariable long studyId,
 			@Valid @RequestBody(required = false) @Nullable CreateInvitationRequest request) {
+		this.rateLimiter.check(RateLimitedRequest.INVITATION_CREATE, loginUser.userId());
 		int maxUses = (request != null ? request : new CreateInvitationRequest(null)).maxUsesOrDefault();
 		return CreatedInvitationResponse.from(this.invitationService.create(studyId, loginUser.userId(), maxUses));
 	}

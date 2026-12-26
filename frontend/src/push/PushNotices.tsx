@@ -5,6 +5,8 @@ const FAILURE_TEXT: Record<Exclude<EnableFailure, 'denied'>, string> = {
   dismissed: '알림 허용을 고르지 않았어요. 받으려면 다시 눌러 주세요.',
   'push-service': '이 브라우저의 푸시 서비스에 등록하지 못했어요. 잠시 뒤 다시 눌러 주세요.',
   rejected: '이 브라우저의 푸시 서비스는 등록할 수 없어요. Chrome·Edge·Firefox·Safari 같은 다른 브라우저로 열어 주세요.',
+  'too-many-devices': '알림을 받는 기기는 20대까지 등록할 수 있어요. 알림 설정에서 쓰지 않는 기기를 해제한 뒤 다시 눌러 주세요.',
+  'too-often': '짧은 시간에 너무 여러 번 눌렀어요. 1분쯤 뒤에 다시 눌러 주세요.',
   server: '이 기기를 등록하지 못했어요. 잠시 뒤 다시 눌러 주세요.',
 };
 

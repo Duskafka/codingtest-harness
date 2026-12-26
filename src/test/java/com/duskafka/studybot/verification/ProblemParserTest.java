@@ -5,13 +5,20 @@ import static com.duskafka.studybot.verification.Platform.LEETCODE;
 import static com.duskafka.studybot.verification.Platform.PROGRAMMERS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNullPointerException;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -314,6 +321,125 @@ class ProblemParserTest {
 	void onlyFirstLineOfMessage() {
 		assertThat(parse(BOJ_MAZE_MESSAGE + "\n\n본문", "백준/2178/Main.java").refs()).containsExactly(ref(BOJ, "2178"));
 		assertThat(parse("정리\n\n전체 코드 업로드 -BaekjoonHub", BOJ_MAZE_SOURCE).refs()).containsExactly(ref(BOJ, "2178"));
+	}
+
+	// 길이 한도: 커밋 하나가 수신함 워커를 오래 붙잡거나 멈추지 못하게 한다
+
+	@Test
+	@DisplayName("S18 후속: 경로가 UTF-8 1024바이트까지면 식별하고, 넘으면 문서 파일처럼 무시한다")
+	void pathsOverTheByteLimitAreIgnored() {
+		String longest = bojPathOfBytes(1024);
+		String tooLong = bojPathOfBytes(1025);
+
+		assertThat(parse("풀이", longest).refs()).containsExactly(ref(BOJ, "1234"));
+		assertThat(parse("풀이", tooLong)).isEqualTo(ParsedCommit.empty());
+	}
+
+	@Test
+	@DisplayName("S18 후속: 긴 경로가 섞여도 같은 커밋의 다른 파일은 그대로 식별하고 확인 대기 후보로 돌려준다")
+	void overlongPathDoesNotHideOtherFiles() {
+		ParsedCommit result = parse("풀이", bojPathOfBytes(5000), BOJ_MAZE_SOURCE, "scratch/Main.java");
+
+		assertThat(result.refs()).containsExactly(ref(BOJ, "2178"));
+		assertThat(result.unidentifiedPaths()).containsExactly("scratch/Main.java");
+	}
+
+	@Test
+	@DisplayName("S18 후속: 메시지 규칙은 첫 줄이 1000자까지일 때만 쓴다. 넘으면 파일은 확인 대기 후보로 남는다")
+	void messageRuleHasASubjectLimit() {
+		String longest = bojSubjectOfLength(1000);
+		String tooLong = bojSubjectOfLength(1001);
+
+		assertThat(parse(longest, "2178/Main.java").refs()).containsExactly(ref(BOJ, "2178"));
+		ParsedCommit result = parse(tooLong, "2178/Main.java");
+		assertThat(result.problems()).isEmpty();
+		assertThat(result.unidentifiedPaths()).containsExactly("2178/Main.java");
+	}
+
+	@Test
+	@DisplayName("S18 후속: 한도 안에서 조각이 아주 많은 LeetCode 폴더도 스택이 작은 스레드에서 식별한다")
+	void manySlugSegmentsDoNotOverflowTheStack() throws Exception {
+		String slug = "a" + "-a".repeat(250);
+		String path = "0001-" + slug + "/" + slug + ".java";
+		AtomicReference<Object> result = new AtomicReference<>();
+		Thread small = new Thread(null, () -> {
+			try {
+				result.set(parse("풀이", path).refs());
+			}
+			catch (StackOverflowError error) {
+				result.set(error);
+			}
+		}, "small-stack", 192 * 1024L);
+
+		small.start();
+		small.join(10_000);
+
+		assertThat(result.get()).isEqualTo(List.of(ref(LEETCODE, "1")));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource
+	@DisplayName("S18 후속: 아주 긴 경로와 메시지도 바로 끝난다")
+	void hugeInputsFinishQuickly(String name, String message, String path) {
+		assertTimeoutPreemptively(Duration.ofSeconds(5), () -> parse(message, path));
+	}
+
+	static List<Arguments> hugeInputsFinishQuickly() {
+		return List.of(Arguments.of("구분자가 되풀이되는 메시지", "[Gold V] Title: 제목" + ", Time: ".repeat(60_000), "2178/Main.java"),
+				Arguments.of("결합 문자가 이어지는 경로", "풀이", "a" + "\u0301\u0323".repeat(300_000) + "/Main.java"),
+				Arguments.of("조각이 아주 많은 LeetCode 폴더", "풀이", "0001-a" + "-a".repeat(500_000) + "/a.java"));
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@MethodSource
+	@DisplayName("S18 후속: 한도에 꽉 찬 경로가 push 본문 한도(5MB)만큼 있어도 금방 끝난다")
+	void manyPathsAtTheLimitFinishQuickly(String name, String message, String path) {
+		int extension = path.lastIndexOf('.');
+		String[] paths = IntStream.range(0, 5_000)
+			.mapToObj(i -> path.substring(0, extension) + i + path.substring(extension))
+			.toArray(String[]::new);
+		assertThat(paths).doesNotHaveDuplicates()
+			.allSatisfy(each -> assertThat(each.getBytes(StandardCharsets.UTF_8).length).isBetween(1000, 1024));
+
+		ParsedCommit result = assertTimeoutPreemptively(Duration.ofSeconds(5), () -> parse(message, paths));
+
+		assertThat(result.unidentifiedPaths()).as("모든 경로를 끝까지 봄").hasSize(5_000);
+	}
+
+	static List<Arguments> manyPathsAtTheLimitFinishQuickly() {
+		String longSubject = "[Gold V] Title: 제목" + ", Time: ".repeat(120) + "-BaekjoonHub";
+		return List.of(
+				Arguments.of("공백이 이어지는 문제 폴더", "풀이", "백준/Gold/1." + " ".repeat(495) + "a".repeat(495) + "\n/a.py"),
+				Arguments.of("숫자만 이어지는 폴더", longSubject, "1".repeat(1000) + "x/a.py"),
+				Arguments.of("조각이 많은 LeetCode 폴더", "풀이", "0001-a" + "-a".repeat(500) + "-/a.java"),
+				Arguments.of("숫자가 이어지는 LeetCode 폴더", "풀이", "1".repeat(1000) + "-/a.java"),
+				Arguments.of("결합 문자가 이어지는 경로", longSubject, "a" + "\u0301\u0323".repeat(250) + "/a.java"),
+				Arguments.of("조각이 많은 경로", longSubject, "a/".repeat(505) + "a.java"));
+	}
+
+	@Test
+	@DisplayName("S18 후속: 제목 안에 구분자처럼 보이는 글자가 있으면 앞의 것에서 제목이 끝난다 (바꾸기 전과 같음)")
+	void titleEndsAtTheFirstSeparator() {
+		ParsedCommit result = parse("[Gold V] Title: 가, Time: 나, Time: 0 ms, Memory: 1 KB -BaekjoonHub", "2178/Main.java");
+
+		assertThat(result.problems()).singleElement().extracting(IdentifiedProblem::title).isEqualTo("가");
+		assertThat(parse("[Gold V] Title: 가, Time: 0 ms", "2178/Main.java").problems()).as("끝 표시가 없음").isEmpty();
+		assertThat(parse("[Gold V] Title: 가, Time: -BaekjoonHub 뒤", "2178/Main.java").problems()).as("끝 표시 뒤에 글자").isEmpty();
+	}
+
+	/** UTF-8로 {@code bytes}바이트인 백준허브 모양의 경로. */
+	private static String bojPathOfBytes(int bytes) {
+		String head = "백준/Gold/1234. ";
+		String tail = "/a.py";
+		String path = head + "x".repeat(bytes - (head + tail).getBytes(StandardCharsets.UTF_8).length) + tail;
+		assertThat(path.getBytes(StandardCharsets.UTF_8)).hasSize(bytes);
+		return path;
+	}
+
+	private static String bojSubjectOfLength(int length) {
+		String head = "[Gold V] Title: ";
+		String tail = ", Time: 0 ms, Memory: 1 KB -BaekjoonHub";
+		return head + "가".repeat(length - head.length() - tail.length()) + tail;
 	}
 
 	// 확인 대기 후보

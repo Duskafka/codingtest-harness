@@ -1,6 +1,7 @@
 package com.duskafka.studybot.ledger.web;
 
 import com.duskafka.studybot.auth.LoginUser;
+import com.duskafka.studybot.common.validation.PageLimits;
 import com.duskafka.studybot.ledger.SettlementPeriod;
 import com.duskafka.studybot.ledger.settlement.SettlementQueryService;
 import jakarta.validation.constraints.Max;
@@ -26,7 +27,7 @@ class SettlementController {
 	 */
 	@GetMapping("/api/studies/{studyId}/settlements")
 	SettlementListResponse settlements(@AuthenticationPrincipal LoginUser loginUser, @PathVariable long studyId,
-			@RequestParam SettlementPeriod period, @RequestParam(defaultValue = "0") @Min(0) int page,
+			@RequestParam SettlementPeriod period, @RequestParam(defaultValue = "0") @Min(0) @Max(PageLimits.MAX_PAGE) int page,
 			@RequestParam(defaultValue = "20") @Min(1) @Max(LedgerController.MAX_PAGE_SIZE) int size) {
 		return SettlementListResponse.from(studyId, period,
 				this.settlementQueryService.page(studyId, loginUser.userId(), period, page, size));

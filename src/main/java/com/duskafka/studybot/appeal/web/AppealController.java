@@ -11,6 +11,8 @@ import com.duskafka.studybot.appeal.web.DecideAppealRequest.Decision;
 import com.duskafka.studybot.auth.LoginUser;
 import com.duskafka.studybot.common.ratelimit.RateLimitedRequest;
 import com.duskafka.studybot.common.ratelimit.RequestRateLimiter;
+import com.duskafka.studybot.common.validation.FourDigitYear;
+import com.duskafka.studybot.common.validation.PageLimits;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -70,7 +72,7 @@ class AppealController {
 	@GetMapping
 	PagedModel<AppealResponse> list(@AuthenticationPrincipal LoginUser loginUser, @PathVariable long studyId,
 			@RequestParam(required = false) @Nullable AppealStatus status,
-			@RequestParam(defaultValue = "0") @Min(0) int page,
+			@RequestParam(defaultValue = "0") @Min(0) @Max(PageLimits.MAX_PAGE) int page,
 			@RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int size) {
 		return new PagedModel<>(
 				this.queryService.list(studyId, loginUser.userId(), status, page, size).map(AppealResponse::from));
@@ -79,7 +81,7 @@ class AppealController {
 	/** 그날 내 판정의 정정을 신청할 수 있는 기한. 화면이 신청 길과 기한을 보여 줄 때 쓴다. */
 	@GetMapping("/filing-period")
 	AppealFilingPeriodResponse filingPeriod(@AuthenticationPrincipal LoginUser loginUser, @PathVariable long studyId,
-			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate studyDay) {
+			@RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) @FourDigitYear LocalDate studyDay) {
 		return new AppealFilingPeriodResponse(
 				this.filingService.judgmentFileBy(studyId, loginUser.userId(), studyDay).orElse(null));
 	}

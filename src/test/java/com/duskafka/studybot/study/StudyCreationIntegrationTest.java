@@ -252,6 +252,34 @@ class StudyCreationIntegrationTest extends StudyTestSupport {
 			.single()).isZero();
 	}
 
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "\\n", "\\r", "\\t", "\\u001b", "\\u007f", "\\u0085", "\\u2028", "\\u2029", "\\u061c", "\\u200e",
+			"\\u200f", "\\u202a", "\\u202e", "\\u2066", "\\u2069" })
+	@DisplayName("S05 후속: 이름 안에 제어 문자(줄바꿈 등), 줄·문단 구분 문자, 글자 방향을 바꾸는 문자가 있으면 400이고 스터디가 생기지 않는다")
+	void controlAndDirectionCharactersInNameAreRejected(String escaped) {
+		TestUser owner = newUser("odd-name");
+
+		MvcTestResult result = postJson(owner, "/api/studies", "{\"name\": \"x" + escaped + "y\", \"mode\": \"GROUP\"}");
+
+		assertThat(result).hasStatus(HttpStatus.BAD_REQUEST).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+		assertThat(jdbc.sql("select count(*) from studybot.studies where owner_id = :ownerId")
+			.param("ownerId", owner.id())
+			.query(Long.class)
+			.single()).isZero();
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "알고리즘 1팀 (월·수)", "👨\u200D👩\u200D👧 코테 ✅️", "アルゴリズム　勉強会", "دراسة الخوارزميات", "a\u00A0b" })
+	@DisplayName("S05 후속: 한글·일본어·아랍어 이름과 합쳐서 쓰는 이모지는 그대로 받는다")
+	void ordinaryNamesAreKept(String name) {
+		TestUser owner = newUser("ordinary-name");
+
+		MvcTestResult result = postJson(owner, "/api/studies", "{\"name\": \"" + name + "\", \"mode\": \"GROUP\"}");
+
+		assertThat(result).hasStatus(HttpStatus.CREATED);
+		assertThat(json(result).get("name").asString()).isEqualTo(name);
+	}
+
 	@Test
 	@DisplayName("S05: 혼자 쓰기 스터디를 만들 수 있고, 벌금 방식 기본값은 '없음'이다 (R15)")
 	void soloStudyDefaultsToNoPenalty() {

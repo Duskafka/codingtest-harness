@@ -5,6 +5,7 @@ import static com.duskafka.studybot.progress.StudyDayRows.seoul;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.authentication;
 
+import com.duskafka.studybot.ActiveDbConnections;
 import com.duskafka.studybot.IntegrationTest;
 import com.duskafka.studybot.MutableClock;
 import com.duskafka.studybot.TestApi;
@@ -26,6 +27,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -65,6 +67,9 @@ class AccountDeletionIntegrationTest {
 
 	@Autowired
 	private JdbcClient jdbc;
+
+	@Autowired
+	private DataSource dataSource;
 
 	@Autowired
 	private MutableClock clock;
@@ -166,6 +171,20 @@ class AccountDeletionIntegrationTest {
 		assertThat(deleteRequests.getFirst().getHeader("Authorization")).startsWith("Bearer ey");
 		assertThat(GithubApiStub.deleteInstallationRequests(deletedInstallation)).as("이미 삭제된 설치는 부르지 않는다")
 			.isEmpty();
+	}
+
+	@Test
+	@DisplayName("S15 후속: 계정 삭제가 GitHub의 설치 삭제 답을 기다리는 동안 DB 연결을 잡지 않는다 (GitHub가 느려도 다른 요청이 연결을 기다리지 않게)")
+	void doesNotHoldDbConnectionWhileWaitingForGithub() {
+		long leaver = rows.newUser("waiting-leaver");
+		long installation = github.insertLinkedInstallation(account(leaver), NOV_20_NOON);
+		GithubApiStub.stubDeleteInstallation(installation, 202);
+		ActiveDbConnections connections = new ActiveDbConnections(dataSource);
+		GithubApiStub.beforeNextDeleteInstallationResponse(connections::record);
+
+		assertThat(api.delete(leaver, "/api/me")).hasStatus(HttpStatus.OK);
+
+		assertThat(connections.fewest()).as("설치 삭제를 기다리는 동안 풀에서 빌려 간 연결 수").isZero();
 	}
 
 	@Test

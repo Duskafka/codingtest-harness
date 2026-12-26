@@ -43,8 +43,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * S15 후속: 계정 삭제와 겹친 다른 쓰기 요청 (PR #39 열린 질문 6, 사람이 정함 2026-11-29 "다섯 경로 모두"). 초대 수락, 수동 인증, 푸시 구독
- * 등록, 스터디 만들기는 이 사용자의 개인정보·멤버십을 새로 남기기 전에 사용자 행을 {@code FOR KEY SHARE}로 확인한다
- * ({@code UserDirectory#requireActive}). 그래서 삭제가 커밋되기 전에 들어온 요청은 삭제가 끝날 때까지 기다렸다가 401로 끝나고, 아무것도
+ * 등록, 스터디 만들기는 이 사용자의 개인정보·멤버십을 새로 남기기 전에 사용자 행을 잠가 확인한다
+ * ({@code UserDirectory#requireActive}, 개수 한도가 있는 셋은 {@code requireActiveInTurn}). 그래서 삭제가 커밋되기 전에 들어온 요청은 삭제가 끝날 때까지 기다렸다가 401로 끝나고, 아무것도
  * 남기지 않는다.
  *
  * <p>실제 {@code DELETE /api/me}를 부른다. 삭제가 다른 데이터를 다 지운 뒤 커밋하기 전에 멈추도록, 테스트가 그 사용자의 설치 행을 먼저 잠가
