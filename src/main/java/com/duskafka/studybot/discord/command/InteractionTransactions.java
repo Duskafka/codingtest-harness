@@ -69,7 +69,8 @@ class InteractionTransactions {
 	 */
 	CommandReply once(SlashCommand command, Supplier<CommandReply> work) {
 		return Objects.requireNonNull(this.transaction.execute(status -> {
-			// open-in-view라 요청 하나가 영속성 컨텍스트를 함께 쓴다. 스터디를 고르며 읽은 규칙·멤버십의 옛 값이 잠근 뒤의 조회에 나오지 않게 비운다
+			// 이 트랜잭션이 앞서 열린 영속성 컨텍스트를 이어 쓰더라도, 스터디를 고르며 읽은 규칙·멤버십의 옛 값이 잠근 뒤의 조회에 나오지 않게 비운다.
+			// 지금은 open-in-view를 꺼서 트랜잭션마다 새로 열린다
 			this.entityManager.clear();
 			Receipt receipt = this.inbox.recordHandled(WebhookSource.DISCORD, command.interactionId(), EVENT_TYPE,
 					this.jsonMapper.writeValueAsString(Map.of("command", command.name())));

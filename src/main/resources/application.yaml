@@ -8,6 +8,10 @@ spring:
     schemas: studybot
     default-schema: studybot
   jpa:
+    # 기본값(true)이면 요청이 DB를 한 번 읽은 뒤 응답할 때까지 연결을 놓지 않는다. 그러면 GitHub나 디스코드가 느릴 때 그 답을 기다리는
+    # 요청들이 작은 풀(infra.md 9.4)을 다 차지해 다른 요청이 연결을 받지 못한다 (architecture.md 6장 '외부 의존 격리').
+    # 끄면 트랜잭션이 끝날 때 놓는다. 엔티티에 늦게 읽는 연관이 없어 트랜잭션 밖에서 읽을 값도 없다.
+    open-in-view: false
     hibernate:
       ddl-auto: validate
     properties:
