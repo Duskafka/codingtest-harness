@@ -24,8 +24,13 @@ public final class RateLimitedRequests {
 
 	/** 없는 대상에 보내 404로 거절되는 요청으로 제한까지 다 쓴다. 거절된 요청도 센다. */
 	public static void useUp(Supplier<MvcTestResult> requestToMissingTarget) {
+		useUp(HttpStatus.NOT_FOUND, requestToMissingTarget);
+	}
+
+	/** 이 상태로 끝나는 요청으로 제한까지 다 쓴다. */
+	public static void useUp(HttpStatus expected, Supplier<MvcTestResult> request) {
 		for (int i = 1; i <= LIMIT; i++) {
-			assertThat(requestToMissingTarget.get()).as("%d번째 요청", i).hasStatus(HttpStatus.NOT_FOUND);
+			assertThat(request.get()).as("%d번째 요청", i).hasStatus(expected);
 		}
 	}
 

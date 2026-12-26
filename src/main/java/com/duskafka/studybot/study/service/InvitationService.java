@@ -43,6 +43,9 @@ public class InvitationService {
 	/** 방장이 내보낸 사람의 수락 (409 {@code code}, R14, S23). */
 	public static final String REMOVED_FROM_STUDY = "REMOVED_FROM_STUDY";
 
+	/** 쓸 수 있는 초대가 한도만큼 있어 더 만들 수 없음 (409 {@code code}, {@link StudyLimits#USABLE_INVITATIONS_PER_STUDY}). */
+	static final String INVITATION_LIMIT_REACHED = "INVITATION_LIMIT_REACHED";
+
 	private final StudyAccess studyAccess;
 
 	private final StudyRepository studyRepository;
@@ -63,9 +66,11 @@ public class InvitationService {
 
 	private final UserDirectory userDirectory;
 
+	private final StudyCountLimit studyCountLimit;
+
 	/**
 	 * 초대를 만든다 (권한: 방장). 혼자 쓰기 스터디는 초대할 수 없다 (R15, 409). 닫기를 예약했거나 닫힌 스터디도 초대할 수 없다 (409, 사람이 정함
-	 * 2026-12-23 S23 세션). 토큰 원문은 돌려주는 값에만 있다.
+	 * 2026-12-23 S23 세션). 쓸 수 있는 초대가 이미 한도만큼 있으면 409다. 토큰 원문은 돌려주는 값에만 있다.
 	 *
 	 * <p>스터디 행을 잠근 뒤 권한을 본다 (결정 제안서 006과 같은 방식). 위임과 겹쳐도 옛 방장의 링크가 남지 않고, {@link #revokeAll}과 겹쳐도
 	 * 먼저 만든 링크는 함께 꺼진다.
@@ -83,6 +88,10 @@ public class InvitationService {
 		}
 		Instant now = this.clock.instant();
 		this.closingState.requireNotClosing(study, now);
+		if (this.invitationRepository.countUsable(studyId, now) >= StudyLimits.USABLE_INVITATIONS_PER_STUDY) {
+			throw new ConflictException(INVITATION_LIMIT_REACHED, "쓸 수 있는 초대 링크가 이미 " + StudyLimits.USABLE_INVITATIONS_PER_STUDY
+					+ "개 있어요. 전에 만든 링크를 쓰거나, 스터디 설정에서 초대 링크를 모두 끈 뒤 새로 만들어 주세요.");
+		}
 		String token = this.tokens.newToken();
 		Invitation invitation = this.invitationRepository.save(new Invitation(studyId, this.tokens.hash(token),
 				now.plus(StudyLimits.INVITATION_TTL), maxUses, actorUserId, now));
@@ -140,7 +149,7 @@ public class InvitationService {
 	 * <li>이미 멤버면 그대로 성공이다. 사용 횟수를 쓰지 않는다 (5.1 '이미 멤버면 그대로 성공').</li>
 	 * <li>만료·철회면 410. 잠금 뒤 최신 사용 횟수로 소진이면 410. 그다음 방장이 내보낸 사람이면 409 {@value #REMOVED_FROM_STUDY}, 닫기를 예약한
 	 * 스터디면 409 {@value StudyClosingErrors#STUDY_CLOSING} (R14, S23), 정원이 찼으면 409. 링크 자체를 쓸 수 없는 경우를
-	 * 정원보다 먼저 알린다 (CodeRabbit PR #11 리뷰).</li>
+	 * 정원보다 먼저 알린다 (CodeRabbit PR #11 리뷰). 마지막으로 이 사람이 하는 스터디가 이미 한도만큼 있으면 409다 ({@link StudyCountLimit}).</li>
 	 * <li>사용 횟수는 {@code used_count < max_uses} 조건부 UPDATE로 늘린다 (5.1 '정원 동시성'). 같은 UPDATE가 철회·만료도
 	 * 다시 봐서, 초대를 읽은 뒤 철회가 커밋돼도 그 초대로는 가입하지 못한다. 바뀐 행이 없으면 410.</li>
 	 * <li>판정은 가입 다음 스터디 일부터다 (R14).</li>
@@ -149,7 +158,7 @@ public class InvitationService {
 	@Transactional
 	public AcceptedInvitation accept(String token, long userId) {
 		// 탈퇴한 사용자의 행을 새로 남기지 않는다. 계정 삭제와 겹치면 삭제가 끝날 때까지 기다렸다가 401 (S15 후속, PR #39 열린 질문 6).
-		this.userDirectory.requireActive(userId);
+		this.userDirectory.requireActiveInTurn(userId);
 		Invitation invitation = find(token);
 		long studyId = invitation.getStudyId();
 		Study study = this.studyRepository.findByIdForUpdate(studyId)
@@ -177,6 +186,7 @@ public class InvitationService {
 		if (this.membershipRepository.countActive(studyId, now) >= StudyLimits.CAPACITY) {
 			throw new ConflictException("정원(" + StudyLimits.CAPACITY + "명)이 찼어요.");
 		}
+		this.studyCountLimit.requireRoom(userId, now);
 		if (this.invitationRepository.incrementUsedCount(invitation.getId(), now) == 0) {
 			// 다 썼거나, 앞에서 읽은 뒤에 철회·만료됐다 (조건부 UPDATE가 최신 행으로 다시 본다).
 			throw new GoneException("더는 쓸 수 없는 초대예요.");

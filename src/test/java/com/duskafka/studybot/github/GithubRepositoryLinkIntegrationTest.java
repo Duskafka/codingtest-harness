@@ -1,5 +1,7 @@
 package com.duskafka.studybot.github;
 
+import static com.duskafka.studybot.RateLimitedRequests.assertRejected;
+import static com.duskafka.studybot.RateLimitedRequests.useUp;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.duskafka.studybot.github.GithubApiStub.Repo;
@@ -481,6 +483,28 @@ class GithubRepositoryLinkIntegrationTest extends GithubConnectionTestSupport {
 		assertThat(body.get("linkedRepository").get("repoId").asLong()).isEqualTo(after);
 		assertThat(body.get("repositories").get("content")).extracting(node -> node.get("linked").asBoolean())
 			.containsOnly(false);
+	}
+
+	@Test
+	@DisplayName("S25 후속: 레포 목록 조회와 레포 선택은 각각 1분에 20번까지다. 넘으면 429와 Retry-After이고 GitHub를 부르지 않는다")
+	void repositoryRequestsAreRateLimited() {
+		TestUser user = newUser("rate-limited");
+		useUp(HttpStatus.OK, () -> repositories(user));
+		long installationId = rows.insertLinkedInstallation(user, clock.instant());
+		long repoId = GithubConnectionRows.newRepoId();
+		stubInstallation(installationId, Repo.of(repoId, user.login() + "/algo"),
+				Repo.of(GithubConnectionRows.newRepoId(), user.login() + "/other"));
+
+		assertRejected(repositories(user));
+		assertThat(GithubApiStub.repositoryRequests()).isEmpty();
+
+		assertThat(linkRepository(user, repoId)).as("레포 선택은 따로 센다").hasStatus(HttpStatus.OK);
+		for (int i = 2; i <= 20; i++) {
+			assertThat(linkRepository(user, repoId)).as("레포 선택 %d번째", i).hasStatus(HttpStatus.OK);
+		}
+		int before = GithubApiStub.repositoryRequests().size();
+		assertRejected(linkRepository(user, repoId));
+		assertThat(GithubApiStub.repositoryRequests()).hasSize(before);
 	}
 
 	@Test

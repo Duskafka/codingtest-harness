@@ -432,6 +432,31 @@ describe('알림 설정 (화면 10)', () => {
     expect(localStorage.getItem(THIS_DEVICE_KEY)).toBeNull();
   });
 
+  it.each([
+    [409, 'PUSH_SUBSCRIPTION_LIMIT_REACHED', /기기는 20대까지 등록할 수 있어요. 알림 설정에서 쓰지 않는 기기를 해제한 뒤/],
+    [409, 'SOMETHING_ELSE', /이 기기를 등록하지 못했어요/],
+    [429, 'TOO_MANY_REQUESTS', /너무 여러 번 눌렀어요. 1분쯤 뒤에/],
+    [503, undefined, /이 기기를 등록하지 못했어요/],
+  ])('S25 후속: 서버가 기기 등록을 거절하면(%i %s) 무엇을 하면 되는지 알린다', async (status, code, text) => {
+    installFakeApi({
+      'GET /api/me': me,
+      'GET /api/push/vapid-public-key': { publicKey: VAPID_PUBLIC_KEY },
+      'GET /api/me/push-subscriptions': devicePage([]),
+      'POST /api/me/push-subscriptions': () => problem(status, '거절', code),
+    });
+    installFakePush({ permission: 'granted' });
+
+    renderRoute('/notifications');
+    const enable = await screen.findByRole('button', { name: '알림 받기' });
+    await waitFor(() => {
+      expect(enable.hasAttribute('disabled')).toBe(false);
+    });
+    fireEvent.click(enable);
+
+    expect(await screen.findByText(text)).toBeTruthy();
+    expect(localStorage.getItem(THIS_DEVICE_KEY)).toBeNull();
+  });
+
   it('S16: 푸시 서비스 등록이 실패하면 서버에 보내지 않고 다시 눌러 보라고 안내한다', async () => {
     const fake = installFakeApi({
       'GET /api/me': me,

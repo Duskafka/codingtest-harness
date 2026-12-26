@@ -31,6 +31,13 @@ public interface InvitationRepository extends JpaRepository<Invitation, Long> {
 	@Query("select i.usedCount from Invitation i where i.id = :id")
 	int findCurrentUsedCount(@Param("id") long id);
 
+	/** 이 스터디에서 지금 쓸 수 있는(철회·만료·소진되지 않은) 초대 수. 스터디 행을 잠근 뒤에 불러야 겹쳐 만든 초대가 빠지지 않는다. */
+	@Query("""
+			select count(i) from Invitation i
+			where i.studyId = :studyId and i.revokedAt is null and i.expiresAt > :now and i.usedCount < i.maxUses
+			""")
+	long countUsable(@Param("studyId") long studyId, @Param("now") Instant now);
+
 	/**
 	 * 사용 횟수를 하나 늘린다. 이미 다 썼거나, 철회됐거나, 만료됐으면 바꾸지 않고 0을 돌려준다
 	 * (5.1 '정원 동시성': 영향받은 행 수로 판단). 앞서 읽은 값이 아니라 UPDATE 시점의 행으로 조건을 보므로, 읽은 뒤에

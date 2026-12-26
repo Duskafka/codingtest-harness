@@ -43,15 +43,18 @@ public class StudyCreationService {
 
 	private final UserDirectory userDirectory;
 
-	/** 스터디를 만들고 ID를 돌려준다. 시간대·시작일이 맞지 않으면 400. */
+	private final StudyCountLimit studyCountLimit;
+
+	/** 스터디를 만들고 ID를 돌려준다. 시간대·시작일이 맞지 않으면 400, 하는 스터디가 이미 한도만큼 있으면 409. */
 	@Transactional
 	public long create(long ownerId, NewStudy newStudy) {
 		// 탈퇴한 사용자의 행을 새로 남기지 않는다. 계정 삭제와 겹치면 삭제가 끝날 때까지 기다렸다가 401 (S15 후속, PR #39 열린 질문 6).
-		this.userDirectory.requireActive(ownerId);
+		this.userDirectory.requireActiveInTurn(ownerId);
 		Instant now = this.clock.instant();
 		ZoneId zoneId = parseZone(newStudy.timezone());
 		RuleSettings rule = newStudy.rule();
 		LocalDate start = startDate(newStudy, zoneId, now);
+		this.studyCountLimit.requireRoom(ownerId, now);
 
 		Study study = this.studyRepository.save(new Study(newStudy.name(), newStudy.mode(), ownerId, zoneId, now));
 		long studyId = study.getId();
