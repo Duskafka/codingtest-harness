@@ -4,6 +4,7 @@ import { api, unwrap } from '../api/client';
 import { browser } from '../browser';
 import { ErrorNotice } from '../components/Notice';
 import { invitePath } from '../invite/pendingInvite';
+import { createInvitationKey } from './queries';
 import { formatInstant } from './ruleText';
 
 /**
@@ -13,15 +14,18 @@ import { formatInstant } from './ruleText';
 export function InviteLink({
   studyId,
   timeZone,
+  disabled = false,
   onCreated,
 }: {
   studyId: number;
   timeZone: string;
+  disabled?: boolean;
   onCreated?: () => void;
 }) {
   const [copied, setCopied] = useState<boolean | null>(null);
   const urlInput = useRef<HTMLInputElement>(null);
   const invite = useMutation({
+    mutationKey: createInvitationKey(studyId),
     mutationFn: async () =>
       unwrap(await api.POST('/api/studies/{studyId}/invitations', { params: { path: { studyId } } })),
   });
@@ -35,7 +39,7 @@ export function InviteLink({
           onClick={() => {
             invite.mutate(undefined, { onSuccess: onCreated });
           }}
-          disabled={invite.isPending}
+          disabled={disabled || invite.isPending}
         >
           초대 링크 만들기
         </button>

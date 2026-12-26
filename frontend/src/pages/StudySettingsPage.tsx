@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useState, useSyncExternalStore, type SyntheticEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { api, ApiError, unwrap, type Schemas } from '../api/client';
@@ -9,6 +9,7 @@ import { InviteLink } from '../studies/InviteLink';
 import { ClosingNotice, closingPhase } from '../studies/closing';
 import {
   discordChannelQueryKey,
+  createInvitationKey,
   parseStudyId,
   studyDetailQueryKey,
   studyQueryKey,
@@ -418,6 +419,8 @@ function InviteSection({ study }: { study: Study }) {
   const [confirming, setConfirming] = useState(false);
   const [turnedOffCount, setTurnedOffCount] = useState(0);
   const [showTurnedOff, setShowTurnedOff] = useState(false);
+  // 만들기와 끄기를 겹쳐 보내지 않는다. 응답 순서가 바뀌면 쓸 수 있는 새 링크를 꺼진 것처럼 치울 수 있다 (CodeRabbit PR #156)
+  const creating = useIsMutating({ mutationKey: createInvitationKey(study.id) }) > 0;
   const turnOff = useMutation({
     mutationFn: async () => {
       unwrap(await api.DELETE('/api/studies/{studyId}/invitations', { params: { path: { studyId: study.id } } }));
@@ -440,6 +443,7 @@ function InviteSection({ study }: { study: Study }) {
         key={turnedOffCount}
         studyId={study.id}
         timeZone={study.timezone}
+        disabled={turnOff.isPending}
         onCreated={() => {
           setShowTurnedOff(false);
         }}
@@ -454,7 +458,7 @@ function InviteSection({ study }: { study: Study }) {
               onClick={() => {
                 turnOff.mutate();
               }}
-              disabled={turnOff.isPending}
+              disabled={turnOff.isPending || creating}
             >
               모두 끄기
             </button>

@@ -668,10 +668,10 @@ describe('스터디 설정 (화면 9)', () => {
       expect(within(invite).queryByText(/모두 껐어요/)).toBeNull();
     });
 
-    it('S05 후속: 끄는 동안 늦게 끝난 초대 만들기가 끄기의 진행과 실패 안내를 지우지 않는다', async () => {
+    it('S05 후속: 링크를 만드는 동안에는 끌 수 없고, 끄는 동안에는 만들 수 없다 (새 링크가 꺼진 것처럼 사라지지 않게)', async () => {
       const creating = deferred();
       const turningOff = deferred();
-      installFakeApi(
+      const fake = installFakeApi(
         settingsApi(ownerStudy, {
           [`POST ${INVITATIONS}`]: () => creating.promise,
           [`DELETE ${INVITATIONS}`]: () => turningOff.promise,
@@ -679,17 +679,31 @@ describe('스터디 설정 (화면 9)', () => {
       );
       renderRoute(SETTINGS);
       const invite = await screen.findByRole('region', { name: '초대 링크' });
-      fireEvent.click(within(invite).getByRole('button', { name: '초대 링크 만들기' }));
-      fireEvent.click(within(invite).getByRole('button', { name: '초대 링크 모두 끄기' }));
-      fireEvent.click(within(invite).getByRole('button', { name: '모두 끄기' }));
+      const button = (name: string) => within(invite).getByRole<HTMLButtonElement>('button', { name });
 
-      creating.resolve(created());
-      await within(invite).findByRole('textbox', { name: '초대 링크' });
-      expect(within(invite).getByRole<HTMLButtonElement>('button', { name: '모두 끄기' }).disabled).toBe(true);
+      // 만드는 동안: 확인 칸은 열 수 있어도 끄기를 보내지 못한다
+      fireEvent.click(button('초대 링크 모두 끄기'));
+      fireEvent.click(button('초대 링크 만들기'));
+      await waitFor(() => {
+        expect(button('모두 끄기').disabled).toBe(true);
+      });
+      fireEvent.click(button('모두 끄기'));
+      expect(requestsOf(fake.requests, 'DELETE', INVITATIONS)).toHaveLength(0);
+      creating.resolve(problem(500, '서버 오류'));
+      await waitFor(() => {
+        expect(button('모두 끄기').disabled).toBe(false);
+      });
 
-      turningOff.resolve(problem(500, '서버 오류'));
-      expect(await within(invite).findByRole('alert')).toBeTruthy();
-      expect(within(invite).queryByText(/모두 껐어요/)).toBeNull();
+      // 끄는 동안: 새 링크를 만들지 못한다
+      fireEvent.click(button('모두 끄기'));
+      await waitFor(() => {
+        expect(button('초대 링크 만들기').disabled).toBe(true);
+      });
+      fireEvent.click(button('초대 링크 만들기'));
+      expect(requestsOf(fake.requests, 'POST', INVITATIONS)).toHaveLength(1);
+      turningOff.resolve(new Response(null, { status: 204 }));
+      expect(await within(invite).findByText(/초대 링크를 모두 껐어요/)).toBeTruthy();
+      expect(button('초대 링크 만들기').disabled).toBe(false);
     });
 
     it('S05 후속: 그대로 두면 요청하지 않는다', async () => {

@@ -93,7 +93,7 @@ public class InvitationService {
 	@Transactional
 	public void revoke(long studyId, long actorUserId, long invitationId) {
 		this.studyAccess.requireOwner(studyId, actorUserId);
-		Invitation invitation = this.invitationRepository.findByIdAndStudyId(invitationId, studyId)
+		Invitation invitation = this.invitationRepository.findByIdAndStudyIdForUpdate(invitationId, studyId)
 			.orElseThrow(() -> new NotFoundException(NOT_FOUND_DETAIL));
 		invitation.revoke(this.clock.instant());
 	}

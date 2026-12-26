@@ -10,7 +10,9 @@ import com.duskafka.studybot.TestApi;
 import com.duskafka.studybot.judgment.JudgmentRows.SeasonRow;
 import com.duskafka.studybot.ledger.LedgerRows.LedgerStudy;
 import com.duskafka.studybot.ledger.LockWaiters;
+import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
@@ -119,6 +121,36 @@ class StudyClosingConcurrencyIntegrationTest extends StudyClosingTestSupport {
 
 		assertThat(usableInvitations(inviteFirst)).isZero();
 		assertThat(usableInvitations(offFirst)).isOne();
+	}
+
+	@Test
+	@DisplayName("S05 후속: 모두 끄기가 먼저 커밋되면 겹친 하나 철회는 성공하되 처음 철회한 시각을 덮지 않는다")
+	void turningOffAndRevokingOne() throws Exception {
+		LedgerStudy study = study("s05-off-revoke-one", "NONE");
+		invite(study);
+		long invitationId = jdbc.sql("select id from studybot.invitations where study_id = :id")
+			.param("id", study.studyId())
+			.query(Long.class)
+			.single();
+		Instant turnedOffAt = clock.instant().minusSeconds(60);
+
+		try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+			Future<Integer> revokeOne = new TransactionTemplate(transactionManager).execute(status -> {
+				jdbc.sql("update studybot.invitations set revoked_at = :at where study_id = :id and revoked_at is null")
+					.param("at", Timestamp.from(turnedOffAt))
+					.param("id", study.studyId())
+					.update();
+				Future<Integer> running = executor.submit(() -> revoke(study, invitationId));
+				await().atMost(Duration.ofSeconds(10)).until(() -> new LockWaiters(jdbc).on("invitations") == 1);
+				return running;
+			});
+			assertThat(revokeOne.get(30, TimeUnit.SECONDS)).isEqualTo(204);
+		}
+
+		assertThat(jdbc.sql("select revoked_at from studybot.invitations where id = :id")
+			.param("id", invitationId)
+			.query((rs, rowNum) -> rs.getTimestamp(1).toInstant())
+			.single()).isEqualTo(turnedOffAt);
 	}
 
 	@Test
@@ -256,6 +288,13 @@ class StudyClosingConcurrencyIntegrationTest extends StudyClosingTestSupport {
 
 	private int turnOff(LedgerStudy study) {
 		return api.delete(study.ownerId(), "/api/studies/{id}/invitations", study.studyId()).getResponse().getStatus();
+	}
+
+	private int revoke(LedgerStudy study, long invitationId) {
+		return api
+			.delete(study.ownerId(), "/api/studies/{id}/invitations/{invitationId}", study.studyId(), invitationId)
+			.getResponse()
+			.getStatus();
 	}
 
 	private long usableInvitations(LedgerStudy study) {
