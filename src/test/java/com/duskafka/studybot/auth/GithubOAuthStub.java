@@ -1,6 +1,7 @@
 package com.duskafka.studybot.auth;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
@@ -9,6 +10,8 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
+import java.time.Duration;
 import org.springframework.test.context.DynamicPropertyRegistry;
 
 /**
@@ -32,6 +35,10 @@ final class GithubOAuthStub {
 	static final String TOKEN_PATH = "/login/oauth/access_token";
 
 	static final String USER_PATH = "/user";
+
+	static final String SLOW_TOKEN_CODE = "slow-token";
+
+	static final String SLOW_USER_CODE = "slow-user";
 
 	private static final WireMockServer SERVER = new WireMockServer(wireMockConfig().dynamicPort());
 
@@ -74,14 +81,52 @@ final class GithubOAuthStub {
 
 	/** 토큰 교환은 성공하지만 {@code GET /user}가 실패한다 (GitHub 장애나 토큰 문제). */
 	static void stubUserEndpointFailure() {
+		stubUserEndpoint(aResponse().withStatus(401)
+			.withHeader("Content-Type", "application/json")
+			.withBody("{\"message\": \"Bad credentials\"}"));
+	}
+
+	/** 토큰 교환은 성공하고 {@code GET /user}는 이 응답을 준다. */
+	static void stubUserEndpoint(ResponseDefinitionBuilder userResponse) {
 		WireMockServer server = server();
 		server.resetAll();
-		server.stubFor(post(urlPathEqualTo(TOKEN_PATH)).willReturn(okJson("""
+		server.stubFor(post(urlPathEqualTo(TOKEN_PATH)).willReturn(okJson(tokenBody(ACCESS_TOKEN))));
+		server.stubFor(get(urlPathEqualTo(USER_PATH)).willReturn(userResponse));
+	}
+
+	/** 토큰 교환이 이 응답을 준다. {@code GET /user}까지 가면 사용자를 돌려준다. */
+	static void stubTokenEndpoint(ResponseDefinitionBuilder tokenResponse) {
+		WireMockServer server = server();
+		server.resetAll();
+		server.stubFor(post(urlPathEqualTo(TOKEN_PATH)).willReturn(tokenResponse));
+		server.stubFor(get(urlPathEqualTo(USER_PATH)).willReturn(okJson(userBody())));
+	}
+
+	/**
+	 * 답이 {@code delay}만큼 걸린다. {@link #SLOW_TOKEN_CODE}면 토큰 교환이 답을 시작하지 않고, {@link #SLOW_USER_CODE}면 {@code GET /user}가
+	 * 답을 바로 시작하지만 본문을 조금씩 준다.
+	 */
+	static void stubSlowGithub(Duration delay) {
+		WireMockServer server = server();
+		server.resetAll();
+		server.stubFor(post(urlPathEqualTo(TOKEN_PATH)).withRequestBody(containing("code=" + SLOW_TOKEN_CODE))
+			.willReturn(okJson(tokenBody(ACCESS_TOKEN)).withFixedDelay((int) delay.toMillis())));
+		server.stubFor(post(urlPathEqualTo(TOKEN_PATH)).withRequestBody(containing("code=" + SLOW_USER_CODE))
+			.willReturn(okJson(tokenBody(ACCESS_TOKEN))));
+		server.stubFor(get(urlPathEqualTo(USER_PATH))
+			.willReturn(okJson(userBody()).withChunkedDribbleDelay(20, (int) delay.toMillis())));
+	}
+
+	static String tokenBody(String accessToken) {
+		return """
 				{"access_token": "%s", "token_type": "bearer", "scope": "", "expires_in": 28800}
-				""".formatted(ACCESS_TOKEN))));
-		server.stubFor(get(urlPathEqualTo(USER_PATH)).willReturn(aResponse().withStatus(401)
-			.withHeader("Content-Type", "application/json")
-			.withBody("{\"message\": \"Bad credentials\"}")));
+				""".formatted(accessToken);
+	}
+
+	static String userBody() {
+		return """
+				{"id": 4999, "login": "octo-stub", "avatar_url": "https://avatars.example.com/u/4999"}
+				""";
 	}
 
 }
