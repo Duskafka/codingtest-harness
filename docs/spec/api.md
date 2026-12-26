@@ -18,7 +18,7 @@
 | `POST /api/studies`                              | 스터디 만들기 (규칙, 첫 기수 포함)       | 로그인    | P1   |
 | `GET /api/studies`                               | 내 스터디 목록 (오늘 내 상태 포함)       | 로그인    | P1   |
 | `GET /api/studies/{id}`                          | 스터디 상세 (현재 규칙, 예정된 변경, 기수) | 멤버      | P1   |
-| `PATCH /api/studies/{id}`                        | 이름, 방장 위임                          | 방장      | P1   |
+| `PATCH /api/studies/{id}`                        | 이름, 방장 위임 (위임하면 전에 만든 초대 링크를 모두 끔, 5.1) | 방장      | P1   |
 | `PUT /api/studies/{id}/rules`                    | 규칙 변경 (기준 버전 ID + 규칙 전체. 다음 스터디 일부터, 일부 항목은 다음 기수부터, R2) | 방장      | P1   |
 | `POST /api/studies/{id}/invitations`             | 초대 링크 만들기                         | 방장      | P1   |
 | `GET /api/invitations/{token}`                   | 초대 미리보기 (규칙 요약, 예정된 변경)   | 공개      | P1   |
@@ -202,7 +202,7 @@
             - `active`는 지금 멤버인지, `deleted`는 계정을 삭제했는지예요. 화면은 `deleted`인 사람을 "탈퇴한 사용자 #42"처럼 사용자 번호로 구별하고, 그 사람의 기록에 메모를 적을 때 개인정보를 적지 말라고 알려요. 막지는 않아요 (사람이 정함 2026-12-22 "번호 붙이기", "화면에 주의 문구").
             - `amountOwed`는 벌금 방식 기수들의 낼 돈, `amountRefundable`은 보증금 방식 기수들의 돌려받을 돈이에요 (R12). 음수도 그대로 줘요. 그 방식으로 시작한 기수가 없으면 `null`이에요.
             - 안의 `seasons[]`는 원장 줄이 있는 기수마다 `{seasonId, charged, reversed, paid, deposited, refunded, balance}`예요. 벌금 방식이 `NONE`인 기수의 `balance`는 `null`이에요.
-        - `formerMembers[]`: `{userId, login, deleted}`. 나갔고 원장 줄이 없는 사람이에요. 방장이 뒤늦게 주고받은 돈을 적을 때 골라요. 방장이 볼 때만 채우고 아니면 비어 있어요.
+        - `formerMembers[]`: `{userId, login, deleted}`. 나갔고 원장 줄이 없는 사람이에요. 방장이 뒤늦게 주고받은 돈을 적을 때 골라요. 방장이 볼 때만 채우고 아니면 비어 있어요. 멤버도 `userId`로 거르면 이 사람을 볼 수 있어요 (사람이 정함 2026-12-26, 보안 점검 1번 묶음 뒤 세션).
         - `entries`: Spring `PagedModel`이에요. `content[]`는 최근 것부터 `{id, userId, login, seasonId, seasonSeq, entryType, amount, studyDay, memo, recordedBy, createdAt}`이에요. `studyDay`는 벌금·되돌림이면 판정한 스터디 일이고 방장 기록이면 `null`, `recordedBy`는 기록한 방장의 로그인명이고 서비스가 남긴 줄이면 `null`이에요.
     - 기록: 방장만이에요. 멤버가 아니면 404, 방장이 아닌 멤버는 403이에요. 요청 헤더 `Idempotency-Key`(화면이 만든 UUID)가 없거나 UUID 모양이 아니면 400이에요. 본문은 `{userId, seasonId, entryType, amount, memo}`예요.
         - `entryType`은 `PAYMENT`·`DEPOSIT`·`REFUND`예요. `memo`는 선택이고 200자까지예요.
@@ -322,7 +322,7 @@ sequenceDiagram
 |----------------------------------|--------|----------------------------|------|-------------------|
 | 스터디·오늘 현황 보기            | –      | ✓                         | ✓   |                   |
 | 그날의 수동 인증 보기            | –      | ✓                         | ✓   | 메모는 빼고 보여줌 (4.4) |
-| 초대 링크 만들기, 규칙·채널 변경 | –      | –                          | ✓   |                   |
+| 초대 링크 만들기·모두 끄기, 규칙·채널 변경 | – | –                     | ✓   |                   |
 | 수동 인증, 면제권                | –      | 본인                       | 본인 |                   |
 | 이의 신청                        | –      | 본인 판정 / 남의 수동 인증 | 같음 |                   |
 | 이의 결정                        | –      | –                          | ✓   | 본인 관련 건(방장이 낸 반대 포함, 2026-12-18)도 방장 (그 건은 모든 멤버가 봄, OD-12) |
