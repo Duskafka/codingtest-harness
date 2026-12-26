@@ -6,7 +6,9 @@ import com.duskafka.studybot.auth.LoginUser;
 import jakarta.servlet.http.Cookie;
 import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
@@ -122,6 +124,22 @@ public final class TestApi {
 		return withCsrf(this.mvc.post().uri(uri, uriVariables)).contentType(MediaType.APPLICATION_JSON)
 			.content(body)
 			.exchange();
+	}
+
+	/**
+	 * 메서드를 값으로 정하는 요청. 사용자가 없으면 로그인하지 않은 요청이다. CSRF 토큰과 {@code Idempotency-Key}를 늘 붙이므로, 거절되면 그
+	 * 둘이 없어서가 아니라 권한 때문이다 (권한 표 테스트).
+	 */
+	public MvcTestResult request(@Nullable Long userId, HttpMethod method, String uri, @Nullable String body) {
+		MockMvcRequestBuilder request = withCsrf(this.mvc.method(method).uri(uri)).header("Idempotency-Key",
+				UUID.randomUUID().toString());
+		if (userId != null) {
+			request = request.with(as(userId));
+		}
+		if (body != null) {
+			request = request.contentType(MediaType.APPLICATION_JSON).content(body);
+		}
+		return request.exchange();
 	}
 
 	public static JsonNode json(MvcTestResult result) {
