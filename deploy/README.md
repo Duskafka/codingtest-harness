@@ -19,7 +19,8 @@ GitHub master ─CI─▶ GHCR (studybot:<sha>, studybot-web:<sha>, 둘 다 :pro
 | `scripts/notify.sh` | 운영 채널(디스코드) 알림. 위 두 스크립트가 써요 |
 | `scripts/check-compose.sh` | Compose 구성 검사(CI가 돌림) |
 | `scripts/register-discord-commands.sh`, `discord/commands.json` | 디스코드 명령 등록과 명령 정의 (S30). 사람이 자기 PC에서 돌려요 |
-| `systemd/` | 배포 1분 타이머, 백업 04시 타이머 |
+| `systemd/studybot-*` | 배포 1분 타이머, 백업 04시 타이머 |
+| `systemd/journald-studybot.conf` | 서버 로그의 보관 기간(30일)과 크기 상한 (9.8) |
 | `db/roles.sql`, `db/schema.sql` | DB 역할 셋(마이그레이션·앱·백업)과 스키마·기본 권한 (9.4) |
 
 ## 서버 파일 위치
@@ -33,6 +34,7 @@ GitHub master ─CI─▶ GHCR (studybot:<sha>, studybot-web:<sha>, 둘 다 :pro
 | `/etc/studybot/secrets/github-app-private-key.pem` | GitHub App private key (PKCS#1 PEM 그대로) | 400, 10001:10001 (앱 컨테이너 사용자) |
 | `/etc/studybot/secrets/supabase-ca.crt` | Supabase CA 인증서 (`sslmode=verify-full`) | 644 |
 | `/etc/studybot/backup-recipients.txt` | 백업 암호화 age 공개키(`age1…`, 한 줄에 하나). 개인키는 오프라인 | 644 |
+| `/etc/systemd/journald.conf.d/studybot.conf` | 로그 보관 설정 (`systemd/journald-studybot.conf`) | 644 |
 | `/var/lib/studybot/` | 배포 상태(`images.env` 지금 짝, `images.previous.env` 직전 짝, `images.failed.env` 실패한 짝), 잠금 파일 | 700 root |
 
 env 파일을 셋으로 나눈 건 컨테이너가 자기 비밀만 보게 하려고요. 앱은 백업 계정 비밀번호·R2 키를 보지 못하고, cloudflared는 앱 비밀을 보지 못해요 (사람이 정함, 2026-12-04 S17 세션).
@@ -142,7 +144,15 @@ env 파일을 셋으로 나눈 건 컨테이너가 자기 비밀만 보게 하�
     - **버킷을 비우거나 지울 때:** 잠금 규칙이 있으면 버킷을 비우지 못해요. 대시보드에서 잠금 규칙부터 지워요.
     - 근거: Cloudflare 문서 [Bucket locks](https://developers.cloudflare.com/r2/buckets/bucket-locks/)("Bucket lock rules take precedence over lifecycle rules", 막힌 요청은 HTTP 409 `ObjectLockedByBucketPolicy`), [Object lifecycles](https://developers.cloudflare.com/r2/buckets/object-lifecycles/), [API 토큰 권한](https://developers.cloudflare.com/r2/api/tokens/)
 11. **GHCR 패키지가 공개인지 확인:** master에 처음 병합되면 CI가 `ghcr.io/duskafka/studybot`과 `ghcr.io/duskafka/studybot-web`을 만들어요. 서버는 로그인하지 않고 받으니 두 패키지의 visibility가 **Public**이어야 해요(사람이 정함, 2026-12-04 S17 세션). 2026-12-05 첫 master 실행에서 두 패키지는 이미 공개로 만들어졌어요. GitHub의 각 패키지 설정에서 Public인지 보고, Private이면 Public으로 바꿔요.
-12. **systemd 타이머:**
+12. **로그 보관과 systemd 타이머:** 컨테이너 로그는 서버의 journald에 모이고, 이 설정이 30일 안에 지워요(security.md 9.8). 타이머가 컨테이너를 띄우기 전에 넣어요. SSH 접속 같은 서버의 다른 시스템 로그도 같은 기간에 지워져요.
+
+    ```bash
+    sudo install -D -m 644 /opt/studybot/repo/deploy/systemd/journald-studybot.conf /etc/systemd/journald.conf.d/studybot.conf
+    sudo systemctl restart systemd-journald
+    systemd-analyze cat-config systemd/journald.conf | grep -E '^(Storage|Max|SystemMaxUse)'   # 넣은 값 넷이 보이면 돼요
+    ```
+
+    이어서 타이머를 켜요.
 
     ```bash
     sudo cp /opt/studybot/repo/deploy/systemd/studybot-* /etc/systemd/system/
@@ -173,6 +183,7 @@ cd /opt/studybot/repo && sudo git pull --ff-only
 git log --oneline -5 -- deploy/                    # 무엇이 바뀌었나
 # systemd 유닛이 바뀌었으면
 sudo cp deploy/systemd/studybot-* /etc/systemd/system/ && sudo systemctl daemon-reload
+# journald-studybot.conf가 바뀌었으면 '처음 적용하기' 12번의 로그 보관 명령을 다시
 # compose.yaml이 바뀌었으면 지금 짝으로 다시 맞춘다
 sudo docker compose --env-file /var/lib/studybot/images.env -f deploy/compose.yaml up -d --remove-orphans
 sudo systemctl start studybot-deploy.timer
@@ -480,7 +491,8 @@ where s.status = 'CLOSED'
 cd /opt/studybot/repo/deploy
 C="sudo docker compose --env-file /var/lib/studybot/images.env -f compose.yaml"
 $C ps                                   # 상태
-$C logs --since 1h app                  # 앱 로그 (web, cloudflared도 같음)
+$C logs --since 1h app                  # 앱 로그 (web, cloudflared도 같음). 지금 도는 컨테이너 것만
+sudo journalctl CONTAINER_NAME=studybot-app-1 --since '3 days ago' --no-pager   # 배포로 바뀌기 전 컨테이너 것까지 (30일)
 $C exec -T web wget -q -O - http://127.0.0.1:8080/actuator/health
 journalctl -u studybot-deploy -n 50     # 배포 타이머 기록 (변경 없으면 아무것도 남기지 않아요)
 journalctl -u studybot-backup -n 50
