@@ -32,7 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>없는 토큰은 404, 있지만 쓸 수 없는 토큰(만료·철회·사용 횟수 소진, 닫힌 스터디)은 410이다 (S05 PR 판단 기록, 닫힌 스터디는 S15 후속).
  * 미리보기는 닫힌 스터디도 막지 않는다 (수락만 막음).
- * 철회 엔드포인트는 api.md 4.4에 없지만 사람이 만들기로 정했다 (2026-11-23, S05 세션 "DELETE 엔드포인트 추가").
+ * 철회 엔드포인트는 사람이 만들기로 정했다 (2026-11-23, S05 세션 "DELETE 엔드포인트 추가").
  */
 @Service
 @RequiredArgsConstructor
