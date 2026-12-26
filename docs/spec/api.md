@@ -21,6 +21,8 @@
 | `PATCH /api/studies/{id}`                        | 이름, 방장 위임 (위임하면 전에 만든 초대 링크를 모두 끔, 5.1) | 방장      | P1   |
 | `PUT /api/studies/{id}/rules`                    | 규칙 변경 (기준 버전 ID + 규칙 전체. 다음 스터디 일부터, 일부 항목은 다음 기수부터, R2) | 방장      | P1   |
 | `POST /api/studies/{id}/invitations`             | 초대 링크 만들기                         | 방장      | P1   |
+| `DELETE /api/studies/{id}/invitations`           | 초대 링크 모두 끄기 (5.1)                | 방장      | P1   |
+| `DELETE /api/studies/{id}/invitations/{invitationId}` | 초대 하나 철회                      | 방장      | P1   |
 | `GET /api/invitations/{token}`                   | 초대 미리보기 (규칙 요약, 예정된 변경)   | 공개      | P1   |
 | `POST /api/invitations/{token}/accept`           | 초대 수락                                | 로그인    | P1   |
 | `DELETE /api/studies/{id}/members/me`            | 탈퇴                                     | 멤버      | P1   |
@@ -145,6 +147,7 @@
     - `continuation` (P3): 이어가기 질문(R13)이 열려 있는 동안 방장이 아닌 멤버에게만 있고, 그 밖에는 `null`이에요. `{seasonSeq, lastDay, closesAt, answer}`이고, `answer`는 `CONTINUE`(이어가기)·`STOP`(그만하기)이거나 아직 답하지 않았으면 `null`이에요. `closesAt`은 응답 기한(마지막 날이 끝나는 시각)이에요 (에이전트가 PR #139에서 정했고, 사람이 스펙 반영을 정함 2026-12-24, 스펙 변경 제안 5).
     - `status` (P2): 닫히는 날이 끝나면 아직 판정 전이라 저장된 상태가 `ACTIVE`여도 `CLOSED`예요. 그때부터 서버가 취소·초대·내보내기를 거절하기 때문이에요. 기수의 `status`는 판정 배치가 바꿔서 그때도 잠시 `ACTIVE`일 수 있어요 (5.13) (동작은 에이전트가 PR #124에서 정했고, 사람이 스펙 반영을 정함 2026-12-23 S23 세션 "둘 다 적기").
     - 닫기를 예약한 스터디의 규칙과 기수 (P2): `upcomingRules[]`는 예정된 변경이 있어도 `[]`예요. 예약을 취소하면 다시 나와요. 닫히는 날이 지나면 `rule`과 `season`은 닫히는 날의 값이에요 (동작은 에이전트가 PR #123에서 정했고, 사람이 스펙 반영을 정함 2026-12-23 S23 세션 "둘 다 적기").
+- **초대 링크 끄기 (`DELETE …/invitations`, `DELETE …/invitations/{invitationId}`):** 둘 다 204예요. 모두 끄기는 끌 링크가 없어도 성공이에요. 하나 철회는 사람이 만들기로 정했어요 (2026-11-23 S05 세션 "DELETE 엔드포인트 추가") (PR #156 스펙 변경 제안 1, 사람이 스펙 반영을 정함 2026-12-26).
 - **멤버 내보내기와 스터디 닫기 (S23):** S23 PR #123에서 정한 모양이에요 (에이전트가 정했고, 사람이 스펙 반영을 정함 2026-12-23, PR #123 스펙 변경 제안 11). 모두 방장만이에요. 멤버가 아니면 404, 방장이 아닌 멤버는 403이에요. 규칙은 R14예요.
     - 내보내기 `DELETE …/members/{userId}`: 204예요. 지금 멤버가 아닌 사람이면 404, 방장 자신이면 409 `OWNER_CANNOT_BE_REMOVED`, 닫힌 스터디면 409 `STUDY_CLOSED`예요.
     - 닫기 예약 `POST …/closing`: 본문 없이 보내고, 200과 바뀐 스터디 상세예요. 닫히는 날은 서버가 정해요(지금 시각이 속한 스터디 일). 이미 예약했으면 닫히는 날은 그대로예요. 닫혔거나 닫히는 날이 끝났으면 409 `STUDY_CLOSED`예요.
