@@ -21,7 +21,8 @@
    REPO=<레포 clone 경로>          # deploy/db를 쓴다
    DUMP=$HOME/restore/studybot.dump
    DELETED=$HOME/restore/deleted-accounts.csv   # 삭제한 계정의 목록 (2-b의 4번, 4번 끝)
-   mkdir -p "$(dirname "$DUMP")" && : > "$DELETED"
+   mkdir -p "$(dirname "$DUMP")"
+   [ -e "$DELETED" ] || : > "$DELETED"          # 이미 뽑아 둔 목록이 있으면 지우지 않는다
    age --decrypt -i <오프라인 개인키 파일> -o "$DUMP" studybot-<시각>.dump.age
    docker run --rm -v "$DUMP:/r.dump:ro" postgres:17 pg_restore --list /r.dump | head -20
    ```
@@ -62,7 +63,7 @@ docker run --rm --network restore-practice -e PGPASSWORD=practice -v "$REPO/depl
      -c "\copy (select id, created_at, deleted_at from studybot.users where deleted_at is not null) to '/restore/deleted-accounts.csv' csv"
    ```
 
-   `COPY` 뒤의 숫자가 삭제한 계정의 수예요. 한 명도 삭제하지 않았으면 0이고 빈 파일로 이어 가면 돼요.
+   `COPY` 뒤의 숫자가 삭제한 계정의 수예요. 적어 뒀다가 4번 끝에서 견줘요. 한 명도 삭제하지 않았으면 0이고 빈 파일로 이어 가면 돼요.
 
    DB가 읽히지 않거나 `users`가 망가졌으면 두 곳에서 모아 같은 파일에 이어 붙여요. 같은 사람이 두 번 들어가도 돼요.
 
@@ -80,6 +81,8 @@ docker run --rm --network restore-practice -e PGPASSWORD=practice -v "$REPO/depl
      sudo journalctl CONTAINER_NAME=studybot-app-1 --since '<YYYY-MM-DD HH:MM>' --output=cat --no-pager \
        | sed -nE 's/^([^ ]+) .*계정을 삭제했어요: user=([0-9]+), createdAt=([^ ]+)$/\2,\3,\1/p'
      ```
+
+   **전에 한 번 복원한 적이 있으면** 그때 1번에서 남긴 백업(되돌릴 길)에서도 위의 '가장 최근 백업'처럼 뽑아 이어 붙여요. 그 복원으로 DB가 되돌아가면서, 그 전에 삭제한 사람 가운데 지금 DB에 없는 사람이 있을 수 있어요.
 
 5. 마이그레이션 계정으로 스키마를 지우고, 관리 계정으로 빈 스키마와 기본 권한을 다시 만들어요. 기본 권한(`ALTER DEFAULT PRIVILEGES`)은 스키마와 함께 지워져서 `schema.sql`이 다시 걸어요.
 
@@ -164,11 +167,11 @@ docker run --rm -it -v "$REPO/deploy/db:/db:ro" -v "$DELETED:/deleted-accounts.c
   psql "<접속 주소, user=studybot_migrator…>" -v ON_ERROR_STOP=1 -f /db/accounts-erase-deleted-after-backup.sql
 ```
 
-**위의 다른 SQL과 달리 `does not exist` 오류가 나와도 넘어가면 안 돼요.** 넘어가면 삭제한 계정이 되살아난 채로 앱이 떠요. 이 오류는 백업이 레포의 지금 테이블보다 오래됐다는 뜻이에요. 그 백업과 같은 때의 SQL을 레포 기록에서 꺼내 다시 돌려요.
+**위의 다른 SQL과 달리 `does not exist` 오류가 나와도 넘어가면 안 돼요.** 넘어가면 삭제한 계정이 되살아난 채로 앱이 떠요. 이 오류는 백업이 레포의 지금 테이블보다 오래됐다는 뜻이에요. 다음 버전의 마이그레이션이 master에 들어오기 바로 전의 SQL을 레포 기록에서 꺼내 다시 돌려요.
 
 ```bash
 V=<복원한 DB의 마지막 버전>     # select max(version::int) from studybot.flyway_schema_history
-NEXT=$(git -C "$REPO" log --diff-filter=A --format=%H -- "src/main/resources/db/migration/V$((V + 1))__*.sql" | tail -1)
+NEXT=$(git -C "$REPO" log --first-parent -m --diff-filter=A --format=%H origin/master -- "src/main/resources/db/migration/V$((V + 1))__*.sql" | tail -1)
 git -C "$REPO" worktree add --detach "$HOME/restore/repo-then" "$NEXT^"
 docker run --rm -it -v "$HOME/restore/repo-then/deploy/db:/db:ro" -v "$DELETED:/deleted-accounts.csv:ro" postgres:17 \
   psql "<접속 주소, user=studybot_migrator…>" -v ON_ERROR_STOP=1 -f /db/accounts-erase-deleted-after-backup.sql
@@ -177,6 +180,7 @@ git -C "$REPO" worktree remove "$HOME/restore/repo-then"
 
 SQL이 끝에 보여 주는 것은 이래요.
 
+- `목록의 계정`이 2-b의 4번에서 적어 둔 수와 같은지 봐요. 여러 곳에서 모았으면 `cut -d, -f1,2 "$DELETED" | sort -u | wc -l`과 견줘요. **적으면 목록이 비었거나 잘린 거예요. 앱을 띄우지 말고 다시 뽑아요.**
 - `목록의 계정`보다 `다시 지운 계정`이 적은 것은 괜찮아요. 백업할 때 이미 삭제돼 있던 사람과 백업 뒤에 가입한 사람은 지울 것이 없어요.
 - `방장이 바뀐 스터디`에 줄이 있으면, 백업할 때 그 사람이 방장이던 스터디예요. 누구에게 넘겼는지는 백업에 없어서 남은 멤버 중 가장 먼저 가입한 사람이 방장이 돼요. 이어가기에서 그만하기로 한 멤버는 다른 사람이 없을 때만 맡고, 그 예약은 풀려요. 그 스터디에 알리고, 맞지 않으면 새 방장이 화면에서 다시 넘겨요. 초대 링크도 새로 만들어야 해요.
 - `맡을 멤버가 없는 스터디(닫힘)`는 혼자 하던 스터디이거나, 다른 멤버도 모두 나갔거나 계정을 삭제한 스터디예요. 앱에서 삭제할 때처럼 닫혀요.
