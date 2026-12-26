@@ -226,6 +226,7 @@ export function shareCard(overrides: Partial<Schemas['ShareCardResponse']> = {})
     url: 'https://example.com/studies/1/today',
     text: '[알고리즘 아침반] 12/12 인증 현황\n완료 1명 · 남음 1명 (octo-member) · 마감 24:00\n현황 보기: https://example.com/studies/1/today',
     counts: { done: 1, remaining: 1, exempt: 0 },
+    kakaoCallbackToken: null,
     ...overrides,
   } satisfies Schemas['ShareCardResponse'];
 }

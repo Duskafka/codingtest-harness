@@ -16,8 +16,10 @@ import org.springframework.stereotype.Component;
  * 넘으면 429다 ({@link TooManyRequestsException}). 컨트롤러 메서드에 들어온 요청은 400·404·409로 끝나도 센다 (예: 이의 신청의 대상이
  * 빠지거나 겹친 400). 그 전에 끝난 요청(로그인 안 함 401, CSRF 403, {@code @Valid} 본문 검증 400)은 세지 않는다.
  *
+ * <p>디스코드의 {@code /연결}(S30)만 로그인한 사용자가 아니라 디스코드 사용자마다 센다 ({@link RateLimitedRequest#DISCORD_LINK}).
+ *
  * <p>버킷은 이 서버의 메모리에 둔다. 앱은 한 대이고 Redis는 쓰지 않는다 (OD-03). 재시작하면 처음부터 다시 센다. 버킷은 로그인한 사용자 수에
- * 요청 종류 수를 곱한 만큼만 생기므로 비우지 않는다.
+ * 요청 종류 수를 곱한 만큼과 {@code /연결}을 친 디스코드 사용자 수만큼만 생기므로 비우지 않는다.
  */
 @Component
 public class RequestRateLimiter {
@@ -42,6 +44,7 @@ public class RequestRateLimiter {
 	/**
 	 * 요청 하나를 센다. 처리를 시작하기 전에 부른다.
 	 *
+	 * @param userId 보낸 사용자. 무엇의 ID인지는 {@link RateLimitedRequest}에 적혀 있다
 	 * @throws TooManyRequestsException 이 사용자가 이 요청을 너무 자주 보냈을 때. 거절한 요청은 세지 않는다
 	 */
 	public void check(RateLimitedRequest request, long userId) {

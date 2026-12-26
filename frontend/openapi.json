@@ -346,6 +346,51 @@
         "tags" : [ "me-controller" ]
       }
     },
+    "/api/me/discord-link" : {
+      "delete" : {
+        "operationId" : "unlink",
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "tags" : [ "discord-link-controller" ]
+      },
+      "get" : {
+        "operationId" : "status",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DiscordLinkResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "discord-link-controller" ]
+      }
+    },
+    "/api/me/discord-link/code" : {
+      "post" : {
+        "operationId" : "issueCode",
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DiscordLinkCodeResponse"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "tags" : [ "discord-link-controller" ]
+      }
+    },
     "/api/me/github/repositories" : {
       "get" : {
         "operationId" : "repositories",
@@ -1916,6 +1961,39 @@
         "tags" : [ "study-day-controller" ]
       }
     },
+    "/webhooks/discord" : {
+      "post" : {
+        "operationId" : "receiveInteraction",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "X-Signature-Ed25519",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "in" : "header",
+          "name" : "X-Signature-Timestamp",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/InteractionResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "discord-webhook-controller" ]
+      }
+    },
     "/webhooks/github" : {
       "post" : {
         "operationId" : "receive",
@@ -1948,6 +2026,32 @@
         },
         "tags" : [ "github-webhook-controller" ]
       }
+    },
+    "/webhooks/kakao-share" : {
+      "post" : {
+        "operationId" : "receiveShareResult",
+        "parameters" : [ {
+          "in" : "header",
+          "name" : "Authorization",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "in" : "header",
+          "name" : "X-Kakao-Resource-ID",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "tags" : [ "kakao-share-webhook-controller" ]
+      }
     }
   },
   "components" : {
@@ -1969,6 +2073,18 @@
           }
         },
         "required" : [ "judgedFrom", "myRole", "studyId" ]
+      },
+      "AllowedMentions" : {
+        "type" : "object",
+        "properties" : {
+          "parse" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string"
+            }
+          }
+        },
+        "required" : [ "parse" ]
       },
       "AppealDetailResponse" : {
         "type" : "object",
@@ -2317,6 +2433,32 @@
         },
         "required" : [ "decision" ]
       },
+      "DiscordLinkCodeResponse" : {
+        "type" : "object",
+        "properties" : {
+          "code" : {
+            "type" : "string"
+          },
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "code", "expiresAt" ]
+      },
+      "DiscordLinkResponse" : {
+        "type" : "object",
+        "properties" : {
+          "available" : {
+            "type" : "boolean"
+          },
+          "linkedAt" : {
+            "type" : [ "string", "null" ],
+            "format" : "date-time"
+          }
+        },
+        "required" : [ "available" ]
+      },
       "ExemptionResponse" : {
         "type" : "object",
         "properties" : {
@@ -2459,6 +2601,73 @@
           }
         },
         "required" : [ "accountLogin", "status" ]
+      },
+      "InteractionData" : {
+        "type" : "object",
+        "properties" : {
+          "allowed_mentions" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/AllowedMentions"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "choices" : {
+            "type" : [ "array", "null" ],
+            "items" : {
+              "$ref" : "#/components/schemas/StudyChoice"
+            }
+          },
+          "content" : {
+            "type" : [ "string", "null" ]
+          },
+          "embeds" : {
+            "type" : [ "array", "null" ],
+            "items" : {
+              "$ref" : "#/components/schemas/InteractionEmbed"
+            }
+          },
+          "flags" : {
+            "type" : [ "integer", "null" ],
+            "format" : "int32"
+          }
+        }
+      },
+      "InteractionEmbed" : {
+        "type" : "object",
+        "properties" : {
+          "color" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "url" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "color", "description", "title", "url" ]
+      },
+      "InteractionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "data" : {
+            "anyOf" : [ {
+              "$ref" : "#/components/schemas/InteractionData"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "type" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [ "type" ]
       },
       "InvitationPreviewResponse" : {
         "type" : "object",
@@ -4115,6 +4324,9 @@
               "type" : "null"
             } ]
           },
+          "kakaoCallbackToken" : {
+            "type" : [ "string", "null" ]
+          },
           "notice" : {
             "type" : [ "string", "null" ]
           },
@@ -4173,6 +4385,18 @@
           }
         },
         "required" : [ "count", "step" ]
+      },
+      "StudyChoice" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "value" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "name", "value" ]
       },
       "StudyDayStatusResponse" : {
         "type" : "object",

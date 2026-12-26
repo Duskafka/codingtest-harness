@@ -141,7 +141,7 @@ studybot:
     # 매시 47분에 돈다. 서버가 여러 대여도 ShedLock으로 한 번만 돈다. "-"면 끈다(Spring 비활성 cron).
     retention:
       cron: "0 47 * * * *"
-# 디스코드 채널 웹훅 (S14, processes 5.8·5.9). notification.discord.DiscordProperties
+# 디스코드. 채널 웹훅은 S14(processes 5.8·5.9, notification.discord.DiscordProperties), 명령은 S30
   discord:
     # 게시할 디스코드 API 주소. 등록은 공식 주소(https://discord.com/api/webhooks/…)만 받고(T27), 보낼 때는 이 주소에 웹훅 ID·토큰을 붙인다.
     # 테스트만 WireMock 주소로 바꾼다.
@@ -152,6 +152,17 @@ studybot:
       key: ${DISCORD_WEBHOOK_ENCRYPTION_KEY}
       # 키를 교체하는 동안만 옛 키를 넣는다. 기동할 때 옛 키로 저장된 주소를 새 키로 다시 암호화한다. 끝나면 비운다 (S14 PR 판단 기록).
       previous-key: ${DISCORD_WEBHOOK_ENCRYPTION_KEY_PREVIOUS:}
+    # 디스코드 명령 /현황·/면제·/연결 (S30, processes 5.15, 결정 제안서 023). discord.config.DiscordCommandsProperties
+    commands:
+      # 디스코드 애플리케이션의 공개키 (개발자 포털의 Public Key, hex 64자). 디스코드가 보낸 명령인지 확인하는 데 쓴다. 비밀이 아니다 (사람 할 일 H-15).
+      # 비어 있어도 앱은 뜨고, 명령을 받지 않으며 화면 10의 '디스코드 명령'이 보이지 않는다. 형식이 틀리면 기동이 실패한다.
+      public-key: ${DISCORD_PUBLIC_KEY:}
+# 카카오톡 공유 결과 (S29, processes 5.9, 결정 제안서 022). notification.kakao.KakaoShareProperties
+  kakao:
+    # 카카오 앱의 대표 어드민 키. 카카오가 보낸 웹훅인지 확인하고 공유 카드의 토큰에 서명하는 데만 쓴다. 앱 전체 권한을 가진 비밀이라
+    # 서버 .env의 환경 변수로만 받는다 (infra.md 9.6 '카카오 앱 대표 어드민 키', 사람 할 일 H-16).
+    # 비어 있어도 앱은 뜨고, 공유 결과 웹훅을 받지 않으며 방장 공유율은 분모만 보여 준다.
+    primary-admin-key: ${KAKAO_PRIMARY_ADMIN_KEY:}
 # 운영 채널 알림과 운영 지표 (S24, 결정 제안서 019)
   ops:
     # 앱이 직접 보내는 운영 알림(DEAD, 누락 복구 포기, 판정 오류·지연, 실패율 급증)의 디스코드 웹훅. 서버 .env의 환경 변수로만 받는다

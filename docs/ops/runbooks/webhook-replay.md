@@ -1,6 +1,6 @@
 # 웹훅 다시 받기·다시 처리 (webhook-replay)
 
-> S17에서 만든 런북이고 S18(inbox 워커)·S19(누락 복구)에서 고쳤어요. 웹훅 처리는 `docs/spec/processes/5.03-push-webhook.md`, 누락 복구는 `5.14-recovery.md`, 관리자 도구는 `5.17-admin-tools.md`와 `docs/spec/api.md` 4.4 '관리자 도구'가 기준이에요. S18부터 수신은 저장만 하고 워커가 처리하며, 실패하면 자동으로 다시 시도해요. S19부터 앱까지 오지 못한 전달은 누락 복구 작업이 15분마다 GitHub에 재전송을 요청해 메워요. 손으로 할 일은 자동으로 메우지 못한 것뿐이에요.
+> S17에서 만든 런북이고 S18(inbox 워커)·S19(누락 복구)에서 고쳤어요. 웹훅 처리는 `docs/spec/processes/5.03-push-webhook.md`, 누락 복구는 `5.14-recovery.md`, 관리자 도구는 `5.17-admin-tools.md`와 `docs/spec/api.md` 4.4 '관리자 도구'가 기준이에요. S18부터 수신은 저장만 하고 워커가 처리하며, 실패하면 자동으로 다시 시도해요. S19부터 앱까지 오지 못한 전달은 누락 복구 작업이 15분마다 GitHub에 재전송을 요청해 메워요. 손으로 할 일은 자동으로 메우지 못한 것뿐이에요. 카카오톡 공유 결과(S29)와 디스코드 명령(S30)도 같은 수신함에 들어와요. 다른 점은 아래 '카카오톡 공유 결과 행', '디스코드 명령 행'에 있어요.
 
 ## 수신함 행의 상태 (S18)
 
@@ -48,7 +48,7 @@ GitHub에서 보낸 push 웹훅이 인증으로 이어지지 않았을 때예요
 
 - **앱까지 오지 못했거나 앱이 거절함:** 배포·재시작 중 컨테이너를 바꾸는 수십 초(502, 9.2 '배포 중 웹훅'), 본문 한도 초과(413, 로그 `웹훅 본문이 한도를 넘어 413으로 거절했어요`), 서명 불일치(401, 웹훅 시크릿 교체 중 실수), DB 장애로 수신함에 저장하지 못함(503, 로그 `웹훅을 수신함에 저장하지 못했어요`)
 - **받아서 저장했지만 처리에 실패함:** 로그 `웹훅 처리에 실패했어요: delivery=…, event=…, inbox=…, attempt=…`, 수신함 행 상태 `FAILED`(워커가 다시 시도 중) 또는 `DEAD`(로그 `수신함 행이 DEAD가 됐어요`)
-- **운영 채널 알림 (S24):** `웹훅 처리 실패(DEAD): 수신함 …`이면 그 수신함 ID로 2-b(알림에 `다시 처리할 수 없어요`가 있으면 '도구로 못 메우는 경우'), `웹훅 누락 복구 포기(GAVE_UP): GUID …`이면 원래 전달이 3일 안일 때 그 GUID를 2-a대로 손으로 다시 보내요. 행과 GUID마다 한 번만 와요. 그 주에 남은 수는 화면 `/admin/ops`에서 봐요
+- **운영 채널 알림 (S24):** `웹훅 처리 실패(DEAD): 수신함 …`이면 그 수신함 ID로 2-b(알림에 `다시 처리할 수 없어요`가 있으면 '도구로 못 메우는 경우'), `웹훅 누락 복구 포기(GAVE_UP): GUID …`이면 원래 전달이 3일 안일 때 그 GUID를 2-a대로 손으로 다시 보내요. 이벤트가 `kakao-share`면 '카카오톡 공유 결과 행'부터 봐요. 행과 GUID마다 한 번만 와요. 그 주에 남은 수는 화면 `/admin/ops`에서 봐요
 
 ## 순서
 
@@ -62,7 +62,7 @@ select id, delivery_id, event_type, status, attempts, next_attempt_at, last_erro
 from studybot.webhook_inbox
 where source = 'GITHUB' and delivery_id = '<GUID>';
 -- GUID를 모르면 최근 실패부터 (DEAD 먼저)
-select id, delivery_id, event_type, status, attempts, next_attempt_at, left(last_error, 120) as last_error, received_at
+select id, source, delivery_id, event_type, status, attempts, next_attempt_at, left(last_error, 120) as last_error, received_at
 from studybot.webhook_inbox where status in ('DEAD', 'FAILED') order by status, received_at desc limit 20;
 -- 상태별 남은 행 수 (앱 지표 studybot.webhook.inbox.rows와 같음)
 select status, count(*) from studybot.webhook_inbox where status in ('RECEIVED', 'FAILED', 'DEAD') group by status;
@@ -118,6 +118,41 @@ select status, count(*) from studybot.webhook_inbox where status in ('RECEIVED',
   - `DEAD` 행과 `next_attempt_at`이 비어 있는 `FAILED` 행(P1이 남긴 행)은 워커가 가져가지 않아요. 관리자 재처리에서 이렇게 됐으면 응답이 500이에요. DB가 돌아온 뒤 관리자 재처리를 다시 해요.
 - 오늘이나 유예 중인 전날이면 멤버가 수동 인증(D8, 5.6, R7)으로 메워요.
 - 그보다 지난 날이 실패로 판정됐으면 판정 후 72시간 안에 멤버가 이의함에서 판정 정정을 신청하고, 방장이 결정해요 (5.12, R11). 반대가 인정돼 실패로 바뀐 날은 그 결정부터 72시간이에요. 멤버의 그날 상세에 실제 기한이 나와요. 기한이 지난 날과 혼자 쓰기 스터디(이의가 없음, R15)의 지난 날은 고칠 도구가 없어요. 누락 복구가 그만둔(`GAVE_UP`) 전달과 어떤 전달이 빠졌는지 `docs/ops/`의 장애 기록에 남겨요 (D21).
+
+## 카카오톡 공유 결과 행 (S29)
+
+방장이 오늘 현황을 카카오톡으로 공유하면 카카오가 알려 주는 결과예요 (`source = 'KAKAO'`, `event_type = 'kakao-share'`). 위의 상태 표, 자동 재시도, `DEAD` 알림, 2-b가 그대로 적용돼요. 다른 점은 아래예요.
+
+- **빠졌을 때의 영향:** 방장 공유율(10.1)만 낮아져요. 인증·판정·벌금에는 쓰지 않아요.
+- **원본:** 스터디 ID와 날짜만 남겨요. 채팅방 정보와 토큰은 저장하지 않아요 (9.8).
+- **다시 받기:** 누락 복구 작업과 Recent Deliveries는 GitHub만의 것이에요. 카카오에는 다시 보내 달라고 할 수 없고, 앱이 제때 답하지 못하면 카카오가 스스로 5번까지 더 보내요(마지막은 130분쯤 뒤, [카카오 문서](https://developers.kakao.com/docs/ko/getting-started/callback)의 '재전송').
+- **`DEAD`:** 원인을 고친 뒤 받은 지 14일 안에 2-b로 다시 처리해요. 원본이 지워진 뒤에는 그날의 공유를 세지 못해요.
+- **수신함에 없는 요청:** 거절한 요청(키가 다르면 401, 모양이 다르면 400·413)과 세지 않는 공유(204, 토큰이 없거나 맞지 않음·'나와의 채팅')는 앱 로그에만 있어요. 1번의 로그 명령에서 `grep 카카오톡`으로 찾아요.
+
+```sql
+-- 최근에 받은 공유 결과. counted가 true면 그날을 공유한 날로 셌다.
+-- 받은 지 14일이 지나 원본이 비워진 행은 어느 날의 공유인지 알 수 없어 study_id, study_day, counted가 비어 있다
+select w.id, w.delivery_id, w.status, w.attempts, left(w.last_error, 120) as last_error, w.received_at,
+	w.payload ->> 'studyId' as study_id, w.payload ->> 'studyDay' as study_day,
+	case when w.payload is not null then exists (select 1 from studybot.kakao_share_days d
+		where d.study_id = (w.payload ->> 'studyId')::bigint
+			and d.study_day = (w.payload ->> 'studyDay')::date) end as counted
+from studybot.webhook_inbox w where w.source = 'KAKAO' order by w.received_at desc limit 20;
+```
+
+## 디스코드 명령 행 (S30)
+
+디스코드에서 친 `/면제`와 `/연결`을 처리하면서 함께 남기는 기록이에요 (`source = 'DISCORD'`, `event_type = 'discord-command'`). 디스코드가 같은 명령을 두 번 보내도 한 번만 처리하려고 남겨요. 요청 안에서 바로 처리해서 늘 `PROCESSED`이고, 워커·자동 재시도·`DEAD` 알림·2-b는 이 행을 다루지 않아요.
+
+- **손댈 일:** 없어요. 실패하거나 거절한 명령은 기록도 함께 되돌려서 행이 없고, 바뀐 것도 없어요. 멤버가 다시 치면 돼요. 디스코드가 안 되면 웹에서 해요.
+    - 드문 예외: 처리는 끝났는데 디스코드에만 실패로 보일 수 있어요 (5.15 '주의할 것'). 이때는 행이 있고 바뀐 것도 그대로 남아요. 면제권은 웹의 오늘 현황에서(날이 바뀌었으면 그날 상세에서), 연결은 알림 설정에서 확인하면 돼요. 날이 바뀐 뒤 `/면제`를 다시 치면 새 날에 하나를 더 써요.
+- **원본:** 명령 이름만 남겨요. 디스코드 사용자 ID와 연결 코드는 저장하지 않아요 (9.8).
+- **행이 없는 것:** `/현황`과 자동완성은 읽기만 해서 남기지 않아요.
+- **"명령이 안 된다"고 할 때:** 1번의 로그 명령에서 `grep 디스코드`로 찾아요.
+    - `디스코드 상호작용을 401로 거절했어요`만 계속 있고 명령이 하나도 안 됨: `DISCORD_PUBLIC_KEY`가 그 애플리케이션의 것이 아니거나 서버 시계가 5분 넘게 틀려요. 명령이 되는데 가끔 있으면 정상이에요. 디스코드가 거절하는지 보려고 일부러 틀린 서명을 보내요.
+    - `디스코드 명령을 처리하지 못했어요`: DB가 늦었거나(3초 안에 답할 수 없으면 되돌림) 앱의 오류예요. 이어지는 스택 트레이스를 봐요.
+    - `모르는 디스코드 명령이에요`: 등록한 명령이 지금 앱과 달라요. `deploy/README.md`의 S30 절 8번으로 다시 등록해요.
+    - 아무것도 없음: 개발자 포털의 Interactions Endpoint URL이 비어 있는지 봐요. 디스코드가 확인 요청에 실패한 주소를 지우고 메일로 알려요. 다시 넣으면 돼요 (`deploy/README.md`의 S30 절 4번).
 
 ## 확인 방법
 

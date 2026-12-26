@@ -20,6 +20,11 @@ export interface KakaoTextTemplate {
   text: string;
   link: { webUrl: string; mobileWebUrl: string };
   buttonTitle: string;
+  /**
+   * 공유가 전송되면 카카오가 공유 결과 웹훅의 본문에 그대로 담아 서버로 보내는 값 (5.9 '공유 결과 웹훅', S29).
+   * 이름 `token`은 서버가 읽는 이름(KakaoShareWebhookController)과 같아야 한다.
+   */
+  serverCallbackArgs?: { token: string };
 }
 
 /** 이 앱이 쓰는 SDK의 부분 (https://developers.kakao.com/sdk/reference/js/release/Kakao.html). */
@@ -92,6 +97,7 @@ export function loadKakaoSdk(key: string): Promise<KakaoSdk> {
  * 돈을 말하는 카드면 안내(`notice`)를 한 줄 더 넣는다 (S21). 마지막 줄의 주소는 링크와 '현황 보기'·'정산 보기' 버튼이 된다.
  * 이름이 길어 200자를 넘으면 요약의 끝을 '…'로 줄이고 안내는 남긴다. 돈을 말하는 카드는 이름이나 금액 가운데가 아니라 그 앞에서 줄인다.
  * 글자 수는 코드 포인트로 세어 이모지를 반으로 자르지 않는다.
+ * 카드에 토큰이 있으면 콜백 인자로 함께 보낸다. 키가 없는 서버의 카드와 주간 카드에는 토큰이 없다 (S29).
  */
 export function kakaoTextTemplate(card: Schemas['ShareCardResponse']): KakaoTextTemplate {
   const notice = card.notice == null ? '' : `\n${card.notice}`;
@@ -103,6 +109,7 @@ export function kakaoTextTemplate(card: Schemas['ShareCardResponse']): KakaoText
     text: body + notice,
     link: { webUrl: card.url, mobileWebUrl: card.url },
     buttonTitle: card.type === 'weekly' ? '정산 보기' : '현황 보기',
+    ...(card.kakaoCallbackToken == null ? {} : { serverCallbackArgs: { token: card.kakaoCallbackToken } }),
   };
 }
 

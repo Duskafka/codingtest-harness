@@ -5,13 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
+import com.duskafka.studybot.common.inbox.HandlingResult;
 import com.duskafka.studybot.github.GithubConnectionRows.TestUser;
 import com.duskafka.studybot.github.PushPayloads.Commit;
 import com.duskafka.studybot.github.inbox.InboxMetrics;
 import com.duskafka.studybot.github.inbox.InboxOutcome;
 import com.duskafka.studybot.github.inbox.InboxWorker;
 import com.duskafka.studybot.github.webhook.GithubWebhookEvent;
-import com.duskafka.studybot.github.webhook.HandlingResult;
 import com.duskafka.studybot.progress.StudyDayRows;
 import com.duskafka.studybot.progress.StudyDayRows.TestStudy;
 import io.micrometer.core.instrument.Counter;

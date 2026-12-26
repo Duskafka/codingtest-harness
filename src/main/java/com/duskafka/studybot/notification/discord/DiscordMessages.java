@@ -1,5 +1,7 @@
 package com.duskafka.studybot.notification.discord;
 
+import static com.duskafka.studybot.notification.DiscordMarkdown.escape;
+
 import com.duskafka.studybot.notification.card.Cards.ResultCard;
 import com.duskafka.studybot.notification.card.Cards.SeasonCard;
 import com.duskafka.studybot.notification.card.Cards.StatusCard;
@@ -8,8 +10,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * 카드({@link com.duskafka.studybot.notification.card.Cards})를 디스코드 임베드로 바꾼다 (5.9 '디스코드 임베드 메시지 (같은 내용, 자동
- * 게시)'). 디스코드 마크다운 문자는 글자 그대로 보이게 앞에 {@code \}를 붙인다. 스터디 이름(사용자가 정함)에 {@code **}·{@code [텍스트](주소)}를
- * 넣어 모양을 바꾸거나 가짜 링크를 만들지 못하게 하려는 것이다. 멘션은 {@link DiscordMessage}의 {@code allowed_mentions}가 막는다.
+ * 게시)'). 디스코드 마크다운 문자는 글자 그대로 보이게 한다 ({@link com.duskafka.studybot.notification.DiscordMarkdown}). 멘션은
+ * {@link DiscordMessage}의 {@code allowed_mentions}가 막는다.
  */
 final class DiscordMessages {
 
@@ -53,18 +55,6 @@ final class DiscordMessages {
 	static DiscordMessage test(String studyName) {
 		return new DiscordMessage(escape("[" + studyName + "] 디스코드 연결 테스트"),
 				"이 채널로 마감 전 인증 현황, 판정 결과, 주간 정산, 기수 요약을 보내요.", null, TEST_COLOR);
-	}
-
-	/** 디스코드 마크다운 문자 앞에 {@code \}를 붙인다. */
-	static String escape(String text) {
-		StringBuilder escaped = new StringBuilder(text.length());
-		for (char ch : text.toCharArray()) {
-			if ("\\*_~`|>[]".indexOf(ch) >= 0) {
-				escaped.append('\\');
-			}
-			escaped.append(ch);
-		}
-		return escaped.toString();
 	}
 
 }

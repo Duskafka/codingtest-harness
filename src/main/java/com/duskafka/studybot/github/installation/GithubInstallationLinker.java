@@ -1,11 +1,11 @@
 package com.duskafka.studybot.github.installation;
 
 import com.duskafka.studybot.auth.UserDirectory;
+import com.duskafka.studybot.common.inbox.HandlingResult;
 import com.duskafka.studybot.github.persistence.GithubInstallation;
 import com.duskafka.studybot.github.persistence.GithubInstallationRepository;
 import com.duskafka.studybot.github.persistence.InstallationStatus;
 import com.duskafka.studybot.github.persistence.LinkedRepositoryRepository;
-import com.duskafka.studybot.github.webhook.HandlingResult;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;

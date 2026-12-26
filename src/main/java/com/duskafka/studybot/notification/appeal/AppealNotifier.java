@@ -3,7 +3,7 @@ package com.duskafka.studybot.notification.appeal;
 import com.duskafka.studybot.appeal.AppealClosed;
 import com.duskafka.studybot.appeal.AppealFiled;
 import com.duskafka.studybot.appeal.ObjectionAccepted;
-import com.duskafka.studybot.notification.link.PublicLinks;
+import com.duskafka.studybot.notification.PublicLinks;
 import com.duskafka.studybot.notification.outbox.NotificationOutbox;
 import com.duskafka.studybot.notification.outbox.NotificationOutbox.NewWebPush;
 import com.duskafka.studybot.notification.outbox.NotificationType;

@@ -2,7 +2,7 @@ package com.duskafka.studybot.notification.discord;
 
 import com.duskafka.studybot.common.error.BadRequestException;
 import com.duskafka.studybot.common.error.ConflictException;
-import com.duskafka.studybot.notification.link.PublicLinks;
+import com.duskafka.studybot.notification.PublicLinks;
 import com.duskafka.studybot.notification.outbox.NotificationOutbox;
 import com.duskafka.studybot.notification.outbox.NotificationOutbox.NewWebPush;
 import com.duskafka.studybot.notification.outbox.NotificationType;

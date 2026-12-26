@@ -454,6 +454,29 @@ describe('카카오톡 공유 (화면 6 공유 버튼, 5.9, S16 만들 것 5)', 
     expect(screen.getByRole('button', { name: '공유 문구 복사' })).toBeTruthy();
   });
 
+  it('S29: 서버가 카드에 넣어 준 토큰을 카카오톡 공유의 콜백 인자로 보낸다', async () => {
+    vi.stubEnv('VITE_KAKAO_JAVASCRIPT_KEY', 'test-key');
+    const { sdk, sendDefault } = fakeKakao();
+    vi.spyOn(browser, 'loadKakao').mockResolvedValue(sdk);
+    installFakeApi({
+      ...dayApi(studyDayStatus(), ownerStudy),
+      'GET /api/studies/1/share-card': shareCard({ kakaoCallbackToken: 'signed-token' }),
+    });
+
+    renderRoute(TODAY);
+
+    const button = await screen.findByRole('button', { name: '카카오톡으로 공유' });
+    await waitFor(() => {
+      expect(button.hasAttribute('disabled')).toBe(false);
+    });
+    fireEvent.click(button);
+
+    expect(sendDefault).toHaveBeenCalledTimes(1);
+    expect(sendDefault).toHaveBeenCalledWith(
+      expect.objectContaining({ serverCallbackArgs: { token: 'signed-token' } }),
+    );
+  });
+
   it('S16: 누른 그 자리에서 공유를 연다. 카드를 미리 받아 두어 PC의 공유 팝업이 막히지 않게 한다', async () => {
     vi.stubEnv('VITE_KAKAO_JAVASCRIPT_KEY', 'test-key');
     const { sdk, sendDefault } = fakeKakao();

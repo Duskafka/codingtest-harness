@@ -2,9 +2,9 @@ package com.duskafka.studybot.github;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.duskafka.studybot.common.inbox.HandlingResult;
 import com.duskafka.studybot.github.webhook.GithubEvent;
 import com.duskafka.studybot.github.webhook.GithubWebhookEvent;
-import com.duskafka.studybot.github.webhook.HandlingResult;
 import com.duskafka.studybot.github.webhook.WebhookHandlingException;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;

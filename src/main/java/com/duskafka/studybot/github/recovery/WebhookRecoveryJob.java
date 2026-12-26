@@ -1,5 +1,6 @@
 package com.duskafka.studybot.github.recovery;
 
+import com.duskafka.studybot.common.inbox.WebhookSource;
 import com.duskafka.studybot.github.api.GithubApiClient;
 import com.duskafka.studybot.github.api.GithubApiRejectedException;
 import com.duskafka.studybot.github.api.GithubApiUnavailableException;
@@ -10,7 +11,6 @@ import com.duskafka.studybot.github.persistence.WebhookInboxRepository;
 import com.duskafka.studybot.github.persistence.WebhookRedeliveries;
 import com.duskafka.studybot.github.persistence.WebhookRedeliveries.Redelivery;
 import com.duskafka.studybot.github.persistence.WebhookRedeliveries.RedeliveryStatus;
-import com.duskafka.studybot.github.persistence.WebhookSource;
 import com.duskafka.studybot.github.webhook.GithubEvent;
 import java.time.Clock;
 import java.time.Duration;

@@ -1,6 +1,6 @@
 package com.duskafka.studybot.notification.season;
 
-import com.duskafka.studybot.notification.link.PublicLinks;
+import com.duskafka.studybot.notification.PublicLinks;
 import com.duskafka.studybot.notification.outbox.NotificationOutbox;
 import com.duskafka.studybot.notification.outbox.NotificationOutbox.NewWebPush;
 import com.duskafka.studybot.notification.outbox.NotificationType;

@@ -260,6 +260,18 @@ class WeeklySettlementNotificationIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("S29: 주간 카드에는 방장에게도 카카오톡 공유 토큰을 주지 않는다 (공유한 날로 세지 않음, 결정 제안서 022)")
+	void weeklyCardHasNoKakaoToken() {
+		batch.settleStudy(studyId);
+
+		JsonNode json = TestApi.json(card(study.ownerId(), studyId));
+
+		assertThat(json.path("type").asString()).isEqualTo("weekly");
+		assertThat(json.has("kakaoCallbackToken")).isTrue();
+		assertThat(json.path("kakaoCallbackToken").isNull()).isTrue();
+	}
+
+	@Test
 	@DisplayName("S21: 주간 정산이 아직 없으면 공유 카드는 404(WEEKLY_SETTLEMENT_NOT_FOUND)다")
 	void noWeeklySettlementYet() {
 		MvcTestResult result = card(study.memberId(), studyId);

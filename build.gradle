@@ -83,6 +83,11 @@ tasks.named('test') {
 	inputs.files(fileTree('deploy/db') { include '*.sql' })
 		.withPropertyName('deployDbRoles')
 		.withPathSensitivity(PathSensitivity.RELATIVE)
+	// 디스코드 명령 정의와 등록 스크립트 (S30). DiscordCommandDefinitionsTest와 RegisterDiscordCommandsScriptTest가 이 파일들을 그대로 읽고 돌리니, 이
+	// 파일들만 바뀌어도 테스트가 다시 돈다.
+	inputs.files('deploy/discord/commands.json', 'deploy/scripts/register-discord-commands.sh')
+		.withPropertyName('deployDiscordCommands')
+		.withPathSensitivity(PathSensitivity.RELATIVE)
 	// 명세 파일 갱신: ./gradlew test --tests 'com.duskafka.studybot.OpenApiIntegrationTest' -PupdateOpenApi=true
 	systemProperty 'studybot.openapi.update', providers.gradleProperty('updateOpenApi').orElse('false').get()
 }
