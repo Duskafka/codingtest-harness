@@ -11,8 +11,9 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
-import org.springframework.security.config.annotation.web.configurers.SessionManagementConfigurer.SessionFixationConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
@@ -20,6 +21,8 @@ import org.springframework.security.web.authentication.AuthenticationSuccessHand
 import org.springframework.security.web.authentication.DelegatingAuthenticationEntryPoint;
 import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
+import org.springframework.security.web.authentication.session.SessionAuthenticationStrategy;
+import org.springframework.security.web.authentication.session.SessionFixationProtectionStrategy;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
 /**
@@ -115,9 +118,9 @@ public class SecurityConfiguration {
 				// 기본 처리기는 예외를 세션과 함께 DB에 저장하는데, 그 예외에는 GitHub App의 client secret이 든 로그인 설정이 함께 들어 있다.
 				// client secret은 app.env에만 두므로(infra.md 9.6) 저장하지 않고 보내기만 한다.
 				.failureHandler((request, response, exception) -> response.sendRedirect(LOGIN_FAILURE_URL)))
-			// 로그인하면 세션 행을 새로 만든다. 기본값은 같은 행의 세션 ID만 바꾸는데, 요청은 끝날 때 읽어 둔 세션 ID를 다시 저장한다. 그래서 로그인과
-			// 겹친 요청이 늦게 끝나면 로그인이 풀리고 로그인하기 전의 세션 ID가 되살아난다.
-			.sessionManagement(session -> session.sessionFixation(SessionFixationConfigurer::migrateSession))
+			// 로그인하면 세션 ID를 바꾸는 기본값(세션 고정 방지)은 그대로 둔다. 로그인하지 않았거나 다른 사람이면 그보다 먼저 세션 행을 새로 만든다. 세션 ID가
+			// 먼저 바뀌면 옛 행이 지워지지 않는다.
+			.sessionManagement(session -> session.addSessionAuthenticationStrategy(newSessionUnlessSameUser()))
 			.csrf(csrf -> csrf.spa())
 			.logout(logout -> logout.logoutUrl("/logout")
 				.logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
@@ -126,6 +129,27 @@ public class SecurityConfiguration {
 			// SPA라 로그인 전 요청을 저장했다가 되돌려 보내지 않는다. 로그인하면 늘 홈으로 간다.
 			.requestCache(AbstractHttpConfigurer::disable);
 		return http.build();
+	}
+
+	/**
+	 * 로그인하지 않은 브라우저나 다른 사람의 세션이면, 로그인할 때 빈 세션 행을 새로 만든다.
+	 *
+	 * <p>요청은 저마다 세션을 읽어 두었다가 끝날 때 세션 ID까지 다시 저장한다. 그래서 같은 행을 쓰면, 로그인과 겹친 요청이 늦게 끝날 때 로그인하기 전의
+	 * 세션 ID나 앞사람의 세션 ID가 되살아난다. 로그인하지 않았던 브라우저는 로그인도 풀린다. 다른 사람으로 로그인할 때는 새 행을 쓰면 겹친 요청 때문에
+	 * 한 번 더 로그인해야 할 수 있지만, 앞사람의 세션을 끊는 쪽을 골랐다.
+	 *
+	 * <p>같은 사람이 다시 로그인하면 행을 그대로 둔다. 새로 만들면 겹친 요청이 세션에 넣은 값(GitHub App 설치의 state)이 사라지고, 늦게 끝난 요청이
+	 * 내려 준 옛 쿠키로는 들어갈 수 없게 된다. 이때는 세션 ID가 되살아나도 그 사람이 이미 로그인해 있던 세션이다.
+	 */
+	private static SessionAuthenticationStrategy newSessionUnlessSameUser() {
+		SessionFixationProtectionStrategy newSession = new SessionFixationProtectionStrategy();
+		newSession.setMigrateSessionAttributes(false);
+		return (authentication, request, response) -> {
+			Authentication current = SecurityContextHolder.getContext().getAuthentication();
+			if (current == null || !current.getName().equals(authentication.getName())) {
+				newSession.onAuthentication(authentication, request, response);
+			}
+		};
 	}
 
 	/** 로그인에 성공하면 로그인하기 전의 짧은 세션을 30일로 늘리고({@link SessionLifetime}) 늘 홈으로 보낸다. */
