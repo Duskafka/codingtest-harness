@@ -23,16 +23,12 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.utility.DockerImageName;
-import org.testcontainers.utility.MountableFile;
 
 /**
  * 운영 Nginx 설정({@code deploy/web/nginx/default.conf})이 주소마다 한꺼번에 처리하는 요청 수를 제한한다 (S17 후속, 사람이 정함 2026-12-26: 웹훅
  * 5개, 나머지 100개).
  *
- * <p>web 이미지와 같은 Nginx({@code deploy/web/Dockerfile}의 마지막 {@code FROM})에 설정 파일만 넣어 띄운다. app은 없어서, 한도에 걸리지 않고 app으로
- * 넘어간 요청은 502다. 처리 중인 요청은 본문을 보내지 않은 요청으로 만든다 ({@link #startUnfinished}). Nginx는 본문을 다 받은 뒤에 app으로 넘겨서
+ * <p>web 이미지와 같은 Nginx에 설정 파일만 넣어 띄운다 ({@link DeployWebNginx}). app은 없어서, 한도에 걸리지 않고 app으로 넘어간 요청은 502다. 처리 중인 요청은 본문을 보내지 않은 요청으로 만든다 ({@link #startUnfinished}). Nginx는 본문을 다 받은 뒤에 app으로 넘겨서
  * 그동안 처리 중으로 남는다.
  * 사용자의 IP는 운영처럼 {@code CF-Connecting-IP} 헤더로 준다. 테스트마다 다른 주소를 쓴다.
  */
@@ -51,8 +47,6 @@ class DeployWebConnectionLimitTest {
 	/** 방금 끝난 요청이나 기록은 응답보다 조금 늦게 반영될 수 있어 이만큼까지 다시 본다. */
 	private static final Duration PATIENCE = Duration.ofSeconds(5);
 
-	private static final Path CONF = Path.of("deploy", "web", "nginx");
-
 	private static final Path COMPOSE = Path.of("deploy", "compose.yaml");
 
 	/** compose.yaml의 web이 쓰는 /tmp 크기와 메모리 상한 (MB). */
@@ -63,17 +57,10 @@ class DeployWebConnectionLimitTest {
 
 	private static final int KB = 1024;
 
-	private static final GenericContainer<?> NGINX = new GenericContainer<>(DockerImageName.parse(nginxImage()))
-		.withCopyFileToContainer(MountableFile.forHostPath(CONF.resolve("default.conf")), "/etc/nginx/conf.d/default.conf")
-		.withCopyFileToContainer(MountableFile.forHostPath(CONF.resolve("security-headers.conf")),
-				"/etc/nginx/snippets/security-headers.conf")
-		.withCopyFileToContainer(MountableFile.forHostPath(CONF.resolve("proxy-to-app.conf")),
-				"/etc/nginx/snippets/proxy-to-app.conf")
+	private static final GenericContainer<?> NGINX = DeployWebNginx.container()
 		.withTmpFs(Map.of("/tmp", "size=" + WEB_MEMORY.group(1) + "m"))
 		.withCreateContainerCmdModifier(
-				command -> command.getHostConfig().withMemory(Long.parseLong(WEB_MEMORY.group(2)) * MB))
-		.withExposedPorts(8080)
-		.waitingFor(Wait.forHttp("/").forStatusCode(200));
+				command -> command.getHostConfig().withMemory(Long.parseLong(WEB_MEMORY.group(2)) * MB));
 
 	private final List<Socket> open = new ArrayList<>();
 
@@ -160,7 +147,7 @@ class DeployWebConnectionLimitTest {
 	@Test
 	@DisplayName("S17 후속: 한 주소가 한도를 모두 채워도 임시 공간이 남아서, 다른 주소의 가장 큰 웹훅을 받는다")
 	void largestWebhookFromAnotherAddressFitsWhileOneAddressIsAtItsLimits() throws IOException {
-		Path conf = CONF.resolve("default.conf");
+		Path conf = DeployWebNginx.CONF.resolve("default.conf");
 		int webhookBody = Integer.parseInt(find(conf, "(?s)location /webhooks/ \\{.*?client_max_body_size (\\d+)m;").group(1)) * MB;
 		int otherBody = Integer.parseInt(find(conf, "(?s)\\nserver \\{.*?client_max_body_size (\\d+)k;").group(1)) * KB;
 		int temporarySpace = Integer.parseInt(WEB_MEMORY.group(1)) * MB;
@@ -242,21 +229,6 @@ class DeployWebConnectionLimitTest {
 			Matcher matcher = Pattern.compile(regex).matcher(Files.readString(file));
 			assertThat(matcher.find()).as("%s에서 %s", file, regex).isTrue();
 			return matcher;
-		}
-		catch (IOException ex) {
-			throw new UncheckedIOException(ex);
-		}
-	}
-
-	/** web 이미지의 Nginx. 이미지를 올리면 테스트도 같이 올라간다. */
-	private static String nginxImage() {
-		try {
-			return Files.readAllLines(Path.of("deploy", "web", "Dockerfile"))
-				.stream()
-				.filter(line -> line.startsWith("FROM nginx/"))
-				.map(line -> line.substring("FROM ".length()).strip())
-				.reduce((first, last) -> last)
-				.orElseThrow();
 		}
 		catch (IOException ex) {
 			throw new UncheckedIOException(ex);
