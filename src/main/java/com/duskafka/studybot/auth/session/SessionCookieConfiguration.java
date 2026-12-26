@@ -30,8 +30,8 @@ class SessionCookieConfiguration {
 	static final int ROLLING_COOKIE_FILTER_ORDER = SessionRepositoryFilter.DEFAULT_ORDER + 1;
 
 	/**
-	 * 쿠키 만료(Max-Age)는 세션 만료({@code spring.session.timeout}, 30일)와 같다.
-	 * 세션이 있는 요청마다 {@link RollingSessionCookieFilter}가 다시 써서 쿠키도 함께 연장된다.
+	 * 쿠키 만료(Max-Age)는 로그인한 세션의 만료({@code spring.session.timeout}, 30일)와 같다.
+	 * 로그인한 세션의 요청마다 {@link RollingSessionCookieFilter}가 다시 써서 쿠키도 함께 연장된다.
 	 */
 	@Bean
 	DefaultCookieSerializer cookieSerializer(@Value("${spring.session.timeout}") Duration sessionTimeout) {

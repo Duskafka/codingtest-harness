@@ -3,6 +3,7 @@ package com.duskafka.studybot.auth.security;
 import com.duskafka.studybot.auth.login.GithubOAuth2UserService;
 import com.duskafka.studybot.auth.login.NoStoreAuthorizedClientRepository;
 import com.duskafka.studybot.auth.persistence.UserRepository;
+import com.duskafka.studybot.auth.session.SessionLifetime;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
@@ -10,11 +11,14 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.annotation.web.configurers.SessionManagementConfigurer.SessionFixationConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
+import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.DelegatingAuthenticationEntryPoint;
+import org.springframework.security.web.authentication.SimpleUrlAuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
@@ -78,7 +82,7 @@ public class SecurityConfiguration {
 			NoStoreAuthorizedClientRepository authorizedClientRepository,
 			ProblemDetailAuthenticationEntryPoint authenticationEntryPoint,
 			ProblemDetailAccessDeniedHandler accessDeniedHandler, AdminAuthorizationManager adminAuthorizationManager,
-			UserRepository userRepository) {
+			SessionLifetime sessionLifetime, UserRepository userRepository) {
 		// 요청마다 탈퇴 확인 (S15 후속). 세션에서 인증을 읽은 뒤, 익명 인증·인가 전에 둔다. 탈퇴한 사용자면 로그인하지 않은 요청으로 이어진다.
 		http.addFilterBefore(new DeletedUserSessionFilter(userRepository), AnonymousAuthenticationFilter.class);
 		http.authorizeHttpRequests(authorize -> authorize
@@ -107,8 +111,13 @@ public class SecurityConfiguration {
 				// 기본값은 로그인 결과에 요청 정보(접속 IP, 로그인 전 세션 ID)를 붙여 세션과 함께 DB에 저장한다.
 				// 세션은 30일 롤링이라 접속 기록이 끝없이 남을 수 있어서 붙이지 않는다 (security.md 9.8).
 				.authenticationDetailsSource(request -> null)
-				.defaultSuccessUrl(LOGIN_SUCCESS_URL, true)
-				.failureUrl(LOGIN_FAILURE_URL))
+				.successHandler(toHome(sessionLifetime))
+				// 기본 처리기는 예외를 세션과 함께 DB에 저장하는데, 그 예외에는 GitHub App의 client secret이 든 로그인 설정이 함께 들어 있다.
+				// client secret은 app.env에만 두므로(infra.md 9.6) 저장하지 않고 보내기만 한다.
+				.failureHandler((request, response, exception) -> response.sendRedirect(LOGIN_FAILURE_URL)))
+			// 로그인하면 세션 행을 새로 만든다. 기본값은 같은 행의 세션 ID만 바꾸는데, 요청은 끝날 때 읽어 둔 세션 ID를 다시 저장한다. 그래서 로그인과
+			// 겹친 요청이 늦게 끝나면 로그인이 풀리고 로그인하기 전의 세션 ID가 되살아난다.
+			.sessionManagement(session -> session.sessionFixation(SessionFixationConfigurer::migrateSession))
 			.csrf(csrf -> csrf.spa())
 			.logout(logout -> logout.logoutUrl("/logout")
 				.logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
@@ -117,6 +126,16 @@ public class SecurityConfiguration {
 			// SPA라 로그인 전 요청을 저장했다가 되돌려 보내지 않는다. 로그인하면 늘 홈으로 간다.
 			.requestCache(AbstractHttpConfigurer::disable);
 		return http.build();
+	}
+
+	/** 로그인에 성공하면 로그인하기 전의 짧은 세션을 30일로 늘리고({@link SessionLifetime}) 늘 홈으로 보낸다. */
+	private static AuthenticationSuccessHandler toHome(SessionLifetime sessionLifetime) {
+		SimpleUrlAuthenticationSuccessHandler toHome = new SimpleUrlAuthenticationSuccessHandler(LOGIN_SUCCESS_URL);
+		toHome.setAlwaysUseDefaultTargetUrl(true);
+		return (request, response, authentication) -> {
+			sessionLifetime.extendForLogin(request.getSession());
+			toHome.onAuthenticationSuccess(request, response, authentication);
+		};
 	}
 
 	/**
