@@ -15,8 +15,11 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -351,6 +354,18 @@ class InvitationIntegrationTest extends StudyTestSupport {
 		clock.advance(Duration.ofSeconds(RateLimitedRequests.SECONDS_PER_REQUEST));
 		assertThat(accept(joiner, token)).as("시간이 지난 뒤").hasStatus(HttpStatus.OK);
 		assertThat(membershipsOf(studyId, joiner)).hasSize(1);
+	}
+
+	@Test
+	@ExtendWith(OutputCaptureExtension.class)
+	@DisplayName("S05 후속: 초대 주소 뒤에 다른 글자가 붙은 없는 주소(404)를 불러도 앱 로그에 토큰을 남기지 않는다")
+	void unknownPathUnderInvitationDoesNotLogToken(CapturedOutput output) {
+		String token = "S05-fake-invitation-token-must-not-be-logged";
+		TestUser user = newUser("invite-unknown-path");
+
+		assertThat(mvc.get().uri("/api/invitations/{token}/", token).with(as(user))).hasStatus(HttpStatus.NOT_FOUND);
+
+		assertThat(output.getAll()).doesNotContain(token);
 	}
 
 	private LocalDate judgedFromOf(long studyId, TestUser user) {

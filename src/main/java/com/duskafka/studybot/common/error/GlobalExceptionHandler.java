@@ -4,6 +4,8 @@ import java.lang.annotation.Annotation;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,6 +20,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.web.firewall.RequestRejectedException;
+import org.springframework.util.InvalidMimeTypeException;
 import org.springframework.util.StringUtils;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.method.ParameterErrors;
@@ -31,8 +35,10 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
+import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 /**
@@ -44,6 +50,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
  * (이 패키지의 {@link NotFoundException} 등)은 {@link ResponseEntityExceptionHandler}가 처리한다.</li>
  * <li>검증 실패(400)에는 {@code errors: [{field, message}]}를 더한다. 컨트롤러 반환값 검증 실패는 요청 오류가 아니라서
  * 처리하지 못한 예외와 같이 500으로 답한다.</li>
+ * <li>해석할 수 없는 요청(깨진 파라미터·헤더)은 400으로 답한다. 로그에 남기지 않는다.</li>
  * <li>처리하지 못한 예외는 500으로 바꾸고, 응답에는 상태와 제목만 담는다. 예외 이름·메시지·스택은 서버 로그에만 남긴다.</li>
  * </ul>
  */
@@ -57,6 +64,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
 	/** 바인딩 실패에 맞는 메시지가 없을 때 쓰는 문장. 검증 메시지 언어는 아직 정하지 않았다 (PR 열린 질문). */
 	static final String INVALID_VALUE_MESSAGE = "Invalid value";
+
+	/** 값이 비밀인 경로 변수의 이름. 초대 토큰({@code /api/invitations/{token}})이 이 이름이다. */
+	private static final String SECRET_PATH_VARIABLE = "token";
 
 	/** 요청에서 값을 읽는 이름을 정하는 애너테이션. 모두 {@code name}과 {@code value}가 서로 별칭이다. */
 	private static final List<Class<? extends Annotation>> REQUEST_BINDING_ANNOTATIONS = List.of(RequestParam.class,
@@ -109,12 +119,37 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 		return handleExceptionInternal(ex, body, headers, status, request);
 	}
 
+	/**
+	 * 해석할 수 없는 요청: 깨졌거나 너무 많은 파라미터(Tomcat), 제어 문자가 든 헤더(Spring Security의 방화벽), 읽을 수 없는 Accept(Actuator).
+	 * 컨트롤러나 Actuator가 값을 읽을 때 나는 예외라 {@link ResponseEntityExceptionHandler}가 다루지 않는다. 서버 오류가 아니니 400으로
+	 * 답하고 로그에 남기지 않는다.
+	 */
+	@ExceptionHandler({ InvalidParameterException.class, RequestRejectedException.class, InvalidMimeTypeException.class })
+	ResponseEntity<Object> handleMalformedRequest(Exception ex, WebRequest request) {
+		ProblemDetail body = ProblemDetail.forStatus(HttpStatus.BAD_REQUEST);
+		return handleExceptionInternal(ex, body, new HttpHeaders(), HttpStatus.BAD_REQUEST, request);
+	}
+
 	/** 처리하지 못한 예외. 응답에 내부 정보를 싣지 않는다 (security.md 9.7). */
 	@ExceptionHandler(Exception.class)
 	ResponseEntity<Object> handleUnexpected(Exception ex, WebRequest request) {
-		log.error("처리하지 못한 예외: {}", request.getDescription(false), ex);
+		log.error("처리하지 못한 예외: {}", pathForLog(request), ex);
 		ProblemDetail body = ProblemDetail.forStatus(HttpStatus.INTERNAL_SERVER_ERROR);
 		return handleExceptionInternal(ex, body, new HttpHeaders(), HttpStatus.INTERNAL_SERVER_ERROR, request);
+	}
+
+	/**
+	 * 로그에 적을 요청 주소. 초대 토큰은 가입 권한이라 로그에 남기지 않는다 (infra.md 9.6 "로그에는 비밀을 넣지 않아요"). 토큰이 든 주소는
+	 * 값 대신 매핑에 적은 모양({@code /api/invitations/{token}})을 적는다.
+	 */
+	private static String pathForLog(WebRequest request) {
+		if (request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE,
+				RequestAttributes.SCOPE_REQUEST) instanceof Map<?, ?> variables
+				&& variables.containsKey(SECRET_PATH_VARIABLE)) {
+			return "uri=" + request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE,
+					RequestAttributes.SCOPE_REQUEST);
+		}
+		return request.getDescription(false);
 	}
 
 	/**

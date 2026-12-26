@@ -35,7 +35,7 @@ class SessionCookieConfiguration {
 	 */
 	@Bean
 	DefaultCookieSerializer cookieSerializer(@Value("${spring.session.timeout}") Duration sessionTimeout) {
-		DefaultCookieSerializer serializer = new DefaultCookieSerializer();
+		DefaultCookieSerializer serializer = new SessionIdCookieSerializer();
 		serializer.setCookieName(SESSION_COOKIE_NAME);
 		serializer.setCookiePath("/");
 		serializer.setUseSecureCookie(true);
