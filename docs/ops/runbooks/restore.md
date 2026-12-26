@@ -5,7 +5,7 @@
 ## 언제 쓰나
 
 - **분기 1회 복구 연습** (9.6): 로컬 PostgreSQL에 복원해 백업이 실제로 풀리는지 봐요. 운영 DB는 건드리지 않아요.
-- **운영 복구:** 운영 DB의 데이터가 지워졌거나 망가졌을 때, Supabase 프로젝트를 잃어 새로 만들었을 때. 운영 복구는 `studybot` 스키마를 통째로 지우고 백업 시점으로 되돌려요. 백업 뒤에 생긴 데이터는 사라져요.
+- **운영 복구:** 운영 DB의 데이터가 지워졌거나 망가졌을 때, Supabase 프로젝트를 잃어 새로 만들었을 때. 운영 복구는 `studybot` 스키마를 통째로 지우고 백업 시점으로 되돌려요. 백업 뒤에 생긴 데이터는 사라져요. 그 뒤에 계정을 삭제한 사람은 되살아나니, 앱을 띄우기 전에 다시 지워요(2-b의 4번, 4번 끝).
 
 백업 파일은 age로 암호화돼 있고 개인키는 오프라인에만 있어요(서버에는 공개키뿐). 그래서 복원은 개인키가 있는 PC에서 해요. 아래 명령은 그 PC에 Docker가 있다고 보고 `postgres:17` 이미지로 클라이언트를 돌려요.
 
@@ -20,6 +20,7 @@
    umask 077
    REPO=<레포 clone 경로>          # deploy/db를 쓴다
    DUMP=$HOME/restore/studybot.dump
+   DELETED=$HOME/restore/deleted-accounts.csv   # 삭제한 계정의 목록 (2-b의 4번, 4번 끝)
    mkdir -p "$(dirname "$DUMP")"
    age --decrypt -i <오프라인 개인키 파일> -o "$DUMP" studybot-<시각>.dump.age
    docker run --rm -v "$DUMP:/r.dump:ro" postgres:17 pg_restore --list /r.dump | head -20
@@ -53,7 +54,32 @@ docker run --rm --network restore-practice -e PGPASSWORD=practice -v "$REPO/depl
    ```
 
 3. Supabase에서 복원할 PC의 IP를 접속 허용에 잠시 더해요(9.10 'IP 제한'을 켰다면).
-4. 마이그레이션 계정으로 스키마를 지우고, 관리 계정으로 빈 스키마와 기본 권한을 다시 만들어요. 기본 권한(`ALTER DEFAULT PRIVILEGES`)은 스키마와 함께 지워져서 `schema.sql`이 다시 걸어요.
+4. **삭제한 계정의 목록을 뽑아 둬요.** 백업 뒤에 계정을 삭제한 사람은 복원하면 되살아나요. 스키마를 지우면 누가 삭제했는지도 사라지니 꼭 먼저 해요. 사용자 ID와 삭제 시각만 담아요.
+
+   ```bash
+   docker run --rm -it -v "$(dirname "$DELETED"):/restore" postgres:17 \
+     psql "<Session pooler 주소, user=studybot_migrator.<ref>>" -v ON_ERROR_STOP=1 \
+     -c "\copy (select id, deleted_at from studybot.users where deleted_at is not null) to '/restore/deleted-accounts.csv' csv"
+   ```
+
+   DB가 읽히지 않거나 `users`가 망가졌으면 두 곳에서 모아 같은 파일에 이어 붙여요. 같은 사람이 두 번 들어가도 돼요.
+
+   - **가장 최근 백업:** 1번처럼 받아서 풀고(`LATEST`), 그 안에서 뽑아요. 복원할 백업이 가장 최근 것이면 건너뛰어요.
+
+     ```bash
+     docker run --rm -v "$LATEST:/r.dump:ro" postgres:17 pg_restore --data-only --table=users --file=- /r.dump \
+       | awk -F'\t' 'NF == 6 && $6 != "\\N" { print $1 "," $6 }' >> "$DELETED"
+     ```
+
+     `COPY studybot.users (…)` 줄의 열이 여섯이고 마지막이 `deleted_at`일 때 맞는 명령이에요. 열이 달라졌으면 숫자를 고쳐요.
+   - **그 백업 뒤의 앱 로그:** 서버에서 뽑아 PC의 파일에 붙여요. `--since`에는 그 백업의 시각을 넣어요.
+
+     ```bash
+     sudo journalctl CONTAINER_NAME=studybot-app-1 --since '<YYYY-MM-DD HH:MM>' --output=cat --no-pager \
+       | sed -nE 's/^([^ ]+) .*계정을 삭제했어요: user=([0-9]+)$/\2,\1/p'
+     ```
+
+5. 마이그레이션 계정으로 스키마를 지우고, 관리 계정으로 빈 스키마와 기본 권한을 다시 만들어요. 기본 권한(`ALTER DEFAULT PRIVILEGES`)은 스키마와 함께 지워져서 `schema.sql`이 다시 걸어요.
 
    ```bash
    docker run --rm -it postgres:17 psql "<Session pooler 주소, user=studybot_migrator.<ref>>" -c 'DROP SCHEMA studybot CASCADE'
@@ -61,7 +87,7 @@ docker run --rm --network restore-practice -e PGPASSWORD=practice -v "$REPO/depl
      psql "<Session pooler 주소, user=postgres.<ref>>" -v ON_ERROR_STOP=1 -f /db/schema.sql
    ```
 
-   Supabase 프로젝트를 새로 만들었다면 4번 대신 `deploy/README.md` '처음 적용하기'의 4번(CA 인증서)·5번(`roles.sql` 뒤 `\password`, 새 비밀번호)부터 하고 서버 `app.env`·`ops.env`의 접속값을 바꿔요.
+   Supabase 프로젝트를 새로 만들었다면 5번 대신 `deploy/README.md` '처음 적용하기'의 4번(CA 인증서)·5번(`roles.sql` 뒤 `\password`, 새 비밀번호)부터 하고 서버 `app.env`·`ops.env`의 접속값을 바꿔요.
 
 ### 3. 복원 (연습·운영 공통)
 
@@ -74,7 +100,7 @@ docker run --rm -it -v "$DUMP:/r.dump:ro" postgres:17 sh -c '
     -d "<접속 주소, user=studybot_migrator…>" /r.dump'
 ```
 
-`--exit-on-error`라 오류가 하나라도 나면 멈춰요. 멈췄으면 2-b의 4번(스키마 비우기)부터 다시 해요.
+`--exit-on-error`라 오류가 하나라도 나면 멈춰요. 멈췄으면 2-b의 5번(스키마 비우기)부터 다시 해요.
 
 ### 4. 원장 권한 다시 회수 (연습·운영 공통)
 
@@ -129,6 +155,16 @@ docker run --rm -it -v "$REPO/deploy/db:/db:ro" postgres:17 \
   psql "<접속 주소, user=studybot_migrator…>" -v ON_ERROR_STOP=1 -f /db/discord-links-erase-deleted-users.sql
 ```
 
+마지막으로 **백업 뒤에 삭제한 계정을 다시 지워요.** 2-b의 4번에서 뽑은 목록(`$DELETED`)을 읽어요. 연습에서는 빈 파일(`: > "$DELETED"`)로 돌려 SQL이 도는지만 봐요. 한 트랜잭션이라 멈추면 아무것도 바뀌지 않고, 여러 번 돌려도 돼요.
+
+```bash
+docker run --rm -it -v "$REPO/deploy/db:/db:ro" -v "$DELETED:/deleted-accounts.csv:ro" postgres:17 \
+  psql "<접속 주소, user=studybot_migrator…>" -v ON_ERROR_STOP=1 -f /db/accounts-erase-deleted-after-backup.sql
+```
+
+- `방장이 바뀐 스터디`에 줄이 있으면, 백업할 때 그 사람이 방장이던 스터디예요. 누구에게 넘겼는지는 백업에 없어서 남은 멤버 중 가장 먼저 가입한 사람이 방장이 돼요. 그 스터디에 알리고, 맞지 않으면 새 방장이 화면에서 다시 넘겨요. 초대 링크도 새로 만들어야 해요.
+- `맡을 멤버가 없는 스터디(닫힘)`는 혼자 하던 스터디예요. 앱에서 삭제할 때처럼 닫혀요.
+
 ### 5. 운영: 앱 다시 띄우기
 
 ```bash
@@ -137,7 +173,7 @@ sudo docker compose --env-file /var/lib/studybot/images.env -f compose.yaml up -
 sudo systemctl start studybot-deploy.timer
 ```
 
-백업이 지금 코드보다 오래된 마이그레이션 버전이면 앱이 뜰 때 Flyway가 마이그레이션 계정으로 나머지를 적용해요. 2-b의 3번에서 Supabase에 더한 IP는 지워요. 평문 덤프(`$DUMP`)도 지워요.
+백업이 지금 코드보다 오래된 마이그레이션 버전이면 앱이 뜰 때 Flyway가 마이그레이션 계정으로 나머지를 적용해요. 2-b의 3번에서 Supabase에 더한 IP는 지워요. 평문 덤프(`$DUMP`, 받았다면 `$LATEST`)와 삭제한 계정의 목록(`$DELETED`)도 지워요.
 
 앱이 뜨면 `deploy/README.md` 'S20 배포 뒤 한 번: 원장 백필'을 다시 해요(백필과 확인 쿼리). S20 배포 전이나 백필 전에 만든 백업에는 실패의 벌금이 원장에 없어서, 빼먹으면 잔액이 틀리게 나와요. 이미 있는 줄은 다시 넣지 않으니 어느 백업이든 돌려도 돼요.
 
@@ -178,5 +214,6 @@ sudo systemctl start studybot-deploy.timer
           where s.schemaname = 'studybot' and not has_sequence_privilege('studybot_backup', format('%I.%I', s.schemaname, s.sequencename), 'SELECT'));
   ```
 
+- **삭제한 계정:** 4번 마지막 SQL을 한 번 더 돌리면 `다시 지운 계정`이 0이에요.
 - **운영:** 앱 로그에 Flyway `Successfully validated`가 있고, health가 UP이고, 로그인과 스터디 화면이 열려요. 다음 날 04시 백업 성공 알림이 와요.
 - **연습:** 위 쿼리를 `restore-db`에서 돌려 확인한 뒤 `docker rm -f restore-db && docker network rm restore-practice`로 치우고, 연습한 날짜를 `docs/ops/`의 운영 기록에 남겨요(9.10 '백업 복구 연습 1회 성공').
