@@ -3,11 +3,11 @@
 세션을 끝낼 때 맨 위에 더해요. 양식은 `docs/workflow.md` 7장에 있어요. 최신 기록이 위에 와요.
 
 ## 2026-12-26 보안 점검 3번 묶음 뒤에 정한 것 반영: 로그, 복원, 바꾼 사람의 기록 (fix PR 넷과 docs PR, 단계 진행 아님)
-- 한 일: 점검 목록(`docs/ops/security-inspection.md`, Draft PR #145)의 8~9절 11개를 로컬에 띄운 앱과 코드에서 모두 보고, 정하신 대로 반영. DB 오류의 로그에 저장하려던 값을 남기지 않음(`fix/S17-db-error-values-in-logs`), 접속 로그에서 주소의 `?` 뒤를 빼고 서버 로그를 journald로 보내 30일 안에 지움(`fix/S17-log-query-and-retention`), 백업을 복원할 때 그 뒤에 삭제한 계정을 다시 지움(`fix/S17-restore-erases-deleted-accounts`), 규칙을 저장한 사람과 방장 위임을 남김(V25, `fix/S05-rule-and-owner-history`), 스펙 반영(`docs/security-records-spec`, 이 PR). 전체 기록이 16개가 되어 가장 오래된 전체 기록(#139)을 한 줄로 줄임
-- 상태: 빌드 통과(2345개, 2347개, 2346개, 2349개. master 2343개). 다섯을 모두 합친 것도 통과(2358개, `check-compose.sh`). 고친 동작을 보는 새 테스트는 고치기 전 코드에서 실패하는 것을 봄. 합친 앱을 로컬(바깥과 끊은 네트워크)에 띄워 심어 둔 값으로 로그를 검색하고, 계정을 삭제한 뒤 고친 런북대로 복원해 앱으로 지운 DB와 견줌. 지금 있는 Supabase와 서버에서는 해 보지 않음
+- 한 일: 점검 목록(`docs/ops/security-inspection.md`, Draft PR #145)의 8~9절 11개를 로컬에 띄운 앱과 코드에서 모두 보고, 정하신 대로 반영. DB 오류의 로그에 저장하려던 값을 남기지 않음(`fix/S17-db-error-values-in-logs`), 접속 로그에서 주소의 `?` 뒤를 빼고 서버 로그를 journald로 보내 30일 안에 지움(`fix/S17-log-query-and-retention`), 백업을 복원할 때 그 뒤에 삭제한 계정을 다시 지움(`fix/S17-restore-erases-deleted-accounts`), 규칙을 바꾼 사람과 방장 위임을 남김(V25, `fix/S05-rule-and-owner-history`), 스펙 반영(`docs/security-records-spec`, 이 PR). 전체 기록이 16개가 되어 가장 오래된 전체 기록(#139)을 한 줄로 줄임
+- 상태: 빌드 통과(2345개, 2347개, 2347개, 2352개. master 2343개). 다섯을 모두 합친 것도 통과(2362개, `check-compose.sh`). 고친 동작을 보는 새 테스트는 고치기 전 코드에서 실패하는 것을 봄. 합친 앱을 로컬(바깥과 끊은 네트워크)에 띄워 심어 둔 값으로 로그를 검색하고, 계정을 삭제한 뒤 고친 런북대로 복원해 앱으로 지운 DB와 견줌. 지금 있는 Supabase와 서버에서는 해 보지 않음. spec-reviewer 지적(로그가 `/var/log/syslog`에 한 벌 더 남던 것, 복원 뒤 번호가 같은 다른 사람, 예정된 규칙의 바꾼 사람, 스펙에 정하지 않은 규칙)을 고치고 다시 맡김. 자세한 것은 PR마다
 - 스펙 변경 제안: 네 fix PR의 것을 모두 이 PR에 넣음
 - 사람이 정한 것 (2026-12-26): "보안 3 묶음 시작해", 여쭤본 일곱 가지의 추천(다섯은 고치고 둘은 받아들임)에 "다 고치고 받아들여"
-- 알아 둘 것: 사용자를 가리키는 열을 새로 만들면 `DeployRestoreEraseIntegrationTest#useEveryFeature`에 그 행을 더해야 함(없으면 실패). 앱의 계정 삭제에 지울 것을 더하면 `accounts-erase-deleted-after-backup.sql`에도 더함. Compose에 서비스를 더하면 `logging: *logging`을 붙임(`check-compose.sh`가 봄). DB 접속 주소를 새로 쓰는 곳에는 `logServerErrorDetail=false`를 넣음(Flyway는 앱의 연결 풀 설정을 받지 않음). 서버에 처음 적용할 때 journald 설정 파일을 먼저 넣음(`deploy/README.md` 12번)
+- 알아 둘 것: 사용자를 가리키는 열을 새로 만들면 `DeployRestoreEraseIntegrationTest#useEveryFeature`에 그 행을 더해야 함(없으면 실패). 앱의 계정 삭제에 지울 것을 더하면 `accounts-erase-deleted-after-backup.sql`에도 더함. Compose에 서비스를 더하면 `logging: *logging`을 붙임(`check-compose.sh`가 봄). DB 접속 주소를 새로 쓰는 곳에는 `logServerErrorDetail=false`를 넣음(Flyway는 앱의 연결 풀 설정을 받지 않음). 서버에 처음 적용할 때 journald 설정 파일을 먼저 넣고 이름은 `zz-studybot.conf`여야 함(`deploy/README.md` 12번). 앱 로그의 `계정을 삭제했어요` 줄은 복구 런북이 읽으니 형식을 바꾸면 런북도 바꿈
 - 다음: 검토·병합(사람). 순서는 로그 → 복원, 나머지는 상관없고 이 PR은 마지막 → #145의 결과 칸을 `고침`으로 채움 → 4번 묶음
 - 막힌 것: 없음
 - PR: (PR을 열면 번호를 채움)
