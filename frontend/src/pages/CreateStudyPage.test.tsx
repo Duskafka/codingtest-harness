@@ -172,6 +172,18 @@ describe('스터디 만들기 (화면 3)', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('이름');
   });
 
+  it('S05 후속: 이름에 글자 방향을 바꾸는 문자가 있으면 보내지 않고 까닭을 알린다', async () => {
+    const fake = installFakeApi({ 'GET /api/me': me });
+
+    renderRoute('/studies/new');
+
+    fireEvent.change(await screen.findByLabelText('스터디 이름'), { target: { value: '코테\u202E팀' } });
+    fireEvent.click(screen.getByRole('button', { name: '스터디 만들기' }));
+
+    expect(screen.getByRole('alert').textContent).toContain('이름에 쓸 수 없는 보이지 않는 문자');
+    expect(find(fake.requests, 'POST', '/api/studies')).toBeUndefined();
+  });
+
   it('S16: 로그인하지 않았으면 로그인하라고 안내한다', async () => {
     installFakeApi({ 'GET /api/me': loggedOut });
 

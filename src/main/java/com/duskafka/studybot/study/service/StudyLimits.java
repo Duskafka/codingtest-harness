@@ -29,6 +29,15 @@ public final class StudyLimits {
 	/** 스터디 이름 길이 (앞뒤 공백을 뺀 글자 수). 스펙에 없어 S05 PR 판단 기록에 남겼다. */
 	public static final int NAME_MAX_LENGTH = 50;
 
+	/**
+	 * 스터디 이름에 쓸 수 있는 문자. 줄바꿈과 글자 방향을 뒤집는 문자를 거절하는 것은 사람이 정했고(2026-12-26), 거절하는 문자의 정확한 범위는 PR 판단
+	 * 기록에 남겼다. 이름은 디스코드 글, 푸시 알림, 공유 카드처럼 한 줄로 쓰는 글에 들어가서, 줄을 나누거나
+	 * 뒤따르는 글자의 방향을 바꿔 다른 글처럼 보이게 하는 문자를 막는다: 제어 문자(줄바꿈, PostgreSQL의 TEXT에 넣을 수 없는 NUL 포함),
+	 * 줄·문단 구분 문자(U+2028·2029), 유니코드의 방향 제어 문자(<a href="https://www.unicode.org/reports/tr9/">UAX #9</a>의 2장).
+	 * 이모지를 잇는 문자(U+200D)는 막지 않는다. 화면의 검사({@code frontend/src/studies/studyName.ts})와 같은 문자다.
+	 */
+	public static final String NAME_PATTERN = "[^\\x00-\\x1F\\x7F-\\x9F\\u061C\\u200E\\u200F\\u2028-\\u202E\\u2066-\\u2069]*";
+
 	private StudyLimits() {
 	}
 

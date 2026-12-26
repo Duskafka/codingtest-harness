@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -68,6 +70,20 @@ class StudySettingsIntegrationTest extends StudyTestSupport {
 			.query(Long.class)
 			.single()).isEqualTo(member.id());
 		assertThat(json(get(member, "/api/studies/" + studyId)).get("myRole").asString()).isEqualTo("OWNER");
+	}
+
+	@ParameterizedTest(name = "{0}")
+	@ValueSource(strings = { "\\n", "\\u0085", "\\u2029", "\\u200f", "\\u202e", "\\u2067" })
+	@DisplayName("S05 후속: 새 이름 안에 제어 문자, 줄·문단 구분 문자, 글자 방향을 바꾸는 문자가 있으면 400이고 이름은 그대로다")
+	void controlAndDirectionCharactersInNewNameAreRejected(String escaped) {
+		TestUser owner = newUser("rename-odd");
+		long studyId = createStudy(owner, "GROUP");
+		String before = json(get(owner, "/api/studies/" + studyId)).get("name").asString();
+
+		MvcTestResult result = patchJson(owner, "/api/studies/" + studyId, "{\"name\": \"x" + escaped + "y\"}");
+
+		assertThat(result).hasStatus(HttpStatus.BAD_REQUEST).hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+		assertThat(json(get(owner, "/api/studies/" + studyId)).get("name").asString()).isEqualTo(before);
 	}
 
 	@Test
