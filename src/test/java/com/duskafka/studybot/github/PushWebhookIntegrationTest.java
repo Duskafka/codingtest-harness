@@ -17,6 +17,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -366,6 +367,33 @@ class PushWebhookIntegrationTest extends WebhookTestSupport {
 		sendSigned("push", newDeliveryId(), PushPayloads.push(repoId, PushPayloads.MAIN, List.of(Commit.adding("풀이", path))));
 
 		assertThat(solves()).singleElement().extracting(SolveRow::rawPath).isEqualTo(path);
+	}
+
+	@Test
+	@DisplayName("S18 후속: push 하나에서 풀이와 확인 대기를 합쳐 5,000개까지만 남기고, 나머지는 경고 로그에 개수만 남긴다. 같은 push가 다시 와도 더 남지 않는다")
+	void recordsAtMostFiveThousandPerPush(CapturedOutput output) {
+		String[] files = IntStream.rangeClosed(1, 4_998).mapToObj(n -> "백준/Silver/%d. 문제/문제.java".formatted(1_000 + n))
+			.toArray(String[]::new);
+		Commit pending = Commit.adding("정리", "memo/first.java");
+		Commit straddling = Commit.adding("풀이 셋", "백준/Gold/7001. 가/가.java", "백준/Gold/7002. 나/나.java", "백준/Gold/7003. 다/다.java");
+		Commit pendingAfterLimit = Commit.adding("정리", "memo/second.java");
+		byte[] push = PushPayloads.push(repoId, PushPayloads.MAIN,
+				List.of(Commit.adding("모아 올리기", files), pending, straddling, pendingAfterLimit));
+		String delivery = newDeliveryId();
+
+		sendSigned("push", delivery, push);
+
+		assertThat(onlyInboxRow(delivery).status()).isEqualTo("PROCESSED");
+		assertThat(solves()).hasSize(5_000)
+			.last()
+			.extracting(SolveRow::rawPath)
+			.isEqualTo("백준/Gold/7001. 가/가.java");
+		assertThat(output.getAll()).contains("inbox=" + onlyInboxRow(delivery).id() + ", 한도=5000, 남기지 않은 수=3")
+			.doesNotContain("7002. 나");
+
+		sendSigned("push", newDeliveryId(), push);
+
+		assertThat(solves()).hasSize(5_000);
 	}
 
 	@Test
