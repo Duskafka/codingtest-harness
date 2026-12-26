@@ -93,6 +93,7 @@
             "type" : "integer",
             "format" : "int32",
             "default" : 0,
+            "maximum" : 100000,
             "minimum" : 0
           }
         }, {
@@ -443,6 +444,7 @@
             "type" : "integer",
             "format" : "int32",
             "default" : 0,
+            "maximum" : 100000,
             "minimum" : 0
           }
         }, {
@@ -555,6 +557,7 @@
             "type" : "integer",
             "format" : "int32",
             "default" : 0,
+            "maximum" : 100000,
             "minimum" : 0
           }
         }, {
@@ -684,6 +687,7 @@
             "type" : "integer",
             "format" : "int32",
             "default" : 0,
+            "maximum" : 100000,
             "minimum" : 0
           }
         }, {
@@ -779,6 +783,7 @@
             "type" : "integer",
             "format" : "int32",
             "default" : 0,
+            "maximum" : 100000,
             "minimum" : 0
           }
         }, {
@@ -923,6 +928,7 @@
             "type" : "integer",
             "format" : "int32",
             "default" : 0,
+            "maximum" : 100000,
             "minimum" : 0
           }
         }, {
@@ -1304,6 +1310,7 @@
             "type" : "integer",
             "format" : "int32",
             "default" : 0,
+            "maximum" : 100000,
             "minimum" : 0
           }
         }, {
@@ -1514,6 +1521,7 @@
             "type" : "integer",
             "format" : "int32",
             "default" : 0,
+            "maximum" : 100000,
             "minimum" : 0
           }
         }, {
@@ -1847,6 +1855,7 @@
             "type" : "integer",
             "format" : "int32",
             "default" : 0,
+            "maximum" : 100000,
             "minimum" : 0
           }
         }, {
@@ -2505,7 +2514,7 @@
             "type" : [ "string", "null" ],
             "maxLength" : 2000,
             "minLength" : 0,
-            "pattern" : "[Hh][Tt][Tt][Pp][Ss]?://[^\\s\\x00]+"
+            "pattern" : "[Hh][Tt][Tt][Pp][Ss]?://[^\\s\\u0085\\p{Z}\\x00\\x1C-\\x1F]+"
           },
           "reason" : {
             "type" : "string",
@@ -4151,7 +4160,7 @@
             "type" : [ "string", "null" ],
             "maxLength" : 2000,
             "minLength" : 0,
-            "pattern" : "[Hh][Tt][Tt][Pp][Ss]?://[^\\s\\x00]+"
+            "pattern" : "[Hh][Tt][Tt][Pp][Ss]?://[^\\s\\u0085\\p{Z}\\x00\\x1C-\\x1F]+"
           },
           "memo" : {
             "type" : [ "string", "null" ],

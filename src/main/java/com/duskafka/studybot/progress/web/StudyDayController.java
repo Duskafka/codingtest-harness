@@ -1,6 +1,7 @@
 package com.duskafka.studybot.progress.web;
 
 import com.duskafka.studybot.auth.LoginUser;
+import com.duskafka.studybot.common.validation.PageLimits;
 import com.duskafka.studybot.progress.service.DaySelfReportService;
 import com.duskafka.studybot.progress.service.StudyDayStatusService;
 import com.duskafka.studybot.progress.web.StudyDayResponses.RecentSolveResponse;
@@ -53,7 +54,7 @@ class StudyDayController {
 	@GetMapping("/days/{date}/self-reports")
 	PagedModel<RecentSolveResponse> selfReports(@AuthenticationPrincipal LoginUser loginUser,
 			@PathVariable long studyId, @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
-			@RequestParam(defaultValue = "0") @Min(0) int page,
+			@RequestParam(defaultValue = "0") @Min(0) @Max(PageLimits.MAX_PAGE) int page,
 			@RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int size) {
 		return new PagedModel<>(this.selfReportService.list(studyId, loginUser.userId(), date, page, size)
 			.map(RecentSolveResponse::from));

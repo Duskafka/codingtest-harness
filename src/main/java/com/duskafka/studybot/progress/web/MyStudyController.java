@@ -1,6 +1,7 @@
 package com.duskafka.studybot.progress.web;
 
 import com.duskafka.studybot.auth.LoginUser;
+import com.duskafka.studybot.common.validation.PageLimits;
 import com.duskafka.studybot.progress.ExemptReason;
 import com.duskafka.studybot.progress.JudgmentResult;
 import com.duskafka.studybot.progress.MemberDayStatus;
@@ -38,7 +39,7 @@ class MyStudyController {
 	/** 내 스터디 목록. 최근에 가입한 것부터. */
 	@GetMapping("/api/studies")
 	PagedModel<MyStudyResponse> list(@AuthenticationPrincipal LoginUser loginUser,
-			@RequestParam(defaultValue = "0") @Min(0) int page,
+			@RequestParam(defaultValue = "0") @Min(0) @Max(PageLimits.MAX_PAGE) int page,
 			@RequestParam(defaultValue = "20") @Min(1) @Max(MAX_PAGE_SIZE) int size) {
 		return new PagedModel<>(this.service.page(loginUser.userId(), page, size).map(MyStudyResponse::from));
 	}
