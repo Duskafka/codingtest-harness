@@ -222,6 +222,17 @@ describe('스터디 설정 (화면 9)', () => {
       expect(screen.getByText('스터디 이름을 적어 주세요.')).toBeTruthy();
       expect(requestsOf(fake.requests, 'PATCH', '/api/studies/1')).toHaveLength(0);
     });
+
+    it('S05 후속: 이름에 글자 방향을 바꾸는 문자가 있으면 보내지 않고 까닭을 알린다', async () => {
+      const fake = installFakeApi(settingsApi());
+      renderRoute(SETTINGS);
+
+      fireEvent.change(await screen.findByLabelText('스터디 이름'), { target: { value: '코테\u202E팀' } });
+      fireEvent.click(screen.getByRole('button', { name: '이름 바꾸기' }));
+
+      expect(screen.getByRole('alert').textContent).toContain('이름에 쓸 수 없는 보이지 않는 문자');
+      expect(requestsOf(fake.requests, 'PATCH', '/api/studies/1')).toHaveLength(0);
+    });
   });
 
   describe('규칙 (api.md 4.4 규칙 변경, R2)', () => {

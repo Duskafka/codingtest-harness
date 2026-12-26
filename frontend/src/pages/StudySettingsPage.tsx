@@ -30,13 +30,13 @@ import {
 } from '../studies/RuleVersions';
 import { firstDayLengthText, ruleChanges, timeZoneNote, type ApplyFrom, type RuleChange } from '../studies/ruleText';
 import { StudyNotFound } from '../studies/StudyNotFound';
+import { STUDY_NAME_MAX, studyNameProblem } from '../studies/studyName';
 import { myStudiesQueryKey } from './MyStudiesPage';
 
 type Study = Schemas['StudyDetailResponse'];
 type Channel = Schemas['ChannelResponse'];
 
 const TITLE = '스터디 설정';
-const STUDY_NAME_MAX = 50;
 
 /** 칸마다 결과 안내 한 줄. */
 interface Notice {
@@ -168,7 +168,7 @@ function applySavedDetail(queryClient: QueryClient, studyId: number, updated: St
 function NameSection({ study }: { study: Study }) {
   const queryClient = useQueryClient();
   const [name, setName] = useState(study.name);
-  const [empty, setEmpty] = useState(false);
+  const [nameError, setNameError] = useState<string | null>(null);
   const rename = useMutation({
     mutationFn: async (newName: string) =>
       unwrap(await api.PATCH('/api/studies/{studyId}', { params: { path: { studyId: study.id } }, body: { name: newName } })),
@@ -185,11 +185,11 @@ function NameSection({ study }: { study: Study }) {
   const submit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmed = name.trim();
-    if (trimmed === '') {
-      setEmpty(true);
+    const problem = studyNameProblem(trimmed);
+    setNameError(problem);
+    if (problem !== null) {
       return;
     }
-    setEmpty(false);
     rename.mutate(trimmed);
   };
   return (
@@ -210,9 +210,9 @@ function NameSection({ study }: { study: Study }) {
               }}
             />
           </div>
-          {empty ? (
+          {nameError !== null ? (
             <p className="notice notice-error" role="alert">
-              스터디 이름을 적어 주세요.
+              {nameError}
             </p>
           ) : null}
           {rename.isError ? <ErrorNotice error={rename.error} fallback="이름을 바꾸지 못했어요. 잠시 뒤 다시 눌러 주세요." /> : null}
