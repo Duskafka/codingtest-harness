@@ -9,7 +9,7 @@
 - 사람이 정한 것 (2026-12-26): "보안 3 묶음 시작해", 여쭤본 일곱 가지의 추천(다섯은 고치고 둘은 받아들임)에 "다 고치고 받아들여"
 - 알아 둘 것: 사용자를 가리키는 열을 새로 만들면 `DeployRestoreEraseIntegrationTest#useEveryFeature`에 그 행을 더해야 함(없으면 실패). 앱의 계정 삭제에 지울 것을 더하면 `accounts-erase-deleted-after-backup.sql`에도 더함. Compose에 서비스를 더하면 `logging: *logging`을 붙임(`check-compose.sh`가 봄). DB 접속 주소를 새로 쓰는 곳에는 `logServerErrorDetail=false`를 넣음(Flyway는 앱의 연결 풀 설정을 받지 않음). 서버에 처음 적용할 때 journald 설정 파일을 먼저 넣고 이름은 `zz-studybot.conf`여야 함(`deploy/README.md` 12번). 앱 로그의 `계정을 삭제했어요` 줄은 복구 런북이 읽으니 형식을 바꾸면 런북도 바꿈
 - 다음: 검토·병합(사람). 순서는 로그 → 복원, 나머지는 상관없고 이 PR은 마지막 → #145의 결과 칸을 `고침`으로 채움 → 4번 묶음
-- 막힌 것: 없음
+- 막힌 것: 없음. 여쭤본 것 둘의 답을 기다림: 복원 뒤 방장을 정하는 방법(정하면 5.16과 R14에 적음. 지금과 다르면 `accounts-erase-deleted-after-backup.sql`과 런북도), 9.8 표에 서비스 가입·계정 삭제 시각과 초대를 만든 사람을 더할지
 - PR: (PR을 열면 번호를 채움)
 
 ## 2026-12-26 보안 점검 2번 묶음 뒤에 정한 것 반영: 요청 수와 개수의 한도 (fix PR 다섯과 docs PR, 단계 진행 아님)
