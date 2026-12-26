@@ -41,7 +41,10 @@ services:
     <<: *hardening
     image: ${STUDYBOT_WEB_IMAGE:?STUDYBOT_WEB_IMAGE가 없어요. 배포 스크립트가 다이제스트로 넘겨요}
     # Nginx가 pid·임시 파일을 /tmp에 쓴다(nginx-unprivileged 기본). 나머지는 읽기 전용.
-    tmpfs: [/tmp]
+    # tmpfs에 쓴 것도 이 컨테이너의 메모리로 센다. 크기를 정하지 않으면 큰 요청 본문이 몰렸을 때 mem_limit을 넘겨 컨테이너가 죽는다. 정해 두면
+    # 컨테이너는 살아 있고, /tmp가 찬 동안 /tmp에 쌓아야 하는 큰 본문과 큰 응답만 실패한다. 나머지 32MB는 Nginx의 몫이다
+    # (deploy/scripts/check-compose.sh가 크기를 검사한다).
+    tmpfs: ["/tmp:size=32m"]
     networks: [edge, backend]
     depends_on: [app]
     mem_limit: 64m
