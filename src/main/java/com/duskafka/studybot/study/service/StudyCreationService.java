@@ -10,6 +10,7 @@ import com.duskafka.studybot.study.persistence.MembershipRepository;
 import com.duskafka.studybot.study.persistence.Season;
 import com.duskafka.studybot.study.persistence.SeasonRepository;
 import com.duskafka.studybot.study.persistence.Study;
+import com.duskafka.studybot.study.persistence.StudyChangeHistory;
 import com.duskafka.studybot.study.persistence.StudyRepository;
 import com.duskafka.studybot.study.persistence.StudyRuleRepository;
 import java.time.Clock;
@@ -35,6 +36,8 @@ public class StudyCreationService {
 
 	private final StudyRuleRepository ruleRepository;
 
+	private final StudyChangeHistory changeHistory;
+
 	private final SeasonRepository seasonRepository;
 
 	private final MembershipRepository membershipRepository;
@@ -59,6 +62,7 @@ public class StudyCreationService {
 		Study study = this.studyRepository.save(new Study(newStudy.name(), newStudy.mode(), ownerId, zoneId, now));
 		long studyId = study.getId();
 		this.ruleRepository.save(rule.toVersion(studyId, start, now));
+		this.changeHistory.rulesChanged(studyId, ownerId, now);
 		this.seasonRepository
 			.save(new Season(studyId, 1, start, StudyCalendar.seasonEndDay(start, rule.seasonLengthDays()), now));
 		this.membershipRepository.save(new Membership(studyId, ownerId, MembershipRole.OWNER, now, start));
