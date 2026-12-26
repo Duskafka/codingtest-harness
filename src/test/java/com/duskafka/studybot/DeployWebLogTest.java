@@ -67,6 +67,17 @@ class DeployWebLogTest {
 	}
 
 	@Test
+	@DisplayName("S17 후속: Referer가 없는 요청은 이미지 기본 형식처럼 그 자리에 -가 남는다")
+	void missingRefererIsLoggedAsADash() throws Exception {
+		assertThat(send(request("/no-referer").build())).isEqualTo(200);
+
+		awaitLog("\"GET /no-referer HTTP/1.1\" 200 ");
+		assertThat(accessLines().lines().filter(line -> line.contains("/no-referer"))).singleElement()
+			.asString()
+			.containsPattern("\"GET /no-referer HTTP/1\\.1\" 200 \\d+ \"-\" ");
+	}
+
+	@Test
 	@DisplayName("S17 후속: app이 꺼진 것은 다른 주소의 오류 기록으로 계속 알 수 있다")
 	void otherPathsStillReportThatTheAppIsDown() throws Exception {
 		assertThat(get("/api/app-is-down", "https://studybot.example/")).isEqualTo(NO_APP);
@@ -76,8 +87,14 @@ class DeployWebLogTest {
 	}
 
 	private int get(String target, String referer) throws IOException, InterruptedException {
-		URI uri = URI.create("http://" + NGINX.getHost() + ":" + NGINX.getFirstMappedPort() + target);
-		HttpRequest request = HttpRequest.newBuilder(uri).header("Referer", referer).build();
+		return send(request(target).header("Referer", referer).build());
+	}
+
+	private static HttpRequest.Builder request(String target) {
+		return HttpRequest.newBuilder(URI.create("http://" + NGINX.getHost() + ":" + NGINX.getFirstMappedPort() + target));
+	}
+
+	private int send(HttpRequest request) throws IOException, InterruptedException {
 		return this.client.send(request, BodyHandlers.discarding()).statusCode();
 	}
 
