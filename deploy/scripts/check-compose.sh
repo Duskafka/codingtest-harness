@@ -40,10 +40,11 @@ check "호스트 포트를 공개하는 서비스" '.services | to_entries[] | s
 check "docker.sock을 마운트하는 서비스" '.services | to_entries[] | select([.value.volumes[]?.source // ""] | any(test("docker\\.sock"))) | .key'
 check "호스트 네트워크를 쓰는 서비스" '.services | to_entries[] | select(.value.network_mode == "host") | .key'
 check "privileged 서비스" '.services | to_entries[] | select(.value.privileged == true) | .key'
-# 크기는 MB(예: size=32m)로 적고, mem_limit의 절반까지만 받는다. 나머지는 Nginx가 쓴다. mem_limit이 없어도 걸린다.
+# 크기는 MB(예: size=32m)로 적고, mem_limit의 절반까지만 받는다. 나머지는 Nginx가 쓴다.
+# size=0은 제한이 없다는 뜻이라 받지 않는다. mem_limit이 없어도 걸린다.
 check "/tmp(tmpfs) 크기를 정하지 않았거나 mem_limit의 절반을 넘는 서비스" '.services | to_entries[] | select(.key == "web")
   | select((.value.mem_limit // "0" | tonumber)
-      < 2 * 1048576 * ([.value.tmpfs[]? | capture("^/tmp:(.*,)?size=(?<mb>[0-9]+)m(,|$)").mb | tonumber] | first // infinite)) | .key'
+      < 2 * 1048576 * ([.value.tmpfs[]? | capture("^/tmp:(.*,)?size=(?<mb>[1-9][0-9]*)m(,|$)").mb | tonumber] | first // infinite)) | .key'
 
 if [ "$failed" -ne 0 ]; then
   exit 1
