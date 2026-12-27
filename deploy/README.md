@@ -35,7 +35,7 @@ GitHub master ─CI─▶ GHCR (studybot:<sha>, studybot-web:<sha>, 둘 다 :pro
 | `/etc/studybot/secrets/supabase-ca.crt` | Supabase CA 인증서 (`sslmode=verify-full`) | 644 |
 | `/etc/studybot/backup-recipients.txt` | 백업 암호화 age 공개키(`age1…`, 한 줄에 하나). 개인키는 오프라인 | 644 |
 | `/etc/systemd/journald.conf.d/zz-studybot.conf` | 로그 보관 설정 (`systemd/journald-studybot.conf`) | 644 |
-| `/var/lib/studybot/` | 배포 상태(`images.env` 지금 짝, `images.previous.env` 직전 짝, `images.failed.env` 실패한 짝), 잠금 파일 | 700 root |
+| `/var/lib/studybot/` | 배포 상태(`images.env` 지금 짝, `images.previous.env` 직전 짝, `images.failed.env` 실패한 짝, `images.unverified.env` 서명을 확인하지 못했다고 알린 짝), 잠금 파일 | 700 root |
 
 env 파일을 셋으로 나눈 건 컨테이너가 자기 비밀만 보게 하려고요. 앱은 백업 계정 비밀번호·R2 키를 보지 못하고, cloudflared는 앱 비밀을 보지 못해요 (사람이 정함, 2026-12-04 S17 세션).
 
@@ -322,13 +322,25 @@ GHCR에서 되돌릴 커밋의 sha 태그 이미지에 prod 태그를 다시 붙
 ```bash
 # 레포 쓰기 권한이 있는 PC에서 (docker login ghcr.io 뒤)
 SHA=<되돌릴 커밋 전체 sha>
-docker buildx imagetools create --tag ghcr.io/duskafka/studybot:prod ghcr.io/duskafka/studybot:$SHA
-docker buildx imagetools create --tag ghcr.io/duskafka/studybot-web:prod ghcr.io/duskafka/studybot-web:$SHA
+docker buildx imagetools create --prefer-index=false --tag ghcr.io/duskafka/studybot:prod ghcr.io/duskafka/studybot:$SHA
+docker buildx imagetools create --prefer-index=false --tag ghcr.io/duskafka/studybot-web:prod ghcr.io/duskafka/studybot-web:$SHA
 ```
 
-1분 안에 서버가 바꿔요. 그 짝이 전에 실패해 `images.failed.env`에 적혀 있으면 다시 시도하지 않으니 그 파일을 지워요. master에 다음 커밋이 병합되면 CI가 prod를 다시 옮겨요.
+1분 안에 서버가 바꿔요. `--prefer-index=false`는 빼지 않아요. 빼면 다이제스트가 바뀌어 서버가 CI의 서명을 찾지 못하고 배포하지 않아요. **CI가 서명하기 전에 만든 이미지로는 되돌릴 수 없어요.** 그때는 문제의 변경을 되돌리는 PR을 병합해요.
+
+그 짝이 전에 실패해 `images.failed.env`에 적혀 있으면 다시 시도하지 않으니 그 파일을 지워요. master에 다음 커밋이 병합되면 CI가 prod를 다시 옮겨요.
 
 롤백과 별개로, **옛 master 실행은 GitHub에서 다시 돌리지 않아요** (전체든 `publish`만이든). prod가 그 옛 커밋으로 되돌아가요. `publish`가 실패해 다시 돌릴 때는 master의 최신 커밋 실행만 골라요.
+
+### 'CI의 서명을 확인하지 못해 배포하지 않았어요' 알림이 왔을 때
+
+서버는 이 레포의 master CI가 서명한 이미지만 배포해요 (9.2). 확인하지 못하면 지금 버전을 그대로 두고 1분마다 다시 확인해요. 알림은 같은 이미지에 한 번만 와요.
+
+1. **배포 성공 알림이 곧 왔으면** 끝이에요. 서명 정보를 받는 곳(Sigstore, `gcr.io`)에 잠깐 닿지 않은 거예요.
+2. **아니면 까닭을 봐요.** `sudo journalctl -u studybot-deploy -n 50`에 cosign의 오류가 있어요.
+    - `no signatures found`나 `no matching attestations`, `expected SAN value`가 있으면 CI가 만든 이미지가 아니에요. GitHub의 두 패키지 화면에서 `prod` 태그가 언제 무엇으로 바뀌었는지 보고, 내가 롤백하며 옮긴 것이 아니면 침해로 보고 GitHub 계정과 토큰부터 확인해요. 롤백하며 `--prefer-index=false`를 뺐거나 서명 전 이미지로 옮겼어도 이렇게 나와요.
+    - 연결 오류나 시간 초과면 [Sigstore 상태](https://status.sigstore.dev/)를 봐요. 돌아오면 저절로 배포돼요.
+3. **`prod`를 되돌려요.** 위 명령으로 마지막으로 배포된 커밋을 다시 가리키게 해요.
 
 ### S30 이전 버전으로 롤백할 때
 
