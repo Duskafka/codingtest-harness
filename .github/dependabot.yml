@@ -1,8 +1,10 @@
 # 의존성 자동 갱신 (S17 만들 것 8, S16 만들 것 9, security.md 9.7 'Dependabot').
 #
 # - gradle: 백엔드 의존성 (build.gradle)
+#   Spring Boot의 마이너 업데이트는 무시한다 (아래 ignore, 사람이 정함 2026-12-27). 4.2.x로 올리는 건 사람이 정한다.
 # - docker: 앱 이미지(루트 Dockerfile)와 web 이미지(deploy/web/Dockerfile)의 베이스. 태그와 다이제스트를 함께 올린다.
 #   nginx의 마이너 업데이트는 무시한다 (아래 ignore, 사람이 정함 2026-12-10). 다음 stable은 손으로 올린다.
+#   node의 메이저 업데이트도 무시한다 (아래 ignore, 사람이 정함 2026-12-27).
 # - docker-compose: 운영 Compose의 cloudflared 이미지 (app·web 이미지는 배포 스크립트가 넘기는 값이라 대상이 아니다)
 # - github-actions: 워크플로의 액션 커밋 SHA
 # - npm: 프론트 의존성 (frontend/package.json, package-lock.json). 사람이 정함 2026-12-05 S17 PR #48 스펙 변경 제안 4 "npm 더하기"
@@ -21,6 +23,11 @@ updates:
       day: monday
       time: "09:00"
       timezone: Asia/Seoul
+    # Dependabot은 가장 높은 버전 하나만 올린다. 아직 쓰지 않는 Boot 4.2의 PR이 지금 쓰는 4.1.x의 패치를 가리지 않게 마이너 업데이트를 무시한다.
+    # 패치는 계속 받는다 (사람이 정함 2026-12-27 "설정 PR 열어줘". 까닭이 된 PR: #182). 4.2.x로 올리는 건 사람이 정한다 (architecture.md '기술 스택').
+    ignore:
+      - dependency-name: "org.springframework.boot"
+        update-types: ["version-update:semver-minor"]
     commit-message:
       prefix: build
       include: scope
@@ -39,6 +46,10 @@ updates:
       # 다음 stable(1.32)은 손으로 올린다. 패치(1.30.x)는 계속 받는다 (사람이 정함 2026-12-10 "닫기 + 마이너 무시 설정", #51·#71을 닫고).
       - dependency-name: "nginx/nginx-unprivileged"
         update-types: ["version-update:semver-minor"]
+      # web 이미지를 빌드하는 Node는 프론트 런타임(22, .nvmrc·engines)에 맞춘다. 메이저는 런타임을 올릴 때 @types/node와 함께 손으로 올린다.
+      # 22.x의 마이너·패치는 계속 받는다 (사람이 정함 2026-12-27 "설정 PR 열어줘". 까닭이 된 PR: #104).
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
     commit-message:
       prefix: build
       include: scope
