@@ -10,6 +10,7 @@
 # - journald가 아닌 곳에 로그를 남기는 것. 로그를 30일 안에 지우는 설정(systemd/journald-studybot.conf)이 닿지 않는다 (security.md 9.8)
 # - web의 /tmp 크기를 정하지 않거나 mem_limit의 절반을 넘게 정하는 것. tmpfs는 컨테이너 메모리로 세어서, 큰 요청 본문이 몰리면 mem_limit을 넘겨
 #   컨테이너가 죽는다
+# - 프로세스 수를 정하지 않는 것. 한 컨테이너가 프로세스를 끝없이 만들면 서버 전체가 새 프로세스를 띄우지 못한다
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
@@ -48,7 +49,9 @@ check "/tmp(tmpfs) 크기를 정하지 않았거나 mem_limit의 절반을 넘�
   | select((.value.mem_limit // "0" | tonumber)
       < 2 * 1048576 * ([.value.tmpfs[]? | capture("^/tmp:(.*,)?size=(?<mb>[1-9][0-9]*)m(,|$)").mb | tonumber] | first // infinite)) | .key'
 
+check "프로세스 수(pids_limit)를 정하지 않은 서비스" '.services | to_entries[] | select((.value.pids_limit // 0) <= 0) | .key'
+
 if [ "$failed" -ne 0 ]; then
   exit 1
 fi
-printf 'check-compose: 통과 (서비스 %s개, 호스트 포트·docker.sock 없음, 로그는 journald, web /tmp 크기 있음)\n' "$(jq '.services | length' <<<"$config")"
+printf 'check-compose: 통과 (서비스 %s개, 호스트 포트·docker.sock 없음, 로그는 journald, web /tmp 크기와 프로세스 수 제한 있음)\n' "$(jq '.services | length' <<<"$config")"
