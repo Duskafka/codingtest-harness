@@ -61,7 +61,7 @@ npm ci
 - SDK는 공유 칸이 보일 때만 `https://t1.kakaocdn.net/kakao_js_sdk/<버전>/kakao.min.js`를 SRI 값과 함께 넣어요. 버전을 올릴 때는 [다운로드 페이지](https://developers.kakao.com/docs/latest/ko/javascript/download)의 SRI 해시로 `src/share/kakao.ts`의 두 값을 함께 바꿔요. 값이 다르면 브라우저가 실행하지 않아 카카오톡 버튼이 꺼져요.
 - PC에서는 SDK가 누른 그 자리에서 팝업을 열어야 막히지 않아요. 그래서 공유 카드를 미리 받아 두고, 누르면 기다리지 않고 보내요.
     - 카드는 화면을 보는 동안 1분마다, 면제권을 쓰거나 취소한 뒤 다시 받아요. 받은 지 2분이 넘은 카드(탭이 뒤에 있었거나 기기가 잠들었던 뒤)는 보내지 않고 새로 받아요.
-- CSP(`deploy/web/nginx/security-headers.conf`)는 카카오 SDK 도메인 셋을 열어요: `script-src` `https://t1.kakaocdn.net`(SDK), `connect-src` `https://kapi.kakao.com`(휴대폰에서 템플릿 확인), `form-action` `https://sharer.kakao.com`(PC 공유 팝업).
+- CSP(`deploy/web/nginx/security-headers.conf`)는 카카오 SDK가 쓰는 주소 셋을 열어요: `script-src` `https://t1.kakaocdn.net/kakao_js_sdk/`(SDK 폴더만), `connect-src` `https://kapi.kakao.com`(휴대폰에서 템플릿 확인), `form-action` `https://sharer.kakao.com`(PC 공유 팝업).
     - PC에서 SDK가 숨긴 폼에 붙이는 `style` 속성은 `style-src 'self'`에 막혀 콘솔에 CSP 위반이 하나 찍혀요. 숨은 입력만 있는 폼을 보내고 바로 지워서 공유에는 영향이 없어요.
 
 ## 지켜야 할 것
