@@ -43,6 +43,7 @@ npm ci
 
 - 서비스 워커는 앱이 시작할 때 `/sw.js`를 범위 `/`, `updateViaCache: 'none'`으로 등록해요(`src/push/pushDevice.ts`). 알림 권한은 첫 방문에 묻지 않고, 가입 완료·스터디 만든 직후의 '알림 받기' 버튼이나 알림 설정(`/notifications`)에서 누를 때만 물어요.
 - 이 기기의 구독 id는 localStorage `studybot.pushSubscription`에 사용자 id와 함께 둬요(저장소가 막히면 이번 방문 동안만 메모리에). 로그아웃하면 먼저 서버에서 이 구독을 지워요. 지우는 요청(`DELETE`)만 2초까지 기다리고 끊어요. 알림을 등록하는 동안에는 로그아웃 버튼이, 로그아웃하는 동안에는 알림 받기·알림 허용 버튼이 꺼져요.
+- 앞사람이 로그아웃하지 않은 브라우저에 다른 사람이 로그인하면, 기억해 둔 사용자 id가 달라서 브라우저 구독을 해제해요(`forgetPreviousUser`). 한 탭의 로그아웃은 `src/auth/signOutChannel.ts`가 다른 탭에 알리고, 탭으로 돌아올 때마다 `GET /api/me`를 다시 불러 사용자가 바뀌었으면 캐시를 비우고 화면을 새로 만들어요(`useMe`, `RootLayout`).
 - `public/`에 파일을 더하면 `scripts/check-dist.mjs`의 `UNHASHED_ALLOWED`에도 더해야 빌드가 통과해요. 목록의 파일이 빌드 결과에 없어도 빌드가 멈춰요.
 - 브라우저로 알림을 확인할 때 Playwright 기본 헤드리스(headless shell)는 알림 권한이 늘 `denied`라서 `chromium.launch({ channel: 'chromium' })`으로 띄워요. 헤드리스에는 푸시 서비스가 없어서 구독은 가짜로 바꾸고, 실제 `push` 이벤트는 CDP `ServiceWorker.deliverPushMessage`로 보낼 수 있어요.
 
@@ -60,7 +61,7 @@ npm ci
 - SDK는 공유 칸이 보일 때만 `https://t1.kakaocdn.net/kakao_js_sdk/<버전>/kakao.min.js`를 SRI 값과 함께 넣어요. 버전을 올릴 때는 [다운로드 페이지](https://developers.kakao.com/docs/latest/ko/javascript/download)의 SRI 해시로 `src/share/kakao.ts`의 두 값을 함께 바꿔요. 값이 다르면 브라우저가 실행하지 않아 카카오톡 버튼이 꺼져요.
 - PC에서는 SDK가 누른 그 자리에서 팝업을 열어야 막히지 않아요. 그래서 공유 카드를 미리 받아 두고, 누르면 기다리지 않고 보내요.
     - 카드는 화면을 보는 동안 1분마다, 면제권을 쓰거나 취소한 뒤 다시 받아요. 받은 지 2분이 넘은 카드(탭이 뒤에 있었거나 기기가 잠들었던 뒤)는 보내지 않고 새로 받아요.
-- CSP(`deploy/web/nginx/security-headers.conf`)는 카카오 SDK 도메인 셋을 열어요: `script-src` `https://t1.kakaocdn.net`(SDK), `connect-src` `https://kapi.kakao.com`(휴대폰에서 템플릿 확인), `form-action` `https://sharer.kakao.com`(PC 공유 팝업).
+- CSP(`deploy/web/nginx/security-headers.conf`)는 카카오 SDK가 쓰는 주소 셋을 열어요: `script-src` `https://t1.kakaocdn.net/kakao_js_sdk/`(SDK 폴더만), `connect-src` `https://kapi.kakao.com`(휴대폰에서 템플릿 확인), `form-action` `https://sharer.kakao.com`(PC 공유 팝업).
     - PC에서 SDK가 숨긴 폼에 붙이는 `style` 속성은 `style-src 'self'`에 막혀 콘솔에 CSP 위반이 하나 찍혀요. 숨은 입력만 있는 폼을 보내고 바로 지워서 공유에는 영향이 없어요.
 
 ## 지켜야 할 것

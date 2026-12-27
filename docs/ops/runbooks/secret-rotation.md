@@ -17,7 +17,7 @@
 3. 서버에서 파일을 고쳐요. 권한이 그대로인지 봐요.
 
    ```bash
-   sudoedit /etc/studybot/app.env      # 또는 tunnel.env, ops.env
+   sudoedit /etc/studybot/app.env      # 또는 tunnel.env, ops.env, backup.env
    sudo stat -c '%a %U:%G %n' /etc/studybot/*.env   # 600 root:root
    ```
 
@@ -29,7 +29,7 @@
    sudo docker compose --env-file /var/lib/studybot/images.env -f compose.yaml up -d --force-recreate cloudflared   # tunnel.env
    ```
 
-   `ops.env`는 배포·백업 타이머가 실행할 때마다 읽어서 다시 만들 것이 없어요. app을 다시 만드는 수십 초 동안 들어온 웹훅은 실패할 수 있어요. 끝나고 `webhook-replay.md`로 메워요.
+   `ops.env`와 `backup.env`는 배포·백업 타이머가 실행할 때마다 읽어서 다시 만들 것이 없어요. app을 다시 만드는 수십 초 동안 들어온 웹훅은 실패할 수 있어요. 끝나고 `webhook-replay.md`로 메워요.
 5. 아래 '확인 방법'으로 새 값이 쓰이는지 본 뒤 옛 값을 폐기해요.
 
 ### 비밀값별
@@ -38,14 +38,14 @@
 |---|---|---|---|
 | DB 비밀번호: 앱 (`studybot_app`) | `app.env` `SPRING_DATASOURCE_PASSWORD` | app | 관리 계정 psql(`deploy/README.md` 처음 적용 5번과 같은 접속)에서 `\password studybot_app`(SCRAM 해시만 보내 값이 기록에 남지 않음). `\password`는 psql 명령이라 Supabase SQL 편집기에서는 돌지 않고, 거기서 `ALTER ROLE … PASSWORD '값'`을 쓰면 평문이 남을 수 있어 쓰지 않아요 → 파일 수정 → 바로 app 다시 만들기. 비밀번호를 바꾼 순간부터 app을 다시 만들 때까지 새 DB 연결이 실패해요. 그래서 두 일을 붙여서 해요 |
 | DB 비밀번호: 마이그레이션 (`studybot_migrator`) | `app.env` `SPRING_FLYWAY_PASSWORD` | app | 위와 같아요(`\password studybot_migrator`). 앱이 뜰 때만 써요 |
-| DB 비밀번호: 백업 (`studybot_backup`) | `ops.env` `BACKUP_PGPASSWORD` | 없음 | `\password studybot_backup` → 파일 수정 → `sudo systemctl start studybot-backup.service`로 바로 한 번 백업 |
+| DB 비밀번호: 백업 (`studybot_backup`) | `backup.env` `BACKUP_PGPASSWORD` | 없음 | `\password studybot_backup` → 파일 수정 → `sudo systemctl start studybot-backup.service`로 바로 한 번 백업 |
 | GitHub App private key | `secrets/github-app-private-key.pem` | app | GitHub App 설정 → Private keys → Generate a private key(옛 키와 함께 둘 다 유효) → 서버에 같은 이름으로 넣기(`sudo install -o 10001 -g 10001 -m 400 새키.pem /etc/studybot/secrets/github-app-private-key.pem`) → app 다시 만들기 → 확인 뒤 GitHub에서 옛 키 삭제 (9.6) |
 | GitHub 웹훅 시크릿 | `app.env` `GITHUB_WEBHOOK_SECRET`, `GITHUB_WEBHOOK_SECRET_PREVIOUS` | app (두 번) | ① 새 값을 `GITHUB_WEBHOOK_SECRET`에, 지금 값을 `GITHUB_WEBHOOK_SECRET_PREVIOUS`에 넣고 app 다시 만들기(이때부터 둘 다 받아요) ② GitHub App 설정 → Webhook secret을 새 값으로 저장 ③ Recent Deliveries에 새 전달이 2xx로 보이는지 확인 ④ `GITHUB_WEBHOOK_SECRET_PREVIOUS`를 비우고 app 다시 만들기 |
 | GitHub App client secret (로그인) | `app.env` `GITHUB_APP_CLIENT_SECRET` | app | GitHub App 설정 → Client secrets → Generate a new client secret → 파일 수정 → app 다시 만들기 → 로그인 확인 → 옛 secret 삭제 |
 | VAPID 키 | `app.env` `WEBPUSH_VAPID_PUBLIC_KEY`, `WEBPUSH_VAPID_PRIVATE_KEY` | app | `npx web-push generate-vapid-keys`로 짝을 새로 만들어 둘 다 바꿔요. 바꾸면 모든 푸시 구독이 무효라 멤버에게 다시 구독하라고 안내해요 (9.6, 5.8). 짝이 맞지 않으면 앱이 뜨지 않아요 |
 | 디스코드 웹훅 URL 암호화 키 | `app.env` `DISCORD_WEBHOOK_ENCRYPTION_KEY`, `DISCORD_WEBHOOK_ENCRYPTION_KEY_PREVIOUS` | app (두 번) | 9.6 '디스코드 웹훅 URL 암호화 키'의 4단계 그대로예요: 새 키와 옛 키(`_PREVIOUS`)를 넣고 다시 만들기 → 앱이 다시 암호화 → 로그와 지표 `studybot.notification.discord.rewrapped`·`unreadable` 확인 → `_PREVIOUS`를 비우고 다시 만들기. 새 키는 `openssl rand -base64 32` |
 | Cloudflare Tunnel 토큰 | `tunnel.env` `TUNNEL_TOKEN` | cloudflared | Cloudflare Zero Trust의 Tunnel 화면에서 토큰을 새로 발급(교체)해요 → 파일 수정 → cloudflared 다시 만들기. 화면 이름은 Cloudflare가 바꿀 수 있어요 |
-| R2 키 (백업 버킷 하나로 좁힘) | `ops.env` `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | 없음 | 유출이 의심되면 옛 토큰을 먼저 폐기한 뒤 새로 발급해요(9.6 '폐기 후 재발급', 그동안 백업은 실패해요). 정기 교체는 새 토큰 발급 → 확인 → 옛 토큰 폐기 순서예요. 새 토큰은 권한 Object Read & Write, 백업 버킷 하나로 좁혀요(R2에는 쓰기만 하는 권한이 없어요. 지우기는 버킷 잠금이 막아요). 잠금 규칙은 토큰과 상관없어 다시 걸 필요가 없어요. 발급 뒤 파일 수정 → `sudo systemctl start studybot-backup.service` → 성공 알림 확인 |
+| R2 키 (백업 버킷 하나로 좁힘) | `backup.env` `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | 없음 | 유출이 의심되면 옛 토큰을 먼저 폐기한 뒤 새로 발급해요(9.6 '폐기 후 재발급', 그동안 백업은 실패해요). 정기 교체는 새 토큰 발급 → 확인 → 옛 토큰 폐기 순서예요. 새 토큰은 권한 Object Read & Write, 백업 버킷 하나로 좁혀요(R2에는 쓰기만 하는 권한이 없어요. 지우기는 버킷 잠금이 막아요). 잠금 규칙은 토큰과 상관없어 다시 걸 필요가 없어요. 발급 뒤 파일 수정 → `sudo systemctl start studybot-backup.service` → 성공 알림 확인 |
 | 운영 채널 웹훅 주소 (백업·서버 스크립트) | `ops.env` `OPS_DISCORD_WEBHOOK_URL` | 없음 | 디스코드 채널 설정에서 새 웹훅 만들기 → 파일 수정 → 백업을 한 번 돌려 알림이 오는지 확인 → 옛 웹훅 삭제 |
 | 운영 채널 웹훅 주소 (앱) | `app.env` `STUDYBOT_OPS_DISCORD_WEBHOOK_URL` | app | 디스코드 채널 설정에서 앱용 새 웹훅 만들기 → 파일 수정 → app 다시 만들기 → 아래 '확인 방법' → 옛 웹훅 삭제. 비어 있거나 디스코드 웹훅 주소가 아니면 앱이 뜨지 않아요. 옛 웹훅을 먼저 지우면 그동안 생긴 알림은 `FAILED`로 남고 새 주소로 다시 보내지 않아요. 화면 `/admin/ops`의 못 보낸 알림 수로 알 수 있어요 (S24) |
 | 백업 암호화 키 (age) | 서버에는 공개키만: `/etc/studybot/backup-recipients.txt` | 없음 | 오프라인 PC에서 `age-keygen -o 새키.txt`로 새 짝을 만들고, 공개키(`age1…`)를 서버 파일에 넣어요. 옛 백업(최대 30일)은 옛 개인키로만 풀려요. 개인키가 새어 나간 거라면 R2의 옛 백업은 이미 노출된 것으로 보고 지울지 정해요. 29일 안의 백업은 버킷 잠금이 지키고 있어서, 지우려면 대시보드에서 잠금 규칙을 먼저 지우고 지운 뒤 규칙을 다시 걸어요(`deploy/README.md` 처음 적용 10번). 아니면 옛 개인키를 30일 더 보관해요 |

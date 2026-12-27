@@ -17,7 +17,7 @@
 ## 읽을 문서
 
 - `docs/spec/metrics.md` 전체
-- `docs/spec/infra.md`: 9.5 '알림', 9.6 비밀 표의 운영 채널 디스코드 웹훅 두 줄과 '서버 비밀 파일 셋', '앱용 운영 채널 웹훅', 9.9 모니터링
+- `docs/spec/infra.md`: 9.5 '알림', 9.6 비밀 표의 운영 채널 디스코드 웹훅 두 줄과 '서버 비밀 파일', '앱용 운영 채널 웹훅', 9.9 모니터링
 - `docs/spec/product.md`: 2.5 '전환 깔때기' 표
 - `docs/spec/data-model.md`: 4.3 `users`·`memberships`·`linked_repositories`·`solve_records`·`push_subscriptions`·`invitations` 행 (깔때기)
 - `docs/spec/processes/5.17-admin-tools.md` 전체

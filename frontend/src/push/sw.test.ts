@@ -122,6 +122,8 @@ describe('서비스 워커 (S16 만들 것 3)', () => {
   it.each([
     ['다른 출처 주소', 'https://evil.example/phish'],
     ['프로토콜 상대 주소', '//evil.example/phish'],
+    ['정리하면 //로 시작하는 경로', '/.//evil.example/phish'],
+    ['같은 출처인데 경로가 //로 시작하는 주소', `${ORIGIN}//evil.example/phish`],
     ['javascript: 주소', 'javascript:alert(1)'],
     ['url 없음', undefined],
   ])('S16: 누를 때 열 url이 같은 출처 경로가 아니면(%s) 홈(/)을 연다', async (_name, url) => {

@@ -30,14 +30,15 @@ GitHub master ─CI─▶ GHCR (studybot:<sha>, studybot-web:<sha>, 둘 다 :pro
 | `/opt/studybot/repo` | 이 레포의 clone. systemd 유닛이 여기의 스크립트를 실행해요 | root |
 | `/etc/studybot/app.env` | 앱 환경 변수 (`env/app.env.example`) | 600 root:root |
 | `/etc/studybot/tunnel.env` | Tunnel 토큰 (`env/tunnel.env.example`) | 600 root:root |
-| `/etc/studybot/ops.env` | 운영 스크립트(알림, 백업 DB 계정, R2) (`env/ops.env.example`) | 600 root:root |
+| `/etc/studybot/ops.env` | 배포·백업 스크립트의 운영 채널 알림 주소 (`env/ops.env.example`) | 600 root:root |
+| `/etc/studybot/backup.env` | 백업 스크립트만 읽는 값: 백업 DB 계정, R2 (`env/backup.env.example`) | 600 root:root |
 | `/etc/studybot/secrets/github-app-private-key.pem` | GitHub App private key (PKCS#1 PEM 그대로) | 400, 10001:10001 (앱 컨테이너 사용자) |
 | `/etc/studybot/secrets/supabase-ca.crt` | Supabase CA 인증서 (`sslmode=verify-full`) | 644 |
 | `/etc/studybot/backup-recipients.txt` | 백업 암호화 age 공개키(`age1…`, 한 줄에 하나). 개인키는 오프라인 | 644 |
 | `/etc/systemd/journald.conf.d/zz-studybot.conf` | 로그 보관 설정 (`systemd/journald-studybot.conf`) | 644 |
-| `/var/lib/studybot/` | 배포 상태(`images.env` 지금 짝, `images.previous.env` 직전 짝, `images.failed.env` 실패한 짝), 잠금 파일 | 700 root |
+| `/var/lib/studybot/` | 배포 상태(`images.env` 지금 짝, `images.previous.env` 직전 짝, `images.failed.env` 실패한 짝, `images.unverified.env` 서명을 확인하지 못했다고 알린 짝), 잠금 파일 | 700 root |
 
-env 파일을 셋으로 나눈 건 컨테이너가 자기 비밀만 보게 하려고요. 앱은 백업 계정 비밀번호·R2 키를 보지 못하고, cloudflared는 앱 비밀을 보지 못해요 (사람이 정함, 2026-12-04 S17 세션).
+env 파일을 나눈 건 저마다 자기 비밀만 보게 하려고요. 앱은 백업 계정 비밀번호·R2 키를 보지 못하고, cloudflared는 앱 비밀을 보지 못해요 (사람이 정함, 2026-12-04 S17 세션). 1분마다 도는 배포 작업도 백업의 비밀을 받지 않아요 (사람이 정함, 2026-12-27).
 
 ## 처음 적용하기 (H-07)
 
@@ -98,8 +99,8 @@ env 파일을 셋으로 나눈 건 컨테이너가 자기 비밀만 보게 하�
 7. **env 파일:** 예시를 복사하고 값을 채워요. 각 값의 뜻은 예시 파일의 주석과 9.6 '비밀 관리'에 있어요. 앱은 VAPID 키, 디스코드 암호화 키, 앱용 운영 채널 웹훅 주소(`STUDYBOT_OPS_DISCORD_WEBHOOK_URL`, S24), 화면 주소가 없거나 틀리면 뜨지 않아요. 카카오 키(`KAKAO_PRIMARY_ADMIN_KEY`, S29)와 디스코드 명령의 공개키(`DISCORD_PUBLIC_KEY`, S30)는 비워 둬도 돼요.
 
    ```bash
-   for f in app tunnel ops; do sudo install -m 600 /opt/studybot/repo/deploy/env/$f.env.example /etc/studybot/$f.env; done
-   sudoedit /etc/studybot/app.env /etc/studybot/tunnel.env /etc/studybot/ops.env
+   for f in app tunnel ops backup; do sudo install -m 600 /opt/studybot/repo/deploy/env/$f.env.example /etc/studybot/$f.env; done
+   sudoedit /etc/studybot/app.env /etc/studybot/tunnel.env /etc/studybot/ops.env /etc/studybot/backup.env
    ```
 
 8. **백업 암호화 키:** 개인키가 있는 오프라인 PC에서 `age-keygen -o studybot-backup.key`로 짝을 만들고, 출력의 공개키(`age1…`)만 서버에 넣어요. 개인키는 서버에 두지 않아요.
@@ -120,16 +121,16 @@ env 파일을 셋으로 나눈 건 컨테이너가 자기 비밀만 보게 하�
 10. **R2:** 백업 버킷을 만들고 규칙 두 개를 걸어요. 둘 다 접두사 `studybot/`에 걸어요(사람이 정함, 2026-12-05 "잠금 29일 + 수명 주기 30일").
     - **수명 주기(Object lifecycle rules):** 올린 지 30일 지난 객체를 지워요(9.6). 보통 만료 뒤 24시간 안에 지워져요.
     - **버킷 잠금(Bucket lock rules):** 기간 29일(Age). 이 기간에는 어떤 키로도 객체를 지우거나 덮어쓰지 못하고, 수명 주기보다 우선해요. 잠금을 하루 짧게 둬서 두 규칙이 부딪히지 않아요.
-    - **API 토큰:** 그 버킷 하나로 범위를 좁힌 **Object Read & Write**로 만들어 `ops.env`에 넣어요. R2 토큰에는 '쓰기만' 하는 권한이 없어 이 키도 지우기 요청은 보낼 수 있지만, 잠금이 최근 29일치를 지켜요. 잠금 규칙은 버킷 설정이라 대시보드나 Admin Read & Write 토큰(Wrangler·API)으로만 바꿀 수 있어요. 그래서 서버가 털려도 이 키로는 잠금을 풀지 못해요.
-    - **확인:** `ops.env`를 채운 뒤 서버에서 아래를 통째로 붙여 넣어요. 시험 파일을 올리고 같은 키로 지워 봐요.
+    - **API 토큰:** 그 버킷 하나로 범위를 좁힌 **Object Read & Write**로 만들어 `backup.env`에 넣어요. R2 토큰에는 '쓰기만' 하는 권한이 없어 이 키도 지우기 요청은 보낼 수 있지만, 잠금이 최근 29일치를 지켜요. 잠금 규칙은 버킷 설정이라 대시보드나 Admin Read & Write 토큰(Wrangler·API)으로만 바꿀 수 있어요. 그래서 서버가 털려도 이 키로는 잠금을 풀지 못해요.
+    - **확인:** `backup.env`를 채운 뒤 서버에서 아래를 통째로 붙여 넣어요. 시험 파일을 올리고 같은 키로 지워 봐요.
         - `PUT 200`, `DELETE 409`가 나와야 해요. 409(`ObjectLockedByBucketPolicy`)는 잠금이 지우기를 막았다는 뜻이에요.
         - DELETE가 204 같은 2xx면 잠금이 안 걸린 거예요. 규칙과 접두사를 다시 보세요.
-        - 403이나 000이면 키나 주소가 틀린 거예요. `ops.env` 값은 예시처럼 따옴표 없이 적었다고 봐요.
+        - 403이나 000이면 키나 주소가 틀린 거예요. `backup.env` 값은 예시처럼 따옴표 없이 적었다고 봐요.
         - 시험 파일 이름에 시각을 넣어 다시 돌려도 덮어쓰지 않아요. 덮어쓰기도 잠금이 막아요. 시험 파일은 30일 뒤 수명 주기가 지워요.
 
       ```bash
       sudo bash <<'EOF'
-      v() { grep -m1 "^$1=" /etc/studybot/ops.env | cut -d= -f2-; }
+      v() { grep -m1 "^$1=" /etc/studybot/backup.env | cut -d= -f2-; }
       ep=$(v R2_ENDPOINT); url="${ep%/}/$(v R2_BUCKET)/studybot/lock-check-$(date -u +%Y%m%dT%H%M%SZ).txt"
       r2() { printf 'user = "%s:%s"\n' "$(v R2_ACCESS_KEY_ID)" "$(v R2_SECRET_ACCESS_KEY)" | curl -sS -K - --aws-sigv4 'aws:amz:auto:s3' -o /dev/null -w "$1 %{http_code}\n" "${@:2}"; }
       f=$(mktemp); printf 'bucket lock check\n' > "$f"
@@ -139,7 +140,7 @@ env 파일을 셋으로 나눈 건 컨테이너가 자기 비밀만 보게 하�
       EOF
       ```
 
-      `ops.env`는 root만 읽어서 `sudo bash`로 돌려요. 키는 백업 스크립트처럼 curl 설정(`-K -`)으로 넘겨서 명령 인자에 드러나지 않아요. `ops.env`의 다른 값(비밀번호의 특수 문자 등)은 읽지 않아요.
+      `backup.env`는 root만 읽어서 `sudo bash`로 돌려요. 키는 백업 스크립트처럼 curl 설정(`-K -`)으로 넘겨서 명령 인자에 드러나지 않아요. `backup.env`의 다른 값(비밀번호의 특수 문자 등)은 읽지 않아요.
     - **업로드 실패 알림이 왔는데 백업이 있을 때:** 백업 스크립트는 업로드를 3번까지 다시 보내요. 첫 업로드가 저장됐는데 응답만 잃으면, 다시 보낸 업로드가 같은 키를 덮어쓰는 셈이라 잠금에 막혀 409가 나요. 그러면 '❌ 백업 실패 (R2 업로드)'가 와도 백업은 있어요. 이 알림이 오면 먼저 대시보드에서 그 시각의 객체가 있는지 봐요.
     - **버킷을 비우거나 지울 때:** 잠금 규칙이 있으면 버킷을 비우지 못해요. 대시보드에서 잠금 규칙부터 지워요.
     - 근거: Cloudflare 문서 [Bucket locks](https://developers.cloudflare.com/r2/buckets/bucket-locks/)("Bucket lock rules take precedence over lifecycle rules", 막힌 요청은 HTTP 409 `ObjectLockedByBucketPolicy`), [Object lifecycles](https://developers.cloudflare.com/r2/buckets/object-lifecycles/), [API 토큰 권한](https://developers.cloudflare.com/r2/api/tokens/)
@@ -170,7 +171,7 @@ env 파일을 셋으로 나눈 건 컨테이너가 자기 비밀만 보게 하�
     curl -s https://<운영 도메인>/actuator/health
     ```
 
-    운영 채널에 '✅ 배포 성공'이 와요. 첫 배포가 실패하면 되돌릴 버전이 없어서 '❌'와 함께 멈춰요. 컨테이너 로그(아래 '자주 쓰는 명령')를 봐요.
+    운영 채널에 '✅ 배포 성공'이 와요. 첫 배포가 실패하면 되돌릴 버전이 없어서 '❌'와 함께 멈춰요. 컨테이너 로그(아래 '자주 쓰는 명령')를 봐요. '🚨'가 오면 아직 아무것도 뜨지 않은 거예요. 아래 ''CI의 서명을 확인하지 못해 배포하지 않았어요' 알림이 왔을 때'를 따라요.
 14. **백업 확인:** `sudo systemctl start studybot-backup.service` 뒤 '✅ 백업 성공'이 오는지, 그 파일이 `docs/ops/runbooks/restore.md`의 연습대로 풀리는지 봐요(9.10).
 
 그다음은 9.10 '운영 시작 전 점검표'를 따라가요.
@@ -191,7 +192,7 @@ sudo docker compose --env-file /var/lib/studybot/images.env -f deploy/compose.ya
 sudo systemctl start studybot-deploy.timer
 ```
 
-`env/*.env.example`에 새 변수가 생겼으면 서버의 env 파일에도 더한 뒤 해당 컨테이너를 다시 만들어요(`docs/ops/runbooks/secret-rotation.md` '공통' 4번).
+`env/*.env.example`에 새 변수가 생겼으면 서버의 env 파일에도 더한 뒤 해당 컨테이너를 다시 만들어요(`docs/ops/runbooks/secret-rotation.md` '공통' 4번). 새 예시 파일이 생겼으면 유닛을 복사하기 전에 서버에 그 env 파일부터 만들어요. 유닛이 읽을 파일이 없으면 systemd가 스크립트를 시작하지 못해서 실패 알림도 오지 않아요.
 
 ## S24 배포 전 한 번: 앱용 운영 채널 웹훅
 
@@ -322,13 +323,36 @@ GHCR에서 되돌릴 커밋의 sha 태그 이미지에 prod 태그를 다시 붙
 ```bash
 # 레포 쓰기 권한이 있는 PC에서 (docker login ghcr.io 뒤)
 SHA=<되돌릴 커밋 전체 sha>
-docker buildx imagetools create --tag ghcr.io/duskafka/studybot:prod ghcr.io/duskafka/studybot:$SHA
-docker buildx imagetools create --tag ghcr.io/duskafka/studybot-web:prod ghcr.io/duskafka/studybot-web:$SHA
+docker buildx imagetools create --prefer-index=false --tag ghcr.io/duskafka/studybot:prod ghcr.io/duskafka/studybot:$SHA
+docker buildx imagetools create --prefer-index=false --tag ghcr.io/duskafka/studybot-web:prod ghcr.io/duskafka/studybot-web:$SHA
 ```
 
-1분 안에 서버가 바꿔요. 그 짝이 전에 실패해 `images.failed.env`에 적혀 있으면 다시 시도하지 않으니 그 파일을 지워요. master에 다음 커밋이 병합되면 CI가 prod를 다시 옮겨요.
+1분 안에 서버가 바꿔요. `--prefer-index=false`는 빼지 않아요. 빼면 다이제스트가 바뀌어 서버가 CI의 서명을 찾지 못하고 배포하지 않아요. **CI가 서명하기 전에 만든 이미지로는 되돌릴 수 없어요.** 그때는 아래 '서명하기 전 버전으로 되돌릴 때'를 따라요.
+
+그 짝이 전에 실패해 `images.failed.env`에 적혀 있으면 다시 시도하지 않으니 그 파일을 지워요. master에 다음 커밋이 병합되면 CI가 prod를 다시 옮겨요.
 
 롤백과 별개로, **옛 master 실행은 GitHub에서 다시 돌리지 않아요** (전체든 `publish`만이든). prod가 그 옛 커밋으로 되돌아가요. `publish`가 실패해 다시 돌릴 때는 master의 최신 커밋 실행만 골라요.
+
+### 'CI의 서명을 확인하지 못해 배포하지 않았어요' 알림이 왔을 때
+
+서버는 이 레포의 master CI가 서명한 이미지만 배포해요 (9.2). 확인하지 못하면 지금 버전을 그대로 두고 1분마다 다시 확인해요. 알림은 같은 이미지에 한 번만 와요.
+
+1. **배포 성공 알림이 곧 왔으면** 끝이에요. 서명 정보를 받는 곳(Sigstore, `gcr.io`)에 잠깐 닿지 않은 거예요.
+2. **아니면 까닭을 봐요.** `sudo journalctl -u studybot-deploy -n 50`에 cosign의 오류가 있어요.
+    - `no signatures found`, `no valid bundles exist in registry`, `no matching attestations`, `expected SAN value` 가운데 하나가 있으면 CI가 만든 이미지가 아니에요. GitHub의 두 패키지 화면에서 `prod` 태그가 언제 무엇으로 바뀌었는지 보고, 내가 롤백하며 옮긴 것이 아니면 침해로 보고 GitHub 계정과 토큰부터 확인해요. 롤백하며 `--prefer-index=false`를 뺐거나 서명 전 이미지로 옮겼어도 이렇게 나와요.
+    - 연결 오류나 시간 초과면 [Sigstore 상태](https://status.sigstore.dev/)를 봐요. 돌아오면 저절로 배포돼요.
+3. **`prod`를 되돌려요.** 위 명령으로 마지막으로 배포된 커밋을 다시 가리키게 해요.
+
+### 서명하기 전 버전으로 되돌릴 때
+
+그 커밋의 master CI 실행에 '이미지 서명' 단계가 없으면 서명하기 전 버전이에요. S30과 그 앞의 버전은 모두 그래요. `prod` 태그를 옮겨도 서버가 배포하지 않으니, **태그 대신 되돌리는 PR을 병합해요.** CI가 옛 코드로 새 이미지를 만들고 서명해요. 이 PR에서 Flyway 마이그레이션 파일, `.github/workflows/ci.yml`, `deploy/`는 되돌리지 않아요. 서명하는 단계와, 되돌렸다가 다시 올릴 때 쓰는 SQL이 거기 있어요. 아래 버전별 절의 '태그를 옮겨요'는 이 PR을 병합하는 것으로 읽어요.
+
+**앱을 멈추고 SQL을 돌리는 절(S27, S23)은 이 순서로 해요.** 앱부터 멈추면 CI가 끝날 때까지 서비스가 멈춰 있어요. 다시 올릴 때 앱을 멈추는 절(S22, S20)도, PR을 병합해 다시 올린다면 같아요.
+
+1. 배포 타이머를 멈춰요: `sudo systemctl stop studybot-deploy.timer`
+2. 되돌리는 PR을 병합하고, master CI의 `publish`가 '이미지 서명'과 'prod 태그 이동'까지 **성공한 것을 본 다음에만** 3번으로 가요. 실패했으면 앱을 멈추지 않아요. 멈추면 다시 뜨지 않고 알림도 오지 않아요.
+3. 그 절의 명령으로 앱을 멈추고 SQL을 돌려요.
+4. 배포 타이머를 다시 켜요: `sudo systemctl start studybot-deploy.timer`. 1분 안에 새 버전이 떠요.
 
 ### S30 이전 버전으로 롤백할 때
 
@@ -344,6 +368,10 @@ sudo docker run --rm -it -v /opt/studybot/repo/deploy/db:/db:ro \
   psql "host=<Session pooler 호스트> port=5432 dbname=postgres user=studybot_migrator.<프로젝트 ref> sslmode=verify-full sslrootcert=/ca.crt" \
   -v ON_ERROR_STOP=1 -f /db/discord-links-erase-deleted-users.sql
 ```
+
+### V26(기록과 Flyway 이력의 앱 권한 회수) 이전 버전으로 롤백할 때
+
+옛 버전도 이 테이블들을 고치거나 지우지 않아서 달라지는 것이 없어요. 돌릴 SQL도 없고, 권한은 회수된 그대로 둬요.
 
 ### V25(규칙을 바꾼 사람, 방장 위임 기록) 이전 버전으로 롤백할 때
 
@@ -375,7 +403,7 @@ sudo docker run --rm -it -v /opt/studybot/repo/deploy/db:/db:ro \
 
 옛 버전은 이어가기에서 그만하기로 한 멤버를 몰라요. 탈퇴 시각(`left_at`)이 적혀 있으면 이미 나간 사람으로 봐서, **그대로 롤백하면 이번 기수가 끝나기 전인데도 그 멤버가 스터디에서 바로 빠져요.** 될 수 있으면 롤백하지 않고 고친 버전을 올려요.
 
-**롤백할 때:** 앱을 멈추고 아래 SQL을 돌린 다음 prod 태그를 옮겨요. 멈춘 앱은 배포 타이머가 옛 이미지로 띄워요. S23보다 더 앞 버전으로 롤백하면 아래 S23 절의 SQL도 함께 돌려요.
+**롤백할 때:** 위 '서명하기 전 버전으로 되돌릴 때'의 순서대로 해요. 아래는 그 3번의 명령이에요. S23보다 더 앞 버전으로 롤백하면 아래 S23 절의 SQL도 함께 돌려요.
 
 ```bash
 cd /opt/studybot/repo/deploy
@@ -423,7 +451,7 @@ where a.answer = 'STOP' and m.left_at is null and m.role = 'MEMBER' and s.closin
 
 옛 버전은 닫기 예약, 취소한 기수(`CANCELLED`), 내보내기를 몰라요. 될 수 있으면 롤백하지 않고 고친 버전을 올려요. 닫기를 한 번이라도 예약했다면 취소한 기수가 있어서, **그대로 롤백하면 그 스터디의 화면과 판정이 오류로 멈춰요.**
 
-**롤백할 때:** 앱을 멈추고 아래 SQL을 돌린 다음 prod 태그를 옮겨요. 멈춘 앱은 배포 타이머가 옛 이미지로 띄워요. 멈춘 동안 화면과 웹훅은 실패해요.
+**롤백할 때:** 위 '서명하기 전 버전으로 되돌릴 때'의 순서대로 해요. 아래는 그 3번의 명령이에요. 멈춘 동안 화면과 웹훅은 실패해요.
 
 ```bash
 cd /opt/studybot/repo/deploy

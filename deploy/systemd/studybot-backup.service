@@ -8,7 +8,9 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
+# 운영 채널 주소와, 백업만 쓰는 비밀(백업 DB 계정, R2 키)
 EnvironmentFile=/etc/studybot/ops.env
+EnvironmentFile=/etc/studybot/backup.env
 ExecStart=/opt/studybot/repo/deploy/scripts/backup.sh
 TimeoutStartSec=1h
 NoNewPrivileges=yes
