@@ -6,7 +6,7 @@ import type { Schemas } from '../api/client';
  *
  * SDK는 버전과 SRI 값을 고정해 쓴다 (https://developers.kakao.com/docs/latest/ko/javascript/download, 2.8.5는 2026-11-11 배포).
  * 버전을 올릴 때는 그 페이지의 'SRI 해시'로 INTEGRITY도 함께 바꾼다. 받은 파일이 값과 다르면 브라우저가 실행하지 않는다.
- * 스크립트 주소의 도메인은 CSP `script-src`에 있다 (deploy/web/nginx/security-headers.conf).
+ * 스크립트 주소의 폴더(`/kakao_js_sdk/`)는 CSP `script-src`에 있다 (deploy/web/nginx/security-headers.conf).
  */
 export const KAKAO_SDK_SRC = 'https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js';
 const KAKAO_SDK_INTEGRITY = 'sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj';
