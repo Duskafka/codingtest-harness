@@ -146,8 +146,8 @@
 
 | 번호 | 볼 것 | 볼 곳 | 확인하는 방법 | 결과 |
 |---|---|---|---|---|
-| 11-1 | 컨테이너 권한 | `Dockerfile`, `deploy/web/Dockerfile`, `deploy/compose.yaml` | root가 아닌지, 더 줄일 권한(읽기 전용, capability), `docker.sock`, 공개된 포트, 메모리 제한, 이미지를 다이제스트로 고정했는지 | 보는 중 |
-| 11-2 | 앱이 믿는 프록시 헤더 | `deploy/web/nginx/proxy-to-app.conf`, `default.conf` | 바깥에서 `X-Forwarded-*`·`CF-Connecting-IP`·`Host`를 넣어 보기 | 보는 중 |
+| 11-1 | 컨테이너 권한 | `Dockerfile`, `deploy/web/Dockerfile`, `deploy/compose.yaml` | root가 아닌지, 더 줄일 권한(읽기 전용, capability), `docker.sock`, 공개된 포트, 메모리 제한, 이미지를 다이제스트로 고정했는지 | 보는 중. 복구와 롤백 때 사람이 직접 돌리는 `postgres:17`에 다이제스트를 고정하지 않은 것은 받아들임 (서버에서 계속 도는 것이 아니고 공식 이미지이며, 문서의 명령 여러 곳을 함께 올려야 함, 2026-12-27) |
+| 11-2 | 앱이 믿는 프록시 헤더 | `deploy/web/nginx/proxy-to-app.conf`, `default.conf` | 바깥에서 `X-Forwarded-*`·`CF-Connecting-IP`·`Host`를 넣어 보기 | 받아들임 (web은 서버에 포트를 열지 않아 바깥의 요청은 Cloudflare를 거쳐서만 들어옴. 믿는 범위를 더 좁히려면 Docker 네트워크의 주소를 고정해야 해서 얻는 것이 적음, 2026-12-27) |
 | 11-3 | 밖에서 보이면 안 되는 주소 | `/actuator/**`, API 문서 | Nginx를 거쳐서, 또 경로를 인코딩하거나 `//`를 넣어 불러 보기 | 문제 없음 (`/actuator/**`, API 문서, `/admin/**`, `/error`를 인코딩, `//`, `..`, `;`, 대소문자로 바꾼 약 190가지로 Nginx를 거쳐 불러 봄. Cloudflare Access가 고르는 경로는 13-3에서 봄, 5657c60) |
 | 11-4 | 배포 타이머가 믿는 것 | `deploy/scripts/deploy.sh`, `prod` 태그 | 태그를 옮길 수 있는 사람과 토큰(GHCR 설정은 사람이 봐요), 받은 이미지가 CI에서 만든 것인지 아는 방법 | 보는 중 |
 | 11-5 | 배포·백업 스크립트의 비밀 | `deploy/scripts`, `deploy/systemd` | 명령 인자와 로그에 비밀이 보이는지, 암호화 전의 백업 파일이 남는지 (서버의 키로 백업을 지울 수 있는지는 13-6) | 보는 중 |
