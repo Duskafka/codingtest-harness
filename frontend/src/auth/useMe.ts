@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { api, unwrap, type Schemas } from '../api/client';
 
 export type Me = Schemas['MeResponse'];
@@ -20,8 +20,39 @@ export async function fetchMe(): Promise<Me | null> {
   return unwrap(result);
 }
 
+/** 내 정보만 남기고 캐시를 비운다. ['me', 'solves', …]처럼 'me'로 시작하는 다른 조회도 지운다. */
+function clearUserData(queryClient: QueryClient): void {
+  queryClient.removeQueries({
+    predicate: (query) => !(query.queryKey.length === meQueryKey.length && query.queryKey[0] === meQueryKey[0]),
+  });
+}
+
+/** 로그아웃한 뒤의 이 탭. 다른 사람의 데이터가 캐시에 남지 않게 지우고 로그인하지 않은 상태로 둔다. */
+export async function endSession(queryClient: QueryClient): Promise<void> {
+  clearUserData(queryClient);
+  // 로그아웃 전에 시작한 내 정보 조회가 늦게 도착해 로그인 상태를 되살리지 않게 먼저 취소한다
+  await queryClient.cancelQueries({ queryKey: meQueryKey, exact: true });
+  queryClient.setQueryData(meQueryKey, null);
+}
+
+/**
+ * 로그인한 사용자. 세션은 같은 브라우저의 탭들이 함께 써서, 이 탭이 뒤에 있는 동안 다른 사람으로 바뀔 수 있다. 그래서 탭으로 돌아올 때마다
+ * 다시 묻고, 사용자가 바뀌었으면 앞사람의 데이터를 먼저 지운다 (S16 후속, 사람이 정함 2026-12-27).
+ */
 export function useMe() {
-  return useQuery({ queryKey: meQueryKey, queryFn: fetchMe });
+  return useQuery({
+    queryKey: meQueryKey,
+    queryFn: async ({ client, signal }) => {
+      const me = await fetchMe();
+      const before = client.getQueryData<Me | null>(meQueryKey);
+      // 취소된 조회의 늦은 답(signal)은 버려지므로 그것으로 데이터를 지우지도 않는다
+      if (!signal.aborted && before && before.id !== me?.id) {
+        clearUserData(client);
+      }
+      return me;
+    },
+    refetchOnWindowFocus: 'always',
+  });
 }
 
 /**

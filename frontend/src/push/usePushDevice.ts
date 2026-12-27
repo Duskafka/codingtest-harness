@@ -1,7 +1,7 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, ApiError, unwrap, type Schemas } from '../api/client';
-import { signOutKey } from '../auth/useMe';
+import { meQueryKey, signOutKey, type Me } from '../auth/useMe';
 import { pushDevice, type PermissionState, type PushSupport } from './pushDevice';
 import { myDevice, thisDevice, type StoredDevice } from './thisDevice';
 
@@ -188,6 +188,13 @@ export function usePushDevice(userId: number) {
       if (answer !== 'granted') {
         throw new EnableError(answer === 'denied' ? 'denied' : 'dismissed');
       }
+      // 권한을 묻는 사이 사용자가 바뀌었으면 그만둔다. 누른 사람의 화면은 이미 사라졌고, 누르지 않은 사람의 구독이 되지 않게 한다
+      const now = queryClient.getQueryData<Me | null>(meQueryKey);
+      if (now !== undefined && now?.id !== userId) {
+        throw new EnableError('dismissed');
+      }
+      // 앞사람의 구독을 해제하는 중이면 끝난 뒤에 구독한다. 새 구독까지 해제하지 않게 한다
+      await forgetPreviousUser(userId);
       let subscription: PushSubscriptionJSON;
       try {
         subscription = await pushDevice.subscribe(key);
@@ -275,6 +282,38 @@ export function useRemoveSubscription(userId: number) {
     mutationFn: (subscriptionId: number) => removeSubscription(userId, subscriptionId),
     onSettled: () => invalidatePush(queryClient),
   });
+}
+
+let forgettingPreviousUser: Promise<boolean> | null = null;
+
+/**
+ * 이 기기로 기억한 구독이 다른 사람의 것이면 브라우저 구독을 해제한다 (S16 후속, 사람이 정함 2026-12-27). 로그아웃하지 않고 세션이 끝난 앞사람의
+ * 알림이 지금 사용자에게 뜨지 않게 한다. 남의 구독이라 서버에는 보내지 않는다(404). 해제하면 푸시 서비스가 404·410을 줘 서버도 다음 발송 때
+ * 지운다 (5.8). 해제하지 못하면 기억을 남겨 다음에 다시 한다. 누구의 것인지 기억이 없는 구독은 가를 수 없어 그대로 둔다.
+ * 해제했으면 true. 던지지 않고, 하는 중에 다시 부르면 같은 것을 기다린다.
+ */
+export function forgetPreviousUser(userId: number): Promise<boolean> {
+  forgettingPreviousUser ??= unsubscribePreviousUser(userId).finally(() => {
+    forgettingPreviousUser = null;
+  });
+  return forgettingPreviousUser;
+}
+
+async function unsubscribePreviousUser(userId: number): Promise<boolean> {
+  const stored = thisDevice.read();
+  if (stored === null || stored.userId === userId) {
+    return false;
+  }
+  try {
+    await pushDevice.unsubscribe();
+  } catch {
+    return false;
+  }
+  // 해제하는 사이 다른 탭이 새 사람의 구독을 기억했으면 그것은 지우지 않는다
+  if (thisDevice.read()?.userId === stored.userId) {
+    thisDevice.clear();
+  }
+  return true;
 }
 
 /**
