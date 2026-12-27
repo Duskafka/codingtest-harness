@@ -64,7 +64,9 @@ function screenPath(url) {
     if (resolved.origin !== sw.location.origin) {
       return '/';
     }
-    return resolved.pathname + resolved.search + resolved.hash;
+    const path = resolved.pathname + resolved.search + resolved.hash;
+    // 정리한 경로가 //로 시작하면 여는 쪽에서 다른 출처의 주소로 읽는다. 돌려줄 경로를 한 번 더 풀어 본다.
+    return new URL(path, sw.location.origin).origin === sw.location.origin ? path : '/';
   } catch {
     return '/';
   }
