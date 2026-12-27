@@ -12,11 +12,12 @@
 name: studybot
 
 x-logging: &logging
-  driver: json-file
+  # 서버의 journald에 남긴다. 접속 기록과 앱 로그는 30일 안에 지워야 하는데(security.md 9.8), json-file은 크기로만 지운다.
+  # 기간과 크기의 상한은 서버의 systemd/journald-studybot.conf가 정한다. docker compose logs는 그대로 쓸 수 있다.
+  driver: journald
   options:
-    # 컨테이너 로그가 디스크를 채우지 않게 크기를 묶는다.
-    max-size: "10m"
-    max-file: "5"
+    # journalctl 줄에 컨테이너 ID 대신 이름이 보이게 한다.
+    tag: "{{.Name}}"
 
 x-hardening: &hardening
   restart: unless-stopped

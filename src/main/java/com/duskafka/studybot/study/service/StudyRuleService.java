@@ -10,6 +10,7 @@ import com.duskafka.studybot.study.persistence.MembershipRepository;
 import com.duskafka.studybot.study.persistence.Season;
 import com.duskafka.studybot.study.persistence.SeasonRepository;
 import com.duskafka.studybot.study.persistence.Study;
+import com.duskafka.studybot.study.persistence.StudyChangeHistory;
 import com.duskafka.studybot.study.persistence.StudyRepository;
 import com.duskafka.studybot.study.persistence.StudyRule;
 import com.duskafka.studybot.study.persistence.StudyRuleRepository;
@@ -17,6 +18,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -46,6 +48,8 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>버전 행은 그날부터의 규칙 전체를 담는다(스냅샷). 테이블은 그대로다 ({@code (study_id, effective_from)} UNIQUE).
  * 같은 스터디의 규칙 변경·수락·위임은 스터디 행 잠금으로 차례로 실행된다 (결정 제안서 006).
  *
+ * <p>값이 달라졌으면 누가 언제 무엇으로 바꿨는지 같은 트랜잭션에서 남긴다 ({@link StudyChangeHistory}, S05 후속). 예정된 변경을 취소한 것도 남는다.
+ *
  * <p>예정된 규칙이 실제로 달라졌거나(바꾸기 전과 적용 예정 구간의 적용 시작일·규칙 값이 다르면) 예정된 변경을 취소했으면 같은 트랜잭션 안에서
  * {@link StudyRulesChanged}를 발행한다. notification이 같은 트랜잭션에서 멤버에게 알림을 넣는다 (S13 만들 것 4, 알려진 충돌 5번, 사람이 정함 2026-11-27 "Listener in the same transaction (Recommended)").
  */
@@ -58,6 +62,8 @@ public class StudyRuleService {
 	private final StudyRepository studyRepository;
 
 	private final StudyRuleRepository ruleRepository;
+
+	private final StudyChangeHistory changeHistory;
 
 	private final SeasonRepository seasonRepository;
 
@@ -78,7 +84,10 @@ public class StudyRuleService {
 	@Transactional
 	public void change(long studyId, long actorUserId, long basedOnRuleId, RuleSettings desired) {
 		// 알림 행의 FK가 받는 멤버의 사용자 행을 잡는다. 계정 삭제(사용자 행 → 스터디 행)와 교착하지 않게 스터디 행보다 먼저 잡는다 (결정 제안서 011 '잠금', S15 후속)
-		Set<Long> heldUserIds = this.userDirectory.holdAllActive(this.studyAccess.activeMemberIds(studyId));
+		// 변경 기록이 바꾸는 사람의 행을 가리키니 그 사람도 함께 잡는다. 거절은 아래 권한 확인이 한다 (T19)
+		Set<Long> toHold = new HashSet<>(this.studyAccess.activeMemberIds(studyId));
+		toHold.add(actorUserId);
+		Set<Long> heldUserIds = this.userDirectory.holdAllActive(toHold);
 		Study study = this.studyRepository.findByIdForUpdate(studyId)
 			.orElseThrow(() -> new NotFoundException("스터디를 찾을 수 없어요."));
 		this.studyAccess.requireOwner(studyId, actorUserId);
@@ -88,6 +97,7 @@ public class StudyRuleService {
 		if (rules.getLast().getId() != basedOnRuleId) {
 			throw new ConflictException("규칙이 그사이 바뀌었거나 예정된 변경을 반영하지 않은 값이에요. 최신 규칙(예정된 변경 포함)을 다시 불러와 주세요.");
 		}
+		boolean changed = !desired.equals(RuleSettings.of(rules.getLast()));
 		List<Season> seasons = this.seasonRepository.findByStudyIdOrderBySeqAsc(studyId);
 		Instant now = this.clock.instant();
 		LocalDate today = StudyTimeline.calendar(rules, study.zoneId()).studyDayOf(now);
@@ -96,6 +106,9 @@ public class StudyRuleService {
 		if (today.isBefore(first.getStartDay())) {
 			UpcomingVersions replaced = UpcomingVersions.from(rules, first.getStartDay());
 			StudyRule saved = changeBeforeFirstSeason(studyId, study, first, desired, now);
+			if (changed) {
+				this.changeHistory.rulesChanged(studyId, actorUserId, now);
+			}
 			publishChanged(study, actorUserId, heldUserIds, replaced, List.of(saved), now);
 			return;
 		}
@@ -118,6 +131,9 @@ public class StudyRuleService {
 			if (!desired.sameNextSeasonItems(current)) {
 				saved.add(this.ruleRepository.save(desired.toVersion(studyId, nextSeasonStart, now)));
 			}
+		}
+		if (changed) {
+			this.changeHistory.rulesChanged(studyId, actorUserId, now);
 		}
 		rescheduleNextSeason(studyId, today, nextSeasonStart, desired);
 		publishChanged(study, actorUserId, heldUserIds, replaced, saved, now);

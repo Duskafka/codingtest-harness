@@ -1,6 +1,13 @@
 spring:
   application:
     name: studybot
+  datasource:
+    hikari:
+      data-source-properties:
+        # DB가 저장을 거절하면 PostgreSQL은 그 행이나 본문의 값을 오류에 붙여 준다. 드라이버의 기본값(true)은 그것을 예외 메시지에 그대로 넣어서,
+        # 로그에 메모, 증거 링크, 푸시 구독의 주소와 키 같은 값이 남는다 (security.md 9.8). 끄면 오류 문구와 제약 이름, SQLState만 남는다.
+        # Flyway(마이그레이션 계정)는 연결을 따로 만들어 이 설정을 받지 않는다. 그쪽은 접속 주소에 같은 값을 적는다 (deploy/env/app.env.example).
+        logServerErrorDetail: false
   # 앱 테이블은 모두 studybot 스키마에 둔다 (결정 제안서 004). search_path에 맡기지 않고 Flyway·Hibernate·Spring Session에
   # 스키마를 직접 적는다. Supabase Session pooler가 연결의 search_path를 넘겨주는지 확인하지 못했기 때문이다 (S04 PR 판단 기록).
   flyway:

@@ -19,7 +19,8 @@ GitHub master ─CI─▶ GHCR (studybot:<sha>, studybot-web:<sha>, 둘 다 :pro
 | `scripts/notify.sh` | 운영 채널(디스코드) 알림. 위 두 스크립트가 써요 |
 | `scripts/check-compose.sh` | Compose 구성 검사(CI가 돌림) |
 | `scripts/register-discord-commands.sh`, `discord/commands.json` | 디스코드 명령 등록과 명령 정의 (S30). 사람이 자기 PC에서 돌려요 |
-| `systemd/` | 배포 1분 타이머, 백업 04시 타이머 |
+| `systemd/studybot-*` | 배포 1분 타이머, 백업 04시 타이머 |
+| `systemd/journald-studybot.conf` | 서버 로그의 보관 기간(30일)과 크기 상한 (9.8) |
 | `db/roles.sql`, `db/schema.sql` | DB 역할 셋(마이그레이션·앱·백업)과 스키마·기본 권한 (9.4) |
 
 ## 서버 파일 위치
@@ -33,6 +34,7 @@ GitHub master ─CI─▶ GHCR (studybot:<sha>, studybot-web:<sha>, 둘 다 :pro
 | `/etc/studybot/secrets/github-app-private-key.pem` | GitHub App private key (PKCS#1 PEM 그대로) | 400, 10001:10001 (앱 컨테이너 사용자) |
 | `/etc/studybot/secrets/supabase-ca.crt` | Supabase CA 인증서 (`sslmode=verify-full`) | 644 |
 | `/etc/studybot/backup-recipients.txt` | 백업 암호화 age 공개키(`age1…`, 한 줄에 하나). 개인키는 오프라인 | 644 |
+| `/etc/systemd/journald.conf.d/zz-studybot.conf` | 로그 보관 설정 (`systemd/journald-studybot.conf`) | 644 |
 | `/var/lib/studybot/` | 배포 상태(`images.env` 지금 짝, `images.previous.env` 직전 짝, `images.failed.env` 실패한 짝), 잠금 파일 | 700 root |
 
 env 파일을 셋으로 나눈 건 컨테이너가 자기 비밀만 보게 하려고요. 앱은 백업 계정 비밀번호·R2 키를 보지 못하고, cloudflared는 앱 비밀을 보지 못해요 (사람이 정함, 2026-12-04 S17 세션).
@@ -142,7 +144,17 @@ env 파일을 셋으로 나눈 건 컨테이너가 자기 비밀만 보게 하�
     - **버킷을 비우거나 지울 때:** 잠금 규칙이 있으면 버킷을 비우지 못해요. 대시보드에서 잠금 규칙부터 지워요.
     - 근거: Cloudflare 문서 [Bucket locks](https://developers.cloudflare.com/r2/buckets/bucket-locks/)("Bucket lock rules take precedence over lifecycle rules", 막힌 요청은 HTTP 409 `ObjectLockedByBucketPolicy`), [Object lifecycles](https://developers.cloudflare.com/r2/buckets/object-lifecycles/), [API 토큰 권한](https://developers.cloudflare.com/r2/api/tokens/)
 11. **GHCR 패키지가 공개인지 확인:** master에 처음 병합되면 CI가 `ghcr.io/duskafka/studybot`과 `ghcr.io/duskafka/studybot-web`을 만들어요. 서버는 로그인하지 않고 받으니 두 패키지의 visibility가 **Public**이어야 해요(사람이 정함, 2026-12-04 S17 세션). 2026-12-05 첫 master 실행에서 두 패키지는 이미 공개로 만들어졌어요. GitHub의 각 패키지 설정에서 Public인지 보고, Private이면 Public으로 바꿔요.
-12. **systemd 타이머:**
+12. **로그 보관과 systemd 타이머:** 컨테이너 로그는 서버의 journald에 모이고, 이 설정이 30일 안에 지워요(security.md 9.8). 타이머가 컨테이너를 띄우기 전에 넣어요. SSH 접속 같은 서버의 다른 시스템 로그도 같은 기간에 지워져요. 파일 이름의 `zz-`를 빼면 우분투의 기본 설정(`syslog.conf`)이 나중에 읽혀서, `/var/log/syslog`에 한 벌이 더 쌓이고 30일을 넘겨 남아요.
+
+    ```bash
+    sudo install -D -m 644 /opt/studybot/repo/deploy/systemd/journald-studybot.conf /etc/systemd/journald.conf.d/zz-studybot.conf
+    sudo systemctl restart systemd-journald
+    systemd-analyze cat-config systemd/journald.conf | grep -E '^(Storage|Max|SystemMaxUse|ForwardToSyslog)'
+    ```
+
+    `Storage`, `MaxFileSec`, `MaxRetentionSec`, `SystemMaxUse`가 보이고 **맨 마지막 줄이 `ForwardToSyslog=no`**면 돼요. 이 설정을 넣기 전에 `/var/log/syslog`와 `/var/log/auth.log`에 쌓인 것은 남아요. 컨테이너를 띄우기 전이라 사용자의 정보는 없어요.
+
+    이어서 타이머를 켜요.
 
     ```bash
     sudo cp /opt/studybot/repo/deploy/systemd/studybot-* /etc/systemd/system/
@@ -173,6 +185,7 @@ cd /opt/studybot/repo && sudo git pull --ff-only
 git log --oneline -5 -- deploy/                    # 무엇이 바뀌었나
 # systemd 유닛이 바뀌었으면
 sudo cp deploy/systemd/studybot-* /etc/systemd/system/ && sudo systemctl daemon-reload
+# journald-studybot.conf가 바뀌었으면 '처음 적용하기' 12번의 로그 보관 명령을 다시
 # compose.yaml이 바뀌었으면 지금 짝으로 다시 맞춘다
 sudo docker compose --env-file /var/lib/studybot/images.env -f deploy/compose.yaml up -d --remove-orphans
 sudo systemctl start studybot-deploy.timer
@@ -195,7 +208,7 @@ S24부터 앱이 운영 채널로 직접 알려요 (9.9). 서버를 처음 만�
 
 1. 카카오 디벨로퍼스의 [앱] → [어드민 키]에서 대표 키의 [사용 가능 API]를 가장 좁게 고르고 [호출 허용 IP]에 서버 IP를 넣어요. 앱은 이 키로 카카오 API를 부르지 않아요 (9.6). 이 카카오 앱을 다른 곳에서도 쓰고 있으면, 그쪽에 필요한 API와 IP를 먼저 확인해요. 키가 맞혀 볼 수 없을 만큼 긴 무작위 값인지도 봐요. 토큰의 서명 키를 이 키에서 뽑아요.
 2. 서버의 `app.env`에 `KAKAO_PRIMARY_ADMIN_KEY=<대표 어드민 키>`를 넣고 app 컨테이너를 다시 만들어요 (`docs/ops/runbooks/secret-rotation.md` '공통' 3·4번).
-3. [앱] → [웹훅] → [카카오톡 공유 웹훅]에 `https://<운영 도메인>/webhooks/kakao-share`를 **POST**로 등록해요. GET으로 등록하면 채팅방 해시와 토큰이 주소에 붙어 접속 기록에 남고, 앱은 405로 거절해요.
+3. [앱] → [웹훅] → [카카오톡 공유 웹훅]에 `https://<운영 도메인>/webhooks/kakao-share`를 **POST**로 등록해요. GET으로 등록하면 채팅방 해시와 토큰이 주소에 붙고, 앱은 405로 거절해요.
 4. 카카오 디벨로퍼스의 [도구] → [웹훅 테스트]에서 한 번 보내고 앱 로그를 봐요.
 
    ```bash
@@ -331,6 +344,10 @@ sudo docker run --rm -it -v /opt/studybot/repo/deploy/db:/db:ro \
   psql "host=<Session pooler 호스트> port=5432 dbname=postgres user=studybot_migrator.<프로젝트 ref> sslmode=verify-full sslrootcert=/ca.crt" \
   -v ON_ERROR_STOP=1 -f /db/discord-links-erase-deleted-users.sql
 ```
+
+### V25(규칙을 바꾼 사람, 방장 위임 기록) 이전 버전으로 롤백할 때
+
+옛 버전은 `study_rule_changes`와 `study_owner_changes`를 몰라요. 화면·판정·알림은 달라지지 않고, 돌릴 SQL도 없어요. 롤백한 동안의 규칙 변경과 방장 위임은 기록에 없고, 다시 올려도 채워지지 않아요. 그동안 바뀐 규칙은 다시 올린 뒤 처음 바꾼 사람의 줄에서 함께 바뀐 것으로 보여요.
 
 ### S29 이전 버전으로 롤백할 때
 
@@ -480,7 +497,8 @@ where s.status = 'CLOSED'
 cd /opt/studybot/repo/deploy
 C="sudo docker compose --env-file /var/lib/studybot/images.env -f compose.yaml"
 $C ps                                   # 상태
-$C logs --since 1h app                  # 앱 로그 (web, cloudflared도 같음)
+$C logs --since 1h app                  # 앱 로그 (web, cloudflared도 같음). 지금 도는 컨테이너 것만
+sudo journalctl CONTAINER_NAME=studybot-app-1 --since '3 days ago' --no-pager   # 배포로 바뀌기 전 컨테이너 것까지 (30일)
 $C exec -T web wget -q -O - http://127.0.0.1:8080/actuator/health
 journalctl -u studybot-deploy -n 50     # 배포 타이머 기록 (변경 없으면 아무것도 남기지 않아요)
 journalctl -u studybot-backup -n 50

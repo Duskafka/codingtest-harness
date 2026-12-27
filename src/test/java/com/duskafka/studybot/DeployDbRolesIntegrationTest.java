@@ -74,7 +74,9 @@ class DeployDbRolesIntegrationTest {
 		.withCopyFileToContainer(MountableFile.forHostPath(Path.of("deploy", "db", "ledger-revoke.sql")),
 				"/deploy-db/ledger-revoke.sql")
 		.withCopyFileToContainer(MountableFile.forHostPath(Path.of("deploy", "db", "ledger-erase-memos.sql")),
-				"/deploy-db/ledger-erase-memos.sql");
+				"/deploy-db/ledger-erase-memos.sql")
+		// 다른 SQL 파일을 불러서 폴더째 둔다
+		.withCopyFileToContainer(MountableFile.forHostPath(Path.of("deploy", "db")), "/deploy-db-all");
 
 	private static ConfigurableApplicationContext application;
 
@@ -279,6 +281,15 @@ class DeployDbRolesIntegrationTest {
 			ExecResult erase = POSTGRES.execInContainer("psql", "-U", MIGRATOR, "-d", RESTORE_DATABASE, "-v",
 					"ON_ERROR_STOP=1", "-f", "/deploy-db/ledger-erase-memos.sql");
 			assertThat(erase.getExitCode()).as("ledger-erase-memos.sql: %s", erase.getStderr()).isZero();
+			// 끝으로 백업 뒤에 삭제한 계정을 다시 지운다. 여기서는 마이그레이션 계정의 권한으로 되는지만 보고, 무엇을 지우는지는
+			// DeployRestoreEraseIntegrationTest가 본다.
+			ExecResult eraseAccounts = POSTGRES.execInContainer("sh", "-c",
+					"psql -U " + MIGRATOR + " -d " + RESTORE_DATABASE + " -At -c \"select id || ',' || created_at || ',' || now() from studybot.users"
+							+ " where github_id = 9170003\" > /deleted-accounts.csv && psql -U " + MIGRATOR + " -d "
+							+ RESTORE_DATABASE + " -v ON_ERROR_STOP=1 -f /deploy-db-all/accounts-erase-deleted-after-backup.sql");
+			assertThat(eraseAccounts.getExitCode()).as("accounts-erase-deleted-after-backup.sql: %s", eraseAccounts.getStderr())
+				.isZero();
+			assertThat(psqlValue(RESTORE_DATABASE, "select count(*) from studybot.users where github_id = 9170003")).isEqualTo("0");
 			assertThat(psqlValue(RESTORE_DATABASE, ledgerMutationPrivilegesQuery())).as("원장에 남은 UPDATE·DELETE 권한")
 				.isEqualTo("0");
 			assertThat(psqlValue(RESTORE_DATABASE, ledgerPrivilegeGapsQuery())).as("메모 열의 UPDATE만 남는다").isEqualTo("0");

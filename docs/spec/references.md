@@ -77,7 +77,7 @@
 
 **인프라·보안·비용**
 
-- **[S42]** Supabase Pricing — 무료 플랜 500MB, 1주 비활성 시 일시정지, 자동 백업 미포함: <https://supabase.com/pricing>
+- **[S42]** Supabase Pricing — 무료 플랜 500MB, 1주 비활성 시 일시정지, 자동 백업 미포함, 로그 보관 1일 (Pro는 7일, 2026-12-26 확인): <https://supabase.com/pricing>
 - **[S43]** Supabase Docs, *Connecting to Postgres* — 연결 방식별 IPv4/IPv6, prepared
   statement: <https://supabase.com/docs/guides/database/connecting-to-postgres>
 - **[S44]** Supabase Docs, *Spend Cap* — 초과 시 과금 대신 서비스 제한: <https://supabase.com/docs/guides/platform/spend-cap>

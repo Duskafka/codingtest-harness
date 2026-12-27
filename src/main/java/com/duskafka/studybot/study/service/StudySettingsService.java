@@ -9,9 +9,11 @@ import com.duskafka.studybot.study.persistence.InvitationRepository;
 import com.duskafka.studybot.study.persistence.Membership;
 import com.duskafka.studybot.study.persistence.MembershipRepository;
 import com.duskafka.studybot.study.persistence.Study;
+import com.duskafka.studybot.study.persistence.StudyChangeHistory;
 import com.duskafka.studybot.study.persistence.StudyRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -34,6 +36,8 @@ public class StudySettingsService {
 
 	private final MembershipRepository membershipRepository;
 
+	private final StudyChangeHistory changeHistory;
+
 	private final InvitationRepository invitationRepository;
 
 	private final UserDirectory userDirectory;
@@ -49,6 +53,8 @@ public class StudySettingsService {
 	 * <p>방장은 늘 다음 기수로 이어간다 (R13). 그래서 이어가기에서 그만하기로 한 멤버에게는 넘기지 않고 409 {@value #MEMBER_STOPPING}이다 (사람이
 	 * 정함 2026-12-24 S27 세션 "위임을 거절").
 	 *
+	 * <p>위임은 누가 누구에게 언제 넘겼는지 같은 트랜잭션에서 남긴다 ({@link StudyChangeHistory}).
+	 *
 	 * <p>방장이 바뀌면 전에 만든 초대를 모두 철회한다 (사람이 정함 2026-12-26). 옛 방장이 나눈 링크를 새 방장은 볼 수 없기 때문이다.
 	 *
 	 * @param newName 새 이름 (앞뒤 공백을 뺀 값). 바꾸지 않으면 null
@@ -56,10 +62,10 @@ public class StudySettingsService {
 	 */
 	@Transactional
 	public void update(long studyId, long actorUserId, @Nullable String newName, @Nullable Long newOwnerUserId) {
-		// 새 방장의 사용자 행을 스터디 행보다 먼저 잡는다(FOR KEY SHARE). 계정 삭제(사용자 행 → 스터디 행)와 잠금 순서를 맞춰 교착을 막는다.
-		// 거절은 권한을 본 뒤에 한다 (T19) (S15 후속, CodeRabbit PR #39 리뷰 5).
+		// 옛 방장(위임 기록이 가리킴)과 새 방장의 사용자 행을 스터디 행보다 먼저 잡는다(FOR KEY SHARE). 계정 삭제(사용자 행 → 스터디 행)와 잠금 순서를 맞춰
+		// 교착을 막는다. 거절은 권한을 본 뒤에 한다 (T19) (S15 후속, CodeRabbit PR #39 리뷰 5).
 		boolean newOwnerActive = newOwnerUserId == null || newOwnerUserId == actorUserId
-				|| this.userDirectory.holdActive(newOwnerUserId);
+				|| this.userDirectory.holdAllActive(Set.of(actorUserId, newOwnerUserId)).contains(newOwnerUserId);
 		Study study = this.studyRepository.findByIdForUpdate(studyId)
 			.orElseThrow(() -> new NotFoundException("스터디를 찾을 수 없어요."));
 		this.studyAccess.requireOwner(studyId, actorUserId);
@@ -92,6 +98,7 @@ public class StudySettingsService {
 		this.membershipRepository.flush();
 		target.promoteToOwner();
 		study.changeOwner(newOwnerUserId);
+		this.changeHistory.ownerChanged(studyId, actorUserId, newOwnerUserId, now);
 		this.invitationRepository.revokeAll(studyId, now);
 	}
 

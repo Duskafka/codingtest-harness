@@ -7,6 +7,7 @@
 # - 호스트 포트 공개(ports)
 # - docker.sock 마운트
 # - 호스트 네트워크, privileged
+# - journald가 아닌 곳에 로그를 남기는 것. 로그를 30일 안에 지우는 설정(systemd/journald-studybot.conf)이 닿지 않는다 (security.md 9.8)
 # - web의 /tmp 크기를 정하지 않거나 mem_limit의 절반을 넘게 정하는 것. tmpfs는 컨테이너 메모리로 세어서, 큰 요청 본문이 몰리면 mem_limit을 넘겨
 #   컨테이너가 죽는다
 set -euo pipefail
@@ -40,6 +41,7 @@ check "호스트 포트를 공개하는 서비스" '.services | to_entries[] | s
 check "docker.sock을 마운트하는 서비스" '.services | to_entries[] | select([.value.volumes[]?.source // ""] | any(test("docker\\.sock"))) | .key'
 check "호스트 네트워크를 쓰는 서비스" '.services | to_entries[] | select(.value.network_mode == "host") | .key'
 check "privileged 서비스" '.services | to_entries[] | select(.value.privileged == true) | .key'
+check "로그를 journald에 남기지 않는 서비스" '.services | to_entries[] | select(.value.logging.driver != "journald") | .key'
 # 크기는 MB(예: size=32m)로 적고, mem_limit의 절반까지만 받는다. 나머지는 Nginx가 쓴다.
 # size=0은 제한이 없다는 뜻이라 받지 않는다. mem_limit이 없어도 걸린다.
 check "/tmp(tmpfs) 크기를 정하지 않았거나 mem_limit의 절반을 넘는 서비스" '.services | to_entries[] | select(.key == "web")
@@ -49,4 +51,4 @@ check "/tmp(tmpfs) 크기를 정하지 않았거나 mem_limit의 절반을 넘�
 if [ "$failed" -ne 0 ]; then
   exit 1
 fi
-printf 'check-compose: 통과 (서비스 %s개, 호스트 포트·docker.sock 없음, web /tmp 크기 있음)\n' "$(jq '.services | length' <<<"$config")"
+printf 'check-compose: 통과 (서비스 %s개, 호스트 포트·docker.sock 없음, 로그는 journald, web /tmp 크기 있음)\n' "$(jq '.services | length' <<<"$config")"

@@ -81,6 +81,10 @@ public interface UserRepository extends JpaRepository<User, Long> {
 			""", nativeQuery = true)
 	Optional<Long> tryHoldActive(@Param("id") long id);
 
+	/** 가입 시각. 계정을 삭제해도 남는다. */
+	@Query("select u.createdAt from User u where u.id = :id")
+	Instant findCreatedAt(@Param("id") long id);
+
 	/**
 	 * 사용자를 익명화한다 (5.16): GitHub ID와 프로필 사진을 지우고, 이름을 익명 값으로, 삭제 시각을 채운다. {@code github_id}가 비면
 	 * {@code deleted_at}이 있어야 해서(CHECK) 한 문장으로 한다. 이미 탈퇴했으면 바꾸지 않는다.
