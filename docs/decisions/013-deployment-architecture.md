@@ -49,17 +49,18 @@
 
 ### S17에서 구현하며 고른 세부
 
-E를 실제로 돌리려면 9.2에 없는 세부를 정해야 했어요. 사람이 정한 것은 2026-12-04·05 S17 세션의 질문과 답이에요(지시 "S17 시작해. 추측하지말고 질문해" 뒤, 모두 추천안을 고름). R2 잠금과 CI 필수 검사는 PR #48의 열린 질문이에요(2026-12-05, 지시 "내가 정해야할 것의 선택지와 장단점을 가져오면 선택할게" 뒤, 둘 다 추천안). 앱 이미지의 OS 패키지는 S17 뒤에 더했어요(2026-12-10 세션 선택지 "빌드 때 apt 업그레이드", 추천안. CVE-2026-136270으로 모든 PR의 `image`가 막혀서).
+E를 실제로 돌리려면 9.2에 없는 세부를 정해야 했어요. 사람이 정한 것은 2026-12-04·05 S17 세션의 질문과 답이에요(지시 "S17 시작해. 추측하지말고 질문해" 뒤, 모두 추천안을 고름). R2 잠금과 CI 필수 검사는 PR #48의 열린 질문이에요(2026-12-05, 지시 "내가 정해야할 것의 선택지와 장단점을 가져오면 선택할게" 뒤, 둘 다 추천안). 앱 이미지의 OS 패키지는 S17 뒤에 더했어요(2026-12-10 세션 선택지 "빌드 때 apt 업그레이드", 추천안. CVE-2026-136270으로 모든 PR의 `image`가 막혀서). 2026-12-27이라고 적은 것은 보안 점검 4번 묶음 뒤의 지시 "여덟가지를 추천대로 해"를 따른 거예요.
 
 | 항목 | 고른 것 | 다른 선택지 | 누가 | 이유 |
 |---|---|---|---|---|
 | 프론트 전달 | **web 이미지 따로**(Nginx + 프론트 빌드 + Nginx 설정). 앱 이미지와 같은 커밋으로 만들고 함께 배포·롤백 | 앱 jar에 정적 파일 넣기 / 서버에 정적 파일 복사 | 사람 | 4.1처럼 Nginx가 정적 파일을 주고, 프론트와 API가 늘 같은 커밋이에요 |
-| 두 이미지 짝 맞추기 | 배포 타이머가 두 이미지의 커밋 라벨(`org.opencontainers.image.revision`)이 같을 때만 배포 | 단일 이미지 / 레지스트리 태그를 하나만 보기 | 에이전트 | CI가 prod 태그를 하나씩 옮기는 사이에 다른 커밋끼리 섞이지 않아요. 라벨 없는 이미지(CI가 만들지 않은 것)는 배포하지 않아요 |
+| 두 이미지 짝 맞추기 | 배포 타이머가 두 이미지의 커밋 라벨(`org.opencontainers.image.revision`)이 같을 때만 배포 | 단일 이미지 / 레지스트리 태그를 하나만 보기 | 에이전트 | CI가 prod 태그를 하나씩 옮기는 사이에 다른 커밋끼리 섞이지 않아요. 라벨 없는 이미지는 배포하지 않아요 |
+| 이미지의 출처 (2026-12-27 더함) | CI가 키 없이 서명하고(Sigstore cosign), 서버가 이 레포의 master CI가 서명했는지 확인한 뒤에만 배포 | 커밋 라벨만 보기 / 서명 키를 GitHub 비밀값으로 두기 / GitHub 아티팩트 증명(`gh attestation`) | 사람(확인하기), 에이전트(방법) | 라벨은 이미지를 만든 곳을 알려 주지 않아요. 키 없는 서명은 새어 나갈 키가 없고, 서버에 GitHub 토큰이나 새 프로그램이 필요 없어요. 확인하지 못하면 배포가 미뤄지고 지금 버전은 그대로예요 ([cosign verify](https://docs.sigstore.dev/cosign/verifying/verify/)) |
 | 헬스 확인 | web 컨테이너 안에서 Nginx를 거쳐 `/actuator/health` | app에 직접 / 바깥 도메인으로 | 에이전트 | Nginx와 Spring을 함께 확인해요. 앱 이미지에 curl을 넣지 않아도 되고, Tunnel 장애를 배포 실패로 오인하지 않아요 |
 | 실패한 짝 | `images.failed.env`에 적고 prod 태그가 바뀔 때까지 다시 시도하지 않음 | 1분마다 다시 시도 | 에이전트 | 1분마다 컨테이너를 바꾸고 알림을 보내는 일을 막아요 |
 | 서버 파일(Compose·스크립트·유닛) 반영 | **사람이 수동 반영**(서버 clone에서 `git pull`) | 배포 타이머가 레포도 받아 적용 | 사람 | 공개 레포의 master 내용이 사람 확인 없이 서버 root로 실행되지 않아요. 바뀌는 일이 드물어요 |
 | GHCR 접근 | **패키지 공개**, 서버는 로그인하지 않음 | 서버에 `read:packages` 토큰 | 사람 | 서버에 GitHub 토큰이 없어요. 이미지에는 비밀값이 없어요(Trivy 비밀값 검사, gitleaks) |
-| 비밀 파일 | 앱(`app.env`), Tunnel(`tunnel.env`), 운영 스크립트(`ops.env`)로 나누고 키는 파일로 읽기 전용 마운트 | `.env` 하나 | 사람(운영 파일 따로), 에이전트(Tunnel 분리) | 컨테이너가 자기 비밀만 봐요. 앱은 백업 계정·R2 키를, cloudflared는 앱 비밀을 보지 못해요 |
+| 비밀 파일 | 앱(`app.env`), Tunnel(`tunnel.env`), 운영 스크립트(`ops.env`)로 나누고 키는 파일로 읽기 전용 마운트 | `.env` 하나 | 사람(운영 파일 따로), 에이전트(Tunnel 분리) | 컨테이너가 자기 비밀만 봐요. 앱은 백업 계정·R2 키를, cloudflared는 앱 비밀을 보지 못해요. 2026-12-27에 백업만 쓰는 값을 `backup.env`로 더 나눴어요(사람이 정함). 배포 타이머는 백업 계정·R2 키를 받지 않아요 |
 | 프록시 헤더 | Compose 환경 변수 `SERVER_FORWARD_HEADERS_STRATEGY=native`. Nginx가 `X-Forwarded-*`를 덮어써요 | 앱 설정 파일에 넣기 / `framework` 전략 | 사람 | 앱 코드·설정은 그대로이고, 로그인 콜백 주소와 쿠키가 https 기준이 돼요([Spring Boot 4.1: Running Behind a Front-end Proxy Server](https://docs.spring.io/spring-boot/4.1/how-to/webserver.html)) |
 | DB 계정 | `deploy/db/roles.sql`·`schema.sql`로 세 역할과 기본 권한, Flyway는 마이그레이션 계정(`SPRING_FLYWAY_USER`) | 앱 계정 하나로 마이그레이션까지 | 사람 | 9.4의 세 역할 그대로예요. 앱 계정은 테이블을 만들거나 바꾸지 못해요. 새 테이블도 기본 권한으로 따라가요([PostgreSQL 17: ALTER DEFAULT PRIVILEGES](https://www.postgresql.org/docs/17/sql-alterdefaultprivileges.html)) |
 | DB 비밀번호 넣기 | `roles.sql`은 비밀번호 없이 역할만 만들고, 관리 계정 psql에서 `\password`로 넣음 | psql 변수(`-v`)로 SQL에 넣기 | 사람(2026-12-05) | `CREATE ROLE … PASSWORD`는 평문이 서버로 가 문장 로그에 남을 수 있어요. `\password`는 SCRAM 해시만 보내요([PostgreSQL 17: CREATE ROLE](https://www.postgresql.org/docs/17/sql-createrole.html), [psql `\password`](https://www.postgresql.org/docs/17/app-psql.html)) |
