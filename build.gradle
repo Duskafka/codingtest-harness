@@ -30,7 +30,7 @@ dependencies {
 	implementation 'org.flywaydb:flyway-database-postgresql'
 	// Boot BOM 밖. 3.2.1부터 Boot 4.2.0 기준으로 빌드한 것이다. 처음에는 4.1.x 계열인 3.2.0(Boot 4.1.2 기준)을 썼고(S01 PR 판단 기록),
 	// 우리 Boot 4.1에서 테스트가 통과하는 것을 보고 그 뒤 버전을 쓴다 (처음은 #52, 사람이 병합 2026-12-05)
-	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-api:3.2.1'
+	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-api:3.3.1'
 	// Boot BOM 밖. 스케줄러가 서버 여러 대에서도 한 번만 돌게 한다 (S12 만들 것 1, data-model shedlock). 7.12.0부터 Spring 7.1·Boot 4.2.0
 	// 기준으로 빌드한 것이다. 처음에는 4.1.x 계열인 7.11.0을 썼고(S12 PR 판단 기록), 우리 Boot 4.1에서 테스트가 통과하는 것을 보고 그 뒤 버전을 쓴다
 	// (처음은 #53·#54, 사람이 병합 2026-12-05). 두 모듈은 같은 버전으로 맞춘다
