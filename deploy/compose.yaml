@@ -24,6 +24,8 @@ x-hardening: &hardening
   read_only: true
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
+  # 컨테이너 안의 프로세스와 스레드 수. 정하지 않으면 한 컨테이너가 끝없이 만들어 서버 전체가 새 프로세스를 띄우지 못할 수 있다.
+  pids_limit: 128
   logging: *logging
 
 services:
@@ -71,6 +73,8 @@ services:
     networks: [backend]
     # 컨테이너 메모리 상한. JVM 힙은 이 값의 60%다(Dockerfile ENTRYPOINT). 값의 근거는 S17 PR 판단 기록.
     mem_limit: 1g
+    # Tomcat의 요청 스레드가 200개까지 늘고, JVM과 스케줄 작업의 스레드가 더해진다. 요청 스레드를 다 쓰게 했을 때 236개였다.
+    pids_limit: 512
     # 진행 중인 요청을 마치고 내려가게 기다린다(Spring Boot 기본 graceful shutdown).
     stop_grace_period: 40s
 
