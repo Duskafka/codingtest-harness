@@ -188,6 +188,8 @@ export function usePushDevice(userId: number) {
       if (answer !== 'granted') {
         throw new EnableError(answer === 'denied' ? 'denied' : 'dismissed');
       }
+      // 앞사람의 구독을 해제하는 중이면 끝난 뒤에 구독한다. 새 구독까지 해제하지 않게 한다
+      await forgetPreviousUser(userId);
       let subscription: PushSubscriptionJSON;
       try {
         subscription = await pushDevice.subscribe(key);
@@ -275,6 +277,35 @@ export function useRemoveSubscription(userId: number) {
     mutationFn: (subscriptionId: number) => removeSubscription(userId, subscriptionId),
     onSettled: () => invalidatePush(queryClient),
   });
+}
+
+let forgettingPreviousUser: Promise<boolean> | null = null;
+
+/**
+ * 이 기기로 기억한 구독이 다른 사람의 것이면 브라우저 구독을 해제한다 (S16 후속, 사람이 정함 2026-12-27). 로그아웃하지 않고 세션이 끝난 앞사람의
+ * 알림이 지금 사용자에게 뜨지 않게 한다. 남의 구독이라 서버에는 보내지 않는다(404). 해제하면 푸시 서비스가 404·410을 줘 서버도 다음 발송 때
+ * 지운다 (5.8). 해제하지 못하면 기억을 남겨 다음에 다시 한다. 누구의 것인지 기억이 없는 구독은 가를 수 없어 그대로 둔다.
+ * 해제했으면 true. 던지지 않고, 하는 중에 다시 부르면 같은 것을 기다린다.
+ */
+export function forgetPreviousUser(userId: number): Promise<boolean> {
+  forgettingPreviousUser ??= unsubscribePreviousUser(userId).finally(() => {
+    forgettingPreviousUser = null;
+  });
+  return forgettingPreviousUser;
+}
+
+async function unsubscribePreviousUser(userId: number): Promise<boolean> {
+  const stored = thisDevice.read();
+  if (stored === null || stored.userId === userId) {
+    return false;
+  }
+  try {
+    await pushDevice.unsubscribe();
+  } catch {
+    return false;
+  }
+  thisDevice.clear();
+  return true;
 }
 
 /**
