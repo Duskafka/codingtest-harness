@@ -71,10 +71,24 @@ require() {
   local name
   for name in "$@"; do
     if [ -z "${!name:-}" ]; then
-      log "$name 값이 없어요 (/etc/studybot/ops.env)"
+      log "$name 값이 없어요 (/etc/studybot/backup.env)"
       return 1
     fi
   done
+}
+
+# 강제로 끝난 백업(서버가 꺼짐, SIGKILL)은 cleanup이 돌지 않아 암호화한 파일을 남긴다. 다음 백업이 지운다.
+# 백업은 한 시간 안에 끝나서(studybot-backup.service의 TimeoutStartSec) 두 시간이 지난 것은 도는 중이 아니다.
+# 이 스크립트가 만든 파일만 지우고, 다른 것이 들어 있는 폴더는 그대로 둔다. 지우지 못해도 백업은 계속한다.
+remove_leftovers() {
+  local dir
+  while IFS= read -r dir; do
+    if rm -f "$dir/backup.dump.age" && rmdir "$dir" 2>/dev/null; then
+      log "지난 백업이 남긴 파일을 지웠어요: $dir"
+    else
+      log "지난 백업이 남긴 폴더를 지우지 못했어요: $dir"
+    fi
+  done < <(find "$STATE_DIR" -mindepth 1 -maxdepth 1 -type d -name 'backup.??????' -mmin +120)
 }
 
 main() {
@@ -87,6 +101,7 @@ main() {
   fi
 
   mkdir -p "$STATE_DIR"
+  remove_leftovers
   work=$(mktemp -d "$STATE_DIR/backup.XXXXXX")
   local timestamp key out size sha
   timestamp=$(date -u +%Y%m%dT%H%M%SZ)

@@ -92,6 +92,11 @@ tasks.named('test') {
 	inputs.files(fileTree('deploy/web/nginx') { include '*.conf' }, 'deploy/web/Dockerfile', 'deploy/compose.yaml')
 		.withPropertyName('deployWebNginx')
 		.withPathSensitivity(PathSensitivity.RELATIVE)
+	// 백업 스크립트와 배포·백업 작업의 설정 (S17 후속). DeployBackupTest가 이 파일들을 그대로 돌리고 읽는다.
+	inputs.files('deploy/scripts/backup.sh', 'deploy/scripts/notify.sh', fileTree('deploy/systemd') { include '*.service' },
+			fileTree('deploy/env') { include '*.example' })
+		.withPropertyName('deployBackup')
+		.withPathSensitivity(PathSensitivity.RELATIVE)
 	// 명세 파일 갱신: ./gradlew test --tests 'com.duskafka.studybot.OpenApiIntegrationTest' -PupdateOpenApi=true
 	systemProperty 'studybot.openapi.update', providers.gradleProperty('updateOpenApi').orElse('false').get()
 }

@@ -98,7 +98,7 @@ docker run --rm --network restore-practice -e PGPASSWORD=practice -v "$REPO/depl
      psql "<Session pooler 주소, user=postgres.<ref>>" -v ON_ERROR_STOP=1 -f /db/schema.sql
    ```
 
-   Supabase 프로젝트를 새로 만들었다면 5번 대신 `deploy/README.md` '처음 적용하기'의 4번(CA 인증서)·5번(`roles.sql` 뒤 `\password`, 새 비밀번호)부터 하고 서버 `app.env`·`ops.env`의 접속값을 바꿔요.
+   Supabase 프로젝트를 새로 만들었다면 5번 대신 `deploy/README.md` '처음 적용하기'의 4번(CA 인증서)·5번(`roles.sql` 뒤 `\password`, 새 비밀번호)부터 하고 서버 `app.env`·`backup.env`의 접속값을 바꿔요.
 
 ### 3. 복원 (연습·운영 공통)
 

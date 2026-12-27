@@ -30,14 +30,15 @@ GitHub master ─CI─▶ GHCR (studybot:<sha>, studybot-web:<sha>, 둘 다 :pro
 | `/opt/studybot/repo` | 이 레포의 clone. systemd 유닛이 여기의 스크립트를 실행해요 | root |
 | `/etc/studybot/app.env` | 앱 환경 변수 (`env/app.env.example`) | 600 root:root |
 | `/etc/studybot/tunnel.env` | Tunnel 토큰 (`env/tunnel.env.example`) | 600 root:root |
-| `/etc/studybot/ops.env` | 운영 스크립트(알림, 백업 DB 계정, R2) (`env/ops.env.example`) | 600 root:root |
+| `/etc/studybot/ops.env` | 배포·백업 스크립트의 운영 채널 알림 주소 (`env/ops.env.example`) | 600 root:root |
+| `/etc/studybot/backup.env` | 백업 스크립트만 읽는 값: 백업 DB 계정, R2 (`env/backup.env.example`) | 600 root:root |
 | `/etc/studybot/secrets/github-app-private-key.pem` | GitHub App private key (PKCS#1 PEM 그대로) | 400, 10001:10001 (앱 컨테이너 사용자) |
 | `/etc/studybot/secrets/supabase-ca.crt` | Supabase CA 인증서 (`sslmode=verify-full`) | 644 |
 | `/etc/studybot/backup-recipients.txt` | 백업 암호화 age 공개키(`age1…`, 한 줄에 하나). 개인키는 오프라인 | 644 |
 | `/etc/systemd/journald.conf.d/zz-studybot.conf` | 로그 보관 설정 (`systemd/journald-studybot.conf`) | 644 |
 | `/var/lib/studybot/` | 배포 상태(`images.env` 지금 짝, `images.previous.env` 직전 짝, `images.failed.env` 실패한 짝), 잠금 파일 | 700 root |
 
-env 파일을 셋으로 나눈 건 컨테이너가 자기 비밀만 보게 하려고요. 앱은 백업 계정 비밀번호·R2 키를 보지 못하고, cloudflared는 앱 비밀을 보지 못해요 (사람이 정함, 2026-12-04 S17 세션).
+env 파일을 나눈 건 저마다 자기 비밀만 보게 하려고요. 앱은 백업 계정 비밀번호·R2 키를 보지 못하고, cloudflared는 앱 비밀을 보지 못해요 (사람이 정함, 2026-12-04 S17 세션). 1분마다 도는 배포 작업도 백업의 비밀을 받지 않아요 (사람이 정함, 2026-12-27).
 
 ## 처음 적용하기 (H-07)
 
@@ -98,8 +99,8 @@ env 파일을 셋으로 나눈 건 컨테이너가 자기 비밀만 보게 하�
 7. **env 파일:** 예시를 복사하고 값을 채워요. 각 값의 뜻은 예시 파일의 주석과 9.6 '비밀 관리'에 있어요. 앱은 VAPID 키, 디스코드 암호화 키, 앱용 운영 채널 웹훅 주소(`STUDYBOT_OPS_DISCORD_WEBHOOK_URL`, S24), 화면 주소가 없거나 틀리면 뜨지 않아요. 카카오 키(`KAKAO_PRIMARY_ADMIN_KEY`, S29)와 디스코드 명령의 공개키(`DISCORD_PUBLIC_KEY`, S30)는 비워 둬도 돼요.
 
    ```bash
-   for f in app tunnel ops; do sudo install -m 600 /opt/studybot/repo/deploy/env/$f.env.example /etc/studybot/$f.env; done
-   sudoedit /etc/studybot/app.env /etc/studybot/tunnel.env /etc/studybot/ops.env
+   for f in app tunnel ops backup; do sudo install -m 600 /opt/studybot/repo/deploy/env/$f.env.example /etc/studybot/$f.env; done
+   sudoedit /etc/studybot/app.env /etc/studybot/tunnel.env /etc/studybot/ops.env /etc/studybot/backup.env
    ```
 
 8. **백업 암호화 키:** 개인키가 있는 오프라인 PC에서 `age-keygen -o studybot-backup.key`로 짝을 만들고, 출력의 공개키(`age1…`)만 서버에 넣어요. 개인키는 서버에 두지 않아요.
@@ -120,16 +121,16 @@ env 파일을 셋으로 나눈 건 컨테이너가 자기 비밀만 보게 하�
 10. **R2:** 백업 버킷을 만들고 규칙 두 개를 걸어요. 둘 다 접두사 `studybot/`에 걸어요(사람이 정함, 2026-12-05 "잠금 29일 + 수명 주기 30일").
     - **수명 주기(Object lifecycle rules):** 올린 지 30일 지난 객체를 지워요(9.6). 보통 만료 뒤 24시간 안에 지워져요.
     - **버킷 잠금(Bucket lock rules):** 기간 29일(Age). 이 기간에는 어떤 키로도 객체를 지우거나 덮어쓰지 못하고, 수명 주기보다 우선해요. 잠금을 하루 짧게 둬서 두 규칙이 부딪히지 않아요.
-    - **API 토큰:** 그 버킷 하나로 범위를 좁힌 **Object Read & Write**로 만들어 `ops.env`에 넣어요. R2 토큰에는 '쓰기만' 하는 권한이 없어 이 키도 지우기 요청은 보낼 수 있지만, 잠금이 최근 29일치를 지켜요. 잠금 규칙은 버킷 설정이라 대시보드나 Admin Read & Write 토큰(Wrangler·API)으로만 바꿀 수 있어요. 그래서 서버가 털려도 이 키로는 잠금을 풀지 못해요.
-    - **확인:** `ops.env`를 채운 뒤 서버에서 아래를 통째로 붙여 넣어요. 시험 파일을 올리고 같은 키로 지워 봐요.
+    - **API 토큰:** 그 버킷 하나로 범위를 좁힌 **Object Read & Write**로 만들어 `backup.env`에 넣어요. R2 토큰에는 '쓰기만' 하는 권한이 없어 이 키도 지우기 요청은 보낼 수 있지만, 잠금이 최근 29일치를 지켜요. 잠금 규칙은 버킷 설정이라 대시보드나 Admin Read & Write 토큰(Wrangler·API)으로만 바꿀 수 있어요. 그래서 서버가 털려도 이 키로는 잠금을 풀지 못해요.
+    - **확인:** `backup.env`를 채운 뒤 서버에서 아래를 통째로 붙여 넣어요. 시험 파일을 올리고 같은 키로 지워 봐요.
         - `PUT 200`, `DELETE 409`가 나와야 해요. 409(`ObjectLockedByBucketPolicy`)는 잠금이 지우기를 막았다는 뜻이에요.
         - DELETE가 204 같은 2xx면 잠금이 안 걸린 거예요. 규칙과 접두사를 다시 보세요.
-        - 403이나 000이면 키나 주소가 틀린 거예요. `ops.env` 값은 예시처럼 따옴표 없이 적었다고 봐요.
+        - 403이나 000이면 키나 주소가 틀린 거예요. `backup.env` 값은 예시처럼 따옴표 없이 적었다고 봐요.
         - 시험 파일 이름에 시각을 넣어 다시 돌려도 덮어쓰지 않아요. 덮어쓰기도 잠금이 막아요. 시험 파일은 30일 뒤 수명 주기가 지워요.
 
       ```bash
       sudo bash <<'EOF'
-      v() { grep -m1 "^$1=" /etc/studybot/ops.env | cut -d= -f2-; }
+      v() { grep -m1 "^$1=" /etc/studybot/backup.env | cut -d= -f2-; }
       ep=$(v R2_ENDPOINT); url="${ep%/}/$(v R2_BUCKET)/studybot/lock-check-$(date -u +%Y%m%dT%H%M%SZ).txt"
       r2() { printf 'user = "%s:%s"\n' "$(v R2_ACCESS_KEY_ID)" "$(v R2_SECRET_ACCESS_KEY)" | curl -sS -K - --aws-sigv4 'aws:amz:auto:s3' -o /dev/null -w "$1 %{http_code}\n" "${@:2}"; }
       f=$(mktemp); printf 'bucket lock check\n' > "$f"
@@ -139,7 +140,7 @@ env 파일을 셋으로 나눈 건 컨테이너가 자기 비밀만 보게 하�
       EOF
       ```
 
-      `ops.env`는 root만 읽어서 `sudo bash`로 돌려요. 키는 백업 스크립트처럼 curl 설정(`-K -`)으로 넘겨서 명령 인자에 드러나지 않아요. `ops.env`의 다른 값(비밀번호의 특수 문자 등)은 읽지 않아요.
+      `backup.env`는 root만 읽어서 `sudo bash`로 돌려요. 키는 백업 스크립트처럼 curl 설정(`-K -`)으로 넘겨서 명령 인자에 드러나지 않아요. `backup.env`의 다른 값(비밀번호의 특수 문자 등)은 읽지 않아요.
     - **업로드 실패 알림이 왔는데 백업이 있을 때:** 백업 스크립트는 업로드를 3번까지 다시 보내요. 첫 업로드가 저장됐는데 응답만 잃으면, 다시 보낸 업로드가 같은 키를 덮어쓰는 셈이라 잠금에 막혀 409가 나요. 그러면 '❌ 백업 실패 (R2 업로드)'가 와도 백업은 있어요. 이 알림이 오면 먼저 대시보드에서 그 시각의 객체가 있는지 봐요.
     - **버킷을 비우거나 지울 때:** 잠금 규칙이 있으면 버킷을 비우지 못해요. 대시보드에서 잠금 규칙부터 지워요.
     - 근거: Cloudflare 문서 [Bucket locks](https://developers.cloudflare.com/r2/buckets/bucket-locks/)("Bucket lock rules take precedence over lifecycle rules", 막힌 요청은 HTTP 409 `ObjectLockedByBucketPolicy`), [Object lifecycles](https://developers.cloudflare.com/r2/buckets/object-lifecycles/), [API 토큰 권한](https://developers.cloudflare.com/r2/api/tokens/)
