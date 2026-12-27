@@ -192,7 +192,7 @@ sudo docker compose --env-file /var/lib/studybot/images.env -f deploy/compose.ya
 sudo systemctl start studybot-deploy.timer
 ```
 
-`env/*.env.example`에 새 변수가 생겼으면 서버의 env 파일에도 더한 뒤 해당 컨테이너를 다시 만들어요(`docs/ops/runbooks/secret-rotation.md` '공통' 4번).
+`env/*.env.example`에 새 변수가 생겼으면 서버의 env 파일에도 더한 뒤 해당 컨테이너를 다시 만들어요(`docs/ops/runbooks/secret-rotation.md` '공통' 4번). 새 예시 파일이 생겼으면 유닛을 복사하기 전에 서버에 그 env 파일부터 만들어요. 유닛이 읽을 파일이 없으면 systemd가 스크립트를 시작하지 못해서 실패 알림도 오지 않아요.
 
 ## S24 배포 전 한 번: 앱용 운영 채널 웹훅
 

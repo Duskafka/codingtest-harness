@@ -37,7 +37,8 @@ class DeployBackupTest {
 				while [ "$1" != "--output" ]; do shift; done
 				cat > "$2"
 				""", EXECUTABLE), "/fake/age")
-		.withCopyToContainer(Transferable.of("#!/bin/sh\ncat > /dev/null\n", EXECUTABLE), "/fake/curl");
+		.withCopyToContainer(Transferable.of("#!/bin/sh\ncat > /dev/null\n", EXECUTABLE), "/fake/curl")
+		.withCopyToContainer(Transferable.of("#!/bin/sh\nexit 1\n", EXECUTABLE), "/broken/find");
 
 	@BeforeAll
 	static void startServer() {
@@ -59,16 +60,20 @@ class DeployBackupTest {
 				touch /state/images.env
 				""");
 
-		ExecResult backup = sh("""
-				PATH=/fake:$PATH STUDYBOT_STATE_DIR=/state STUDYBOT_BACKUP_MIN_BYTES=1 BACKUP_PGHOST=db BACKUP_PGUSER=u \
-				BACKUP_PGPASSWORD=p BACKUP_AGE_RECIPIENTS_FILE=/dev/null R2_ENDPOINT=https://r2.test R2_BUCKET=b \
-				R2_ACCESS_KEY_ID=k R2_SECRET_ACCESS_KEY=s /deploy/scripts/backup.sh
-				""");
+		ExecResult backup = backUp("/fake");
 
 		assertThat(backup.getStderr()).contains("백업 성공");
 		assertThat(sh("find /state -mindepth 1 | sort").getStdout().lines()).containsExactly("/state/backup.d4E5f6",
 				"/state/backup.d4E5f6/backup.dump.age", "/state/backup.manual", "/state/backup.manual/note.txt",
 				"/state/images.env");
+	}
+
+	@Test
+	@DisplayName("S17 후속: 남은 파일을 찾지 못해도 백업은 계속하고, 실패했다고 알리지 않는다")
+	void failingToLookForLeftFilesIsNotAFailedBackup() throws Exception {
+		ExecResult backup = backUp("/broken:/fake");
+
+		assertThat(backup.getStderr()).contains("백업 성공").doesNotContain("백업 실패");
 	}
 
 	@Test
@@ -81,6 +86,14 @@ class DeployBackupTest {
 		assertThat(variables("ops.env.example")).containsExactly("OPS_DISCORD_WEBHOOK_URL");
 		assertThat(variables("backup.env.example")).contains("BACKUP_PGPASSWORD", "R2_SECRET_ACCESS_KEY")
 			.allMatch(name -> name.startsWith("BACKUP_") || name.startsWith("R2_"));
+	}
+
+	private static ExecResult backUp(String fakes) throws Exception {
+		return sh("""
+				PATH=%s:$PATH STUDYBOT_STATE_DIR=/state STUDYBOT_BACKUP_MIN_BYTES=1 BACKUP_PGHOST=db BACKUP_PGUSER=u \
+				BACKUP_PGPASSWORD=p BACKUP_AGE_RECIPIENTS_FILE=/dev/null R2_ENDPOINT=https://r2.test R2_BUCKET=b \
+				R2_ACCESS_KEY_ID=k R2_SECRET_ACCESS_KEY=s /deploy/scripts/backup.sh
+				""".formatted(fakes));
 	}
 
 	private static ExecResult sh(String script) throws Exception {
