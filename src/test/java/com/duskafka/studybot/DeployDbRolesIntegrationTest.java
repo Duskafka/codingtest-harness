@@ -67,6 +67,16 @@ class DeployDbRolesIntegrationTest {
 	/** 추가만 하는 원장 테이블 (S20). */
 	private static final String LEDGER = "penalty_ledger";
 
+	/** 더하기만 하는 기록 테이블 (V25). 앱은 줄을 넣고 읽기만 한다 (V26). */
+	private static final List<String> RECORDS = List.of("study_rule_changes", "study_owner_changes");
+
+	/** Flyway가 적용한 마이그레이션의 이력. 앱 계정은 읽기만 한다 (V26). */
+	private static final String FLYWAY_HISTORY = "flyway_schema_history";
+
+	/** 권한 쿼리에서 규칙·방장 기록과 Flyway 이력의 회수한 쓰기를 고르는 조건. 복구 런북의 확인 쿼리와 같다. */
+	private static final String REVOKED_RECORD_WRITES = "(t.tablename in ('study_rule_changes', 'study_owner_changes')"
+			+ " and p in ('UPDATE','DELETE') or t.tablename = 'flyway_schema_history' and p <> 'SELECT')";
+
 	private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(DockerImageName.parse("postgres:17"))
 		.withDatabaseName(DATABASE)
 		.withCopyFileToContainer(MountableFile.forHostPath(Path.of("deploy", "db", "roles.sql")), "/deploy-db/roles.sql")
@@ -126,10 +136,13 @@ class DeployDbRolesIntegrationTest {
 	@Test
 	// S20에서 원장만 예외로 기대값을 바꿨다: 앱 계정에는 penalty_ledger의 UPDATE·DELETE가 없다 (infra.md 9.4, 사람이 승인함 2026-12-21 S20
 	// 세션 "마이그레이션 + 테스트 수정 승인").
-	@DisplayName("S17·S20: 앱 계정은 모든 테이블을 조회·쓰기하고 시퀀스를 쓸 수 있다. 원장만 고치거나 지우지 못한다 (새 마이그레이션도 기본 권한으로 따라온다)")
+	// S17 후속에서 예외를 더했다: 규칙·방장 기록의 UPDATE·DELETE와 Flyway 이력의 쓰기가 없다 (사람이 승인함 2026-12-27 "여덟가지를 추천대로 해").
+	@DisplayName("S17·S20: 앱 계정은 모든 테이블을 조회·쓰기하고 시퀀스를 쓸 수 있다. 원장과 기록은 고치거나 지우지 못하고 Flyway 이력은 읽기만 한다 (새 마이그레이션도 기본 권한으로 따라온다)")
 	void appRoleCanReadAndWriteEveryTable() throws SQLException {
 		assertThat(tablesMissing(APP, "SELECT", "INSERT", "UPDATE", "DELETE")).containsExactlyInAnyOrder(
-				LEDGER + ":UPDATE", LEDGER + ":DELETE");
+				LEDGER + ":UPDATE", LEDGER + ":DELETE", "study_rule_changes:UPDATE", "study_rule_changes:DELETE",
+				"study_owner_changes:UPDATE", "study_owner_changes:DELETE", FLYWAY_HISTORY + ":INSERT",
+				FLYWAY_HISTORY + ":UPDATE", FLYWAY_HISTORY + ":DELETE");
 		assertThat(strings("select sequencename from pg_sequences where schemaname = 'studybot'")).isNotEmpty();
 		assertThat(sequencesMissing(APP, "USAGE", "SELECT")).isEmpty();
 
@@ -186,6 +199,52 @@ class DeployDbRolesIntegrationTest {
 	}
 
 	@Test
+	@DisplayName("S17 후속: 앱 계정은 규칙·방장 기록에 줄을 넣고 읽을 수 있지만, 고치거나 지우거나 비우면 DB가 거절한다. Flyway 이력은 읽기만 한다")
+	void appRoleCannotChangeRecordsOrMigrationHistory() throws SQLException {
+		execute(MIGRATOR, MIGRATOR_PASSWORD, """
+				with u as (insert into studybot.users (github_id, github_login, created_at)
+						values (9260001, 's17-records-1', now()), (9260002, 's17-records-2', now()) returning id)
+				insert into studybot.studies (name, mode, owner_id, timezone, status, created_at)
+				select 'S17 기록', 'SOLO', min(id), 'Asia/Seoul', 'ACTIVE', now() from u
+				""");
+		try {
+			execute(APP, APP_PASSWORD, """
+					insert into studybot.study_rule_changes (study_id, changed_by, changed_at, rules)
+					select id, owner_id, now(), '{}' from studybot.studies where name = 'S17 기록'
+					""");
+			execute(APP, APP_PASSWORD, """
+					insert into studybot.study_owner_changes (study_id, from_user_id, to_user_id, changed_at)
+					select s.id, s.owner_id, u.id, now() from studybot.studies s, studybot.users u
+					where s.name = 'S17 기록' and u.github_id = 9260002
+					""");
+			for (String table : RECORDS) {
+				execute(APP, APP_PASSWORD, "select count(*) from studybot." + table);
+				assertInsufficientPrivilege(APP, APP_PASSWORD, "update studybot." + table + " set changed_at = now()");
+				assertInsufficientPrivilege(APP, APP_PASSWORD, "delete from studybot." + table);
+				assertInsufficientPrivilege(APP, APP_PASSWORD, "truncate studybot." + table);
+			}
+
+			execute(APP, APP_PASSWORD, "select count(*) from studybot.flyway_schema_history");
+			assertInsufficientPrivilege(APP, APP_PASSWORD, "update studybot.flyway_schema_history set checksum = 0");
+			assertInsufficientPrivilege(APP, APP_PASSWORD, "delete from studybot.flyway_schema_history");
+			assertInsufficientPrivilege(APP, APP_PASSWORD, "truncate studybot.flyway_schema_history");
+			assertInsufficientPrivilege(APP, APP_PASSWORD, """
+					insert into studybot.flyway_schema_history (installed_rank, description, type, script, installed_by,
+						execution_time, success)
+					values (9999, 's17', 'SQL', 's17.sql', 's17', 0, true)
+					""");
+		}
+		finally {
+			String study = "(select id from studybot.studies where name = 'S17 기록')";
+			for (String table : RECORDS) {
+				execute(MIGRATOR, MIGRATOR_PASSWORD, "delete from studybot." + table + " where study_id = " + study);
+			}
+			execute(MIGRATOR, MIGRATOR_PASSWORD, "delete from studybot.studies where name = 'S17 기록'");
+			execute(MIGRATOR, MIGRATOR_PASSWORD, "delete from studybot.users where github_id in (9260001, 9260002)");
+		}
+	}
+
+	@Test
 	@DisplayName("S17: 앱 계정은 테이블을 만들거나 바꾸거나 지우지 못한다")
 	void appRoleCannotChangeSchema() {
 		assertInsufficientPrivilege(APP, APP_PASSWORD, "create table studybot.s17_probe (id int)");
@@ -233,6 +292,7 @@ class DeployDbRolesIntegrationTest {
 	}
 
 	@Test
+	// S17 후속에서 규칙·방장 기록과 Flyway 이력도 같은 방법으로 확인한다 (사람이 승인함 2026-12-27 "여덟가지를 추천대로 해").
 	// S20에서 원장만 예외로 권한 확인을 바꿨다 (사람이 승인함 2026-12-21 S20 세션 "마이그레이션 + 테스트 수정 승인"). 복원은 --no-privileges라
 	// 원장에도 기본 권한(UPDATE·DELETE 포함)이 다시 붙고, 런북이 ledger-revoke.sql로 다시 회수한다.
 	@DisplayName("S17·S20: 백업 덤프를 schema.sql로 만든 빈 스키마에 복원하고 원장 권한을 다시 회수하면 데이터·소유자·권한이 그대로다 (복구 런북)")
@@ -270,6 +330,9 @@ class DeployDbRolesIntegrationTest {
 				.isEqualTo("0");
 			assertThat(psqlValue(RESTORE_DATABASE, ledgerMutationPrivilegesQuery())).as("복원 직후에는 원장에 UPDATE·DELETE가 다시 붙는다")
 				.isEqualTo("2");
+			assertThat(psqlValue(RESTORE_DATABASE, recordMutationPrivilegesQuery()))
+				.as("복원 직후에는 기록 둘의 UPDATE·DELETE와 Flyway 이력의 쓰기 셋이 다시 붙는다")
+				.isEqualTo("7");
 
 			// 런북 '원장 권한 다시 회수': 마이그레이션 계정으로 돌린다. 두 번 돌려도 된다.
 			for (int i = 0; i < 2; i++) {
@@ -293,7 +356,9 @@ class DeployDbRolesIntegrationTest {
 			assertThat(psqlValue(RESTORE_DATABASE, ledgerMutationPrivilegesQuery())).as("원장에 남은 UPDATE·DELETE 권한")
 				.isEqualTo("0");
 			assertThat(psqlValue(RESTORE_DATABASE, ledgerPrivilegeGapsQuery())).as("메모 열의 UPDATE만 남는다").isEqualTo("0");
-			assertThat(psqlValue(RESTORE_DATABASE, privilegeGapsQuery())).as("복원한 DB의 권한 빈틈 (원장의 UPDATE·DELETE는 뺌)")
+			assertThat(psqlValue(RESTORE_DATABASE, recordMutationPrivilegesQuery())).as("기록과 Flyway 이력에 남은 쓰기 권한")
+				.isEqualTo("0");
+			assertThat(psqlValue(RESTORE_DATABASE, privilegeGapsQuery())).as("복원한 DB의 권한 빈틈 (일부러 회수한 것은 뺌)")
 				.isEqualTo("0");
 		}
 		finally {
@@ -354,10 +419,18 @@ class DeployDbRolesIntegrationTest {
 				+ "', 'studybot." + LEDGER + "', p)";
 	}
 
-	/** 앱의 테이블 쓰기(원장의 UPDATE·DELETE는 뺌)·시퀀스 사용, 백업의 조회 가운데 빠진 권한의 수. 복구 런북의 확인 쿼리와 같다. */
+	/** 앱 계정이 규칙·방장 기록에 가진 UPDATE·DELETE와 Flyway 이력에 가진 쓰기 권한의 수. 0이어야 한다. 복구 런북의 확인 쿼리와 같다. */
+	private static String recordMutationPrivilegesQuery() {
+		return "select count(*) from pg_tables t, unnest(array['INSERT','UPDATE','DELETE']) p where t.schemaname = 'studybot' and "
+				+ REVOKED_RECORD_WRITES + " and has_table_privilege('" + APP
+				+ "', format('%I.%I', t.schemaname, t.tablename), p)";
+	}
+
+	/** 앱의 테이블 쓰기(일부러 회수한 것은 뺌)·시퀀스 사용, 백업의 조회 가운데 빠진 권한의 수. 복구 런북의 확인 쿼리와 같다. */
 	private static String privilegeGapsQuery() {
 		return "select (select count(*) from pg_tables t, unnest(array['SELECT','INSERT','UPDATE','DELETE']) p "
 				+ "where t.schemaname = 'studybot' and not (t.tablename = '" + LEDGER + "' and p in ('UPDATE','DELETE'))"
+				+ " and not " + REVOKED_RECORD_WRITES
 				+ " and not has_table_privilege('" + APP + "', format('%I.%I', t.schemaname, t.tablename), p))"
 				+ " + (select count(*) from pg_sequences s, unnest(array['USAGE','SELECT']) p "
 				+ "where s.schemaname = 'studybot' and not has_sequence_privilege('" + APP
