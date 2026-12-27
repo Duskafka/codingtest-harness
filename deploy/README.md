@@ -345,6 +345,10 @@ sudo docker run --rm -it -v /opt/studybot/repo/deploy/db:/db:ro \
   -v ON_ERROR_STOP=1 -f /db/discord-links-erase-deleted-users.sql
 ```
 
+### V25(규칙을 바꾼 사람, 방장 위임 기록) 이전 버전으로 롤백할 때
+
+옛 버전은 `study_rule_changes`와 `study_owner_changes`를 몰라요. 화면·판정·알림은 달라지지 않고, 돌릴 SQL도 없어요. 롤백한 동안의 규칙 변경과 방장 위임은 기록에 없고, 다시 올려도 채워지지 않아요. 그동안 바뀐 규칙은 다시 올린 뒤 처음 바꾼 사람의 줄에서 함께 바뀐 것으로 보여요.
+
 ### S29 이전 버전으로 롤백할 때
 
 옛 버전은 카카오톡 공유 결과(`kakao_share_days`)를 몰라요. 사용자 화면·판정·알림은 달라지지 않고, 돌릴 SQL도 없어요. `app.env`의 `KAKAO_PRIMARY_ADMIN_KEY`는 그대로 둬요. 롤백한 동안에는 아래가 달라요.
