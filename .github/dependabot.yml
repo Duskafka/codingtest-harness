@@ -11,6 +11,7 @@
 # 어느 생태계도 보지 않아 손으로 올리는 이미지:
 #   - CI의 shellcheck 이미지 (.github/workflows/ci.yml의 SHELLCHECK_IMAGE)
 #   - 백업의 pg_dump 이미지 postgres:17 (deploy/scripts/backup.sh의 PG_IMAGE)
+#   - 배포 이미지를 서명하고 확인하는 cosign (.github/workflows/ci.yml과 deploy/scripts/deploy.sh의 COSIGN_IMAGE. 둘을 함께 올린다)
 version: 2
 updates:
   - package-ecosystem: gradle
