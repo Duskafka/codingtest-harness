@@ -29,7 +29,7 @@ COPY frontend/ ./
 ARG VITE_KAKAO_JAVASCRIPT_KEY=""
 RUN npm run build
 
-FROM nginx/nginx-unprivileged:1.30.9-alpine3.24@sha256:4d4a6da0f8f556d28219a23cf9560936a6c340575989adb5446e56847bf74829
+FROM nginx/nginx-unprivileged:1.30.9-alpine3.24@sha256:b21a4fb0c5ab736b3f6f6f268d1b99880a1e5b3d45bab58791280ec317aaa25d
 LABEL org.opencontainers.image.source="https://github.com/Duskafka/codingtest-harness" \
       org.opencontainers.image.title="studybot-web" \
       org.opencontainers.image.description="studybot 프론트(PWA) 정적 파일과 Nginx"
