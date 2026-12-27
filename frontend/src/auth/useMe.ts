@@ -42,10 +42,11 @@ export async function endSession(queryClient: QueryClient): Promise<void> {
 export function useMe() {
   return useQuery({
     queryKey: meQueryKey,
-    queryFn: async ({ client }) => {
+    queryFn: async ({ client, signal }) => {
       const me = await fetchMe();
       const before = client.getQueryData<Me | null>(meQueryKey);
-      if (before && before.id !== me?.id) {
+      // 취소된 조회의 늦은 답(signal)은 버려지므로 그것으로 데이터를 지우지도 않는다
+      if (!signal.aborted && before && before.id !== me?.id) {
         clearUserData(client);
       }
       return me;

@@ -14,8 +14,8 @@ export function RootLayout() {
   useEffect(
     () =>
       onSignOut(() => {
-        // 로그아웃한 탭 자신은 이미 끝냈다(UserMenu)
-        if (queryClient.getQueryData(meQueryKey)) {
+        // 로그아웃한 탭 자신은 이미 끝냈다(UserMenu). 내 정보를 아직 받는 중인 탭(undefined)도 끝내서, 로그아웃 전의 답이 늦게 와도 쓰지 않게 한다
+        if (queryClient.getQueryData(meQueryKey) !== null) {
           void endSession(queryClient);
         }
       }),

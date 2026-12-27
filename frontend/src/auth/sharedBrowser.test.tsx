@@ -1,16 +1,18 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mySubscriptionsKey } from '../push/usePushDevice';
 import { THIS_DEVICE_KEY, thisDevice } from '../push/thisDevice';
 import { me, study, studyPage } from '../test/fixtures';
 import { installFakeApi, json, loggedOut } from '../test/fakeApi';
 import { fakeSubscription, installFakePush, VAPID_PUBLIC_KEY } from '../test/fakePush';
 import { renderRoute } from '../test/render';
+import { endSession } from './useMe';
 
 /** 같은 브라우저를 앞서 쓴 사람. */
 const previous = { ...me, id: 999, githubLogin: 'octo-previous' };
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   thisDevice.clear();
   localStorage.clear();
 });
@@ -29,6 +31,13 @@ function subscriptionPage(ids: number[]) {
 function comeBackToTab() {
   act(() => {
     window.dispatchEvent(new Event('visibilitychange'));
+  });
+}
+
+/** 기다리는 것이 없는 답(늦게 온 답, 하지 않아야 할 요청)이 처리될 틈을 준다. */
+async function settle() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
   });
 }
 
@@ -134,7 +143,157 @@ describe('여럿이 쓰는 브라우저의 알림 (S16 후속)', () => {
   });
 });
 
+describe('사용자가 바뀌는 사이의 알림 등록 (S16 후속)', () => {
+  it('S16 후속: 앞사람의 구독을 해제하는 사이 다른 탭이 새 사람의 구독을 기억했으면, 그 기억은 지우지 않는다', async () => {
+    rememberDeviceOf(previous.id);
+    installFakeApi({ 'GET /api/me': me, 'GET /api/studies': studyPage([]) });
+    const push = installFakePush({ permission: 'granted', subscribed: true });
+    push.mocks.unsubscribe.mockImplementation(() => {
+      rememberDeviceOf(me.id);
+      return Promise.resolve();
+    });
+
+    renderRoute('/');
+
+    await waitFor(() => {
+      expect(push.mocks.unsubscribe).toHaveBeenCalledTimes(1);
+    });
+    await settle();
+    expect(thisDevice.read()).toEqual({ userId: me.id, subscriptionId: 5 });
+  });
+
+  it('S16 후속: 알림 권한을 묻는 사이 사용자가 바뀌면, 앞사람이 누른 등록은 하지 않는다', async () => {
+    let current = previous;
+    const fake = installFakeApi({
+      'GET /api/me': () => json(current),
+      'GET /api/push/vapid-public-key': { publicKey: VAPID_PUBLIC_KEY },
+      'GET /api/me/push-subscriptions': () => json(subscriptionPage([])),
+    });
+    const push = installFakePush({ permission: 'default' });
+    let answer: (permission: 'granted') => void = () => undefined;
+    push.mocks.requestPermission.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    renderRoute('/notifications');
+    const enable = await screen.findByRole('button', { name: '알림 허용' });
+    await waitFor(() => {
+      expect(enable.hasAttribute('disabled')).toBe(false);
+    });
+    fireEvent.click(enable);
+
+    current = me;
+    comeBackToTab();
+    expect(await screen.findByText(me.githubLogin)).toBeTruthy();
+    act(() => {
+      answer('granted');
+    });
+    await settle();
+
+    expect(push.mocks.subscribe).not.toHaveBeenCalled();
+    expect(fake.requests.some((request) => request.method === 'POST')).toBe(false);
+    expect(thisDevice.read()).toBeNull();
+  });
+});
+
 describe('여러 탭의 로그인 상태 (S16 후속)', () => {
+  it('S16 후속: 다른 탭이 아직 내 정보를 받는 중일 때 로그아웃해도, 늦게 온 답으로 앞사람의 화면이 되살아나지 않는다', async () => {
+    let meRequests = 0;
+    let answerSecond: () => void = () => undefined;
+    installFakeApi({
+      'GET /api/me': () => {
+        meRequests += 1;
+        return meRequests === 1
+          ? json(previous)
+          : new Promise((resolve) => (answerSecond = () => { resolve(json(previous)); }));
+      },
+      'GET /api/studies': studyPage([]),
+      'POST /logout': () => new Response(null, { status: 204 }),
+    });
+    installFakePush();
+    const first = renderRoute('/');
+    const signOut = await within(first.container).findByRole('button', { name: '로그아웃' });
+    const second = renderRoute('/');
+    await waitFor(() => {
+      expect(meRequests).toBe(2);
+    });
+
+    fireEvent.click(signOut);
+    expect(await within(first.container).findByRole('link', { name: 'GitHub로 로그인' })).toBeTruthy();
+    await settle();
+    act(() => {
+      answerSecond();
+    });
+    await settle();
+
+    expect(within(second.container).queryByText('octo-previous')).toBeNull();
+    expect(within(second.container).getByRole('link', { name: 'GitHub로 로그인' })).toBeTruthy();
+  });
+
+  it('S16 후속: 세션이 끝난 탭으로 돌아오면 로그인하지 않은 화면이 되고, 앞사람의 데이터를 지운다', async () => {
+    let loggedIn = true;
+    installFakeApi({
+      'GET /api/me': () => (loggedIn ? json(previous) : loggedOut()),
+      'GET /api/studies': studyPage([study(21, '앞사람의 스터디')]),
+    });
+    installFakePush();
+    const { queryClient } = renderRoute('/');
+    expect(await screen.findByText('앞사람의 스터디')).toBeTruthy();
+    queryClient.setQueryData(['studies', 21, 'left-over'], { memo: '앞사람의 것' });
+
+    loggedIn = false;
+    comeBackToTab();
+
+    expect(await screen.findByRole('link', { name: 'GitHub로 로그인' })).toBeTruthy();
+    expect(screen.queryByText('앞사람의 스터디')).toBeNull();
+    expect(queryClient.getQueryCache().getAll().map((query) => query.queryKey)).toEqual([['me']]);
+  });
+
+  it('S16 후속: 취소한 내 정보 조회의 답이 늦게 와도, 그사이 로그인한 사람의 데이터를 지우지 않는다', async () => {
+    const answers: (() => void)[] = [];
+    installFakeApi({
+      'GET /api/me': () => {
+        const person = answers.length === 0 ? previous : me;
+        return new Promise((resolve) => answers.push(() => { resolve(json(person)); }));
+      },
+      'GET /api/studies': studyPage([]),
+    });
+    installFakePush();
+    const { queryClient } = renderRoute('/');
+    await waitFor(() => {
+      expect(answers).toHaveLength(1);
+    });
+    await act(() => endSession(queryClient));
+    comeBackToTab();
+    await waitFor(() => {
+      expect(answers).toHaveLength(2);
+    });
+    act(() => {
+      answers[1]?.();
+    });
+    expect(await screen.findByText(me.githubLogin)).toBeTruthy();
+    queryClient.setQueryData(['studies', 22, 'kept'], { memo: '새 사람의 것' });
+
+    act(() => {
+      answers[0]?.();
+    });
+    await settle();
+
+    expect(queryClient.getQueryData(['studies', 22, 'kept'])).toEqual({ memo: '새 사람의 것' });
+  });
+
+  it('S16 후속: BroadcastChannel이 없는 브라우저에서도 로그아웃된다', async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+    installFakeApi({
+      'GET /api/me': previous,
+      'GET /api/studies': studyPage([]),
+      'POST /logout': () => new Response(null, { status: 204 }),
+    });
+    installFakePush();
+    renderRoute('/');
+
+    fireEvent.click(await screen.findByRole('button', { name: '로그아웃' }));
+
+    expect(await screen.findByRole('link', { name: 'GitHub로 로그인' })).toBeTruthy();
+  });
+
   it('S16 후속: 한 탭에서 로그아웃하면 다른 탭도 바로 로그인하지 않은 화면이 되고, 받아 둔 데이터를 지운다', async () => {
     let loggedIn = true;
     installFakeApi({
