@@ -8,6 +8,7 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
+# 운영 채널 주소만 있다. 백업의 비밀은 backup.env에 있고 여기서는 읽지 않는다
 EnvironmentFile=/etc/studybot/ops.env
 ExecStart=/opt/studybot/repo/deploy/scripts/deploy.sh
 # 헬스 확인(최대 180초)과 되돌리기(최대 180초)를 넉넉히 덮는다.
