@@ -151,7 +151,7 @@ main() {
     log "커밋 라벨 ${app_rev:0:12}: master CI의 서명을 확인하지 못했어요. 배포하지 않고 다음에 다시 확인해요"
     if ! same_pair "$UNVERIFIED" "$app" "$web"; then
       write_pair "$UNVERIFIED" "$app" "$web"
-      notify_ops "🚨 커밋 라벨 ${app_rev:0:12}: CI의 서명을 확인하지 못해 배포하지 않았어요. 지금 버전은 그대로예요. 배포 성공 알림이 곧 오지 않으면 누가 prod 태그를 옮겼는지 확인하세요"
+      notify_ops "🚨 커밋 라벨 ${app_rev:0:12}: CI의 서명을 확인하지 못해 배포하지 않았어요. 도는 버전은 건드리지 않았어요. 배포 성공 알림이 곧 오지 않으면 누가 prod 태그를 옮겼는지 확인하세요"
     fi
     return 0
   fi

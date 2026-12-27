@@ -170,7 +170,7 @@ env 파일을 셋으로 나눈 건 컨테이너가 자기 비밀만 보게 하�
     curl -s https://<운영 도메인>/actuator/health
     ```
 
-    운영 채널에 '✅ 배포 성공'이 와요. 첫 배포가 실패하면 되돌릴 버전이 없어서 '❌'와 함께 멈춰요. 컨테이너 로그(아래 '자주 쓰는 명령')를 봐요.
+    운영 채널에 '✅ 배포 성공'이 와요. 첫 배포가 실패하면 되돌릴 버전이 없어서 '❌'와 함께 멈춰요. 컨테이너 로그(아래 '자주 쓰는 명령')를 봐요. '🚨'가 오면 아직 아무것도 뜨지 않은 거예요. 아래 ''CI의 서명을 확인하지 못해 배포하지 않았어요' 알림이 왔을 때'를 따라요.
 14. **백업 확인:** `sudo systemctl start studybot-backup.service` 뒤 '✅ 백업 성공'이 오는지, 그 파일이 `docs/ops/runbooks/restore.md`의 연습대로 풀리는지 봐요(9.10).
 
 그다음은 9.10 '운영 시작 전 점검표'를 따라가요.
@@ -326,7 +326,7 @@ docker buildx imagetools create --prefer-index=false --tag ghcr.io/duskafka/stud
 docker buildx imagetools create --prefer-index=false --tag ghcr.io/duskafka/studybot-web:prod ghcr.io/duskafka/studybot-web:$SHA
 ```
 
-1분 안에 서버가 바꿔요. `--prefer-index=false`는 빼지 않아요. 빼면 다이제스트가 바뀌어 서버가 CI의 서명을 찾지 못하고 배포하지 않아요. **CI가 서명하기 전에 만든 이미지로는 되돌릴 수 없어요.** 그때는 문제의 변경을 되돌리는 PR을 병합해요.
+1분 안에 서버가 바꿔요. `--prefer-index=false`는 빼지 않아요. 빼면 다이제스트가 바뀌어 서버가 CI의 서명을 찾지 못하고 배포하지 않아요. **CI가 서명하기 전에 만든 이미지로는 되돌릴 수 없어요.** 그때는 아래 '서명하기 전 버전으로 되돌릴 때'를 따라요.
 
 그 짝이 전에 실패해 `images.failed.env`에 적혀 있으면 다시 시도하지 않으니 그 파일을 지워요. master에 다음 커밋이 병합되면 CI가 prod를 다시 옮겨요.
 
@@ -338,9 +338,20 @@ docker buildx imagetools create --prefer-index=false --tag ghcr.io/duskafka/stud
 
 1. **배포 성공 알림이 곧 왔으면** 끝이에요. 서명 정보를 받는 곳(Sigstore, `gcr.io`)에 잠깐 닿지 않은 거예요.
 2. **아니면 까닭을 봐요.** `sudo journalctl -u studybot-deploy -n 50`에 cosign의 오류가 있어요.
-    - `no signatures found`나 `no matching attestations`, `expected SAN value`가 있으면 CI가 만든 이미지가 아니에요. GitHub의 두 패키지 화면에서 `prod` 태그가 언제 무엇으로 바뀌었는지 보고, 내가 롤백하며 옮긴 것이 아니면 침해로 보고 GitHub 계정과 토큰부터 확인해요. 롤백하며 `--prefer-index=false`를 뺐거나 서명 전 이미지로 옮겼어도 이렇게 나와요.
+    - `no signatures found`, `no valid bundles exist in registry`, `no matching attestations`, `expected SAN value` 가운데 하나가 있으면 CI가 만든 이미지가 아니에요. GitHub의 두 패키지 화면에서 `prod` 태그가 언제 무엇으로 바뀌었는지 보고, 내가 롤백하며 옮긴 것이 아니면 침해로 보고 GitHub 계정과 토큰부터 확인해요. 롤백하며 `--prefer-index=false`를 뺐거나 서명 전 이미지로 옮겼어도 이렇게 나와요.
     - 연결 오류나 시간 초과면 [Sigstore 상태](https://status.sigstore.dev/)를 봐요. 돌아오면 저절로 배포돼요.
 3. **`prod`를 되돌려요.** 위 명령으로 마지막으로 배포된 커밋을 다시 가리키게 해요.
+
+### 서명하기 전 버전으로 되돌릴 때
+
+그 커밋의 master CI 실행에 '이미지 서명' 단계가 없으면 서명하기 전 버전이에요. S30과 그 앞의 버전은 모두 그래요. `prod` 태그를 옮겨도 서버가 배포하지 않으니, **태그 대신 되돌리는 PR을 병합해요.** CI가 옛 코드로 새 이미지를 만들고 서명해요. 이 PR에서 Flyway 마이그레이션 파일은 지우거나 고치지 않아요. 아래 버전별 절의 '태그를 옮겨요'는 이 PR을 병합하는 것으로 읽어요.
+
+**앱을 멈추고 SQL을 돌리는 절(S27, S23)은 이 순서로 해요.** 앱부터 멈추면 CI가 끝날 때까지 서비스가 멈춰 있어요. 다시 올릴 때 앱을 멈추는 절(S22, S20)도, PR을 병합해 다시 올린다면 같아요.
+
+1. 배포 타이머를 멈춰요: `sudo systemctl stop studybot-deploy.timer`
+2. 되돌리는 PR을 병합하고 master CI의 `publish`가 끝날 때까지 기다려요.
+3. 그 절의 명령으로 앱을 멈추고 SQL을 돌려요.
+4. 배포 타이머를 다시 켜요: `sudo systemctl start studybot-deploy.timer`. 1분 안에 새 버전이 떠요.
 
 ### S30 이전 버전으로 롤백할 때
 
@@ -387,7 +398,7 @@ sudo docker run --rm -it -v /opt/studybot/repo/deploy/db:/db:ro \
 
 옛 버전은 이어가기에서 그만하기로 한 멤버를 몰라요. 탈퇴 시각(`left_at`)이 적혀 있으면 이미 나간 사람으로 봐서, **그대로 롤백하면 이번 기수가 끝나기 전인데도 그 멤버가 스터디에서 바로 빠져요.** 될 수 있으면 롤백하지 않고 고친 버전을 올려요.
 
-**롤백할 때:** 앱을 멈추고 아래 SQL을 돌린 다음 prod 태그를 옮겨요. 멈춘 앱은 배포 타이머가 옛 이미지로 띄워요. S23보다 더 앞 버전으로 롤백하면 아래 S23 절의 SQL도 함께 돌려요.
+**롤백할 때:** 위 '서명하기 전 버전으로 되돌릴 때'의 순서대로 해요. 아래는 그 3번의 명령이에요. S23보다 더 앞 버전으로 롤백하면 아래 S23 절의 SQL도 함께 돌려요.
 
 ```bash
 cd /opt/studybot/repo/deploy
@@ -435,7 +446,7 @@ where a.answer = 'STOP' and m.left_at is null and m.role = 'MEMBER' and s.closin
 
 옛 버전은 닫기 예약, 취소한 기수(`CANCELLED`), 내보내기를 몰라요. 될 수 있으면 롤백하지 않고 고친 버전을 올려요. 닫기를 한 번이라도 예약했다면 취소한 기수가 있어서, **그대로 롤백하면 그 스터디의 화면과 판정이 오류로 멈춰요.**
 
-**롤백할 때:** 앱을 멈추고 아래 SQL을 돌린 다음 prod 태그를 옮겨요. 멈춘 앱은 배포 타이머가 옛 이미지로 띄워요. 멈춘 동안 화면과 웹훅은 실패해요.
+**롤백할 때:** 위 '서명하기 전 버전으로 되돌릴 때'의 순서대로 해요. 아래는 그 3번의 명령이에요. 멈춘 동안 화면과 웹훅은 실패해요.
 
 ```bash
 cd /opt/studybot/repo/deploy

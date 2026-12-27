@@ -42,13 +42,13 @@ class DeployImageOriginTest {
 			#!/bin/bash
 			echo "$*" >> /run/calls
 			case "$*" in
-			  "image inspect"*RepoDigests*studybot-web:prod) echo "%s" ;;
+			  "image inspect"*RepoDigests*studybot-web:prod) cat /run/web ;;
 			  "image inspect"*RepoDigests*studybot:prod) echo "%s" ;;
 			  "image inspect"*image.revision*) echo 0123456789abcdef ;;
 			  "run "*cosign*) exit "$(cat /run/verify-exit)" ;;
 			  *"/actuator/health") echo '{"status":"UP"}' ;;
 			esac
-			""".formatted(WEB, APP);
+			""".formatted(APP);
 
 	private static final GenericContainer<?> SERVER = new GenericContainer<>(DockerImageName.parse("postgres:17"))
 		.withCreateContainerCmdModifier(command -> command.withEntrypoint("sleep", "infinity"))
@@ -69,7 +69,7 @@ class DeployImageOriginTest {
 
 	@BeforeEach
 	void emptyServer() throws Exception {
-		sh("rm -rf /state /run/calls /run/alerts; touch /run/calls /run/alerts");
+		sh("rm -rf /state /run/calls /run/alerts; touch /run/calls /run/alerts; echo " + WEB + " > /run/web");
 	}
 
 	@Test
@@ -84,6 +84,18 @@ class DeployImageOriginTest {
 		assertThat(calls()).filteredOn(call -> call.contains(" verify ")).hasSize(2);
 		assertThat(sh("ls /state").getStdout()).doesNotContain("images.env");
 		assertThat(lines("/run/alerts")).singleElement().asString().contains("서명을 확인하지 못해 배포하지 않았어요");
+	}
+
+	@Test
+	@DisplayName("S17 후속: 확인하지 못한 이미지가 다른 것으로 바뀌면 다시 알린다")
+	void tellsAgainWhenAnotherImageCannotBeVerified() throws Exception {
+		cosignExitsWith(1);
+		deploy();
+		sh("sed -i 's/sha256:b/sha256:c/' /run/web");
+
+		deploy();
+
+		assertThat(lines("/run/alerts")).hasSize(2);
 	}
 
 	@Test
@@ -130,21 +142,29 @@ class DeployImageOriginTest {
 	}
 
 	@Test
-	@DisplayName("S17 후속: CI의 서명과 서버의 확인은 같은 cosign(다이제스트 고정)을 쓰고, CI는 서명한 다음에 prod 태그를 옮긴다")
+	@DisplayName("S17 후속: CI와 서버는 같은 cosign(다이제스트 고정)과 같은 서명자로 확인하고, CI는 서명하고 확인한 다음에 prod 태그를 옮긴다")
 	void ciSignsWithTheSameToolBeforeMovingTheTag() throws IOException {
 		String workflow = Files.readString(WORKFLOW);
 		String publish = workflow.substring(workflow.indexOf("\n  publish:"));
 
-		assertThat(cosignImage(publish)).isEqualTo(cosignImage(Files.readString(DEPLOY_SCRIPT)));
+		String server = Files.readString(DEPLOY_SCRIPT);
+
+		assertThat(cosignImage(publish)).isEqualTo(cosignImage(server));
+		assertThat(first("--certificate-identity (\\S+)", publish)).isEqualTo(first("SIGNER_IDENTITY=(\\S+)", server));
+		assertThat(first("--certificate-oidc-issuer (\\S+)", publish)).isEqualTo(first("SIGNER_ISSUER=(\\S+)", server));
 		// 서명한 다이제스트가 prod 태그까지 그대로 가야 서버가 같은 서명을 찾는다
-		assertThat(publish).containsSubsequence("sign --yes", "imagetools create --prefer-index=false --tag \"$APP_IMAGE:prod\"",
+		assertThat(publish).containsSubsequence("cosign sign --yes", "cosign verify", "imagetools create --prefer-index=false --tag \"$APP_IMAGE:prod\"",
 				"imagetools create --prefer-index=false --tag \"$WEB_IMAGE:prod\"");
 	}
 
 	private static String cosignImage(String text) {
-		Matcher image = Pattern.compile("gcr\\.io/projectsigstore/cosign:v[0-9.]+@sha256:[0-9a-f]{64}").matcher(text);
-		assertThat(image.find()).as("다이제스트로 고정한 cosign 이미지").isTrue();
-		return image.group();
+		return first("(gcr\\.io/projectsigstore/cosign:v[0-9.]+@sha256:[0-9a-f]{64})", text);
+	}
+
+	private static String first(String pattern, String text) {
+		Matcher matcher = Pattern.compile(pattern).matcher(text);
+		assertThat(matcher.find()).as(pattern).isTrue();
+		return matcher.group(1);
 	}
 
 	private static void cosignExitsWith(int code) throws Exception {
