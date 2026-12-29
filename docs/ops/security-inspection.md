@@ -1,6 +1,6 @@
 # 보안 점검 목록
 
-> **1번 묶음(1~3절), 2번 묶음(4~7절), 3번 묶음(8~9절), 4번 묶음(10~12절), 6번 묶음(14절)을 끝냈어요. 남은 것은 5번 묶음(13절)이에요. 12-4와 11-4의 GHCR 설정은 사람이 봤어요** (2026-12-27, 사람의 지시 "보안 2묶음 시작해", "여덟 가지 모두 추천대로 진행해", "7-4 받아들이기", "보안 3 묶음 시작해", "다 고치고 받아들여", "3. 받아들이기", "보안 점검 4번 묶음 시작해", "6번 묶음 시작해"). 결과 칸이 빈 항목은 아직 보지 않았어요. 볼 곳을 잊지 않으려고 모아 둔 목록이에요 (사람의 지시 2026-12-24 "검사해야하는 부분들도 리스트업해놔. 검사를 실행하짘 말고"). 스펙과 파일 이름, S29 계획을 세우며 읽은 코드로 적었어요. 여기 적혀 있다고 문제가 있다는 뜻은 아니에요.
+> **1번 묶음(1~3절), 2번 묶음(4~7절), 3번 묶음(8~9절), 4번 묶음(10~12절), 6번 묶음(14절)을 끝냈어요. 남은 것은 5번 묶음(13절)이에요. 보는 방법은 13절의 '13절 확인 안내'에 있어요. 12-4와 11-4의 GHCR 설정은 사람이 봤어요** (2026-12-27, 사람의 지시 "보안 2묶음 시작해", "여덟 가지 모두 추천대로 진행해", "7-4 받아들이기", "보안 3 묶음 시작해", "다 고치고 받아들여", "3. 받아들이기", "보안 점검 4번 묶음 시작해", "6번 묶음 시작해"). 결과 칸이 빈 항목은 아직 보지 않았어요. 볼 곳을 잊지 않으려고 모아 둔 목록이에요 (사람의 지시 2026-12-24 "검사해야하는 부분들도 리스트업해놔. 검사를 실행하짘 말고"). 스펙과 파일 이름, S29 계획을 세우며 읽은 코드로 적었어요. 여기 적혀 있다고 문제가 있다는 뜻은 아니에요.
 
 ## 언제, 어떻게 하나
 
@@ -176,6 +176,273 @@
 | 13-7 | 알림 | 예산, 헬스체크, 백업 실패, 운영 채널 | 일부러 내서 실제로 오는지 | |
 | 13-8 | 비밀 교체 연습 | `docs/ops/runbooks/secret-rotation.md` | 하나를 골라 실제로 바꿔 보기 (9.6) | |
 | 13-9 | 개인정보처리방침 | `/privacy` (H-08) | 게시됐는지, 9-7에서 본 실제와 같은지 | |
+
+### 13절 확인 안내
+
+위 표를 실제로 보는 방법이에요. 에이전트는 서버와 계정에 접근하지 않아서, 사람이 보고 결과를 세션 대화로 알려 주면 에이전트가 기준과 맞대어 결과 칸을 채워요 (사람이 정함 2026-12-29 "안내서 쓰고 대화로 확인"). 2026-12-29에는 계정도 서버도 없어서 아직 하나도 보지 않았어요.
+
+기준은 스펙(4.6, 9.4~9.6, 9.8, 9.10)과 `deploy/README.md`예요. 스펙에 없는데 에이전트가 더한 기준은 **(제안)**, 확인하지 못한 것은 **(추측)**으로 적었어요. 화면의 메뉴 이름은 2026-12-29에 공식 문서로 봤고, 서비스가 바꿀 수 있어요.
+
+**순서:** H-11 → 가 → 나 → 앱 올리기(H-07) → 다 → 라. H-11을 끝내기 전에는 앱을 올리지 않아요. 여러 날에 나눠 해도 돼요. 새 세션에서는 "보안 점검 5번 묶음 이어서 해. '나'까지 준비했어"처럼 말하면 돼요.
+
+| 때 | 볼 항목 |
+|---|---|
+| 가. 계정을 만들 때 | 13-5, 13-4의 Data API와 SSL |
+| 나. 서버를 만든 뒤, 앱을 올리기 전 | 13-1, 13-2, 13-3의 설정, 13-4의 IP 제한, 13-6의 버킷 잠금 |
+| 다. 앱을 올린 뒤 | 13-1 다시, 13-3의 실제 요청, 13-6의 되살리기, 13-7 |
+| 라. 운영을 시작하기 전 | 13-8, 13-9 |
+
+**결과를 알려 줄 때 가릴 것**
+
+- **보내지 않는 것:** 비밀번호, 키, 토큰, 웹훅 주소, 복구 코드, env 파일의 내용.
+- **다른 글자로 바꿀 것:** 서버 IP, 내 집 IP, 도메인, Supabase 프로젝트 ref, 계정 ID, 이메일. 예: `<서버 IP>`. 화면 캡처보다 글로 적는 것이 안전해요.
+- 기준과 다르게 나온 것은 이 파일이나 PR에 적지 않고 대화로만 알려 줘요 (위 '점검할 때 지킬 것').
+
+#### 가. 계정을 만들 때
+
+**13-5 계정과 앱 권한**
+
+| 계정 | 볼 화면 | 통과 기준 |
+|---|---|---|
+| AWS | 루트로 로그인 → 오른쪽 위 계정 이름 → Security credentials | MFA가 있고, Access keys가 비어 있음. IAM 사용자를 만들었다면 그 사용자에게도 액세스 키가 없음 (9.6) |
+| GitHub | Settings → Password and authentication | 2단계 인증이 켜져 있고 복구 코드를 내려받아 둠 |
+| Cloudflare | My Profile → Authentication | 2단계 인증이 켜져 있고 백업 코드를 보관함. My Profile의 API 토큰 목록에 쓰지 않는 것이 없음 |
+| Supabase | Account settings → Security | MFA가 켜져 있고 복구 코드 10개를 보관함 (만들 때 한 번만 보여 줌) |
+| 카카오, 디스코드 | 각 계정의 보안 설정 | 2단계 인증이 켜져 있고 복구 수단이 있음 |
+
+- 복구 코드는 그 계정의 2단계 인증 기기와 다른 곳에 둬요. 휴대폰 하나를 잃어도 들어갈 수 있어야 해요 (제안).
+- **GitHub App(운영용):** GitHub의 Settings → Developer settings → GitHub Apps → Edit → Permissions & events를 4.6과 맞대요.
+    - Repository의 Contents와 Metadata만 Read-only이고, 나머지는 Repository·Organization·Account 모두 No access예요.
+    - 이벤트는 `push`를 구독해요. 설치 이벤트는 목록에 없어도 와요 (추측. 앱을 올린 뒤 Recent Deliveries에서 봐요).
+    - 'Expire user authorization tokens'는 켜져 있고 'Request user authorization (OAuth) during installation'은 꺼져 있어요. Private key와 client secret은 지금 쓰는 것 하나씩만 있어요.
+- **카카오 JavaScript 키:** 카카오 디벨로퍼스의 [앱] → [플랫폼 키] → [JavaScript 키]에서 JavaScript SDK 도메인에 운영 도메인만 있는지 봐요. 등록하지 않은 도메인의 요청은 카카오가 거절해요. 개발할 때 넣은 `localhost`가 있으면 지워요 (제안).
+
+근거: [AWS 루트 사용자 액세스 키](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_root-user_manage_delete-key.html), [GitHub 복구 코드](https://docs.github.com/en/authentication/securing-your-account-with-two-factor-authentication-2fa/configuring-two-factor-authentication-recovery-methods), [Cloudflare 2단계 인증](https://developers.cloudflare.com/fundamentals/user-profiles/2fa/), [Supabase MFA](https://supabase.com/docs/guides/platform/multi-factor-authentication), [GitHub App 설정](https://docs.github.com/en/apps/maintaining-github-apps/modifying-a-github-app-registration), [카카오 앱 설정](https://developers.kakao.com/docs/ko/app-setting/app)
+
+**13-4 Supabase: Data API와 SSL**
+
+- **Data API:** 대시보드의 Data API 화면에서 'Enable Data API'가 꺼져 있어요. 바깥에서 불러 보는 것으로는 꺼졌는지 알기 어려우니 스위치를 봐요.
+- **SSL:** Database Settings → SSL Configuration의 'Enforce SSL on incoming connections'가 켜져 있어요. **새 프로젝트는 꺼져 있어요.** 정말 거절하는지는 '나'에서 봐요.
+
+근거: [Data API 끄기](https://supabase.com/docs/guides/api/securing-your-api), [SSL Enforcement](https://supabase.com/docs/guides/platform/ssl-enforcement)
+
+#### 나. 서버를 만든 뒤, 앱을 올리기 전
+
+**13-1 열린 포트**
+
+Lightsail의 새 Linux 서버는 **SSH(22번)와 HTTP(80번)를 모든 IP에, IPv4와 IPv6 방화벽 양쪽에** 열어 둬요. 두 방화벽은 따로라서 하나를 고쳐도 다른 하나는 그대로예요. 인스턴스 → Networking에서 고쳐요.
+
+- **IPv4 Firewall:** 80번 규칙을 지워요. 22번은 'Restrict to IP address'로 내 IP만 넣고 'Allow Lightsail browser SSH/RDP'를 켜요 (9.6).
+- **IPv6 Firewall:** 같은 일을 다시 하거나, 쓰지 않으면 이 인스턴스의 IPv6를 꺼요.
+
+바깥에서는 이렇게 봐요. 내 서버의 주소가 맞는지 먼저 확인해요. 막힌 포트는 답이 없어서 몇 분 걸릴 수 있어요.
+
+```bash
+nmap -Pn -p- --min-rate 1000 <서버 IPv4>
+```
+
+IPv6를 켜 뒀으면 이것도 해요.
+
+```bash
+nmap -6 -Pn -p- --min-rate 1000 <서버 IPv6>
+```
+
+| 어디서 | 통과 기준 |
+|---|---|
+| 22번을 허용한 내 인터넷에서 | `22/tcp open`만 보임 |
+| 다른 인터넷에서 (예: 휴대폰 테더링) | `open`이 하나도 없음 |
+
+서버 안에서도 봐요. `0.0.0.0`, `[::]`, `*`에서 듣는 것이 SSH뿐이면 돼요. `127.`으로 시작하는 주소와, 주소를 받아 오는 `systemd-network`(68번, 546번)는 괜찮아요.
+
+```bash
+sudo ss -tulpn
+```
+
+근거: [Lightsail 방화벽](https://docs.aws.amazon.com/lightsail/latest/userguide/understanding-firewall-and-port-mappings-in-amazon-lightsail.html), [방화벽 규칙 고치기](https://docs.aws.amazon.com/lightsail/latest/userguide/amazon-lightsail-editing-firewall-rules.html)
+
+**13-2 SSH, OS, 비밀 파일** (서버에서. Ubuntu 24.04 컨테이너에서 맞는 설정과 틀린 설정으로 돌려 봤어요)
+
+SSH는 설정 파일 대신 실제로 적용된 값을 봐요. `passwordauthentication`, `kbdinteractiveauthentication`, `permitrootlogin`, `permitemptypasswords`가 모두 `no`, `pubkeyauthentication`이 `yes`예요.
+
+```bash
+sudo sshd -T | grep -E '^(passwordauthentication|kbdinteractiveauthentication|permitrootlogin|pubkeyauthentication|permitemptypasswords) '
+```
+
+- `openssh-server`를 막 설치한 상태에서는 비밀번호 로그인이 켜져 있고 `permitrootlogin`은 `without-password`(키로는 root 로그인 가능)였어요.
+- `/etc/ssh/sshd_config.d/`에서는 **이름이 앞선 파일이 이겨요.** `50-cloud-init.conf`가 비밀번호 로그인을 켜 두면 `99-`로 시작하는 파일로는 끄지 못해요. `00-`으로 시작하는 이름을 써요.
+- 고친 뒤에는 지금 접속을 끊지 말고, 새 창에서 다시 접속되는지 먼저 봐요.
+
+내 PC에서는 비밀번호로 들어가지지 않는지 봐요. 비밀번호를 묻지 않고 `Permission denied (publickey)`가 나와야 해요.
+
+```bash
+ssh -o PubkeyAuthentication=no ubuntu@<서버 IP>
+```
+
+자동 보안 업데이트는 두 값이 `"1"`이고, 목록에 `-security`로 끝나는 줄이 있으면 돼요.
+
+```bash
+apt-config dump APT::Periodic::Update-Package-Lists APT::Periodic::Unattended-Upgrade
+apt-config dump | grep 'Unattended-Upgrade::Allowed-Origins::'
+```
+
+- 기본 목록에는 우분투의 저장소만 있어요. Docker 공식 저장소에서 받은 Docker Engine은 저절로 올라가지 않으니 한 달에 한 번 손으로 올려요 (제안).
+- 자동 재부팅은 기본으로 꺼져 있어요. `/var/run/reboot-required`가 있으면 재부팅해야 새 커널이 적용돼요 (제안).
+
+비밀 파일은 `deploy/README.md` '서버 파일 위치'의 표와 맞대요. 이 명령은 내용을 보여 주지 않아요.
+
+```bash
+sudo stat -c '%a %U:%G %u:%g %n' /etc/studybot/*.env /etc/studybot/secrets/* /etc/studybot/backup-recipients.txt /var/lib/studybot
+```
+
+| 파일 | 통과 기준 |
+|---|---|
+| `app.env`, `tunnel.env`, `ops.env`, `backup.env` | `600 root:root` |
+| `github-app-private-key.pem` | `400`, `10001:10001` (이름은 `UNKNOWN`으로 보여요) |
+| `supabase-ca.crt`, `backup-recipients.txt` | `644 root:root` |
+| `/var/lib/studybot` | `700 root:root` |
+
+백업의 개인키가 서버에 없는지도 봐요. 아무 파일도 나오지 않아야 해요.
+
+```bash
+sudo grep -rl 'AGE-SECRET-KEY-' /etc/studybot /root /home
+```
+
+**13-3 Cloudflare: 설정**
+
+| 설정 | 볼 화면 | 통과 기준 |
+|---|---|---|
+| 터널 | Zero Trust의 Tunnel, 도메인의 DNS | 상태가 HEALTHY(cloudflared가 떠야 보이니 '다'에서). 공개 호스트 이름은 운영 도메인 → `http://web:8080` 하나. DNS에 서버 IP를 가리키는 레코드가 없음 |
+| `/admin` 보호 | Zero Trust → Access controls → Applications | 운영 도메인의 `admin` 경로가 있고, 정책이 내 이메일만 허용. 경로를 `admin/*`로 적으면 `/admin` 자체는 빠지는데, 거기에는 `/admin/`으로 옮기는 응답뿐이라 괜찮아요 |
+| 요청 수 제한 | Security rules | `deploy/README.md` 9번의 식·값과 같고 켜져 있음. 식에 `/webhooks/`가 없음 |
+| Bot Fight Mode | Security Settings → Bot traffic | 꺼짐. WAF 규칙으로는 예외를 만들 수 없어요 |
+| Always Use HTTPS | SSL/TLS → Edge Certificates | 켜짐. SSL/TLS 모드가 Off면 이 항목이 보이지 않아요 |
+| HSTS | 위와 같은 화면 | 켜짐. 기간은 스펙에 없으니 켤 때 정해요. Preload는 되돌리기 어려워 꺼 두고, 하위 도메인 적용은 하위 도메인이 모두 HTTPS일 때만 켜요 (제안) |
+| 브라우저 캐시 | Caching의 Browser Cache TTL | Respect Existing Headers. 다른 값이면 `sw.js`의 `no-cache`를 더 긴 값으로 바꿀 수 있어요 |
+| 캐시 규칙 | Cache Rules | 모든 것을 캐시하는 규칙이 없음 |
+| 주소 정리 | Rules의 URL normalization | 'Normalize incoming URLs'가 켜짐 (기본값). 꺼지면 글자를 바꿔 적은 주소를 위 규칙들이 놓칠 수 있어요 |
+
+공격받을 때 켤 Under Attack Mode가 도메인 첫 화면의 Quick Actions에 있는 것도 봐 둬요 (9.5).
+
+근거: [Access 경로](https://developers.cloudflare.com/cloudflare-one/access-controls/policies/app-paths/), [Bot Fight Mode](https://developers.cloudflare.com/bots/get-started/bot-fight-mode/), [Always Use HTTPS](https://developers.cloudflare.com/ssl/edge-certificates/additional-options/always-use-https/), [HSTS](https://developers.cloudflare.com/ssl/edge-certificates/additional-options/http-strict-transport-security/), [Browser Cache TTL](https://developers.cloudflare.com/cache/how-to/edge-browser-cache-ttl/set-browser-ttl/), [URL normalization](https://developers.cloudflare.com/rules/normalization/settings/), [Under Attack Mode](https://developers.cloudflare.com/fundamentals/reference/under-attack-mode/)
+
+**13-4 Supabase: IP 제한과 SSL이 정말 거절하는지**
+
+Database Settings → Network Restrictions에 서버의 고정 IP(`/32`)만 있고 `0.0.0.0/0`과 `::/0`이 없어요. 내 PC를 잠깐 더했다면 지워요.
+
+`-w`는 비밀번호를 묻지도 보내지도 않게 해요. 그래서 비밀번호 단계까지 갔는지로 거절하는지 알 수 있어요. SSL은 서버에서, IP 제한은 내 PC에서 봐요 (Docker가 있어야 해요).
+
+```bash
+sudo docker run --rm postgres:17 psql -w "host=<Session pooler 호스트> port=5432 dbname=postgres user=studybot_app.<프로젝트 ref> sslmode=disable" -c 'select 1'
+```
+
+```bash
+docker run --rm postgres:17 psql -w "host=<Session pooler 호스트> port=5432 dbname=postgres user=studybot_app.<프로젝트 ref> sslmode=require" -c 'select 1'
+```
+
+둘 다 `no password supplied`가 나오면 **실패**예요. 그 연결을 받아 줬다는 뜻이에요. 다른 오류로 끊기면 거절한 거예요. Supabase가 어떤 문장으로 거절하는지는 확인하지 못했어요 (추측. 로컬 PostgreSQL에서만 돌려 봤어요). 호스트 이름을 틀려도 다른 오류가 나오니, 서버에서 두 번째 명령을 돌려 `no password supplied`가 나오는 것으로 주소가 맞는지 봐요.
+
+근거: [Network Restrictions](https://supabase.com/docs/guides/platform/network-restrictions)
+
+**13-6 백업: 서버의 키로 지우지 못하는지**
+
+- `deploy/README.md` 10번의 '확인' 명령을 돌려요. `PUT 200`, `DELETE 409`가 나와야 해요.
+- R2 버킷의 Settings에 접두사 `studybot/`의 잠금 29일과 수명 주기 30일이 있어요.
+- 서버에 넣은 API 토큰은 그 버킷 하나의 Object Read & Write예요. Admin 권한이면 서버에서 잠금을 풀 수 있어요.
+- 같은 화면의 Public Development URL이 꺼져 있고 Custom Domains가 비어 있어요 (제안. 버킷은 기본이 비공개예요).
+
+근거: [R2 공개 버킷](https://developers.cloudflare.com/r2/buckets/public-buckets/)
+
+#### 다. 앱을 올린 뒤
+
+**13-1 다시:** '나'의 두 스캔과 `ss`를 한 번 더 해요. 결과가 같아야 해요. 컨테이너가 포트를 열지 않아서 앱을 올려도 달라지지 않아요.
+
+**13-3 Cloudflare: 실제 요청** (내 PC에서. 로그인하지 않은 요청만 보내요)
+
+먼저 HTTP가 HTTPS로 옮겨지는지 봐요. `301 https://<운영 도메인>/`이 나와야 해요.
+
+```bash
+curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' http://<운영 도메인>/
+```
+
+캐시와 HSTS는 아래를 통째로 붙여 넣어요. 캐시를 보려고 `sw.js`와 `/assets/` 파일은 두 번씩 불러요.
+
+```bash
+H=https://<운영 도메인>
+show() { printf '%-34s ' "$1"; curl -s -o /dev/null -D - "$H$1" | tr -d '\r' | awk 'NR==1{s=$2} {k=tolower($1)} k=="cache-control:"{$1="";c=$0} k=="cf-cache-status:"{f=$2} k=="strict-transport-security:"{$1="";t=$0} END{print s " | cache:" c " | cf: " f " | hsts:" t}'; }
+JS=$(curl -s "$H/" | grep -oE '/assets/[^"]+\.js' | head -1)
+for p in / /sw.js /sw.js "$JS" "$JS" /api/me; do show "$p"; done
+```
+
+| 주소 | 통과 기준 |
+|---|---|
+| 모두 | `hsts:`에 `max-age=`가 있고 0이 아님 |
+| `/`, `/sw.js` | `200`, `cache: no-cache`, `cf:`가 `HIT`이 아님. Cloudflare는 `.js`를 기본으로 캐시할 수 있는 파일로 봐서 `sw.js`를 따로 봐요 |
+| `/assets/….js` | `200`, `cache: public, max-age=31536000, immutable`, 두 번째에 `cf: HIT` |
+| `/api/me` | `401`, `cache:`에 `no-store`, `cf:`가 `HIT`이 아님 |
+
+`/admin`은 글자를 바꿔 적어도 Access가 막아야 해요. 모두 `302`이고 옮겨 갈 주소가 `cloudflareaccess.com`이면 돼요. `200`, `401`, `403`이면 요청이 Access를 지나 서버까지 온 거예요. 앱이 다시 막고 있어도 Access 설정을 고쳐야 해요.
+
+```bash
+for p in /admin/ops /admin/notifications /%61dmin/notifications //admin/notifications /admin/; do
+  curl -s -o /dev/null --path-as-is -w "$p %{http_code} %{redirect_url}\n" "$H$p" | cut -c1-110
+done
+```
+
+요청 수 제한은 10초에 100번이 넘게 보내 봐요. `401`과 `429`가 섞여 나와야 해요. `429`가 없으면 규칙이 듣지 않는 거예요. 10초 뒤에 풀려요.
+
+```bash
+seq 150 | xargs -P 20 -I{} curl -s -o /dev/null -w '%{http_code}\n' "$H/api/me" | sort | uniq -c
+```
+
+- **웹훅:** GitHub App 설정 → Advanced → Recent Deliveries가 2xx이고, Cloudflare의 Security Events에 `/webhooks/`가 없어요.
+- **초대 토큰:** 초대 링크를 하나 만들어 열어 본 뒤, Cloudflare의 Security Analytics와 Security Events에서 `/api/invitations/`를 찾아요. 주소에 토큰이 보이는지, 며칠 동안 남는지 알려 줘요. Nginx의 기록에서는 뺐지만 Cloudflare의 기록은 우리가 끄지 못해요. 확인한 초대는 철회해요.
+
+근거: [Cloudflare 기본 캐시](https://developers.cloudflare.com/cache/concepts/default-cache-behavior/), [CF-Cache-Status](https://developers.cloudflare.com/cache/concepts/cache-responses/), [Security Analytics](https://developers.cloudflare.com/waf/analytics/security-analytics/), [Security Events](https://developers.cloudflare.com/waf/analytics/security-events/)
+
+**13-6 백업: 되살려 보기**
+
+개인키가 있는 PC에서 `docs/ops/runbooks/restore.md`의 1번, 2-a, 3번, 4번을 차례로 하고 '확인 방법'의 쿼리를 돌려요. 소유자와 권한을 보는 네 값이 모두 0이면 돼요. 연습은 로컬 PostgreSQL에만 하고, 끝나면 풀어 둔 덤프를 지워요.
+
+**13-7 알림**
+
+| 알림 | 일부러 내는 방법 | 통과 기준 |
+|---|---|---|
+| 배포 결과 | 첫 배포 때 저절로 와요 | 운영 채널에 '✅ 배포 성공' |
+| 백업 성공 | `sudo systemctl start studybot-backup.service` | '✅ 백업 성공' |
+| 백업 실패 | 아래 명령. 백업을 만들기 전에 멈춰서 DB와 R2에는 닿지 않아요 | '❌ 백업 실패 (설정 확인)' |
+| 앱용 운영 웹훅 | 아래 명령. 앱은 문제가 있을 때만 보내서, 주소가 맞는지만 봐요 | `204`가 나오고 운영 채널에 글이 옴 |
+| 외부 헬스체크 | cloudflared 컨테이너를 잠깐 멈췄다가 다시 켜요. 그동안 화면과 웹훅이 실패하니 쓰는 사람이 없을 때 해요 | 멈춘 것과 돌아온 것이 모두 옴. **어떤 서비스로 볼지는 스펙에 없어서 먼저 정해야 해요** |
+| AWS 예산 | 월 $15 예산과 따로, 아주 작은 금액의 시험용 예산을 만들고 확인한 뒤 지워요 (제안) | 메일이 옴. 예산 정보는 하루에 많아야 세 번 바뀌어서 다음 날까지 기다려요 |
+
+백업 실패는 공개키 파일의 이름을 잠깐 바꿔서 내요. 마지막 줄까지 해야 다음 백업이 돌아요. 가운데 줄은 실패했다고 나오는 것이 맞아요.
+
+```bash
+sudo mv /etc/studybot/backup-recipients.txt /etc/studybot/backup-recipients.txt.off
+sudo systemctl start studybot-backup.service
+sudo mv /etc/studybot/backup-recipients.txt.off /etc/studybot/backup-recipients.txt
+```
+
+앱용 웹훅은 서버에서 봐요. 주소는 화면과 명령 인자에 드러나지 않아요.
+
+```bash
+sudo grep -m1 '^STUDYBOT_OPS_DISCORD_WEBHOOK_URL=' /etc/studybot/app.env | sed -E 's/^[^=]*=(.*)$/url = "\1"/' | curl -sS -K - -H 'Content-Type: application/json' -d '{"content":"[studybot] 앱용 운영 웹훅 확인"}' -o /dev/null -w '%{http_code}\n'
+```
+
+Lightsail의 나가는 트래픽 알림과 Supabase의 사용량 메일(9.5)은 켜져 있는지만 봐요. Lightsail의 메일은 받는 주소를 확인하는 메일의 링크를 눌러야 오기 시작해요.
+
+근거: [AWS Budgets](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html), [Lightsail 알림](https://docs.aws.amazon.com/lightsail/latest/userguide/amazon-lightsail-notifications.html)
+
+#### 라. 운영을 시작하기 전
+
+**13-8 비밀 교체 연습:** GitHub 웹훅 시크릿을 권해요 (제안). 앱을 두 번 다시 만드는 절차라 순서를 틀리기 쉽고, 틀리면 자동 인증이 멈춰요. `docs/ops/runbooks/secret-rotation.md`의 그 줄대로 바꾸고, 새 전달이 2xx이고 `GITHUB_WEBHOOK_SECRET_PREVIOUS`를 비웠으면 통과예요. VAPID 키는 연습으로 바꾸지 않아요. 바꾸면 모든 기기가 알림을 다시 켜야 해요.
+
+**13-9 개인정보처리방침:** 본문은 사람이 쓰고 에이전트가 `/privacy`에 옮겨요 (H-08). 지금 그 화면은 자리만 있어요.
+
+- 9.8의 '처리방침에 넣을 것'이 모두 있고, 9.8 표의 줄마다 항목·목적·보관 기간이 맞아요. 본문을 주시면 에이전트가 표와 한 줄씩 맞대요.
+- 카카오 공유 결과(H-16)나 디스코드 명령(H-15)을 켰으면 그 내용도 있어요.
+- 로그인하지 않은 브라우저에서 `/privacy`가 열리고, 첫 화면에 링크가 있어요.
+
+**결과 칸을 채우는 때:** 두 번에 나눠 보는 항목(13-1, 13-3, 13-4, 13-6)은 앞의 것만 끝나면 `보는 중`으로 두고, 다 보면 `문제 없음 (사람이 봄. 본 방법, 날짜)`으로 바꿔요. 아홉 개가 모두 차면 5번 묶음이 끝나고 이 PR을 병합할 수 있어요.
 
 ## 14. S29·S30에서 새로 생기는 곳 (각 단계가 끝난 뒤)
 
