@@ -44,6 +44,18 @@ env 파일을 나눈 건 저마다 자기 비밀만 보게 하려고요. 앱은 
 
 계정·서버 준비(9.6 '계정', '서버 (OS)': 2단계 인증, SSH 키만, Lightsail 방화벽 22번만, 자동 보안 업데이트, 스왑)는 끝났다고 봐요. Ubuntu 24.04 LTS 기준이에요.
 
+**AWS 예산 알림**은 AWS 계정을 만든 바로 뒤, 서버를 만들기 전에 해요 (월 $15, 9.5). 아직 안 했으면 지금 해요.
+
+- Billing and Cost Management → Budgets → Create budget → **Customize (advanced)** → Cost budget을 골라요.
+- Period는 Monthly, Budget renewal type은 Recurring, Budgeting method는 Fixed, 금액은 15예요. 범위(Budget scope)는 바꾸지 않아요.
+- Add an alert threshold로 알림을 둘 넣고, 둘 다 받을 메일 주소를 적어요. 하나는 `100` % of budgeted amount에 **Actual**(실제로 넘음), 하나는 `100` % of budgeted amount에 **Forecasted**(넘을 것으로 보임)예요. Forecasted는 사용 기록이 5주쯤 쌓인 뒤부터 와요.
+- 동작(actions)은 붙이지 않고 Create budget을 눌러요.
+- **확인 메일의 링크를 12시간 안에 열어요.** 그 AWS 계정에 로그인한 브라우저에서 열어야 해요. 확인하지 않은 주소에는 알림이 오지 않아요. 늦었으면 Resend verification으로 다시 받아요.
+- 알림일 뿐 요금을 막지는 않아요. 예산 정보는 하루에 많아야 세 번 바뀌어서 몇 시간 늦게 올 수 있어요.
+- 근거: AWS 문서 [Creating a cost budget](https://docs.aws.amazon.com/cost-management/latest/userguide/create-cost-budget.html), [Adding email recipients](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-email-recipients.html), [Best practices](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-best-practices.html)(예측에 필요한 5주), [Managing your costs](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html)(하루 세 번)
+
+나머지는 번호 순서대로 해요.
+
 1. **패키지:** Docker Engine과 Compose 플러그인은 Docker 공식 apt 저장소로 설치해요([Install Docker Engine on Ubuntu](https://docs.docker.com/engine/install/ubuntu/)). 나머지는 apt로 설치해요.
 
    ```bash
@@ -118,6 +130,7 @@ env 파일을 나눈 건 저마다 자기 비밀만 보게 하려고요. 앱은 
       ```
 
     - 근거: Cloudflare 문서 [Create a rate limiting rule in the dashboard](https://developers.cloudflare.com/waf/rate-limiting-rules/create-zone-dashboard/), [Rate limiting rules](https://developers.cloudflare.com/waf/rate-limiting-rules/)의 플랜 표(Free: 규칙 1개, 조건에 Path를 쓸 수 있음, IP로만 셈, 세는 기간과 막는 시간 10초). 조건을 `or`로 잇는 것과 `starts_with()`는 [Operators](https://developers.cloudflare.com/ruleset-engine/rules-language/operators/), [Functions](https://developers.cloudflare.com/ruleset-engine/rules-language/functions/).
+    - **Always Use HTTPS를 켜요** (9.5). SSL/TLS → Overview에서 암호화 모드가 Off가 아닌지 보고, SSL/TLS → Edge Certificates에서 켜요. Off면 이 항목이 보이지 않아요. HSTS는 같은 화면에 있지만 HTTPS로 열리는 것을 본 뒤에 켜요(15번). 근거: Cloudflare 문서 [Always Use HTTPS](https://developers.cloudflare.com/ssl/edge-certificates/additional-options/always-use-https/)
 10. **R2:** 백업 버킷을 만들고 규칙 두 개를 걸어요. 둘 다 접두사 `studybot/`에 걸어요(사람이 정함, 2026-12-05 "잠금 29일 + 수명 주기 30일").
     - **수명 주기(Object lifecycle rules):** 올린 지 30일 지난 객체를 지워요(9.6). 보통 만료 뒤 24시간 안에 지워져요.
     - **버킷 잠금(Bucket lock rules):** 기간 29일(Age). 이 기간에는 어떤 키로도 객체를 지우거나 덮어쓰지 못하고, 수명 주기보다 우선해요. 잠금을 하루 짧게 둬서 두 규칙이 부딪히지 않아요.
@@ -173,6 +186,27 @@ env 파일을 나눈 건 저마다 자기 비밀만 보게 하려고요. 앱은 
 
     운영 채널에 '✅ 배포 성공'이 와요. 첫 배포가 실패하면 되돌릴 버전이 없어서 '❌'와 함께 멈춰요. 컨테이너 로그(아래 '자주 쓰는 명령')를 봐요. '🚨'가 오면 아직 아무것도 뜨지 않은 거예요. 아래 ''CI의 서명을 확인하지 못해 배포하지 않았어요' 알림이 왔을 때'를 따라요.
 14. **백업 확인:** `sudo systemctl start studybot-backup.service` 뒤 '✅ 백업 성공'이 오는지, 그 파일이 `docs/ops/runbooks/restore.md`의 연습대로 풀리는지 봐요(9.10).
+15. **HSTS:** 13번에서 `https://<운영 도메인>`이 열리는 것을 본 다음에 켜요. 처음에는 한 달로 켜고, 문제가 없으면 12개월로 올려요(9.5, 기간은 사람이 정함 2026-12-29).
+    - SSL/TLS → Edge Certificates → HTTP Strict Transport Security (HSTS) → **Enable HSTS**. 안내를 읽고 I understand → Next를 눌러요.
+    - Max Age Header는 **1개월**(2592000), Apply HSTS policy to subdomains(includeSubDomains)는 **Off**, Preload는 **Off**예요. No-Sniff Header도 Off로 둬요. 같은 헤더를 Nginx가 이미 붙여요. Save를 눌러요.
+    - **확인:** 첫 줄은 `https://`로 넘기는 `location`이, 둘째 줄은 `max-age=2592000`만 있는 값이 나와야 해요. `includeSubDomains`나 `preload`가 보이면 위 설정을 다시 봐요.
+
+      ```bash
+      curl -sI http://<운영 도메인>/ | grep -i '^location'
+      curl -sI https://<운영 도메인>/ | grep -i '^strict-transport-security'
+      ```
+
+    - **한 달 뒤 12개월로:** 켠 날짜를 달력에 적어 둬요. 그동안 인증서 오류나 HTTPS로 열리지 않는 문제가 없었으면, 같은 화면에서 Max Age Header만 **12개월**로 바꾸고 위 확인을 다시 해요. `max-age`가 커지고 나머지는 그대로여야 해요. 문제가 있었으면 한 달로 두고 원인부터 고쳐요.
+    - **켜 둔 동안 하지 않을 것:** Cloudflare 프록시 끄기(DNS only, Pause), 암호화 모드를 Off로 바꾸기, HTTPS를 HTTP로 넘기기. 한 번 들어온 브라우저는 `max-age` 동안 HTTPS로만 열어서, 그동안 화면이 열리지 않아요. HTTPS를 꺼야 하면 Max Age Header를 0(Disable)으로 바꾸고, 그전 `max-age`만큼 지난 뒤에 꺼요.
+    - 근거: Cloudflare 문서 [HTTP Strict Transport Security (HSTS)](https://developers.cloudflare.com/ssl/edge-certificates/additional-options/http-strict-transport-security/)
+16. **외부 헬스체크:** UptimeRobot 무료 플랜이 5분마다 바깥에서 보고, 멈추면 운영 채널에 알려요(9.5, 9.9. 서비스와 간격은 사람이 정함 2026-12-29).
+    - 디스코드 운영 채널에 UptimeRobot용 웹훅을 하나 더 만들어요. 서버용(`ops.env`), 앱용(`app.env`)과 따로 둬서, 주소가 새면 이것만 지우고 새로 만들어요. 이 주소는 UptimeRobot에만 넣어요.
+    - UptimeRobot에 가입하고 Integrations & API → Discord의 **Add**에 웹훅 주소를 붙여 넣어요. 받을 이벤트는 멈춤(Down)과 되살아남(Up)을 골라 저장해요.
+    - 새 모니터를 만들어요. 종류는 HTTP(S), 주소는 `https://<운영 도메인>/actuator/health`, 간격은 5분, 알림은 방금 만든 디스코드예요.
+    - 이 주소는 로그인 없이 200을 주고, 앱이나 DB가 멈추면 5xx를 줘요. 첫 화면(`/`)은 앱이 멈춰도 Nginx가 200을 주니 쓰지 않아요.
+    - **확인:** 모니터가 Up이 되면 주소를 잠깐 `https://<운영 도메인>/actuator/health-test`(없는 주소라 404)로 바꿔요. 다음 확인 때 운영 채널에 멈춤 알림이 와야 해요. 주소를 되돌리면 되살아남 알림이 와요. 서비스를 멈추지 않고 볼 수 있어요. **주소를 꼭 되돌려요.**
+    - 배포로 앱이 바뀌는 수십 초와 확인하는 때가 겹치면 멈춤과 되살아남이 잇따라 올 수 있어요. 5분보다 짧은 장애는 놓칠 수 있어요.
+    - 근거: UptimeRobot [요금](https://uptimerobot.com/pricing/)(무료: 5분 간격), [연동 안내](https://help.uptimerobot.com/en/articles/11361285-uptimerobot-integrations-basic-information-overview)(무료 플랜에 디스코드 포함), [Discord 연동](https://uptimerobot.com/integrations/discord-integration/). 새 모니터를 만드는 화면의 칸 이름과 404를 멈춤으로 세는 것은 문서에서 찾지 못해 추측이에요.
 
 그다음은 9.10 '운영 시작 전 점검표'를 따라가요.
 
