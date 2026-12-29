@@ -214,7 +214,7 @@
 
 | 계정 | 볼 화면 | 통과 기준 |
 |---|---|---|
-| AWS | 루트로 로그인 → 오른쪽 위 계정 이름 → Security credentials | MFA가 있고, Access keys가 비어 있음 (9.6). 기기를 잃었을 때 쓸 두 번째 MFA가 있고, 가입 메일과 전화번호가 지금 쓰는 것임. IAM 사용자를 만들었다면 그 사용자도 MFA가 있고 액세스 키가 없음 |
+| AWS | 루트로 로그인 → 오른쪽 위 계정 이름 → Security credentials | MFA가 있고, Access keys가 비어 있음 (9.6). 가입 메일과 전화번호가 지금 쓰는 것이고, 기기를 잃었을 때 쓸 두 번째 MFA가 있음 (제안). IAM 사용자를 만들었다면 그 사용자도 MFA가 있고 액세스 키가 없음 |
 | GitHub | Settings → Password and authentication | 2단계 인증이 켜져 있고 복구 코드를 내려받아 둠 |
 | Cloudflare | My Profile → Authentication | 2단계 인증이 켜져 있고 백업 코드를 보관함. My Profile의 API 토큰 목록에 쓰지 않는 것이 없음 |
 | Supabase | Account settings → Security | MFA가 켜져 있고 복구 코드 10개를 보관함 (만들 때 한 번만 보여 줌) |
@@ -319,7 +319,7 @@ sudo find /opt/studybot/repo ! -type l \( ! -user root -o -perm /022 \) | head
 sudo grep -rlE 'AGE-SECRET-KEY-1[0-9A-Z]{20}' /etc/studybot /root /home
 ```
 
-9.6의 나머지도 이때 함께 봐요 (제안. 13절 표에는 없어요). `swapon --show`에 스왑이 보이고, README 12번의 로그 보관 확인 명령에서 맨 마지막 줄이 `ForwardToSyslog=no`예요.
+9.6 '서버 (OS)'의 나머지도 이때 함께 봐요 (제안. 13절 표에는 없어요). `swapon --show`에 스왑이 보여요. README 12번의 로그 보관 확인 명령에서는 `Storage=persistent`, `MaxFileSec=1day`, `MaxRetentionSec=29day`, `SystemMaxUse=2G`가 보이고 맨 마지막 줄이 `ForwardToSyslog=no`예요.
 
 **13-3 Cloudflare: 설정**
 
@@ -409,7 +409,7 @@ seq 150 | xargs -P 20 -I{} curl -s -o /dev/null -w '%{http_code}\n' "$H/api/me" 
 ```
 
 - **웹훅:** GitHub App 설정 → Advanced → Recent Deliveries에 `push`와 설치 이벤트(`installation`, 레포를 더하거나 빼면 `installation_repositories`)가 모두 2xx로 있고, Cloudflare의 Security Events에 `/webhooks/`가 없어요.
-- **초대 토큰:** 초대 링크를 하나 만들어 열어 본 뒤, Cloudflare의 Security Analytics와 Security Events에서 `/api/invitations/`를 찾아요. 토큰이 보이지 않으면 `문제 없음`이에요. 보이면 통과가 아니에요. 며칠 동안 남는지 함께 알려 주고, 받아들일지 사람이 정해요. Nginx의 기록에서는 뺐지만 Cloudflare의 기록은 우리가 끄지 못해요. 확인한 초대는 철회해요.
+- **초대 토큰:** 초대 링크를 하나 만들어 열어 본 뒤, Cloudflare의 Security Analytics와 Security Events에서 `/api/invitations/`를 찾아요. 목록은 요청의 일부만 보여 주고 늦게 올라올 수 있으니, 링크를 몇 번 열고 같은 때 보낸 다른 요청(예: `/api/me`)이 보이는지 먼저 봐요. 그것은 보이는데 토큰은 보이지 않으면 `문제 없음`이에요. 토큰이 보이면 통과가 아니에요. 며칠 동안 남는지 함께 알려 주고, 받아들일지 사람이 정해요. Nginx의 기록에서는 뺐지만 Cloudflare의 기록은 우리가 끄지 못해요. 확인한 초대는 철회해요.
 
 근거: [Cloudflare 기본 캐시](https://developers.cloudflare.com/cache/concepts/default-cache-behavior/), [CF-Cache-Status](https://developers.cloudflare.com/cache/concepts/cache-responses/), [Security Analytics](https://developers.cloudflare.com/waf/analytics/security-analytics/), [Security Events](https://developers.cloudflare.com/waf/analytics/security-events/)
 
@@ -418,10 +418,10 @@ seq 150 | xargs -P 20 -I{} curl -s -o /dev/null -w '%{http_code}\n' "$H/api/me" 
 개인키가 있는 PC에서 `docs/ops/runbooks/restore.md`의 1번, 2-a, 3번, 4번을 차례로 하고 '확인 방법'의 쿼리를 돌려요. 연습은 로컬 PostgreSQL에만 해요. 아래 셋이 모두 맞아야 통과예요.
 
 - `pg_restore`가 오류 없이 끝남
-- 주요 테이블의 행 수가 백업할 때와 맞음. 백업한 뒤 화면에서 본 스터디와 멤버의 수로 견줘요
+- 주요 테이블의 행 수가 백업할 때와 맞음. 백업한 바로 뒤에 Supabase SQL 편집기에서 '확인 방법'의 첫 쿼리(조회만)를 돌려 적어 두고 견줘요
 - 소유자와 권한을 보는 네 값이 모두 0. **이 값만으로는 알 수 없어요.** 아무것도 복원하지 않은 빈 DB에서도 0이에요
 
-끝나면 풀어 둔 덤프를 지우고, `docker rm -f restore-db && docker network rm restore-practice`로 복원한 DB도 지워요. 둘 다 진짜 개인정보가 들어 있어요. 연습한 날짜를 알려 주면 기록해요.
+끝나면 풀어 둔 덤프를 지우고, `docker rm -f -v restore-db && docker network rm restore-practice`로 복원한 DB도 지워요. 둘 다 진짜 개인정보가 들어 있어요. `-v`를 빼면 컨테이너만 지워지고 데이터는 PC의 Docker 볼륨에 남아요. 연습한 날짜를 알려 주면 기록해요.
 
 **13-7 알림**
 
@@ -442,7 +442,7 @@ sudo systemctl start studybot-backup.service
 sudo mv /etc/studybot/backup-recipients.txt.off /etc/studybot/backup-recipients.txt
 ```
 
-외부 헬스체크는 이렇게 봐요. 알림이 오면 바로 두 번째 명령으로 다시 켜요. 켜지 않으면 서비스가 끊긴 채로 있어요.
+외부 헬스체크는 이렇게 봐요. 알림이 오면 바로 두 번째 명령으로 다시 켜요. 10분(제안)을 기다려도 오지 않으면 다시 켜고 실패로 봐요. 켜지 않으면 서비스가 끊긴 채로 있어요.
 
 ```bash
 sudo docker compose --env-file /var/lib/studybot/images.env -f /opt/studybot/repo/deploy/compose.yaml stop cloudflared
@@ -472,7 +472,7 @@ Lightsail의 나가는 트래픽 알림과 Supabase의 사용량 메일(9.5)은 
 - 카카오 공유 결과(H-16)나 디스코드 명령(H-15)을 켰으면 그 내용도 있어요.
 - 로그인하지 않은 브라우저에서 `/privacy`가 열리고, 첫 화면에 링크가 있어요.
 
-**결과 칸을 채우는 때:** 두 번에 나눠 보는 항목(13-1, 13-3, 13-4, 13-6)은 앞의 것만 끝나면 `보는 중`으로 두고, 다 보면 `문제 없음 (사람이 봄. 본 방법, 날짜)`으로 바꿔요. 아홉 개가 모두 차면 5번 묶음이 끝나고 이 PR을 병합할 수 있어요.
+**결과 칸을 채우는 때:** 두 번에 나눠 보는 항목(13-1, 13-2, 13-3, 13-4, 13-6)은 앞의 것만 끝나면 `보는 중`으로 두고, 다 보면 `문제 없음 (사람이 봄. 본 방법, 날짜)`으로 바꿔요. 아홉 개가 모두 차면 5번 묶음이 끝나고 이 PR을 병합할 수 있어요.
 
 ## 14. S29·S30에서 새로 생기는 곳 (각 단계가 끝난 뒤)
 
