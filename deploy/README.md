@@ -187,10 +187,10 @@ env 파일을 나눈 건 저마다 자기 비밀만 보게 하려고요. 앱은 
     운영 채널에 '✅ 배포 성공'이 와요. 첫 배포가 실패하면 되돌릴 버전이 없어서 '❌'와 함께 멈춰요. 컨테이너 로그(아래 '자주 쓰는 명령')를 봐요. '🚨'가 오면 아직 아무것도 뜨지 않은 거예요. 아래 ''CI의 서명을 확인하지 못해 배포하지 않았어요' 알림이 왔을 때'를 따라요.
 14. **백업 확인:** `sudo systemctl start studybot-backup.service` 뒤 '✅ 백업 성공'이 오는지, 그 파일이 `docs/ops/runbooks/restore.md`의 연습대로 풀리는지 봐요(9.10).
 15. **HSTS:** 13번에서 `https://<운영 도메인>`이 열리는 것을 본 다음에 켜요. 처음에는 한 달로 켜고, 문제가 없으면 12개월로 올려요(9.5, 기간은 사람이 정함 2026-12-29).
-    - **켜기 전에** 아래 명령이 아무것도 내지 않는지 봐요. 값이 나오면 앱이 이미 다른 HSTS를 보내고 있는 거예요. 켜지 말고 개발자에게 알려 그것부터 고쳐요.
+    - **켜기 전에** 아래 명령에서 `200` 줄만 나오는지 봐요. `strict-transport-security`도 나오면 앱이 이미 다른 HSTS를 보내고 있는 거예요. 켜지 말고 개발자에게 알려 그것부터 고쳐요. 200이 아니거나 아무것도 나오지 않으면 13번부터 다시 봐요.
 
       ```bash
-      curl -sI https://<운영 도메인>/actuator/health | grep -i '^strict-transport-security'
+      curl -sI https://<운영 도메인>/actuator/health | grep -iE '^(HTTP|strict-transport-security)'
       ```
 
     - SSL/TLS → Edge Certificates → HTTP Strict Transport Security (HSTS) → **Enable HSTS**. 안내를 읽고 I understand → Next를 눌러요.
