@@ -130,7 +130,7 @@ env 파일을 나눈 건 저마다 자기 비밀만 보게 하려고요. 앱은 
       ```
 
     - 근거: Cloudflare 문서 [Create a rate limiting rule in the dashboard](https://developers.cloudflare.com/waf/rate-limiting-rules/create-zone-dashboard/), [Rate limiting rules](https://developers.cloudflare.com/waf/rate-limiting-rules/)의 플랜 표(Free: 규칙 1개, 조건에 Path를 쓸 수 있음, IP로만 셈, 세는 기간과 막는 시간 10초). 조건을 `or`로 잇는 것과 `starts_with()`는 [Operators](https://developers.cloudflare.com/ruleset-engine/rules-language/operators/), [Functions](https://developers.cloudflare.com/ruleset-engine/rules-language/functions/).
-    - **Always Use HTTPS를 켜요** (9.5). SSL/TLS → Overview에서 암호화 모드가 Off가 아닌지 보고, SSL/TLS → Edge Certificates에서 켜요. Off면 이 항목이 보이지 않아요. HSTS는 같은 화면에 있지만 HTTPS로 열리는 것을 본 뒤에 켜요(15번). 근거: Cloudflare 문서 [Always Use HTTPS](https://developers.cloudflare.com/ssl/edge-certificates/additional-options/always-use-https/)
+    - **Always Use HTTPS를 켜요** (9.5). SSL/TLS → Overview에서 암호화 모드가 Off가 아닌지 보고, SSL/TLS → Edge Certificates에서 켜요. Off면 이 항목이 보이지 않아요. 이 도메인의 하위 도메인 모두에 걸리니, HTTP로만 여는 다른 사이트가 있으면 먼저 HTTPS로 바꿔요. HSTS는 같은 화면에 있지만 HTTPS로 열리는 것을 본 뒤에 켜요(15번). 근거: Cloudflare 문서 [Always Use HTTPS](https://developers.cloudflare.com/ssl/edge-certificates/additional-options/always-use-https/)
 10. **R2:** 백업 버킷을 만들고 규칙 두 개를 걸어요. 둘 다 접두사 `studybot/`에 걸어요(사람이 정함, 2026-12-05 "잠금 29일 + 수명 주기 30일").
     - **수명 주기(Object lifecycle rules):** 올린 지 30일 지난 객체를 지워요(9.6). 보통 만료 뒤 24시간 안에 지워져요.
     - **버킷 잠금(Bucket lock rules):** 기간 29일(Age). 이 기간에는 어떤 키로도 객체를 지우거나 덮어쓰지 못하고, 수명 주기보다 우선해요. 잠금을 하루 짧게 둬서 두 규칙이 부딪히지 않아요.
@@ -187,17 +187,24 @@ env 파일을 나눈 건 저마다 자기 비밀만 보게 하려고요. 앱은 
     운영 채널에 '✅ 배포 성공'이 와요. 첫 배포가 실패하면 되돌릴 버전이 없어서 '❌'와 함께 멈춰요. 컨테이너 로그(아래 '자주 쓰는 명령')를 봐요. '🚨'가 오면 아직 아무것도 뜨지 않은 거예요. 아래 ''CI의 서명을 확인하지 못해 배포하지 않았어요' 알림이 왔을 때'를 따라요.
 14. **백업 확인:** `sudo systemctl start studybot-backup.service` 뒤 '✅ 백업 성공'이 오는지, 그 파일이 `docs/ops/runbooks/restore.md`의 연습대로 풀리는지 봐요(9.10).
 15. **HSTS:** 13번에서 `https://<운영 도메인>`이 열리는 것을 본 다음에 켜요. 처음에는 한 달로 켜고, 문제가 없으면 12개월로 올려요(9.5, 기간은 사람이 정함 2026-12-29).
+    - **켜기 전에** 아래 명령이 아무것도 내지 않는지 봐요. 값이 나오면 앱이 이미 다른 HSTS를 보내고 있는 거예요. 켜지 말고 개발자에게 알려 그것부터 고쳐요.
+
+      ```bash
+      curl -sI https://<운영 도메인>/actuator/health | grep -i '^strict-transport-security'
+      ```
+
     - SSL/TLS → Edge Certificates → HTTP Strict Transport Security (HSTS) → **Enable HSTS**. 안내를 읽고 I understand → Next를 눌러요.
     - Max Age Header는 **1개월**(2592000), Apply HSTS policy to subdomains(includeSubDomains)는 **Off**, Preload는 **Off**예요. No-Sniff Header도 Off로 둬요. 같은 헤더를 Nginx가 이미 붙여요. Save를 눌러요.
-    - **확인:** 첫 줄은 `https://`로 넘기는 `location`이, 둘째 줄은 `max-age=2592000`만 있는 값이 나와야 해요. `includeSubDomains`나 `preload`가 보이면 위 설정을 다시 봐요.
+    - **확인:** 첫 줄은 `https://`로 넘기는 `location`이, 나머지 둘은 `max-age=2592000`만 있는 값이 나와야 해요. 화면(`/`)과 앱(`/actuator/health`)을 따로 봐요. `includeSubDomains`나 `preload`가 보이면 위 설정을 다시 봐요.
 
       ```bash
       curl -sI http://<운영 도메인>/ | grep -i '^location'
       curl -sI https://<운영 도메인>/ | grep -i '^strict-transport-security'
+      curl -sI https://<운영 도메인>/actuator/health | grep -i '^strict-transport-security'
       ```
 
     - **한 달 뒤 12개월로:** 켠 날짜를 달력에 적어 둬요. 그동안 인증서 오류나 HTTPS로 열리지 않는 문제가 없었으면, 같은 화면에서 Max Age Header만 **12개월**로 바꾸고 위 확인을 다시 해요. `max-age`가 커지고 나머지는 그대로여야 해요. 문제가 있었으면 한 달로 두고 원인부터 고쳐요.
-    - **켜 둔 동안 하지 않을 것:** Cloudflare 프록시 끄기(DNS only, Pause), 암호화 모드를 Off로 바꾸기, HTTPS를 HTTP로 넘기기. 한 번 들어온 브라우저는 `max-age` 동안 HTTPS로만 열어서, 그동안 화면이 열리지 않아요. HTTPS를 꺼야 하면 Max Age Header를 0(Disable)으로 바꾸고, 그전 `max-age`만큼 지난 뒤에 꺼요.
+    - **켜 둔 동안 하지 않을 것:** Cloudflare 프록시 끄기(DNS only, Pause), 네임서버를 Cloudflare 밖으로 옮기기, 암호화 모드를 Off로 바꾸기, HTTPS를 HTTP로 넘기기. 한 번 들어온 브라우저는 `max-age` 동안 HTTPS로만 열어서, 그동안 화면이 열리지 않아요. HTTPS를 꺼야 하면 Max Age Header를 0(Disable)으로 바꾸고, 그전 `max-age`만큼 지난 뒤에 꺼요.
     - 근거: Cloudflare 문서 [HTTP Strict Transport Security (HSTS)](https://developers.cloudflare.com/ssl/edge-certificates/additional-options/http-strict-transport-security/)
 16. **외부 헬스체크:** UptimeRobot 무료 플랜이 5분마다 바깥에서 보고, 멈추면 운영 채널에 알려요(9.5, 9.9. 서비스와 간격은 사람이 정함 2026-12-29).
     - 디스코드 운영 채널에 UptimeRobot용 웹훅을 하나 더 만들어요. 서버용(`ops.env`), 앱용(`app.env`)과 따로 둬서, 주소가 새면 이것만 지우고 새로 만들어요. 이 주소는 UptimeRobot에만 넣어요.
