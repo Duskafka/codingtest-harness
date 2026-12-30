@@ -50,7 +50,7 @@ env 파일을 나눈 건 저마다 자기 비밀만 보게 하려고요. 앱은 
 - Period는 Monthly, Budget renewal type은 Recurring, Budgeting method는 Fixed, 금액은 15예요. 범위(Budget scope)는 바꾸지 않아요.
 - Add an alert threshold로 알림을 둘 넣고, 둘 다 받을 메일 주소를 적어요. 하나는 `100` % of budgeted amount에 **Actual**(실제로 넘음), 하나는 `100` % of budgeted amount에 **Forecasted**(넘을 것으로 보임)예요. Forecasted는 사용 기록이 5주쯤 쌓인 뒤부터 와요.
 - 동작(actions)은 붙이지 않고 Create budget을 눌러요.
-- **확인 메일의 링크를 12시간 안에 열어요.** 그 AWS 계정에 로그인한 브라우저에서 열어야 해요. 확인하지 않은 주소에는 알림이 오지 않아요. 늦었으면 Resend verification으로 다시 받아요.
+- 만든 예산에서 받을 주소의 상태를 봐요. **Pending이면 확인 메일의 링크를 12시간 안에 열어요.** 그 AWS 계정에 로그인한 브라우저에서 열어야 해요. 확인하지 않은 주소에는 알림이 오지 않아요. 늦었으면 Resend verification으로 다시 받아요. 이 계정에서 이미 확인한 주소에는 메일이 오지 않고 바로 켜져요.
 - 알림일 뿐 요금을 막지는 않아요. 예산 정보는 하루에 많아야 세 번 바뀌어서 몇 시간 늦게 올 수 있어요.
 - 근거: AWS 문서 [Creating a cost budget](https://docs.aws.amazon.com/cost-management/latest/userguide/create-cost-budget.html), [Adding email recipients](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-email-recipients.html), [Best practices](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-best-practices.html)(예측에 필요한 5주), [Managing your costs](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html)(하루 세 번)
 
