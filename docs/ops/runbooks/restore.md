@@ -252,4 +252,4 @@ sudo systemctl start studybot-deploy.timer
 
 - **삭제한 계정:** 4번 마지막 SQL을 한 번 더 돌리면 `다시 지운 계정`이 0이에요. 확인했으면 `$DELETED`를 지워요.
 - **운영:** 앱 로그에 Flyway `Successfully validated`가 있고, health가 UP이고, 로그인과 스터디 화면이 열려요. 다음 날 04시 백업 성공 알림이 와요.
-- **연습:** 위 쿼리를 `restore-db`에서 돌려 확인한 뒤 `docker rm -f restore-db && docker network rm restore-practice`로 치우고, 연습한 날짜를 `docs/ops/`의 운영 기록에 남겨요(9.10 '백업 복구 연습 1회 성공').
+- **연습:** 위 쿼리를 `restore-db`에서 돌려 확인한 뒤 `docker rm -f -v restore-db && docker network rm restore-practice`로 치우고, 연습한 날짜를 `docs/ops/`의 운영 기록에 남겨요(9.10 '백업 복구 연습 1회 성공').
