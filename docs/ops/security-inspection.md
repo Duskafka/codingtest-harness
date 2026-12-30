@@ -190,7 +190,7 @@
 3. README 1~11번과, 12번의 로그 보관 명령까지
 4. **나**의 나머지
 5. README 12번의 타이머 켜기. **켜면 1분 안에 앱이 떠서 바깥에 열려요.** 그래서 4까지 끝난 다음에 켜요
-6. README 13번과 14번을 하고 **다**
+6. README 13~16번을 하고 **다**
 7. 운영을 시작하기 전에 **라**
 
 새 세션에서는 "보안 점검 5번 묶음 이어서 해. '나'까지 준비했어"처럼 말하면 돼요.
@@ -199,7 +199,7 @@
 |---|---|
 | 가. 계정을 만들 때 | 13-5, 13-4의 Data API와 SSL |
 | 나. 서버를 만든 뒤, 배포 타이머를 켜기 전 | 13-1, 13-2, 13-3의 설정, 13-4의 IP 제한, 13-6의 버킷 잠금 |
-| 다. 앱을 올린 뒤 | 13-1 다시, 13-3의 실제 요청, 13-6의 되살리기, 13-7 |
+| 다. 앱을 올린 뒤 | 13-1 다시, 13-3의 HSTS와 실제 요청, 13-6의 되살리기, 13-7 |
 | 라. 운영을 시작하기 전 | 13-8, 13-9 |
 
 **결과를 알려 줄 때 가릴 것**
@@ -330,7 +330,7 @@ sudo grep -rlE 'AGE-SECRET-KEY-1[0-9A-Z]{20}' /etc/studybot /root /home
 | 요청 수 제한 | Security rules | `deploy/README.md` 9번의 식·값과 같고 켜져 있음. 식에 `/webhooks/`가 없음 |
 | Bot Fight Mode | Security Settings → Bot traffic | 꺼짐. WAF 규칙으로는 예외를 만들 수 없어요 |
 | Always Use HTTPS | SSL/TLS → Edge Certificates | 켜짐. SSL/TLS 모드가 Off면 이 항목이 보이지 않아요 |
-| HSTS | 위와 같은 화면 | 켜짐. 기간은 스펙에 없으니 켤 때 정해요. Preload는 되돌리기 어려워 꺼 두고, 하위 도메인 적용은 하위 도메인이 모두 HTTPS일 때만 켜요 (제안) |
+| HSTS | 위와 같은 화면 | 아직 꺼져 있음. 앱을 올린 뒤 README 15번에서 켜고 '다'에서 봐요 |
 | 브라우저 캐시 | Caching의 Browser Cache TTL | Respect Existing Headers. 다른 값이면 `sw.js`의 `no-cache`를 더 긴 값으로 바꿀 수 있어요 (제안) |
 | 캐시 규칙 | Cache Rules | 모든 것을 캐시하는 규칙이 없음 |
 | 주소 정리 | Rules의 URL normalization | 'Normalize incoming URLs'가 켜짐 (기본값). 꺼지면 글자를 바꿔 적은 주소를 위 규칙들이 놓칠 수 있어요 (제안) |
@@ -370,7 +370,9 @@ docker run --rm postgres:17 psql -w "host=<Session pooler 호스트> port=5432 d
 
 **13-1 다시:** '나'의 두 스캔과 `ss`를 한 번 더 해요. 결과가 같아야 해요. 컨테이너가 포트를 열지 않아서 앱을 올려도 달라지지 않아요.
 
-**13-3 Cloudflare: 실제 요청** (내 PC에서. 로그인하지 않은 요청만 보내요)
+**13-3 Cloudflare: HSTS와 실제 요청** (내 PC에서. 로그인하지 않은 요청만 보내요)
+
+HSTS는 README 15번에서 켰어요. SSL/TLS → Edge Certificates에서 Max Age Header가 1개월, Apply HSTS policy to subdomains와 Preload가 Off인지 봐요 (9.5).
 
 먼저 HTTP가 HTTPS로 옮겨지는지 봐요. `301 https://<운영 도메인>/`이 나와야 해요.
 
@@ -389,7 +391,7 @@ for p in / /sw.js /sw.js "$JS" "$JS" /api/me; do show "$p"; done
 
 | 주소 | 통과 기준 |
 |---|---|
-| 모두 | `hsts:`에 `max-age=`가 있고 0이 아님 |
+| 모두 | `hsts:`가 `max-age=2592000`이고 `includeSubDomains`와 `preload`가 없음 (9.5). 12개월로 올린 뒤에는 `31536000`. 올리기 전인데 `/api/me`에만 `31536000`이나 `includeSubDomains`가 보이면 앱의 값이 새어 나온 거예요 |
 | `/`, `/sw.js` | `200`, `cache: no-cache`, `cf:`가 `HIT`이 아님. Cloudflare는 `.js`를 기본으로 캐시할 수 있는 파일로 봐서 `sw.js`를 따로 봐요 |
 | `/assets/….js` | `200`, `cache: public, max-age=31536000, immutable`, 두 번째에 `cf: HIT` |
 | `/api/me` | `401`, `cache:`에 `no-store`, `cf:`가 `HIT`이 아님 |
@@ -431,7 +433,7 @@ seq 150 | xargs -P 20 -I{} curl -s -o /dev/null -w '%{http_code}\n' "$H/api/me" 
 | 백업 성공 | `sudo systemctl start studybot-backup.service` | '✅ 백업 성공' |
 | 백업 실패 | 아래 명령. 백업을 만들기 전에 멈춰서 DB와 R2에는 닿지 않아요 | '❌ 백업 실패 (설정 확인)' |
 | 앱용 운영 웹훅 | 아래 명령. 앱은 문제가 있을 때만 보내서, 주소가 맞는지만 봐요 | `204`가 나오고 운영 채널에 글이 옴 |
-| 외부 헬스체크 | 아래 명령으로 cloudflared를 잠깐 멈췄다가 다시 켜요. 그동안 화면과 웹훅이 실패하니 쓰는 사람이 없을 때 해요 | 멈춘 것이 운영 채널에 옴 (9.5, 9.9). **어떤 서비스로 볼지는 스펙에 없어서 먼저 정해야 해요** |
+| 외부 헬스체크 | README 16번의 '확인'. UptimeRobot 모니터의 주소를 잠깐 없는 주소로 바꿨다가 되돌려요 | 멈춤과 되살아남이 운영 채널에 옴 (9.5, 9.9). 끝난 뒤 모니터의 주소가 `https://<운영 도메인>/actuator/health`, 간격이 5분이고 상태가 Up |
 | AWS 예산 | 월 $15 예산과 따로, 받는 주소가 같은 아주 작은 금액의 시험용 예산을 만들고 확인한 뒤 지워요 (제안) | 월 $15 예산이 있고(9.5), 시험용 예산의 메일이 옴. 예산 정보는 하루에 많아야 세 번 바뀌어서 다음 날까지 기다려요 |
 
 백업 실패는 공개키 파일의 이름을 잠깐 바꿔서 내요. 마지막 줄까지 해야 다음 백업이 돌아요. 가운데 줄은 실패했다고 나오는 것이 맞아요.
@@ -442,7 +444,7 @@ sudo systemctl start studybot-backup.service
 sudo mv /etc/studybot/backup-recipients.txt.off /etc/studybot/backup-recipients.txt
 ```
 
-외부 헬스체크는 이렇게 봐요. 알림이 오면 바로 두 번째 명령으로 다시 켜요. 10분(제안)을 기다려도 오지 않으면 다시 켜고 실패로 봐요. 켜지 않으면 서비스가 끊긴 채로 있어요.
+외부 헬스체크에서 없는 주소로 바꾸고 10분(제안)을 기다려도 멈춤 알림이 오지 않으면, UptimeRobot이 404를 멈춤으로 세지 않는 것일 수 있어요 (추측). 모니터의 주소를 되돌린 뒤 아래 명령으로 cloudflared를 잠깐 멈춰 봐요. 그동안 화면과 웹훅이 실패하니 쓰는 사람이 없을 때 해요. 알림이 오면 바로 두 번째 명령으로 다시 켜요. 10분을 기다려도 오지 않으면 다시 켜고 실패로 봐요. 켜지 않으면 서비스가 끊긴 채로 있어요.
 
 ```bash
 sudo docker compose --env-file /var/lib/studybot/images.env -f /opt/studybot/repo/deploy/compose.yaml stop cloudflared
