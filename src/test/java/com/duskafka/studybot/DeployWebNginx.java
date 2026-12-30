@@ -32,7 +32,7 @@ final class DeployWebNginx {
 	}
 
 	/** web 이미지의 Nginx. 이미지를 올리면 테스트도 같이 올라간다. */
-	private static String image() {
+	static String image() {
 		try {
 			return Files.readAllLines(Path.of("deploy", "web", "Dockerfile"))
 				.stream()
