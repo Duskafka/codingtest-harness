@@ -372,7 +372,7 @@ docker run --rm postgres:17 psql -w "host=<Session pooler 호스트> port=5432 d
 
 **13-3 Cloudflare: HSTS와 실제 요청** (내 PC에서. 로그인하지 않은 요청만 보내요)
 
-HSTS는 README 15번에서 켰어요. SSL/TLS → Edge Certificates에서 Max Age Header가 1개월, Apply HSTS policy to subdomains와 Preload가 Off인지 봐요 (9.5).
+HSTS는 README 15번에서 켰어요. SSL/TLS → Edge Certificates에서 Max Age Header가 1개월, Apply HSTS policy to subdomains와 Preload가 Off인지 봐요 (9.5). No-Sniff Header도 Off예요 (README 15번).
 
 먼저 HTTP가 HTTPS로 옮겨지는지 봐요. `301 https://<운영 도메인>/`이 나와야 해요.
 
@@ -384,14 +384,14 @@ curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' http://<운영 도메�
 
 ```bash
 H=https://<운영 도메인>
-show() { printf '%-34s ' "$1"; curl -s -o /dev/null -D - "$H$1" | tr -d '\r' | awk 'NR==1{s=$2} {k=tolower($1)} k=="cache-control:"{$1="";c=$0} k=="cf-cache-status:"{f=$2} k=="strict-transport-security:"{$1="";t=$0} END{print s " | cache:" c " | cf: " f " | hsts:" t}'; }
+show() { printf '%-34s ' "$1"; curl -s -o /dev/null -D - "$H$1" | tr -d '\r' | awk 'NR==1{s=$2} {k=tolower($1)} k=="cache-control:"{$1="";c=$0} k=="cf-cache-status:"{f=$2} k=="strict-transport-security:"{$1="";t=t $0} END{print s " | cache:" c " | cf: " f " | hsts:" t}'; }
 JS=$(curl -s "$H/" | grep -oE '/assets/[^"]+\.js' | head -1)
 for p in / /sw.js /sw.js "$JS" "$JS" /api/me; do show "$p"; done
 ```
 
 | 주소 | 통과 기준 |
 |---|---|
-| 모두 | `hsts:`가 `max-age=2592000`이고 `includeSubDomains`와 `preload`가 없음 (9.5). 12개월로 올린 뒤에는 `31536000`. 올리기 전인데 `/api/me`에만 `31536000`이나 `includeSubDomains`가 보이면 앱의 값이 새어 나온 거예요 |
+| 모두 | `hsts:`가 `max-age=2592000`이고 `includeSubDomains`와 `preload`가 없음 (9.5). 12개월로 올린 뒤에는 `31536000` (추측. Cloudflare 문서에는 12개월로만 나와요). 값이 두 개 보이거나, 올리기 전인데 `/api/me`에만 `31536000`이나 `includeSubDomains`가 보이면 앱의 값이 새어 나온 거예요 |
 | `/`, `/sw.js` | `200`, `cache: no-cache`, `cf:`가 `HIT`이 아님. Cloudflare는 `.js`를 기본으로 캐시할 수 있는 파일로 봐서 `sw.js`를 따로 봐요 |
 | `/assets/….js` | `200`, `cache: public, max-age=31536000, immutable`, 두 번째에 `cf: HIT` |
 | `/api/me` | `401`, `cache:`에 `no-store`, `cf:`가 `HIT`이 아님 |
@@ -433,7 +433,7 @@ seq 150 | xargs -P 20 -I{} curl -s -o /dev/null -w '%{http_code}\n' "$H/api/me" 
 | 백업 성공 | `sudo systemctl start studybot-backup.service` | '✅ 백업 성공' |
 | 백업 실패 | 아래 명령. 백업을 만들기 전에 멈춰서 DB와 R2에는 닿지 않아요 | '❌ 백업 실패 (설정 확인)' |
 | 앱용 운영 웹훅 | 아래 명령. 앱은 문제가 있을 때만 보내서, 주소가 맞는지만 봐요 | `204`가 나오고 운영 채널에 글이 옴 |
-| 외부 헬스체크 | README 16번의 '확인'. UptimeRobot 모니터의 주소를 잠깐 없는 주소로 바꿨다가 되돌려요 | 멈춤과 되살아남이 운영 채널에 옴 (9.5, 9.9). 끝난 뒤 모니터의 주소가 `https://<운영 도메인>/actuator/health`, 간격이 5분이고 상태가 Up |
+| 외부 헬스체크 | README 16번의 '확인'. UptimeRobot 모니터의 주소를 잠깐 없는 주소로 바꿨다가 되돌려요 | 멈춤과 되살아남이 운영 채널에 옴 (9.5, 9.9). 끝난 뒤 모니터의 주소가 `https://<운영 도메인>/actuator/health`, 간격이 5분이고 상태가 Up. 순서 6에서 이미 했으면 다시 하지 않고 그때 온 알림으로 봐요 |
 | AWS 예산 | 월 $15 예산과 따로, 받는 주소가 같은 아주 작은 금액의 시험용 예산을 만들고 확인한 뒤 지워요 (제안) | 월 $15 예산이 있고(9.5), 시험용 예산의 메일이 옴. 예산 정보는 하루에 많아야 세 번 바뀌어서 다음 날까지 기다려요 |
 
 백업 실패는 공개키 파일의 이름을 잠깐 바꿔서 내요. 마지막 줄까지 해야 다음 백업이 돌아요. 가운데 줄은 실패했다고 나오는 것이 맞아요.
@@ -444,7 +444,7 @@ sudo systemctl start studybot-backup.service
 sudo mv /etc/studybot/backup-recipients.txt.off /etc/studybot/backup-recipients.txt
 ```
 
-외부 헬스체크에서 없는 주소로 바꾸고 10분(제안)을 기다려도 멈춤 알림이 오지 않으면, UptimeRobot이 404를 멈춤으로 세지 않는 것일 수 있어요 (추측). 모니터의 주소를 되돌린 뒤 아래 명령으로 cloudflared를 잠깐 멈춰 봐요. 그동안 화면과 웹훅이 실패하니 쓰는 사람이 없을 때 해요. 알림이 오면 바로 두 번째 명령으로 다시 켜요. 10분을 기다려도 오지 않으면 다시 켜고 실패로 봐요. 켜지 않으면 서비스가 끊긴 채로 있어요.
+외부 헬스체크에서 없는 주소로 바꾸고 10분(제안)을 기다려도 멈춤 알림이 오지 않으면, 먼저 UptimeRobot에서 모니터의 상태를 봐요. Down이면 웹훅 주소나 모니터의 알림 연결이 틀린 것이니 주소를 되돌리고 README 16번을 다시 봐요. 계속 Up이면 404를 멈춤으로 세지 않는 거예요 (추측). **그때만** 모니터의 주소를 되돌린 뒤 아래 명령으로 cloudflared를 잠깐 멈춰 봐요. 그동안 화면과 웹훅이 실패하니 쓰는 사람이 없을 때 해요. 알림이 오면 바로 두 번째 명령으로 다시 켜요. 10분을 기다려도 오지 않으면 다시 켜고 실패로 봐요. 켜지 않으면 서비스가 끊긴 채로 있어요.
 
 ```bash
 sudo docker compose --env-file /var/lib/studybot/images.env -f /opt/studybot/repo/deploy/compose.yaml stop cloudflared
