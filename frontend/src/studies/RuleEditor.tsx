@@ -186,7 +186,7 @@ export function RuleEditor({
             <option value="IMMEDIATE">바로 인정</option>
             <option value="APPROVAL_REQUIRED">승인 필요</option>
           </select>
-          <p className="hint">승인 기능이 아직 없어 수동 인증을 받지 않고 있어요. &apos;바로 인정&apos;으로 바꾸면 받을 수 있어요.</p>
+          <p className="hint">승인 기능이 아직 없어 &apos;승인 필요&apos;에서는 수동 인증을 받지 않아요. &apos;바로 인정&apos;으로 바꿔 주세요.</p>
         </div>
       ) : null}
       <NumberField id="season-length" label="기수 길이(일)" value={rule.seasonLengthDays} min={7} max={56} onChange={(v) => { update('seasonLengthDays', v); }} />
