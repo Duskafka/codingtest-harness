@@ -147,7 +147,7 @@ sequenceDiagram
 **계정**
 
 - AWS 루트 계정 2단계 인증, 액세스 키는 만들지 않기
-- GitHub, Cloudflare, Supabase, 카카오 디벨로퍼스, 디스코드 개발자 계정 2단계 인증
+- GitHub, Cloudflare, Supabase, 카카오 디벨로퍼스, 디스코드 개발자, UptimeRobot 계정 2단계 인증 (UptimeRobot은 사람이 정함 2026-12-31 "UptimeRobot도 2단계 인증 목록에 넣어줘")
 
 **서버 (OS)**
 
