@@ -29,6 +29,7 @@ import {
   type RulePhase,
 } from '../studies/RuleVersions';
 import { firstDayLengthText, ruleChanges, timeZoneNote, type ApplyFrom, type RuleChange } from '../studies/ruleText';
+import { StudyHeader } from '../studies/StudyHeader';
 import { StudyNotFound } from '../studies/StudyNotFound';
 import { STUDY_NAME_MAX, studyNameProblem } from '../studies/studyName';
 import { myStudiesQueryKey } from './MyStudiesPage';
@@ -80,12 +81,7 @@ function StudySettings() {
   }
   return (
     <section className="page settings">
-      <div className="page-head">
-        <div className="title-block">
-          <p className="kicker">{TITLE}</p>
-          <h1>{study.name}</h1>
-        </div>
-      </div>
+      <StudyHeader study={study} current="settings" />
       {detail.isRefetchError ? (
         <StaleNotice
           text={STALE_DETAIL}
@@ -95,21 +91,15 @@ function StudySettings() {
           retrying={detail.isFetching}
         />
       ) : null}
-      <div className="actions">
-        <Link className="button button-quiet" to={`/studies/${String(study.id)}`}>
-          스터디 상세
-        </Link>
-        <Link className="button button-quiet" to={`/studies/${String(study.id)}/today`}>
-          오늘 현황
-        </Link>
-      </div>
       {delegatedTo !== null ? (
         <p className="notice notice-good" role="status">{`${delegatedTo}에게 방장을 넘겼어요.`}</p>
       ) : null}
       {study.myRole === 'OWNER' ? (
         <OwnerSettings study={study} onDelegated={setDelegatedTo} />
       ) : (
-        <p className="notice">방장만 스터디 설정을 바꿀 수 있어요. 규칙과 예정된 변경은 스터디 상세에서 볼 수 있어요.</p>
+        <p className="notice">
+          방장만 스터디 설정을 바꿀 수 있어요. 규칙과 예정된 변경은 <Link to={`/studies/${String(study.id)}`}>스터디 상세</Link>에서 볼 수 있어요.
+        </p>
       )}
     </section>
   );
@@ -122,6 +112,9 @@ function OwnerSettings({ study, onDelegated }: { study: Study; onDelegated: (log
   return (
     <>
       <ClosingNotice study={study} />
+      <p className="muted">
+        멤버는 지금 규칙과 예정된 변경을 <Link to={`/studies/${String(study.id)}`}>스터디 상세</Link>에서 봐요.
+      </p>
       {open ? null : (
         <p className="muted">
           {study.status === 'CLOSED'

@@ -33,6 +33,7 @@ import { problemTitle } from '../solves/solveText';
 import { hasMoreSolves } from '../studies/myDay';
 import { parseStudyId, useStudyDetail } from '../studies/queries';
 import { formatInstant, formatStudyDay, timeZoneNote } from '../studies/ruleText';
+import { StudyHeader } from '../studies/StudyHeader';
 import { StudyNotFound } from '../studies/StudyNotFound';
 
 type Study = Schemas['StudyDetailResponse'];
@@ -76,16 +77,7 @@ function Appeals() {
   const study = detail.data;
   return (
     <section className="page appeals">
-      <div className="page-head">
-        <div className="title-block">
-          <p className="kicker">{TITLE}</p>
-          <h1>{study.name}</h1>
-        </div>
-      </div>
-      <p className="study-links">
-        <Link to={`/studies/${String(study.id)}/today`}>오늘 현황</Link>
-        <Link to={`/studies/${String(study.id)}`}>스터디 정보</Link>
-      </p>
+      <StudyHeader study={study} current="appeals" />
       {study.mode === 'SOLO' ? <p className="notice">혼자 쓰는 스터디에는 이의가 없어요.</p> : <AppealsView study={study} />}
     </section>
   );
