@@ -75,12 +75,18 @@ function NumberField({
 /**
  * R1 항목과 범위. 범위 밖은 서버가 400으로 거절하고 그 안내를 보여 준다.
  * 스터디 만들기(화면 3)와 스터디 설정(화면 9)이 함께 쓴다.
+ *
+ * 수동 인증 '승인 필요'는 승인 기능이 없어 새로 고를 수 없다 (결정 제안서 025). 저장된 규칙이 이미 '승인 필요'일 때만 칸을 보여 '바로
+ * 인정'으로 바꾸게 한다.
  */
 export function RuleEditor({
   rule,
   update,
+  savedSelfReportMode = 'IMMEDIATE',
 }: {
   rule: RuleValues;
+  /** 폼을 채운 저장된 규칙의 수동 인증 방식. 새 스터디는 '바로 인정'이다. */
+  savedSelfReportMode?: RuleValues['selfReportMode'];
   update: <K extends keyof RuleValues>(key: K, value: RuleValues[K]) => void;
 }) {
   return (
@@ -167,20 +173,22 @@ export function RuleEditor({
         max={360}
         onChange={(v) => { update('reminderOffsetMinutes', v); }}
       />
-      <div className="field">
-        <label htmlFor="self-report-mode">수동 인증 방식</label>
-        <select
-          id="self-report-mode"
-          value={rule.selfReportMode}
-          onChange={(event) => {
-            update('selfReportMode', event.target.value as RuleValues['selfReportMode']);
-          }}
-        >
-          <option value="IMMEDIATE">바로 인정</option>
-          <option value="APPROVAL_REQUIRED">승인 필요</option>
-        </select>
-        <p className="hint">승인 필요 스터디는 아직 수동 인증을 받지 않아요.</p>
-      </div>
+      {savedSelfReportMode === 'APPROVAL_REQUIRED' ? (
+        <div className="field">
+          <label htmlFor="self-report-mode">수동 인증 방식</label>
+          <select
+            id="self-report-mode"
+            value={rule.selfReportMode}
+            onChange={(event) => {
+              update('selfReportMode', event.target.value as RuleValues['selfReportMode']);
+            }}
+          >
+            <option value="IMMEDIATE">바로 인정</option>
+            <option value="APPROVAL_REQUIRED">승인 필요</option>
+          </select>
+          <p className="hint">승인 기능이 아직 없어 수동 인증을 받지 않고 있어요. &apos;바로 인정&apos;으로 바꾸면 받을 수 있어요.</p>
+        </div>
+      ) : null}
       <NumberField id="season-length" label="기수 길이(일)" value={rule.seasonLengthDays} min={7} max={56} onChange={(v) => { update('seasonLengthDays', v); }} />
     </div>
   );

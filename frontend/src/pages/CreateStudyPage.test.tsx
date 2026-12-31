@@ -76,6 +76,17 @@ describe('스터디 만들기 (화면 3)', () => {
     expect(body.rule.restDays).toEqual(['SATURDAY', 'SUNDAY']);
   });
 
+  it("S11 후속: 규칙에서 수동 인증 방식 '승인 필요'를 고를 수 없다 (결정 제안서 025)", async () => {
+    installFakeApi({ 'GET /api/me': me });
+
+    renderRoute('/studies/new');
+
+    fireEvent.click(await screen.findByText('규칙 바꾸기'));
+    expect(screen.getByLabelText('하루 목표 문제 수')).toBeTruthy();
+    expect(screen.queryByLabelText('수동 인증 방식')).toBeNull();
+    expect(screen.queryByRole('option', { name: '승인 필요' })).toBeNull();
+  });
+
   it('S16: 벌금 방식을 고를 때만 벌금액 칸이 보인다', async () => {
     installFakeApi({ 'GET /api/me': me });
 

@@ -339,7 +339,7 @@ function RulesSection({ study }: { study: Study }) {
         noValidate
       >
         <fieldset className="form-lock" disabled={save.isPending}>
-          <RuleEditor rule={form} update={update} />
+          <RuleEditor rule={form} update={update} savedSelfReportMode={basedOn.selfReportMode} />
           <p className="muted">{timeZoneNote(study.timezone)}</p>
           {phase === 'UNKNOWN' && today.isError ? (
             <div className="stack">

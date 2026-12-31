@@ -265,6 +265,36 @@ describe('스터디 설정 (화면 9)', () => {
       });
     });
 
+    it("S11 후속: '바로 인정' 스터디는 '승인 필요'로 바꿀 수 없다 (결정 제안서 025)", async () => {
+      installFakeApi(settingsApi());
+      renderRoute(SETTINGS);
+
+      expect(await screen.findByLabelText('하루 목표 문제 수')).toBeTruthy();
+      expect(screen.queryByLabelText('수동 인증 방식')).toBeNull();
+      expect(screen.queryByRole('option', { name: '승인 필요' })).toBeNull();
+    });
+
+    it("S11 후속: 이미 '승인 필요'인 스터디는 지금 값을 보고 '바로 인정'으로 바꿀 수 있다 (결정 제안서 025)", async () => {
+      const detail = { ...ownerStudy, rule: ruleVersion(501, '2026-12-07', { selfReportMode: 'APPROVAL_REQUIRED' }) };
+      const fake = installFakeApi(settingsApi(detail, { 'PUT /api/studies/1/rules': ownerStudy }));
+      renderRoute(SETTINGS);
+
+      const mode = await screen.findByLabelText<HTMLSelectElement>('수동 인증 방식');
+      expect(mode.value).toBe('APPROVAL_REQUIRED');
+      fireEvent.change(mode, { target: { value: 'IMMEDIATE' } });
+      // 저장 전에는 칸이 남아 있어 되돌릴 수 있다
+      expect(screen.getByLabelText<HTMLSelectElement>('수동 인증 방식').value).toBe('IMMEDIATE');
+      fireEvent.click(screen.getByRole('button', { name: '규칙 저장' }));
+
+      await waitFor(() => {
+        expect(screen.queryByLabelText('수동 인증 방식')).toBeNull();
+      });
+      expect(await bodyOf(fake.requests, 'PUT', '/api/studies/1/rules')).toMatchObject({
+        basedOnRuleId: 501,
+        selfReportMode: 'IMMEDIATE',
+      });
+    });
+
     it('S16: 예정된 변경이 없으면 지금 규칙으로 채우고 그 id를 보낸다', async () => {
       const fake = installFakeApi(settingsApi(ownerStudy, { 'PUT /api/studies/1/rules': ownerStudy }));
       renderRoute(SETTINGS);
