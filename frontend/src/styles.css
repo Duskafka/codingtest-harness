@@ -1,51 +1,72 @@
 /*
- * studybot 전역 스타일. 디자인은 깔끔하게 쓸 수 있는 정도까지만 (frontend.md 7장). 외부 글꼴은 쓰지 않는다 (CSP, 9.7).
+ * studybot 전역 스타일. 디자인은 깔끔하게 쓸 수 있는 정도까지만 (frontend.md 7장). 글꼴은 우리 서버에서만 받는다 (CSP, 9.7).
  *
- * - 흰 바탕에 표처럼 놓는다. 목록은 상자에 넣지 않고 줄로만 나눈다. 바탕색이 있는 칸은 지금 볼 것(내 오늘, 안내)에만 쓴다.
- * - 초록·빨강·주황은 판정 상태에만 쓴다. 본문의 링크와 가장 중요한 버튼은 파랑이다. 메뉴와 멤버 이름 링크는 글자색을 쓴다.
- * - 하루 목표는 칸(.goal-cells)으로 그린다. 이 서비스에서 눈에 띄어야 하는 것은 이 칸 하나다.
- * - 굵기는 400과 700만 쓴다. 윈도우의 맑은 고딕에는 중간 굵기가 없다.
+ * 모양은 종이 출석부에서 가져왔다 (사람이 고른 시안 '출석부', 2027-01-01).
+ * - 초록 표지(.app-header, .study-header) 위에 흰 이름표와 색인표를 두고, 그 아래는 흰 종이에 초록 줄이다.
+ * - 빨강(--stamp)은 성공 도장에만 쓴다. 실패의 ✕와 면제권은 파란 펜(--pen), 남음은 갈색(--warn)이다.
+ *   오류와 주의 안내는 도장과 헷갈리지 않게 주황 바탕을 쓴다.
+ * - 도장(.mark)은 살짝 기울여 찍는다. 기울이는 것은 도장뿐이고 나머지는 각지고 곧다.
+ * - 본문은 Gowun Dodum(400만 있음), 제목과 굵은 글자는 IBM Plex Sans KR 700이다.
+ *   굵게 할 때는 font-weight와 함께 font-family: var(--font-bold)를 준다. 안 주면 브라우저가 본문 글꼴을 억지로 굵게 그린다.
  */
 
 :root {
   color-scheme: light;
+  --cover: #1f5b45;
+  --cover-tab: #174634;
+  --cover-ink: #ffffff;
+  --cover-muted: #cfe3da;
+  --label: #ffffff;
+  --label-ink: #20302a;
   --paper: #ffffff;
-  --tint: #f1f3f5;
-  --ink: #1b1d1f;
-  --muted: #5c6369;
-  --line: #dcdfe3;
-  --line-strong: #868d94;
-  --accent: #0b62a8;
+  --tint: #eef6f2;
+  --ink: #20302a;
+  --muted: #3f6d5a;
+  --line: #b9d5c9;
+  --line-strong: #5f9a83;
+  --hatch: #cfe3da;
+  --accent: #1f5b45;
   --accent-ink: #ffffff;
-  --good: #00794f;
-  --good-tint: #dff3e9;
-  --warn: #a14f00;
-  --warn-tint: #fdf0dc;
-  --bad: #c4311b;
-  --bad-tint: #fbe6e2;
-  --focus: #0b62a8;
-  --radius: 4px;
-  --font: -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+  --stamp: #cf2e1b;
+  --pen: #2c4ea3;
+  --good: #1f5b45;
+  --good-tint: #eef6f2;
+  --warn: #86500a;
+  --warn-tint: #fdf1d8;
+  --bad: #94400a;
+  --bad-tint: #fdebd8;
+  --focus: #2c4ea3;
+  --radius: 0;
+  --font: 'Gowun Dodum', -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+  --font-bold: 'IBM Plex Sans KR', -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --paper: #191a1c;
-    --tint: #25272a;
-    --ink: #e8eaec;
-    --muted: #a3a9af;
-    --line: #34373b;
-    --line-strong: #7d848b;
-    --accent: #79b8ee;
-    --accent-ink: #0c1a27;
-    --good: #4cc792;
-    --good-tint: #17382a;
-    --warn: #eba550;
-    --warn-tint: #3d2c14;
-    --bad: #f58d7c;
-    --bad-tint: #43211b;
-    --focus: #79b8ee;
+    --cover: #143d2f;
+    --cover-tab: #0d2c21;
+    --cover-ink: #f0f6f3;
+    --cover-muted: #b5d0c4;
+    --label: #e4ece8;
+    --paper: #161b19;
+    --tint: #1f2925;
+    --ink: #e4ebe7;
+    --muted: #9dbcae;
+    --line: #2f4a3f;
+    --line-strong: #6a9582;
+    --hatch: #30483e;
+    --accent: #8fd3b5;
+    --accent-ink: #10231b;
+    --stamp: #ff7a66;
+    --pen: #9db8ff;
+    --good: #8fd3b5;
+    --good-tint: #1d3229;
+    --warn: #e8b25c;
+    --warn-tint: #3a2d14;
+    --bad: #f5a870;
+    --bad-tint: #41280f;
+    --focus: #9db8ff;
   }
 }
 
@@ -76,9 +97,19 @@ a {
   outline-offset: 2px;
 }
 
+h1,
+h2,
+h3,
+strong,
+b {
+  font-family: var(--font-bold);
+  font-weight: 700;
+}
+
 h1 {
   font-size: 1.75rem;
   font-weight: 700;
+  font-family: var(--font-bold);
   line-height: 1.3;
   letter-spacing: -0.02em;
   margin: 0;
@@ -99,6 +130,15 @@ h3 {
   color: var(--muted);
 }
 
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* 틀 */
 
 .app {
@@ -106,7 +146,9 @@ h3 {
 }
 
 .app-header {
-  border-bottom: 1px solid var(--line);
+  background: var(--cover);
+  color: var(--cover-ink);
+  line-height: 24px;
 }
 
 .app-header-inner {
@@ -114,9 +156,20 @@ h3 {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 28px;
-  max-width: 60rem;
+  max-width: 62rem;
   margin: 0 auto;
   padding: 12px 16px;
+}
+
+.app-header a,
+.sign-out {
+  color: var(--cover-ink);
+}
+
+.app-header :focus-visible,
+.study-header :focus-visible,
+.landing-cover :focus-visible {
+  outline-color: var(--cover-ink);
 }
 
 .main-nav {
@@ -126,7 +179,6 @@ h3 {
 }
 
 .main-nav a {
-  color: var(--ink);
   padding: 4px 0;
   text-decoration: none;
 }
@@ -139,15 +191,15 @@ h3 {
 
 .brand {
   flex-shrink: 0;
-  color: var(--ink);
   font-size: 1.1rem;
   font-weight: 700;
+  font-family: var(--font-bold);
   letter-spacing: -0.02em;
   text-decoration: none;
   white-space: nowrap;
 }
 
-/* 계정 칸은 늘 이름과 같은 줄의 오른쪽 끝이고, 좁은 화면에서는 내 메뉴가 다음 줄로 내려간다 */
+/* 넓은 화면에서는 오른쪽 끝, 좁은 화면에서는 내 메뉴 아래 줄이다. 보이는 순서와 Tab 순서가 같다 */
 .user-menu {
   display: flex;
   align-items: center;
@@ -163,7 +215,7 @@ h3 {
 }
 
 .user-login {
-  color: var(--muted);
+  color: var(--cover-muted);
 }
 
 .sign-out {
@@ -171,47 +223,58 @@ h3 {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--ink);
   font: inherit;
   text-decoration: underline;
-  text-decoration-color: var(--line-strong);
   text-underline-offset: 4px;
   cursor: pointer;
 }
 
 .sign-out:disabled {
-  color: var(--muted);
+  color: var(--cover-muted);
   cursor: default;
 }
 
-@media (max-width: 40rem) {
-  .main-nav {
-    order: 1;
-    flex-basis: 100%;
-  }
+.user-menu .notice-inline {
+  color: var(--cover-ink);
 }
 
-/* 좁은 화면에서는 프로필 사진이 있으면 이름을 화면에서만 숨겨 메뉴를 한 줄에 둔다. 읽기 도구에는 남긴다 */
-@media (max-width: 30rem) {
-  .avatar + .user-login {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+@media (max-width: 40rem) {
+  .app-header-inner {
+    gap: 2px 16px;
+    padding-block: 10px;
+  }
+
+  .main-nav {
+    gap: 0 14px;
+    margin-left: auto;
+    font-size: 0.95rem;
+  }
+
+  .user-menu {
+    flex-basis: 100%;
+    font-size: 0.95rem;
   }
 }
 
 .app-main {
-  max-width: 60rem;
+  max-width: 62rem;
   margin: 0 auto;
   padding: 32px 16px 80px;
+}
+
+/* 표지가 머리글과 이어진다 */
+.app-main:has(.study-header, .landing) {
+  padding-top: 0;
 }
 
 .page {
   display: grid;
   gap: 16px;
+}
+
+/* 표 칸이 화면보다 넓어지지 않게 한다 */
+.page > * {
+  min-width: 0;
 }
 
 .page p {
@@ -231,60 +294,222 @@ h3 {
   flex-wrap: wrap;
 }
 
-.study-header {
-  display: grid;
-  gap: 12px;
+/* 초록 표지. 본문 너비 안에 있지만 테두리 그림으로 화면 양끝까지 칠한다. 가로 스크롤은 생기지 않는다 */
+.study-header,
+.landing-cover {
+  color: var(--cover-ink);
+  border-image: linear-gradient(var(--cover) 0 0) fill 0 / 0 / 0 100vmax;
+  /* 높이가 소수로 떨어져도 머리글과의 사이에 실금이 보이지 않게 겹친다 */
+  margin-top: -1px;
 }
 
-/* 스터디 안의 화면 메뉴. 지금 화면은 링크가 아니라 굵은 글자와 밑줄로 보인다 */
+.study-header {
+  display: grid;
+  gap: 22px;
+  margin-bottom: 12px;
+  padding-top: 14px;
+  line-height: 26px;
+}
+
+.study-cover {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding: 3px;
+}
+
+/* 표지에 붙인 이름표 */
+.name-label {
+  padding: 12px 18px 14px;
+  border: 2px solid var(--label-ink);
+  outline: 3px solid var(--label);
+  background: var(--label);
+  color: var(--label-ink);
+}
+
+.study-cover .name-label {
+  flex: 0 1 34rem;
+}
+
+.study-cover h1 {
+  line-height: 36px;
+}
+
+.study-header .hint,
+.study-header .field label {
+  color: var(--cover-ink);
+}
+
+/* 색인표. 지금 화면의 표가 아래 종이와 이어진다 */
 .study-nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 20px;
-  border-bottom: 1px solid var(--line);
+  gap: 4px;
 }
 
-.study-nav a,
-.study-nav span {
-  padding: 6px 0 8px;
-  color: var(--muted);
+.study-nav > * {
+  padding: 8px 14px 7px;
+  line-height: 25px;
+  border: 0;
+  border-radius: 7px 7px 0 0;
+  background: var(--cover-tab);
+  color: var(--cover-muted);
+  font-family: inherit;
+  font-size: 1rem;
   text-decoration: none;
+  white-space: nowrap;
 }
 
-.study-nav span {
+.study-nav [aria-current] {
+  background: var(--paper);
   color: var(--ink);
   font-weight: 700;
-  box-shadow: inset 0 -2px 0 var(--ink);
+  font-family: var(--font-bold);
 }
 
-/* 하루 목표 칸. 채운 칸이 센 풀이다 */
+.study-nav a:hover {
+  color: var(--cover-ink);
+}
+
+.study-nav-more {
+  display: none;
+  cursor: pointer;
+}
+
+@media (max-width: 44rem) {
+  .study-cover .name-label {
+    flex-basis: 100%;
+  }
+
+  .study-nav {
+    gap: 3px;
+  }
+
+  .study-nav > * {
+    padding-inline: 9px;
+    font-size: 0.95rem;
+  }
+
+  .study-nav-more {
+    display: block;
+  }
+
+  .study-nav-folded {
+    display: none;
+  }
+}
+
+/* 도장과 펜 자국. 글자는 꾸밈이라 CSS로 찍는다. 크기는 --mark로 바꾼다 */
+.mark {
+  --mark: 31px;
+
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: var(--mark);
+  height: var(--mark);
+  border: calc(var(--mark) / 13) solid currentcolor;
+  border-radius: 50%;
+  color: var(--stamp);
+  font-family: var(--font-bold);
+  font-size: calc(var(--mark) * 0.46);
+  font-weight: 700;
+  font-family: var(--font-bold);
+  line-height: 1;
+  transform: rotate(-8deg);
+}
+
+.mark-done::before {
+  content: '완';
+}
+
+.mark-ticket {
+  color: var(--pen);
+}
+
+.mark-ticket::before {
+  content: '면';
+}
+
+.mark-skip {
+  border-color: transparent;
+  color: var(--muted);
+  transform: none;
+}
+
+.mark-skip::before {
+  content: '–';
+}
+
+/* 손으로 찍은 것처럼 칸마다 조금씩 다르게 놓는다 */
+:nth-child(3n) > .mark-done {
+  transform: rotate(7deg) translateY(1px);
+}
+
+:nth-child(4n + 2) > .mark-done {
+  transform: rotate(-3deg) translate(1px, -1px);
+}
+
+.mark-fail {
+  flex-shrink: 0;
+  width: 27px;
+  height: 27px;
+  fill: none;
+  stroke: var(--pen);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+/* 하루 목표 칸. 센 만큼 도장을 찍는다 */
 .goal-cells {
   display: inline-flex;
   flex-shrink: 0;
-  gap: 3px;
 }
 
 .goal-cell {
-  width: 16px;
-  height: 16px;
-  border: 1.5px solid var(--line-strong);
-  border-radius: 2px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
 }
 
-.goal-cell-filled {
-  border-color: var(--good);
-  background: var(--good);
+.goal-cell + .goal-cell {
+  margin-left: -1px;
 }
 
-.goal-cells-large {
-  gap: 5px;
+.goal-cell-filled::before {
+  content: '완';
+  display: grid;
+  place-items: center;
+  width: 76%;
+  height: 76%;
+  border: 1.5px solid currentcolor;
+  border-radius: 50%;
+  color: var(--stamp);
+  font-family: var(--font-bold);
+  font-size: 0.62rem;
+  font-weight: 700;
+  font-family: var(--font-bold);
+  line-height: 1;
+  transform: rotate(-8deg);
+}
+
+.goal-cell-filled:nth-child(even)::before {
+  transform: rotate(6deg);
 }
 
 .goal-cells-large .goal-cell {
-  width: 32px;
-  height: 32px;
-  border-width: 2px;
-  border-radius: 3px;
+  width: clamp(56px, 17vw, 76px);
+  height: clamp(56px, 17vw, 76px);
+}
+
+.goal-cells-large .goal-cell-filled::before {
+  border-width: 4px;
+  font-size: 1.4rem;
 }
 
 /* 버튼 */
@@ -299,6 +524,7 @@ h3 {
   border-radius: var(--radius);
   font: inherit;
   font-weight: 700;
+  font-family: var(--font-bold);
   text-decoration: none;
   cursor: pointer;
 }
@@ -315,6 +541,12 @@ h3 {
 .button-primary {
   background: var(--accent);
   color: var(--accent-ink);
+}
+
+/* 초록 표지 위의 버튼 */
+.button-cover {
+  background: var(--label);
+  color: var(--label-ink);
 }
 
 /* 카카오톡 공유 버튼. 카카오 디자인 가이드의 노란 바탕(#FEE500)과 검은 글자를 어두운 모드에서도 그대로 쓴다 */
@@ -353,114 +585,148 @@ h3 {
   font-size: 0.9rem;
 }
 
-/* 랜딩 (화면 1) */
+/* 랜딩 (화면 1): 출석부의 표지, 그 아래 펼친 한 주 */
 
 .landing {
   display: grid;
-  gap: 48px 64px;
-  align-items: start;
-  padding-top: 24px;
+  gap: 40px 56px;
+}
+
+.landing-cover {
+  display: grid;
+  gap: 22px;
+  justify-items: start;
+  padding: 28px 3px 40px;
+}
+
+.landing-cover a:not(.button) {
+  color: inherit;
+}
+
+.landing-title {
+  font-size: clamp(1.5rem, 5.4vw, 2.3rem);
+  line-height: 1.4;
+  letter-spacing: -0.03em;
+}
+
+.landing-consent {
+  margin: -8px 0 0;
+  font-size: 0.92rem;
+}
+
+.landing-steps {
+  align-self: center;
+  margin: 0;
+  padding: 0 0 0 1.4em;
+  display: grid;
+  gap: 14px;
+}
+
+.landing-steps li::marker {
+  font-family: var(--font-bold);
+}
+
+.example-week {
+  margin: 0;
+}
+
+.example-week figcaption {
+  margin-bottom: 10px;
+  font-weight: 700;
+  font-family: var(--font-bold);
+}
+
+.example-week figcaption .muted {
+  font-weight: 400;
+  font-family: var(--font);
+}
+
+.example-week table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.example-week tr > :first-child {
+  width: 19%;
+}
+
+.example-week th,
+.example-week tbody td {
+  height: 46px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  text-align: center;
+  vertical-align: middle;
+}
+
+.example-week thead th {
+  height: 34px;
+}
+
+.example-week td > * {
+  vertical-align: middle;
+}
+
+.example-week th[scope='row'] {
+  font-weight: 400;
+  font-family: var(--font);
+}
+
+.example-week p {
+  margin: 8px 0 0;
 }
 
 @media (min-width: 52rem) {
   .landing {
-    grid-template-columns: minmax(0, 1fr) 21rem;
-    padding-top: 48px;
+    grid-template-columns: minmax(0, 34rem) minmax(0, 1fr);
+  }
+
+  .landing-cover {
+    grid-column: 1 / -1;
+    padding: 44px 3px 56px;
+  }
+
+  .landing-cover .name-label {
+    max-width: 44rem;
+    padding: 20px 28px 24px;
   }
 }
 
-.landing-intro {
-  display: grid;
-  gap: 24px;
-  justify-items: start;
-}
-
-.landing-title {
-  font-size: clamp(1.6rem, 5vw, 2rem);
-  line-height: 1.35;
-  letter-spacing: -0.03em;
-}
-
-.landing-steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 8px;
-}
-
-.example-day {
-  margin: 0;
-  padding: 20px;
-  border-radius: var(--radius);
-  background: var(--tint);
-}
-
-.example-day figcaption {
-  font-weight: 700;
-}
-
-.example-day figcaption .muted {
-  font-weight: 400;
-}
-
-.example-day ul {
-  list-style: none;
-  margin: 12px 0;
-  padding: 0;
-}
-
-.example-day li {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 9px 0;
-  border-top: 1px solid var(--line);
-}
-
-.example-day p {
-  margin: 0;
-  font-size: 0.9rem;
-}
-
-.example-count {
-  font-variant-numeric: tabular-nums;
-}
-
-.example-name {
-  flex: 1;
-}
-
-.landing-consent {
-  margin: -12px 0 0;
-  color: var(--muted);
-  font-size: 0.92rem;
-}
-
-/* 내 스터디 (화면 2): 넓은 화면에서는 이름, 오늘, 연속 일수를 표처럼 세로로 맞춘다 */
+/* 내 스터디 (화면 2): 스터디마다 출석부 한 권. 이름표에 이름과 오늘 찍은 도장이 보인다 */
 
 .study-list {
   list-style: none;
   margin: 0;
   padding: 0;
-  border-top: 1px solid var(--line-strong);
-  border-bottom: 1px solid var(--line);
-}
-
-.study-list li + li {
-  border-top: 1px solid var(--line);
-}
-
-.study-card {
   display: grid;
-  gap: 4px 20px;
-  padding: 16px 0;
-  color: inherit;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: 20px;
+}
+
+.study-list li {
+  display: grid;
+}
+
+/* 왼쪽 어두운 띠는 책등이다 */
+.study-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 19px 19px 14px 37px;
+  background: linear-gradient(90deg, var(--cover-tab) 18px, var(--cover) 18px);
+  color: var(--cover-ink);
   text-decoration: none;
 }
 
-.study-card:hover {
+.study-card:hover .study-name {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.study-card-closed {
   background: var(--tint);
+  color: var(--ink);
 }
 
 .study-card-head {
@@ -471,20 +737,28 @@ h3 {
   min-width: 0;
 }
 
-@media (min-width: 48rem) {
-  .study-card {
-    grid-template-columns: minmax(0, 1fr) 24rem 5.5rem;
-    align-items: center;
-  }
+.study-card .badge,
+.study-card .study-today .muted {
+  color: inherit;
+}
 
-  .study-card .study-streak {
-    text-align: right;
-  }
+.study-card .badge {
+  background: none;
+  padding: 0;
+}
+
+.study-card .status {
+  color: inherit;
+}
+
+.study-card-closed .study-streak {
+  color: var(--muted);
 }
 
 .study-name {
   font-weight: 700;
-  font-size: 1.05rem;
+  font-family: var(--font-bold);
+  font-size: 1.2rem;
 }
 
 .badges {
@@ -500,6 +774,7 @@ h3 {
   color: var(--ink);
   font-size: 0.8rem;
   font-weight: 700;
+  font-family: var(--font-bold);
 }
 
 .badge-quiet {
@@ -507,10 +782,12 @@ h3 {
   background: none;
   color: var(--muted);
   font-weight: 400;
+  font-family: var(--font);
 }
 
 .study-streak {
   margin: 0;
+  color: var(--cover-muted);
   font-size: 0.93rem;
   font-variant-numeric: tabular-nums;
 }
@@ -528,6 +805,7 @@ h3 {
 /* 판정 상태. 채점 결과처럼 색 있는 굵은 글자다 */
 .status {
   font-weight: 700;
+  font-family: var(--font-bold);
 }
 
 .status-good {
@@ -539,7 +817,7 @@ h3 {
 }
 
 .status-bad {
-  color: var(--bad);
+  color: var(--pen);
 }
 
 .status-neutral {
@@ -604,6 +882,7 @@ h3 {
 .field legend,
 .field-title {
   font-weight: 700;
+  font-family: var(--font-bold);
   margin: 0;
   padding: 0;
 }
@@ -634,6 +913,7 @@ h3 {
 
 .choice-row label {
   font-weight: 400;
+  font-family: var(--font);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -661,6 +941,7 @@ h3 {
 .rule-editor summary {
   cursor: pointer;
   font-weight: 700;
+  font-family: var(--font-bold);
   color: var(--accent);
 }
 
@@ -680,6 +961,7 @@ h3 {
 
 .invite-box label {
   font-weight: 700;
+  font-family: var(--font-bold);
 }
 
 .copy-row {
@@ -723,6 +1005,7 @@ h3 {
 .upcoming-from {
   margin: 0;
   font-weight: 700;
+  font-family: var(--font-bold);
 }
 
 /* GitHub 연결 (화면 5) */
@@ -765,6 +1048,7 @@ h3 {
   top: 17px;
   font-size: 1.5rem;
   font-weight: 700;
+  font-family: var(--font-bold);
   line-height: 1.4;
   font-variant-numeric: tabular-nums;
 }
@@ -804,6 +1088,7 @@ h3 {
 .repo-name {
   margin: 0;
   font-weight: 700;
+  font-family: var(--font-bold);
   overflow-wrap: anywhere;
 }
 
@@ -851,6 +1136,7 @@ h3 {
 
 .commit-title {
   font-weight: 700;
+  font-family: var(--font-bold);
   overflow-wrap: anywhere;
 }
 
@@ -889,12 +1175,18 @@ h3 {
 
 .day-times {
   font-weight: 700;
+  font-family: var(--font-bold);
   font-variant-numeric: tabular-nums;
 }
 
 .day-times .muted {
   font-weight: 400;
+  font-family: var(--font);
   font-size: 0.88rem;
+}
+
+.page.study-day > .day-lead ~ section:first-of-type {
+  margin-top: 8px;
 }
 
 .day-summary {
@@ -943,6 +1235,7 @@ h3 {
 
 .exemption-count {
   font-weight: 700;
+  font-family: var(--font-bold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1022,6 +1315,7 @@ h3 {
 
 .member-login {
   font-weight: 700;
+  font-family: var(--font-bold);
   overflow-wrap: anywhere;
 }
 
@@ -1040,16 +1334,193 @@ a.member-login {
   font-variant-numeric: tabular-nums;
 }
 
-/* 넓은 화면에서는 이름, 칸과 상태, 벌금이 멤버마다 같은 자리에 온다 */
-@media (min-width: 48rem) {
-  .study-day .member-main {
-    grid-template-columns: 15rem minmax(0, 1fr);
-    align-items: center;
-    gap: 16px;
+/* 출석부: 넓은 화면은 이름, 일곱 칸, 그날의 상태가 한 줄이고, 좁은 화면은 상태가 칸 아래로 내려간다 */
+
+.week-head,
+.roster-row {
+  --name: 5.6rem;
+
+  display: grid;
+  grid-template-columns: var(--name) minmax(0, 1fr);
+}
+
+.week-head {
+  grid-template-columns: var(--name) repeat(7, minmax(0, 1fr));
+  margin-bottom: -10px;
+}
+
+.week-date {
+  display: grid;
+  padding: 5px 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.25;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.week-head .week-date:first-child {
+  grid-column: 2;
+}
+
+a.week-date {
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.week-date.week-shown {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.roster-row {
+  gap: 0;
+  padding: 0;
+  align-items: stretch;
+}
+
+.roster-me {
+  background: var(--tint);
+}
+
+.roster-row .member-head {
+  align-content: center;
+  gap: 0 6px;
+  padding: 4px 6px;
+  font-size: 0.92rem;
+  line-height: 1.3;
+}
+
+.roster-row .badge {
+  padding: 0;
+  background: none;
+}
+
+.week-cells {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-right: 1px solid var(--line-strong);
+}
+
+.week-cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 46px;
+  border-left: 1px solid var(--line-strong);
+}
+
+.example-week .week-cell,
+.example-week .week-date {
+  display: table-cell;
+}
+
+.week-cell[data-count]::before {
+  content: attr(data-count);
+}
+
+.week-cell.week-shown {
+  box-shadow:
+    inset 1px 0 var(--accent),
+    inset -2px 0 var(--accent);
+}
+
+.week-cell-rest,
+.legend-rest {
+  background: repeating-linear-gradient(135deg, transparent 0 5px, var(--hatch) 5px 6px);
+}
+
+.week-cell-unknown::before {
+  content: '?';
+  color: var(--muted);
+}
+
+.roster-row .member-facts {
+  grid-column: 2;
+  padding: 3px 0 6px 6px;
+  border-top: 1px solid var(--line);
+  font-size: 0.88rem;
+}
+
+.week-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.week-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.week-legend .mark {
+  --mark: 20px;
+}
+
+.week-legend .mark-fail {
+  width: 18px;
+  height: 18px;
+}
+
+.legend-rest {
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--line-strong);
+}
+
+/* 아주 좁은 화면(320px 등): 도장과 색인표를 줄여 칸과 한 줄에 맞춘다 */
+@media (max-width: 23rem) {
+  .week-head,
+  .roster-row {
+    --name: 4.9rem;
   }
 
-  .study-day .member-facts .status {
-    min-width: 5.5em;
+  .week-cell .mark {
+    --mark: 24px;
+  }
+
+  .week-cell .mark-fail {
+    width: 22px;
+    height: 22px;
+  }
+
+  .study-nav > * {
+    padding-inline: 6px;
+    font-size: 0.88rem;
+  }
+}
+
+@media (min-width: 48rem) {
+  .week-head,
+  .roster-row {
+    --name: 11rem;
+  }
+
+  .week-head {
+    grid-template-columns: var(--name) repeat(7, 46px);
+  }
+
+  .roster-row {
+    grid-template-columns: var(--name) 323px minmax(0, 1fr);
+  }
+
+  .roster-row .member-head {
+    font-size: 1rem;
+  }
+
+  .roster-row .member-facts {
+    grid-column: 3;
+    align-content: center;
+    padding: 4px 8px 4px 16px;
+    border-top: 0;
+    font-size: 0.93rem;
+  }
+
+  .roster-row .status {
+    min-width: 3em;
   }
 
   .member-fine {
@@ -1068,6 +1539,7 @@ a.member-login {
 
 .solve-feed-title {
   font-weight: 700;
+  font-family: var(--font-bold);
   overflow-wrap: anywhere;
 }
 
@@ -1077,6 +1549,7 @@ a.member-login {
   justify-content: space-between;
   gap: 8px 16px;
   font-weight: 700;
+  font-family: var(--font-bold);
 }
 
 .day-nav a {
@@ -1102,6 +1575,7 @@ a.member-login {
   font: inherit;
   font-size: 0.9rem;
   font-weight: 700;
+  font-family: var(--font-bold);
   cursor: pointer;
 }
 
@@ -1234,6 +1708,7 @@ a.member-login {
 .change-groups p {
   margin: 0;
   font-weight: 700;
+  font-family: var(--font-bold);
 }
 
 /* 알림 설정 (화면 10)과 가입 직후 알림 받기 칸 (S16 묶음 6) */
@@ -1248,6 +1723,7 @@ a.member-login {
   cursor: pointer;
   color: var(--accent);
   font-weight: 700;
+  font-family: var(--font-bold);
 }
 
 .ios-help[open] {
@@ -1268,6 +1744,7 @@ a.member-login {
 .ledger-amount {
   flex-shrink: 0;
   font-weight: 700;
+  font-family: var(--font-bold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1310,6 +1787,7 @@ a.member-login {
 .settlement-item summary {
   padding: 8px 0;
   font-weight: 700;
+  font-family: var(--font-bold);
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
@@ -1345,6 +1823,7 @@ a.member-login {
 .season-facts .hint {
   display: block;
   font-weight: 400;
+  font-family: var(--font);
 }
 
 /* 이의함 (화면 12) */
@@ -1413,6 +1892,7 @@ a.member-login {
 
 .metric-value {
   font-weight: 700;
+  font-family: var(--font-bold);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -1420,6 +1900,7 @@ a.member-login {
 .metric-none {
   color: var(--muted);
   font-weight: 400;
+  font-family: var(--font);
 }
 
 .metric-detail {
@@ -1460,6 +1941,7 @@ a.member-login {
   margin: 0;
   font-size: 1.6rem;
   font-weight: 700;
+  font-family: var(--font-bold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1475,12 +1957,13 @@ a.member-login {
   color: var(--muted);
   font-size: 0.82rem;
   font-weight: 700;
+  font-family: var(--font-bold);
 }
 
 .calendar td {
-  height: 62px;
-  padding: 4px 3px;
-  border: 1px solid var(--line);
+  height: 66px;
+  padding: 3px;
+  border: 1px solid var(--line-strong);
   vertical-align: top;
   text-align: center;
 }
@@ -1492,16 +1975,12 @@ a.member-login {
 }
 
 .calendar-today {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 
-.calendar-day-good {
-  background: var(--good-tint);
-}
-
-.calendar-day-bad {
-  background: var(--bad-tint);
+.calendar-day-rest {
+  background: repeating-linear-gradient(135deg, transparent 0 5px, var(--hatch) 5px 6px);
 }
 
 /* 좁은 칸에서는 띄어쓰기에서 줄을 바꾼다 */
@@ -1510,16 +1989,6 @@ a.member-login {
   font-size: 0.75rem;
   line-height: 1.25;
   word-break: keep-all;
-}
-
-.calendar-good {
-  color: var(--good);
-  font-weight: 700;
-}
-
-.calendar-bad {
-  color: var(--bad);
-  font-weight: 700;
 }
 
 .calendar-neutral {
@@ -1543,4 +2012,5 @@ a.member-login {
 .platform-name {
   min-width: 7em;
   font-weight: 700;
+  font-family: var(--font-bold);
 }

@@ -19,6 +19,8 @@ import { ShareButtons } from '../share/ShareButtons';
 import { shareCardQueryKey, studyDayQueryKey, studyDetailQueryKey, studyQueryKey } from '../studies/queries';
 import { StudyHeader } from '../studies/StudyHeader';
 import { StudyNotFound } from '../studies/StudyNotFound';
+import { useWeek, type WeekDay } from '../studies/week';
+import { WeekCells, WeekHead, WeekLegend } from '../studies/WeekRoster';
 import { addDays, formatDayClock, formatInstant, formatStudyDay, timeZoneNote } from '../studies/ruleText';
 import { myStudiesQueryKey } from './MyStudiesPage';
 
@@ -35,6 +37,7 @@ const won = new Intl.NumberFormat('ko-KR');
 /**
  * 오늘 현황 (화면 6, `/studies/{id}/today`)과 그날 상세 (`/studies/{id}/days/{날짜}`, product.md 2.6 화면 경로).
  * 두 API의 응답 모양이 같아 한 화면이 그린다. 멤버별 완료·남음·면제, 최근 풀이, 공유 버튼(방장)을 보여 주고,
+ * 멤버 줄에는 그 주 월요일부터의 결과를 출석부처럼 함께 둔다 (시안 '출석부', 사람이 고름 2027-01-01).
  * 오늘이면 내 오늘 칸에 면제권(화면 8)과 수동 인증 링크를 둔다 (사람이 정함 2026-12-12 "면제권은 오늘 현황 안").
  */
 export function StudyDayPage({ kind }: { kind: Kind }) {
@@ -114,6 +117,9 @@ function StudyDayView({
   const mine = day.members.find((member) => member.userId === meId);
   const clock = (instant: string) => formatDayClock(instant, day.studyDay, study.timezone);
   const { done, remaining, exempt } = day.summary;
+  const week = useWeek(study, day);
+  // 출석부는 내 줄부터 본다. 나머지는 서버가 준 순서 그대로다
+  const members = mine === undefined ? day.members : [mine, ...day.members.filter((member) => member !== mine)];
   // 닫히는 날 뒤의 날인지 (S23). 지난 날 상세는 스터디가 닫혔어도 그날이 닫히는 날까지면 평소대로 보인다
   const over = study.closingDay != null && day.studyDay > study.closingDay;
   return (
@@ -139,58 +145,65 @@ function StudyDayView({
         <p className="notice">쉬는 날이에요. 이날은 아무도 실패로 판정하지 않아요.</p>
       ) : null}
       {study.mode === 'GROUP' && mine?.result === 'FAIL' ? <MyFailure study={study} day={day} mine={mine} /> : null}
-      {day.today && !over && mine !== undefined ? <MyToday study={study} day={day} mine={mine} stale={stale} /> : null}
       <section className="stack" aria-labelledby="members-heading">
         <div className="section-head">
           <h2 id="members-heading">멤버</h2>
           <p className="day-summary">{`완료 ${String(done)}명 · 남음 ${String(remaining)}명 · 면제 ${String(exempt)}명`}</p>
         </div>
-        <ul className="member-list" aria-label="멤버별 현황">
-          {day.members.map((member) => (
-            <MemberRow key={member.userId} studyId={study.id} member={member} day={day} isMe={member.userId === meId} />
+        <WeekHead studyId={study.id} week={week} />
+        <ul className="member-list roster" aria-label="멤버별 현황">
+          {members.map((member) => (
+            <MemberRow key={member.userId} studyId={study.id} member={member} day={day} week={week} isMe={member.userId === meId} />
           ))}
         </ul>
+        <WeekLegend />
       </section>
+      {day.today && !over && mine !== undefined ? <MyToday study={study} day={day} mine={mine} stale={stale} /> : null}
       <RecentSolves study={study} day={day} meId={meId} />
       <DayNav studyId={study.id} firstStudyDay={study.firstStudyDay} day={day} />
     </section>
   );
 }
 
-function MemberRow({ studyId, member, day, isMe }: { studyId: number; member: Member; day: Day; isMe: boolean }) {
+function MemberRow({
+  studyId,
+  member,
+  day,
+  week,
+  isMe,
+}: {
+  studyId: number;
+  member: Member;
+  day: Day;
+  week: readonly WeekDay[];
+  isMe: boolean;
+}) {
   const { label, tone, counted } = dayStatusLabel(member);
   const fine = fineText(day.penaltyType, member);
   return (
-    <li className="member">
-      {member.avatarUrl ? (
-        <img className="avatar" src={member.avatarUrl} alt="" width={32} height={32} />
-      ) : (
-        <span className="avatar avatar-empty" aria-hidden="true" />
-      )}
-      <div className="member-main">
-        <div className="member-head">
-          {/* 나간 멤버의 기록은 볼 수 없다 (S26) */}
-          {member.active ? (
-            <Link className="member-login" to={isMe ? statsPath(studyId) : statsPath(studyId, member.userId)}>
-              {member.login}
-            </Link>
-          ) : (
-            <span className="member-login">{member.login}</span>
-          )}
-          {isMe ? <span className="badge">나</span> : null}
-          {member.role === 'OWNER' ? <span className="badge badge-quiet">방장</span> : null}
-        </div>
-        <div className="member-facts">
-          {counted ? <GoalCells solved={member.solvedCount} goal={day.dailyGoal} /> : null}
-          <span className={`status status-${tone}`}>{label}</span>
-          {counted ? <span>{progressText(member.solvedCount, day.dailyGoal)}</span> : null}
-          {/* 면제권을 쓰고도 목표를 채우면 상태는 완료다. 면제권을 쓴 사실은 따로 보인다 (S10 exemptionUsed 설명, 5.7) */}
-          {member.exemptionUsed && label !== '면제권 사용' ? <span className="badge badge-quiet">면제권 사용</span> : null}
-          {fine !== null ? <span className="muted member-fine">{fine}</span> : null}
-          {member.selfReportRatio != null ? (
-            <span className="muted">{`수동 인증 ${String(Math.round(member.selfReportRatio * 100))}%`}</span>
-          ) : null}
-        </div>
+    <li className={isMe ? 'member roster-row roster-me' : 'member roster-row'}>
+      <div className="member-head">
+        {/* 나간 멤버의 기록은 볼 수 없다 (S26) */}
+        {member.active ? (
+          <Link className="member-login" to={isMe ? statsPath(studyId) : statsPath(studyId, member.userId)}>
+            {member.login}
+          </Link>
+        ) : (
+          <span className="member-login">{member.login}</span>
+        )}
+        {isMe ? <span className="badge">나</span> : null}
+        {member.role === 'OWNER' ? <span className="badge badge-quiet">방장</span> : null}
+      </div>
+      <WeekCells week={week} userId={member.userId} />
+      <div className="member-facts">
+        <span className={`status status-${tone}`}>{label}</span>
+        {counted ? <span>{progressText(member.solvedCount, day.dailyGoal)}</span> : null}
+        {/* 면제권을 쓰고도 목표를 채우면 상태는 완료다. 면제권을 쓴 사실은 따로 보인다 (S10 exemptionUsed 설명, 5.7) */}
+        {member.exemptionUsed && label !== '면제권 사용' ? <span className="badge badge-quiet">면제권 사용</span> : null}
+        {fine !== null ? <span className="muted member-fine">{fine}</span> : null}
+        {member.selfReportRatio != null ? (
+          <span className="muted">{`수동 인증 ${String(Math.round(member.selfReportRatio * 100))}%`}</span>
+        ) : null}
       </div>
     </li>
   );
@@ -220,6 +233,14 @@ function MyToday({ study, day, mine, stale }: { study: Study; day: Day; mine: Me
         <span className={`status status-${tone}`}>{label}</span>
         {counted ? <span>{progressText(mine.solvedCount, day.dailyGoal)}</span> : null}
       </p>
+      <div className="actions">
+        <Link
+          className={mine.result == null && mine.status === 'REMAINING' ? 'button button-primary' : 'button button-quiet'}
+          to={`/solves?study=${String(study.id)}`}
+        >
+          수동 인증하기
+        </Link>
+      </div>
       {exemptionOpen ? (
         <Exemption
           studyId={study.id}
@@ -230,11 +251,6 @@ function MyToday({ study, day, mine, stale }: { study: Study; day: Day; mine: Me
           stale={stale}
         />
       ) : null}
-      <div className="actions">
-        <Link className="button button-quiet" to={`/solves?study=${String(study.id)}`}>
-          수동 인증하기
-        </Link>
-      </div>
     </section>
   );
 }

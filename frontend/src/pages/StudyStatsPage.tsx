@@ -8,6 +8,8 @@ import { platformName } from '../solves/solveText';
 import { addMonths, formatMonth, weeksOf } from '../stats/month';
 import { useStats, type Stats } from '../stats/queries';
 import { resultLabel, type DayLabel } from '../studies/myDay';
+import { Mark } from '../studies/WeekRoster';
+import { resultMark } from '../studies/week';
 import { parseStudyId, useStudyDetail } from '../studies/queries';
 import { DAYS_OF_WEEK, formatStudyDay } from '../studies/ruleText';
 import { StudyHeader } from '../studies/StudyHeader';
@@ -238,18 +240,22 @@ function CalendarTable({ days, today }: { days: CalendarDay[]; today: string }) 
   );
 }
 
-/** 하루. 색으로만 가르지 않게 칸마다 결과를 글자로 적는다. */
+/** 하루. 출석부와 같은 도장을 찍는다. 도장은 꾸밈이고, 결과 이름은 읽기 도구에 글자로 남긴다. 도장이 없는 날은 글자가 보인다. */
 function DayCell({ day, isToday }: { day: CalendarDay; isToday: boolean }) {
   const { label, tone } = labelOf(day);
+  const mark = day.result != null ? resultMark(day.result) : null;
+  // 쉬는 날은 도장이 없고 빗금에 글자를 적는다
+  const stamped = mark !== null && mark !== 'rest';
   return (
     <td
-      className={`calendar-day-${tone}${isToday ? ' calendar-today' : ''}`}
+      className={`calendar-day-${mark ?? 'none'}${isToday ? ' calendar-today' : ''}`}
       aria-current={isToday ? 'date' : undefined}
     >
       <time dateTime={day.studyDay} aria-label={formatStudyDay(day.studyDay)}>
         {Number(day.studyDay.slice(-2))}
       </time>
-      <span className={`calendar-mark calendar-${tone}`}>{label}</span>
+      {stamped ? <Mark kind={mark} /> : null}
+      <span className={stamped ? 'visually-hidden' : `calendar-mark calendar-${tone}`}>{label}</span>
     </td>
   );
 }

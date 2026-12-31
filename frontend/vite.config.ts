@@ -33,6 +33,10 @@ export default defineConfig(({ mode }) => {
   const backend = process.env.STUDYBOT_BACKEND_URL ?? 'http://localhost:8080';
   return {
     plugins: [react()],
+    build: {
+      // 작은 글꼴 조각을 CSS에 data:로 넣지 않는다. 운영 CSP의 font-src가 'self'라 막힌다 (9.7). 나머지는 기본값(4KB)을 따른다
+      assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined),
+    },
     server: {
       proxy: Object.fromEntries(BACKEND_PATHS.map((path) => [path, { target: backend }])),
     },
