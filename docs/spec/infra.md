@@ -266,13 +266,20 @@ flowchart LR
 ## 9.10 운영 시작 전 점검표 (P1 끝)
 
 - 서버에 배포(H-07)하기 전에 사람이 마지막으로 보안 점검을 해요 (H-11, 사람이 정함 2026-12-05 "배포 전에 마지막에 내가 보안 이슈가 터지는 걸 막기 위해 점검할 거야")
-- 외부에서 포트 스캔: 22번 (내 IP 한정) 말고 열린 포트 없음
+- 더 잘게 본 결과는 보안 점검 목록([PR #145](https://github.com/Duskafka/codingtest-harness/pull/145), 병합하면 `docs/ops/security-inspection.md`)에 있어요. 이 점검표를 대신하지 않아요
+
+**배포 전에 볼 것 (H-11)**
+
 - `/actuator/env`, `/actuator/heapdump` 접근 불가
 - 다른 계정으로 로그인해 남의 스터디 API 호출 → 거부됨 (T19)
 - 서명이 틀린 웹훅 → 거절 / 같은 delivery 두 번 → 한 번만 처리 (T1, T2)
 - Setup URL에 남의 installation_id를 넣어도 연결 안 됨 (T21)
 - 디스코드 웹훅 URL과 푸시 구독 주소 검증 (T27, T28)
 - 레포 전체 비밀 검사 (gitleaks 등) 통과
+
+**계정과 서버를 준비한 뒤(H-07), 운영 시작 전까지 볼 것**
+
+- 외부에서 포트 스캔: 22번 (내 IP 한정) 말고 열린 포트 없음
 - Supabase: Data API 꺼짐, SSL 강제, IP 제한 확인
 - Cloudflare: Bot Fight Mode 꺼짐, `/api/*`·`/oauth2/*`·`/login/*` 요청 수 제한 규칙 켜짐(9.5), 웹훅 경로 정상 수신, `/admin` Access 적용
 - 배포 후에도 로그인 유지 (D22), 롤백 1회 연습
