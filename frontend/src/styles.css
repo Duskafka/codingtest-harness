@@ -2,7 +2,7 @@
  * studybot 전역 스타일. 디자인은 깔끔하게 쓸 수 있는 정도까지만 (frontend.md 7장). 외부 글꼴은 쓰지 않는다 (CSP, 9.7).
  *
  * - 흰 바탕에 표처럼 놓는다. 목록은 상자에 넣지 않고 줄로만 나눈다. 바탕색이 있는 칸은 지금 볼 것(내 오늘, 안내)에만 쓴다.
- * - 초록·빨강·주황은 판정 상태에만 쓴다. 누를 수 있는 것은 파랑이다.
+ * - 초록·빨강·주황은 판정 상태에만 쓴다. 본문의 링크와 가장 중요한 버튼은 파랑이다. 메뉴와 멤버 이름 링크는 글자색을 쓴다.
  * - 하루 목표는 칸(.goal-cells)으로 그린다. 이 서비스에서 눈에 띄어야 하는 것은 이 칸 하나다.
  * - 굵기는 400과 700만 쓴다. 윈도우의 맑은 고딕에는 중간 굵기가 없다.
  */
@@ -93,15 +93,6 @@ h2 {
 h3 {
   font-size: 1rem;
   margin: 0;
-}
-
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
 }
 
 .muted {
@@ -430,6 +421,10 @@ h3 {
 .example-day p {
   margin: 0;
   font-size: 0.9rem;
+}
+
+.example-count {
+  font-variant-numeric: tabular-nums;
 }
 
 .example-name {

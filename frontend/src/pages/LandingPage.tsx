@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from 'react-router';
 import { LOGIN_URL } from '../api/client';
 import { GoalCells } from '../studies/GoalCells';
+import { progressText } from '../studies/myDay';
 
 /** 로그인할 때 GitHub에서 받는 정보 (product.md 2.5 전환 깔때기 '랜딩에 받는 정보 표시', 화면 1). */
 export const RECEIVED_INFO = 'GitHub ID·이름·프로필 사진';
@@ -55,6 +56,7 @@ function ExampleDay() {
             <span className="example-name">{member.name}</span>
             <GoalCells solved={member.solved} goal={EXAMPLE_GOAL} />
             <span className={`status status-${member.tone}`}>{member.state}</span>
+            <span className="example-count">{progressText(member.solved, EXAMPLE_GOAL)}</span>
           </li>
         ))}
       </ul>

@@ -10,7 +10,7 @@ type StudyScreen = 'today' | 'stats' | 'settlement' | 'season' | 'appeals' | 'de
 
 /**
  * 스터디 안 화면들의 머리: 스터디 이름과 화면 메뉴. 모든 화면이 같은 메뉴를 같은 순서로 두고, 지금 화면은 링크 대신 글자로 둔다.
- * 혼자 쓰기에는 이의함이 없고(R15), 설정은 방장에게만 보인다.
+ * 혼자 쓰기에는 이의함이 없고(R15), 설정은 방장에게만 보인다. 주소로 바로 열었으면 링크가 아닌 지금 화면으로만 나온다.
  */
 export function StudyHeader({
   study,

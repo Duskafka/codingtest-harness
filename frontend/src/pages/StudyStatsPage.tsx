@@ -104,7 +104,10 @@ function MemberStats({ study, user }: { study: Study; user: string | null }) {
         ) : (
           <span className="avatar avatar-empty" aria-hidden="true" />
         )}
-        <span className="member-login">{login}</span>
+        <span>
+          <span className="member-login">{login}</span>
+          {stats.data.userId === meId ? null : '의 기록'}
+        </span>
         {stats.data.userId === meId ? <span className="badge">나</span> : null}
       </div>
       <section className="stack" aria-labelledby="streak-heading">
@@ -238,8 +241,6 @@ function CalendarTable({ days, today }: { days: CalendarDay[]; today: string }) 
 /** 하루. 색으로만 가르지 않게 칸마다 결과를 글자로 적는다. */
 function DayCell({ day, isToday }: { day: CalendarDay; isToday: boolean }) {
   const { label, tone } = labelOf(day);
-  // 아직 판정하지 않은 날은 빈 칸으로 보인다. 글자는 읽기 도구에만 남긴다
-  const unjudged = day.result == null && day.notJudgedReason == null;
   return (
     <td
       className={`calendar-day-${tone}${isToday ? ' calendar-today' : ''}`}
@@ -248,7 +249,7 @@ function DayCell({ day, isToday }: { day: CalendarDay; isToday: boolean }) {
       <time dateTime={day.studyDay} aria-label={formatStudyDay(day.studyDay)}>
         {Number(day.studyDay.slice(-2))}
       </time>
-      <span className={unjudged ? 'visually-hidden' : `calendar-mark calendar-${tone}`}>{label}</span>
+      <span className={`calendar-mark calendar-${tone}`}>{label}</span>
     </td>
   );
 }

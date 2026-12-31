@@ -43,4 +43,11 @@ describe('스터디 메뉴', () => {
     expect(nav.getByRole('link', { name: '내 기록' }).getAttribute('href')).toBe('/studies/1/stats');
     expect(nav.queryByText((_, element) => element?.hasAttribute('aria-current') ?? false)).toBeNull();
   });
+
+  it('볼 수 없는 화면을 주소로 바로 열면 링크 없이 지금 화면으로만 나온다', () => {
+    const nav = menu({ study: studyDetail(1, '알고리즘 아침반', { myRole: 'MEMBER' }), current: 'settings' });
+
+    expect(nav.getByText('스터디 설정').getAttribute('aria-current')).toBe('page');
+    expect(nav.queryByRole('link', { name: '스터디 설정' })).toBeNull();
+  });
 });
