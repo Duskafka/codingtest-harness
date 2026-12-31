@@ -117,7 +117,7 @@ flowchart TD
 | 언어 | Java 25 (Gradle toolchain) | 확정 |
 | 프레임워크 | Spring Boot 4.1.x (첫 커밋 기준 4.1.3), Spring MVC | 확정. 4.2.x로 올리는 건 사람이 정함 |
 | 영속성 | Spring Data JPA (Hibernate 7), PostgreSQL 17, Flyway | 확정. 운영 DB는 Supabase (D11) |
-| 빌드 | Gradle 9.9.2, Groovy DSL (`build.gradle`) | 확정 |
+| 빌드 | Gradle 9.9.4, Groovy DSL (`build.gradle`) | 확정 |
 | 테스트 | JUnit 5, AssertJ, Spring Boot Test, Testcontainers 2 (`postgres:17`, `@ServiceConnection`), MockMvc | 확정 |
 | 테스트 (추가 예정) | ArchUnit (S01), WireMock (외부 API 단계), Awaitility (비동기 단계) | 필요한 단계에서 추가 |
 | 로그인 | Spring Security OAuth2 Client (GitHub App의 사용자 인증) | 확정 (OD-02, 결정 제안서 005) |
