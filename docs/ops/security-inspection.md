@@ -171,7 +171,7 @@
 | 13-2 | SSH, OS, 비밀 파일 | 서버, `/etc/studybot/` | 키로만 로그인, root 로그인 꺼짐, 자동 보안 업데이트, 비밀 파일의 소유자와 권한 | |
 | 13-3 | Cloudflare | 대시보드 | `/admin` Access, `/api/*`·`/oauth2/*`·`/login/*` 요청 수 제한(`/webhooks/*`는 빠지는지), 캐시 규칙(정적 파일만, `sw.js`와 `index.html`은 빠지는지), 'Always Use HTTPS', HSTS, Bot Fight Mode 꺼짐, 터널로만 들어오는지, 로그에 초대 토큰이 남는지 | |
 | 13-4 | Supabase | 대시보드 | Data API 꺼짐, SSL 강제, IP 제한 | |
-| 13-5 | 계정과 앱 권한 | AWS, GitHub, Cloudflare, Supabase, 카카오, 디스코드 | 2단계 인증과 복구 수단, AWS 액세스 키가 없는지, 그 밖에 쓰지 않는 키. GitHub App이 가진 권한이 4.6과 같은지, 카카오 JavaScript 키가 등록한 도메인에서만 되는지 | |
+| 13-5 | 계정과 앱 권한 | AWS, GitHub, Cloudflare, Supabase, 카카오, 디스코드, UptimeRobot | 2단계 인증과 복구 수단, AWS 액세스 키가 없는지, 그 밖에 쓰지 않는 키. GitHub App이 가진 권한이 4.6과 같은지, 카카오 JavaScript 키가 등록한 도메인에서만 되는지 | |
 | 13-6 | 백업 | R2 대시보드, 서버 | 서버의 키로 백업을 지우지 못하는지 (H-07에서 확인하는 것), 백업을 되살려 보기 | |
 | 13-7 | 알림 | 예산, 헬스체크, 백업 실패, 운영 채널 | 일부러 내서 실제로 오는지 | |
 | 13-8 | 비밀 교체 연습 | `docs/ops/runbooks/secret-rotation.md` | 하나를 골라 실제로 바꿔 보기 (9.6) | |
@@ -219,6 +219,7 @@
 | Cloudflare | My Profile → Authentication | 2단계 인증이 켜져 있고 백업 코드를 보관함. My Profile의 API 토큰 목록에 쓰지 않는 것이 없음 |
 | Supabase | Account settings → Security | MFA가 켜져 있고 복구 코드 10개를 보관함 (만들 때 한 번만 보여 줌) |
 | 카카오, 디스코드 | 각 계정의 보안 설정 | 2단계 인증이 켜져 있고 복구 수단이 있음 |
+| UptimeRobot | 대시보드 왼쪽 아래의 `…` → Security | 2단계 인증이 켜져 있음 (9.6. 무료 플랜에서도 돼요). 가입은 README 16번에 있지만, 계정은 이때 미리 만들어 함께 봐요 (제안) |
 
 - 복구 코드는 그 계정의 2단계 인증 기기와 다른 곳에 둬요. 휴대폰 하나를 잃어도 들어갈 수 있어야 해요 (제안).
 - **GitHub App(운영용):** GitHub의 Settings → Developer settings → GitHub Apps → Edit → Permissions & events를 4.6과 맞대요.
@@ -227,7 +228,7 @@
     - 'Expire user authorization tokens'는 켜져 있고 'Request user authorization (OAuth) during installation'은 꺼져 있어요. Private key와 client secret은 지금 쓰는 것 하나씩만 있어요.
 - **카카오 JavaScript 키:** 카카오 디벨로퍼스의 [앱] → [플랫폼 키] → [JavaScript 키]에서 JavaScript SDK 도메인에 운영 도메인만 있는지 봐요. 등록하지 않은 도메인의 요청은 카카오가 거절해요. 개발할 때 넣은 `localhost`가 있으면 지워요 (제안).
 
-근거: [AWS 루트 사용자 액세스 키](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_root-user_manage_delete-key.html), [GitHub 복구 코드](https://docs.github.com/en/authentication/securing-your-account-with-two-factor-authentication-2fa/configuring-two-factor-authentication-recovery-methods), [Cloudflare 2단계 인증](https://developers.cloudflare.com/fundamentals/user-profiles/2fa/), [Supabase MFA](https://supabase.com/docs/guides/platform/multi-factor-authentication), [GitHub App 설정](https://docs.github.com/en/apps/maintaining-github-apps/modifying-a-github-app-registration), [카카오 앱 설정](https://developers.kakao.com/docs/ko/app-setting/app)
+근거: [AWS 루트 사용자 액세스 키](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_root-user_manage_delete-key.html), [GitHub 복구 코드](https://docs.github.com/en/authentication/securing-your-account-with-two-factor-authentication-2fa/configuring-two-factor-authentication-recovery-methods), [Cloudflare 2단계 인증](https://developers.cloudflare.com/fundamentals/user-profiles/2fa/), [Supabase MFA](https://supabase.com/docs/guides/platform/multi-factor-authentication), [GitHub App 설정](https://docs.github.com/en/apps/maintaining-github-apps/modifying-a-github-app-registration), [카카오 앱 설정](https://developers.kakao.com/docs/ko/app-setting/app), UptimeRobot [2단계 인증](https://help.uptimerobot.com/en/articles/11588518-set-up-two-factor-authentication-2fa-in-uptimerobot)과 [요금](https://uptimerobot.com/pricing.md)
 
 **13-4 Supabase: Data API와 SSL**
 
