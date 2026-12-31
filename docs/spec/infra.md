@@ -129,7 +129,8 @@ sequenceDiagram
 
 - **Bot Fight Mode 끄기.** 경로별 예외를 둘 수 없어서 GitHub·디스코드 웹훅까지 막을 수 있음 [S52]
 - 요청 수 제한 규칙 (무료 1개)은 `/api/*`와 로그인 주소(`/oauth2/*`, `/login/*`)에 적용하고 `/webhooks/*`는 제외 [S51]. 규칙이 하나라 세 경로의 요청을 함께 세요. IP마다 10초에 100번까지 받고, 넘으면 10초 동안 막아요 (사람이 정함, 2026-12-23 PR #134 "10초에 100번". 로그인 주소는 사람이 정함 2026-12-26, 보안 점검 1번 묶음 뒤 세션)
-- 정적 파일 캐시 (`sw.js`와 `index.html`은 제외), 'Always Use HTTPS', HSTS
+- 정적 파일 캐시 (`sw.js`와 `index.html`은 제외), 'Always Use HTTPS'
+- HSTS: `max-age` 1개월(2592000)로 켜고, 한 달 동안 문제가 없으면 12개월로 올려요. `includeSubDomains`와 `preload`는 꺼요 (사람이 정함 2026-12-29). 이 값은 Cloudflare만 붙이고, 앱이 보내는 HSTS(Spring Security 기본값은 12개월과 `includeSubDomains`)는 Nginx가 숨겨요 (사람이 정함 2026-12-30 "HSTS 고치는 PR 열어줘", 방법은 PR #200 판단 기록)
 - 공격받을 때 쓸 'Under Attack' 모드 위치 미리 확인
 - `/admin/*`은 Cloudflare Access로 보호
 
@@ -138,14 +139,15 @@ sequenceDiagram
 - AWS 예산 알림: 월 $15
 - Lightsail 지표 알림: 아웃바운드 전송량이 평소보다 크게 늘면
 - Supabase 사용량 경고 메일
-- 외부 헬스체크, 백업·배포 결과 → 운영용 디스코드 채널
+- 외부 헬스체크: UptimeRobot 무료 플랜이 운영 도메인의 `/actuator/health`를 5분마다 HTTPS로 보고 운영용 디스코드 채널로 알려요 (사람이 정함 2026-12-29. 주소는 "로그인 없이 200을 주는 헬스체크 경로로 골라 주세요"에 따라 고름, PR #199 판단 기록)
+- 백업·배포 결과 → 운영용 디스코드 채널
 
 ## 9.6 보안: 계정·서버·컨테이너·비밀·백업
 
 **계정**
 
 - AWS 루트 계정 2단계 인증, 액세스 키는 만들지 않기
-- GitHub, Cloudflare, Supabase, 카카오 디벨로퍼스, 디스코드 개발자 계정 2단계 인증
+- GitHub, Cloudflare, Supabase, 카카오 디벨로퍼스, 디스코드 개발자, UptimeRobot 계정 2단계 인증 (UptimeRobot은 사람이 정함 2026-12-31 "UptimeRobot도 2단계 인증 목록에 넣어줘")
 
 **서버 (OS)**
 
@@ -188,6 +190,7 @@ sequenceDiagram
 | R2 키 (백업 버킷 하나로 좁힌 Object Read & Write) | `backup.env`                 | 폐기 후 재발급                                                          |
 | 운영 채널 디스코드 웹훅 (`OPS_DISCORD_WEBHOOK_URL`) | `ops.env`                  | 채널에서 새 웹훅을 만들고 옛 웹훅 삭제                                  |
 | (P2) 앱용 운영 채널 디스코드 웹훅 (`STUDYBOT_OPS_DISCORD_WEBHOOK_URL`) | `app.env` | 채널에서 새 웹훅을 만들고 옛 웹훅 삭제 |
+| 외부 헬스체크용 운영 채널 디스코드 웹훅 | UptimeRobot에만. 서버에 두지 않음 (위 둘과 따로 만듦, PR #199 스펙 변경 제안 2, 사람이 스펙 반영을 정함 2026-12-30) | 채널에서 새 웹훅을 만들고 옛 웹훅 삭제 |
 | 백업 암호화 키                          | 공개키만 서버에, 개인키는 오프라인     | —                                                                       |
 | 카카오 JavaScript 키                    | GitHub Actions 저장소 변수 `KAKAO_JAVASCRIPT_KEY` → web 이미지 빌드 인자 (공개 값, 사람이 정함, 2026-12-16 S16 PR #97 스펙 변경 제안 3) | 등록 도메인 제한 확인                         |
 
