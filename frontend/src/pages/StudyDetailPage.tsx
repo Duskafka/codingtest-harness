@@ -1,15 +1,14 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { api, ApiError, unwrap, type Schemas } from '../api/client';
 import { ErrorNotice, Loading, STALE_DETAIL, StaleNotice } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
-import { seasonPath } from '../seasons/queries';
-import { statsPath } from '../stats/queries';
 import { ClosingNotice, closingPhase } from '../studies/closing';
 import { parseStudyId, studyQueryKey, useStudyDetail } from '../studies/queries';
 import { RuleApplyNote, RuleSummary, UpcomingRules } from '../studies/RuleVersions';
 import { formatStudyDay, timeZoneNote } from '../studies/ruleText';
+import { StudyHeader } from '../studies/StudyHeader';
 import { StudyNotFound } from '../studies/StudyNotFound';
 import { myStudiesQueryKey } from './MyStudiesPage';
 
@@ -79,42 +78,20 @@ function StudyDetailView({
   onRetry: () => void;
   retrying: boolean;
 }) {
-  const owner = study.myRole === 'OWNER';
   const { season } = study;
   return (
     <section className="page study-detail">
-      <div className="page-head">
-        <div className="title-block">
-          <p className="kicker">{TITLE}</p>
-          <h1>{study.name}</h1>
-        </div>
-      </div>
+      <StudyHeader study={study} current="detail" />
       {stale ? <StaleNotice text={STALE_DETAIL} onRetry={onRetry} retrying={retrying} /> : null}
       <ClosingNotice study={study} />
-      <ul className="study-facts">
-        <li>{MODE_LABEL[study.mode]}</li>
-        <li>{`${String(season.seq)}기 ${formatStudyDay(season.startDay)} ~ ${formatStudyDay(season.endDay)} · ${SEASON_STATUS_LABEL[season.status]}`}</li>
-        <li>{`멤버 ${String(study.memberCount)}/${String(study.capacity)}명`}</li>
-      </ul>
-      <div className="actions">
-        <Link className="button button-quiet" to={`/studies/${String(study.id)}/today`}>
-          오늘 현황
-        </Link>
-        <Link className="button button-quiet" to={statsPath(study.id)}>
-          기록
-        </Link>
-        <Link className="button button-quiet" to={`/studies/${String(study.id)}/settlement`}>
-          정산
-        </Link>
-        <Link className="button button-quiet" to={seasonPath(study.id)}>
-          기수 요약
-        </Link>
-        {owner ? (
-          <Link className="button button-quiet" to={`/studies/${String(study.id)}/settings`}>
-            스터디 설정
-          </Link>
-        ) : null}
-      </div>
+      <section className="stack" aria-labelledby="detail-heading">
+        <h2 id="detail-heading">{TITLE}</h2>
+        <ul className="study-facts">
+          <li>{MODE_LABEL[study.mode]}</li>
+          <li>{`${String(season.seq)}기 ${formatStudyDay(season.startDay)} ~ ${formatStudyDay(season.endDay)} · ${SEASON_STATUS_LABEL[season.status]}`}</li>
+          <li>{`멤버 ${String(study.memberCount)}/${String(study.capacity)}명`}</li>
+        </ul>
+      </section>
       <section className="stack" aria-labelledby="current-rule-heading">
         <h2 id="current-rule-heading">{study.status === 'CLOSED' ? '마지막 규칙' : '지금 규칙'}</h2>
         <RuleSummary rule={study.rule} />

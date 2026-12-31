@@ -24,10 +24,12 @@ export function RootLayout() {
   return (
     <div className="app">
       <header className="app-header">
-        <Link to="/" className="brand">
-          studybot
-        </Link>
-        {me.data ? <UserMenu me={me.data} /> : null}
+        <div className="app-header-inner">
+          <Link to="/" className="brand">
+            studybot
+          </Link>
+          {me.data ? <UserMenu me={me.data} /> : null}
+        </div>
       </header>
       <main className="app-main">
         {/* 사용자가 바뀌면 화면을 새로 만든다. 앞사람이 적던 것과 보던 것이 남지 않는다 */}
@@ -85,36 +87,34 @@ function UserMenu({ me }: { me: Me }) {
     },
   });
   return (
-    <div className="user-menu">
-      <Link to="/solves" className="user-menu-link">
-        내 풀이
-      </Link>
-      <Link to="/github" className="user-menu-link">
-        GitHub 연결
-      </Link>
-      <Link to="/notifications" className="user-menu-link">
-        알림 설정
-      </Link>
-      {me.avatarUrl ? <img className="avatar" src={me.avatarUrl} alt="" width={28} height={28} /> : null}
-      <span className="user-login">{me.githubLogin}</span>
-      <button
-        type="button"
-        className="button button-quiet"
-        onClick={() => {
-          if (queryClient.isMutating({ mutationKey: pushEnableKey }) > 0) {
-            return;
-          }
-          signOut.mutate();
-        }}
-        disabled={signOut.isPending || enabling}
-      >
-        로그아웃
-      </button>
-      {signOut.isError ? (
-        <span className="notice-inline" role="alert">
-          로그아웃하지 못했어요. 다시 눌러 주세요.
-        </span>
-      ) : null}
-    </div>
+    <>
+      <nav className="main-nav" aria-label="내 메뉴">
+        <Link to="/solves">내 풀이</Link>
+        <Link to="/github">GitHub 연결</Link>
+        <Link to="/notifications">알림 설정</Link>
+      </nav>
+      <div className="user-menu">
+        {me.avatarUrl ? <img className="avatar" src={me.avatarUrl} alt="" width={28} height={28} /> : null}
+        <span className="user-login">{me.githubLogin}</span>
+        <button
+          type="button"
+          className="sign-out"
+          onClick={() => {
+            if (queryClient.isMutating({ mutationKey: pushEnableKey }) > 0) {
+              return;
+            }
+            signOut.mutate();
+          }}
+          disabled={signOut.isPending || enabling}
+        >
+          로그아웃
+        </button>
+        {signOut.isError ? (
+          <span className="notice-inline" role="alert">
+            로그아웃하지 못했어요. 다시 눌러 주세요.
+          </span>
+        ) : null}
+      </div>
+    </>
   );
 }

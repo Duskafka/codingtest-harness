@@ -1,15 +1,16 @@
 import { useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { useParams, useSearchParams } from 'react-router';
 import { ApiError, type Schemas } from '../api/client';
 import { useMe } from '../auth/useMe';
 import { ErrorNotice, Loading, StaleNotice } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
 import { platformName } from '../solves/solveText';
 import { addMonths, formatMonth, weeksOf } from '../stats/month';
-import { statsPath, useStats, type Stats } from '../stats/queries';
+import { useStats, type Stats } from '../stats/queries';
 import { resultLabel, type DayLabel } from '../studies/myDay';
 import { parseStudyId, useStudyDetail } from '../studies/queries';
 import { DAYS_OF_WEEK, formatStudyDay } from '../studies/ruleText';
+import { StudyHeader } from '../studies/StudyHeader';
 import { StudyNotFound } from '../studies/StudyNotFound';
 
 type Study = Schemas['StudyDetailResponse'];
@@ -55,17 +56,7 @@ function StudyStats() {
   }
   return (
     <section className="page stats">
-      <div className="page-head">
-        <div className="title-block">
-          <p className="kicker">{TITLE}</p>
-          <h1>{detail.data.name}</h1>
-        </div>
-      </div>
-      <p className="study-links">
-        <Link to={`/studies/${String(studyId)}/today`}>오늘 현황</Link>
-        <Link to={`/studies/${String(studyId)}`}>스터디 정보</Link>
-        {user !== null ? <Link to={statsPath(studyId)}>내 기록</Link> : null}
-      </p>
+      <StudyHeader study={detail.data} current={user === null ? 'stats' : 'member-stats'} />
       {/* 멤버를 바꾸면 앞 멤버의 달을 이어 쓰지 않게 새로 그린다 */}
       <MemberStats key={user} study={detail.data} user={user} />
     </section>
@@ -113,7 +104,10 @@ function MemberStats({ study, user }: { study: Study; user: string | null }) {
         ) : (
           <span className="avatar avatar-empty" aria-hidden="true" />
         )}
-        <span className="member-login">{login}</span>
+        <span>
+          <span className="member-login">{login}</span>
+          {stats.data.userId === meId ? null : '의 기록'}
+        </span>
         {stats.data.userId === meId ? <span className="badge">나</span> : null}
       </div>
       <section className="stack" aria-labelledby="streak-heading">
@@ -248,7 +242,10 @@ function CalendarTable({ days, today }: { days: CalendarDay[]; today: string }) 
 function DayCell({ day, isToday }: { day: CalendarDay; isToday: boolean }) {
   const { label, tone } = labelOf(day);
   return (
-    <td className={isToday ? 'calendar-today' : undefined} aria-current={isToday ? 'date' : undefined}>
+    <td
+      className={`calendar-day-${tone}${isToday ? ' calendar-today' : ''}`}
+      aria-current={isToday ? 'date' : undefined}
+    >
       <time dateTime={day.studyDay} aria-label={formatStudyDay(day.studyDay)}>
         {Number(day.studyDay.slice(-2))}
       </time>

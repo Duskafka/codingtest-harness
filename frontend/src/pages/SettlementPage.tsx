@@ -1,5 +1,5 @@
 import { useState, type SyntheticEvent } from 'react';
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { ApiError, type Schemas } from '../api/client';
 import { ErrorNotice, Loading, StaleNotice } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
@@ -8,6 +8,7 @@ import { isRejected, useLedger, useRecordEntry, type LedgerEntry, type LedgerEnt
 import { Settlements } from '../settlement/Settlements';
 import { parseStudyId, useStudyDetail } from '../studies/queries';
 import { formatInstant, formatStudyDay, formatWon, timeZoneNote } from '../studies/ruleText';
+import { StudyHeader } from '../studies/StudyHeader';
 import { StudyNotFound } from '../studies/StudyNotFound';
 
 type Study = Schemas['StudyDetailResponse'];
@@ -79,16 +80,7 @@ function SettlementView({ study }: { study: Study }) {
   const ledger = useLedger(study.id);
   return (
     <section className="page settlement">
-      <div className="page-head">
-        <div className="title-block">
-          <p className="kicker">{TITLE}</p>
-          <h1>{study.name}</h1>
-        </div>
-      </div>
-      <p className="study-links">
-        <Link to={`/studies/${String(study.id)}/today`}>오늘 현황</Link>
-        <Link to={`/studies/${String(study.id)}`}>스터디 정보</Link>
-      </p>
+      <StudyHeader study={study} current="settlement" />
       <p className="muted">서비스는 돈을 받거나 보내지 않아요. 멤버끼리 주고받은 돈을 방장이 확인해 적은 기록이에요.</p>
       <Settlements study={study} />
       {ledger.isPending ? (

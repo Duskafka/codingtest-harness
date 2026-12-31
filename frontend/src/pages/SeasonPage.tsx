@@ -10,10 +10,10 @@ import {
   type ContinuationAnswer,
   type SeasonSummary,
 } from '../seasons/queries';
-import { statsPath } from '../stats/queries';
 import { ClosingNotice, closingPhase } from '../studies/closing';
 import { parseStudyId, useStudyDetail } from '../studies/queries';
 import { formatDayClock, formatInstant, formatStudyDay, timeZoneNote } from '../studies/ruleText';
+import { StudyHeader } from '../studies/StudyHeader';
 import { StudyNotFound } from '../studies/StudyNotFound';
 
 type Study = Schemas['StudyDetailResponse'];
@@ -92,21 +92,9 @@ function SeasonView({
     ) : null;
   // 답할 것이 있을 때만 요약보다 먼저 둔다
   const asked = study.continuation != null || confirm.isError;
-  const studyPath = `/studies/${String(study.id)}`;
   return (
     <section className="page season">
-      <div className="page-head">
-        <div className="title-block">
-          <p className="kicker">{TITLE}</p>
-          <h1>{study.name}</h1>
-        </div>
-      </div>
-      <p className="study-links">
-        <Link to={`${studyPath}/today`}>오늘 현황</Link>
-        <Link to={studyPath}>스터디 정보</Link>
-        <Link to={statsPath(study.id)}>기록</Link>
-        <Link to={`${studyPath}/settlement`}>정산</Link>
-      </p>
+      <StudyHeader study={study} current="season" />
       {stale ? <StaleNotice text={STALE_DETAIL} onRetry={onRetry} retrying={retrying} /> : null}
       <ClosingNotice study={study} />
       {asked ? nextSeason : null}

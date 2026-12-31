@@ -10,13 +10,14 @@ import { ExternalLink } from '../components/ExternalLink';
 import { ErrorNotice, Loading, StaleNotice } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
 import { ContinuationNotice } from '../seasons/ContinuationNotice';
-import { seasonPath } from '../seasons/queries';
 import { problemTitle } from '../solves/solveText';
 import { statsPath } from '../stats/queries';
 import { ClosingNotice } from '../studies/closing';
 import { dayStatusLabel, progressText, recentSolvesCut } from '../studies/myDay';
+import { GoalCells } from '../studies/GoalCells';
 import { ShareButtons } from '../share/ShareButtons';
 import { shareCardQueryKey, studyDayQueryKey, studyDetailQueryKey, studyQueryKey } from '../studies/queries';
+import { StudyHeader } from '../studies/StudyHeader';
 import { StudyNotFound } from '../studies/StudyNotFound';
 import { addDays, formatDayClock, formatInstant, formatStudyDay, timeZoneNote } from '../studies/ruleText';
 import { myStudiesQueryKey } from './MyStudiesPage';
@@ -117,28 +118,19 @@ function StudyDayView({
   const over = study.closingDay != null && day.studyDay > study.closingDay;
   return (
     <section className="page study-day">
-      <div className="page-head">
-        <div className="title-block">
-          <p className="kicker">{`${TITLES[kind]} · ${formatStudyDay(day.studyDay)}`}</p>
-          <h1>{study.name}</h1>
-        </div>
+      <StudyHeader study={study} current={kind}>
         {day.today && !over && study.myRole === 'OWNER' && study.mode === 'GROUP' ? <ShareButtons studyId={study.id} type="today" /> : null}
-      </div>
-      <p className="study-links">
-        <Link to={`/studies/${String(study.id)}`}>스터디 정보</Link>
-        <Link to={statsPath(study.id)}>기록</Link>
-        <Link to={`/studies/${String(study.id)}/settlement`}>정산</Link>
-        <Link to={seasonPath(study.id)}>기수 요약</Link>
-        {study.mode === 'GROUP' ? <Link to={appealsPath(study.id)}>이의함</Link> : null}
-        {study.myRole === 'OWNER' ? <Link to={`/studies/${String(study.id)}/settings`}>스터디 설정</Link> : null}
-      </p>
+      </StudyHeader>
       {stale ? (
         <StaleNotice text="현황을 새로 불러오지 못했어요. 아래는 마지막으로 받은 내용이라 지금과 다를 수 있어요." onRetry={onRetry} />
       ) : null}
-      <p className="day-times">
-        {day.today ? `마감 ${clock(day.endsAt)} · 유예 ${clock(day.graceEndsAt)}까지 ` : `마감 ${clock(day.endsAt)} `}
-        <span className="muted">{timeZoneNote(study.timezone)}</span>
-      </p>
+      <div className="day-lead">
+        <h2>{`${TITLES[kind]} · ${formatStudyDay(day.studyDay)}`}</h2>
+        <p className="day-times">
+          {day.today ? `마감 ${clock(day.endsAt)} · 유예 ${clock(day.graceEndsAt)}까지 ` : `마감 ${clock(day.endsAt)} `}
+          <span className="muted">{timeZoneNote(study.timezone)}</span>
+        </p>
+      </div>
       {day.today || over ? <ClosingNotice study={study} studyDay={day.studyDay} /> : null}
       {day.today ? <ContinuationNotice study={study} /> : null}
       {over ? null : !day.inSeason ? (
@@ -146,11 +138,13 @@ function StudyDayView({
       ) : day.restDay ? (
         <p className="notice">쉬는 날이에요. 이날은 아무도 실패로 판정하지 않아요.</p>
       ) : null}
-      <p className="day-summary">{`완료 ${String(done)}명 · 남음 ${String(remaining)}명 · 면제 ${String(exempt)}명`}</p>
       {study.mode === 'GROUP' && mine?.result === 'FAIL' ? <MyFailure study={study} day={day} mine={mine} /> : null}
       {day.today && !over && mine !== undefined ? <MyToday study={study} day={day} mine={mine} stale={stale} /> : null}
       <section className="stack" aria-labelledby="members-heading">
-        <h2 id="members-heading">멤버</h2>
+        <div className="section-head">
+          <h2 id="members-heading">멤버</h2>
+          <p className="day-summary">{`완료 ${String(done)}명 · 남음 ${String(remaining)}명 · 면제 ${String(exempt)}명`}</p>
+        </div>
         <ul className="member-list" aria-label="멤버별 현황">
           {day.members.map((member) => (
             <MemberRow key={member.userId} studyId={study.id} member={member} day={day} isMe={member.userId === meId} />
@@ -187,11 +181,12 @@ function MemberRow({ studyId, member, day, isMe }: { studyId: number; member: Me
           {member.role === 'OWNER' ? <span className="badge badge-quiet">방장</span> : null}
         </div>
         <div className="member-facts">
+          {counted ? <GoalCells solved={member.solvedCount} goal={day.dailyGoal} /> : null}
           <span className={`status status-${tone}`}>{label}</span>
           {counted ? <span>{progressText(member.solvedCount, day.dailyGoal)}</span> : null}
           {/* 면제권을 쓰고도 목표를 채우면 상태는 완료다. 면제권을 쓴 사실은 따로 보인다 (S10 exemptionUsed 설명, 5.7) */}
           {member.exemptionUsed && label !== '면제권 사용' ? <span className="badge badge-quiet">면제권 사용</span> : null}
-          {fine !== null ? <span className="muted">{fine}</span> : null}
+          {fine !== null ? <span className="muted member-fine">{fine}</span> : null}
           {member.selfReportRatio != null ? (
             <span className="muted">{`수동 인증 ${String(Math.round(member.selfReportRatio * 100))}%`}</span>
           ) : null}
@@ -221,6 +216,7 @@ function MyToday({ study, day, mine, stale }: { study: Study; day: Day; mine: Me
     <section className="my-today" aria-labelledby="my-today-heading">
       <h2 id="my-today-heading">내 오늘</h2>
       <p className="my-today-status">
+        {counted ? <GoalCells solved={mine.solvedCount} goal={day.dailyGoal} large /> : null}
         <span className={`status status-${tone}`}>{label}</span>
         {counted ? <span>{progressText(mine.solvedCount, day.dailyGoal)}</span> : null}
       </p>
@@ -323,7 +319,7 @@ function Exemption({
           ) : (
             <button
               type="button"
-              className="button button-primary"
+              className="button button-quiet"
               onClick={() => {
                 cancel.reset();
                 use.mutate();
@@ -387,7 +383,7 @@ function SolveRow({ study, day, solve, meId }: { study: Study; day: Day; solve: 
     <li className="solve-feed-item">
       <span className="solve-feed-title">{problemTitle(solve.platform, solve.problemNo, solve.title)}</span>
       {solve.source === 'SELF_REPORT' ? <span className="badge badge-quiet">수동 인증</span> : null}
-      <span className="solve-feed-who">{solve.login}</span>
+      <span>{solve.login}</span>
       <span className="hint">{formatInstant(solve.receivedAt, study.timezone)}</span>
       {solve.selfReport?.evidenceUrl != null ? <ExternalLink href={solve.selfReport.evidenceUrl}>증거 링크</ExternalLink> : null}
       <ObjectLink study={study} day={day} solve={solve} meId={meId} />

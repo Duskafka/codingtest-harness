@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import type { Schemas } from '../api/client';
 import { closingPhase } from './closing';
+import { GoalCells } from './GoalCells';
 import { describeMyDay, type MyDay } from './myDay';
 import { formatStudyDay } from './ruleText';
 
@@ -29,17 +30,18 @@ export function StudyCard({ study }: { study: Schemas['MyStudyResponse'] }) {
           <span className="muted">{`${formatStudyDay(study.closingDay)}에 닫힌 스터디예요.`}</span>
         </p>
       ) : (
-        <TodayLine day={day} />
+        <TodayLine day={day} solved={study.today.solvedCount} goal={study.today.dailyGoal} />
       )}
       <p className="study-streak">{`연속 ${String(study.currentStreak)}일`}</p>
     </Link>
   );
 }
 
-function TodayLine({ day }: { day: MyDay }) {
+function TodayLine({ day, solved, goal }: { day: MyDay; solved: number; goal: number }) {
   return (
     <p className="study-today">
       <span className="muted">오늘</span>
+      {day.progress !== undefined ? <GoalCells solved={solved} goal={goal} /> : null}
       <span className={`status status-${day.tone}`}>{day.label}</span>
       {day.progress !== undefined ? <span>{day.progress}</span> : null}
       {day.deadline !== undefined ? <span className="muted">{`마감 ${day.deadline}`}</span> : null}
