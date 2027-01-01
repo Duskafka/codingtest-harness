@@ -612,6 +612,19 @@ h3 {
   color: inherit;
 }
 
+/* 표지의 흰 글자와 흰 초점 테두리는 밝은 안내 상자 안에서 보이지 않는다 */
+.landing-cover .notice-good {
+  color: var(--ink);
+}
+
+.landing-cover .notice-good p {
+  margin: 0;
+}
+
+.landing-cover .notice :focus-visible {
+  outline-color: var(--focus);
+}
+
 .landing-title {
   font-size: clamp(1.5rem, 5.4vw, 2.3rem);
   line-height: 1.4;

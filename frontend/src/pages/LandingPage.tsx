@@ -1,5 +1,7 @@
-import { Link, useSearchParams } from 'react-router';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { LOGIN_URL } from '../api/client';
+import { accountDeletedResult } from '../auth/accountDeleted';
+import { ExternalLink } from '../components/ExternalLink';
 import type { MarkKind } from '../studies/week';
 import { Mark, WeekLegend } from '../studies/WeekRoster';
 import { DAYS_OF_WEEK } from '../studies/ruleText';
@@ -10,12 +12,24 @@ export const RECEIVED_INFO = 'GitHub ID·이름·프로필 사진';
 /** 랜딩 (화면 1, product.md 2.6): 한 줄 소개, 로그인, 받는 정보, 개인정보처리방침 링크. 표지 아래에 출석부의 예시를 둔다. */
 export function LandingPage() {
   const [searchParams] = useSearchParams();
+  const deleted = accountDeletedResult(useLocation().state);
   return (
     <section className="landing">
       <div className="landing-cover">
         <div className="name-label">
           <h1 className="landing-title">풀기만 하면 인증·알림·정산은 봇이 하는 코딩테스트 스터디 서비스</h1>
         </div>
+        {deleted !== null ? (
+          <div className="notice notice-good stack" role="status">
+            <p>계정을 삭제했어요.</p>
+            {deleted.manualRemovalUrl !== null ? (
+              <p>
+                GitHub에 설치한 studybot 앱은 지우지 못했어요. 직접 지워 주세요.{' '}
+                <ExternalLink href={deleted.manualRemovalUrl}>GitHub에서 앱 지우기</ExternalLink>
+              </p>
+            ) : null}
+          </div>
+        ) : null}
         {searchParams.has('login_error') ? (
           <p className="notice notice-error" role="alert">
             GitHub로 로그인하지 못했어요. 다시 시도해 주세요.

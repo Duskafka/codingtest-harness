@@ -6,7 +6,7 @@ import { announceSignOut, onSignOut } from '../auth/signOutChannel';
 import { endSession, meQueryKey, signOutKey, useMe, type Me } from '../auth/useMe';
 import { forgetPreviousUser, forgetThisDevice, invalidatePush, pushEnableKey } from '../push/usePushDevice';
 
-/** 모든 화면의 틀: 머리글(서비스 이름, 로그인했으면 내 풀이·GitHub 연결·알림 설정·내 이름·로그아웃)과 본문. */
+/** 모든 화면의 틀: 머리글(서비스 이름, 로그인했으면 내 풀이·GitHub 연결·알림 설정·내 이름·내 계정·로그아웃)과 본문. */
 export function RootLayout() {
   const me = useMe();
   const queryClient = useQueryClient();
@@ -96,6 +96,7 @@ function UserMenu({ me }: { me: Me }) {
       <div className="user-menu">
         {me.avatarUrl ? <img className="avatar" src={me.avatarUrl} alt="" width={28} height={28} /> : null}
         <span className="user-login">{me.githubLogin}</span>
+        <Link to="/account">내 계정</Link>
         <button
           type="button"
           className="sign-out"

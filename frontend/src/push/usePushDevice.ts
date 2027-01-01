@@ -341,6 +341,15 @@ export async function forgetThisDevice(userId: number): Promise<void> {
       clearTimeout(timer);
     }
   }
+  await forgetBrowserSubscription();
+}
+
+/** 계정을 삭제한 뒤 이 기기의 알림을 끊는다 (5.16). 서버의 구독은 계정과 함께 지워져서 브라우저 구독만 해제한다. 던지지 않는다. */
+export async function forgetDeletedAccount(): Promise<void> {
+  await forgetBrowserSubscription();
+}
+
+async function forgetBrowserSubscription(): Promise<void> {
   try {
     await pushDevice.unsubscribe();
   } catch {
