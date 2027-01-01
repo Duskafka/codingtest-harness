@@ -19,8 +19,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 오래된 확인 대기를 지금 파서로 다시 분석한다.
  *
  * <ul>
- * <li>커밋 메시지와 바뀐 파일은 웹훅 원본에서 읽는다 ({@link CommitContents}). 원본을 이미 지웠으면(14일, R16) 남아 있는 원본 경로 하나로만
- * 분석한다. 그래서 메시지 규칙(경로에서 번호 폴더를 찾는 규칙)은 14일 안에만 쓸 수 있다.</li>
+ * <li>커밋 메시지와 바뀐 파일은 웹훅 원본에서 읽는다 ({@link CommitContents}). 원본을 이미 비웠으면(14일이 지남 R16, 하루에 남기는 한도를
+ * 넘김 S18 후속) 남아 있는 원본 경로 하나로만 분석한다. 그래서 메시지 규칙(경로에서 번호 폴더를 찾는 규칙)은 원본이 남아 있을 때만 쓸 수 있다.</li>
  * <li>식별하면 확인 대기 행을 첫 문제로 채워 {@code CONFIRMED}로 바꾸고, 같은 커밋의 나머지 문제는 새 기록으로 넣는다 (push 때와 같은 모양,
  * {@link GithubSolveRecorder}). 그리고 원래 수신 시각으로 배정한다. 배정할 날이 이미 판정됐으면 S10 문제 지정처럼 409로 되돌리고 확인
  * 대기로 남긴다 ({@link StudyDayAssignment#assignIdentified}).</li>
