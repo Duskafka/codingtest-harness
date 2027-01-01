@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Schemas } from '../api/client';
+import { browser } from '../browser';
 import { dayMember, me, studyDayStatus, studyDetail } from '../test/fixtures';
 import { installFakeApi, json, problem } from '../test/fakeApi';
 import { renderRoute } from '../test/render';
@@ -47,6 +48,10 @@ const requestedDays = (fake: ReturnType<typeof installFakeApi>) =>
     .sort();
 
 describe('한 주 출석부 (화면 6)', () => {
+  beforeEach(() => {
+    vi.spyOn(browser, 'now').mockReturnValue(Date.parse('2026-12-12T03:00:00Z'));
+  });
+
   it('내 줄을 맨 위에 두고, 멤버마다 월요일부터의 결과와 앞으로의 쉬는 날을 보여 준다', async () => {
     installFakeApi(routes);
     renderRoute('/studies/1/today');
@@ -130,5 +135,31 @@ describe('한 주 출석부 (화면 6)', () => {
       expect(cells(rows()[0])).toContain('12월 10일 면제권 사용');
     });
     expect(screen.getByRole('link', { name: '목 10' }).getAttribute('href')).toBe('/studies/1/days/2026-12-10');
+  });
+
+  it('지난 날을 연 채 날이 바뀌면 받아 둔 오늘은 지난 날이 되어 그날 상세로 다시 받는다', async () => {
+    const queryClient = createQueryClient({ retry: false });
+    queryClient.setQueryData(studyDayQueryKey(1, 'today'), routes['GET /api/studies/1/today']);
+    vi.spyOn(browser, 'now').mockReturnValue(Date.parse('2026-12-12T15:00:00Z'));
+    installFakeApi({ ...routes, 'GET /api/studies/1/days/2026-12-12': pastDay('2026-12-12', 'FAIL') });
+    renderRoute('/studies/1/days/2026-12-09', queryClient);
+
+    await waitFor(() => {
+      expect(cells(rows()[0])).toContain('12월 12일 실패');
+    });
+    expect(screen.getByRole('link', { name: '토 12' }).getAttribute('href')).toBe('/studies/1/days/2026-12-12');
+  });
+
+  it('그날 상세로 받지 못한 날이라도 오늘 현황을 받았으면 오늘의 상태를 보여 준다', async () => {
+    const queryClient = createQueryClient({ retry: false });
+    await queryClient
+      .query({ queryKey: studyDayQueryKey(1, '2026-12-12'), queryFn: () => Promise.reject(new Error('오류')) })
+      .catch(() => undefined);
+    installFakeApi(routes);
+    renderRoute('/studies/1/today', queryClient);
+
+    await waitFor(() => {
+      expect(cells(rows()[0])).toContain('12월 12일 남음, 0/1문제');
+    });
   });
 });

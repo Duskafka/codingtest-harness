@@ -502,9 +502,18 @@ h3 {
   transform: rotate(6deg);
 }
 
+/* 목표가 5문제여도 좁은 화면에서 한 줄에 들어가게 칸이 함께 줄어든다 */
+.goal-cells-large {
+  flex-shrink: 1;
+  max-width: 100%;
+}
+
 .goal-cells-large .goal-cell {
+  flex: 0 1 auto;
   width: clamp(56px, 17vw, 76px);
-  height: clamp(56px, 17vw, 76px);
+  min-width: 0;
+  aspect-ratio: 1;
+  height: auto;
 }
 
 .goal-cells-large .goal-cell-filled::before {
@@ -1195,6 +1204,7 @@ h3 {
 
 .my-today {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   padding: 20px;
   border-radius: var(--radius);
