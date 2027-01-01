@@ -6,7 +6,7 @@ import { addDays, DAYS_OF_WEEK } from './ruleText';
 
 type Day = Schemas['StudyDayStatusResponse'];
 type Member = Schemas['MemberResponse'];
-type Study = Pick<Schemas['StudyDetailResponse'], 'id' | 'firstStudyDay' | 'rule' | 'season' | 'closingDay'>;
+type Study = Pick<Schemas['StudyDetailResponse'], 'id' | 'firstStudyDay' | 'rule' | 'upcomingRules' | 'season' | 'closingDay'>;
 
 /** 출석부 칸에 찍는 것: 성공 도장, 실패(✕), 면제권 도장, 쉬는 날 빗금, 판정하지 않는 날. */
 export type MarkKind = 'done' | 'fail' | 'ticket' | 'rest' | 'skip';
@@ -76,6 +76,18 @@ export function weekDates(date: string): string[] {
   return DAYS_OF_WEEK.map((_, index) => addDays(date, index - weekday));
 }
 
+/** 아직 오지 않은 날이 쉬는 날인지. 기수 안의 날만 보고, 예정된 규칙이 그날 적용되면 그 규칙의 쉬는 요일로 본다 (R2). */
+export function isRestDay(study: Study, date: string): boolean {
+  if (date < study.season.startDay || date > study.season.endDay || (study.closingDay != null && date > study.closingDay)) {
+    return false;
+  }
+  const rule = [study.rule, ...study.upcomingRules]
+    .filter((one) => one === study.rule || one.effectiveFrom <= date)
+    .reduce((latest, one) => (one.effectiveFrom > latest.effectiveFrom ? one : latest));
+  const weekday = DAYS_OF_WEEK[weekDates(date).indexOf(date)]?.value;
+  return rule.restDays.some((day) => day === weekday);
+}
+
 /** 지난 날의 현황은 거의 바뀌지 않아 창으로 돌아올 때마다 다시 받지 않는다 */
 const PAST_STALE_MS = 5 * 60_000;
 
@@ -85,9 +97,10 @@ const PAST_STALE_MS = 5 * 60_000;
  */
 export function useWeek(study: Study, shownDay: Day): WeekDay[] {
   // 지난 날을 볼 때 오늘 현황을 새로 부르지는 않는다. 앞 화면에서 받아 둔 것이 있을 때만 그 뒤의 날까지 채우고, 없으면 보고 있는 날까지만 채운다
+  // 받아 둔 '오늘'이 보고 있는 날보다 앞이면 날이 바뀐 옛 값이라 쓰지 않는다
   const cached = useQuery({ ...studyTodayQuery(study.id), enabled: false }).data;
-  const today = shownDay.today ? shownDay : cached;
-  const lastKnown = today !== undefined && today.studyDay > shownDay.studyDay ? today.studyDay : shownDay.studyDay;
+  const today = shownDay.today ? shownDay : cached !== undefined && cached.studyDay > shownDay.studyDay ? cached : undefined;
+  const lastKnown = today?.studyDay ?? shownDay.studyDay;
   const dates = weekDates(shownDay.studyDay);
   const isPast = (date: string) => date >= study.firstStudyDay && date < lastKnown;
   const past = useQueries({
@@ -97,7 +110,6 @@ export function useWeek(study: Study, shownDay: Day): WeekDay[] {
       staleTime: PAST_STALE_MS,
     })),
   });
-  const lastDay = study.closingDay != null && study.closingDay < study.season.endDay ? study.closingDay : study.season.endDay;
   return dates.map((date, index) => {
     const weekday = DAYS_OF_WEEK[index];
     const shown = date === shownDay.studyDay;
@@ -107,8 +119,7 @@ export function useWeek(study: Study, shownDay: Day): WeekDay[] {
       shown,
       past: isPast(date),
       today: date === today?.studyDay,
-      restAhead:
-        today !== undefined && date > today.studyDay && date <= lastDay && study.rule.restDays.some((day) => day === weekday?.value),
+      restAhead: today !== undefined && date > today.studyDay && isRestDay(study, date),
       day: shown ? shownDay : date === today?.studyDay ? today : past[index]?.data,
       failed: past[index]?.isLoadingError === true,
     };

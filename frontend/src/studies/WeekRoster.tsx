@@ -31,7 +31,7 @@ export function WeekHead({ studyId, week }: { studyId: number; week: readonly We
         );
         if (day.shown || !(day.past || day.today)) {
           return (
-            <span key={day.date} className={columnClass('week-date', day)}>
+            <span key={day.date} className={columnClass('week-date', day)} aria-current={day.shown ? 'date' : undefined}>
               {content}
             </span>
           );
@@ -41,7 +41,6 @@ export function WeekHead({ studyId, week }: { studyId: number; week: readonly We
             key={day.date}
             className="week-date"
             to={day.today ? `/studies/${String(studyId)}/today` : `/studies/${String(studyId)}/days/${day.date}`}
-            aria-label={`${String(Number(day.date.slice(-2)))}일 ${day.weekday}요일`}
           >
             {content}
           </Link>
@@ -89,8 +88,9 @@ function WeekCell({ day, userId }: { day: WeekDay; userId: number }) {
   );
 }
 
-/** 도장이 뜻하는 것. */
-export function WeekLegend() {
+/** 도장이 뜻하는 것. 드물게 나오는 두 표시(판정하지 않는 날, 받지 못한 날)는 이번 주에 있을 때만 적는다. */
+export function WeekLegend({ week = [] }: { week?: readonly WeekDay[] }) {
+  const skipped = week.some((one) => one.day?.members.some((member) => member.result == null && member.status === 'NOT_JUDGED'));
   return (
     <p className="week-legend">
       <span>
@@ -105,6 +105,12 @@ export function WeekLegend() {
       <span>
         <span className="legend-rest" aria-hidden="true" /> 쉬는 날
       </span>
+      {skipped ? (
+        <span>
+          <Mark kind="skip" /> 판정하지 않는 날
+        </span>
+      ) : null}
+      {week.some((one) => one.failed) ? <span>? 불러오지 못한 날</span> : null}
     </p>
   );
 }

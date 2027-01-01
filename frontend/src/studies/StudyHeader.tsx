@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { Link } from 'react-router';
 import type { Schemas } from '../api/client';
 import { appealsPath } from '../appeals/appealText';
@@ -27,6 +28,7 @@ export function StudyHeader({
   children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const nav = useRef<HTMLElement>(null);
   const base = `/studies/${String(study.id)}`;
   const screens: { screen: StudyScreen; label: string; to: string }[] = [
     { screen: 'today', label: '오늘 현황', to: `${base}/today` },
@@ -57,7 +59,7 @@ export function StudyHeader({
         </div>
         {children}
       </div>
-      <nav className="study-nav" aria-label="스터디 메뉴">
+      <nav ref={nav} className="study-nav" aria-label="스터디 메뉴">
         {screens.map(({ screen, label, to }) =>
           screen === current ? (
             <span key={screen} aria-current="page">
@@ -76,7 +78,14 @@ export function StudyHeader({
           aria-expanded={open}
           aria-label={open ? '메뉴 접기' : '메뉴 더 보기'}
           onClick={() => {
-            setOpen(!open);
+            const first = nav.current?.querySelector<HTMLElement>('.study-nav-folded');
+            flushSync(() => {
+              setOpen(!open);
+            });
+            // 펼친 메뉴는 이 버튼보다 앞에 있다. 키보드로 열었을 때 지나치지 않게 첫 메뉴로 옮긴다
+            if (!open) {
+              first?.focus();
+            }
           }}
         >
           {open ? '접기' : '더 보기'}

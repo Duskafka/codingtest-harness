@@ -64,6 +64,7 @@ describe('좁은 화면에서 접는 메뉴', () => {
     fireEvent.click(more);
     expect(screen.getByRole('button', { name: '메뉴 접기' }).getAttribute('aria-expanded')).toBe('true');
     expect(folded()).toEqual([]);
+    expect(document.activeElement?.textContent).toBe('기수 요약');
   });
 
   it('접는 화면을 보고 있으면 그 이름은 남기고 이의함을 대신 접는다', () => {

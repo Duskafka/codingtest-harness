@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dayMember } from '../test/fixtures';
-import { dayMark, weekDates } from './week';
+import { dayMember, studyDetail } from '../test/fixtures';
+import { dayMark, isRestDay, weekDates } from './week';
 
 const mark = (overrides: Parameters<typeof dayMember>[2]) => dayMark(dayMember(7, 'octo-member', overrides), 2);
 
@@ -26,5 +26,23 @@ describe('출석부 칸', () => {
     expect(mark({ status: 'EXEMPT', exemptReason: 'REST_DAY' }).kind).toBe('rest');
     expect(mark({ status: 'EXEMPT', exemptReason: 'TICKET', exemptionUsed: true }).kind).toBe('ticket');
     expect(mark({ status: 'NOT_JUDGED' })).toEqual({ kind: 'skip', count: null, label: '판정하지 않는 날' });
+  });
+
+  it('앞으로의 쉬는 날은 그날 적용되는 규칙으로, 기수 안에서만 본다 (R2)', () => {
+    const base = studyDetail(1, '알고리즘 아침반');
+    const rule = { ...base.rule, effectiveFrom: '2026-12-07', restDays: ['SUNDAY' as const] };
+    const study = {
+      ...base,
+      season: { ...base.season, startDay: '2026-12-07', endDay: '2026-12-27' },
+      rule,
+      upcomingRules: [{ ...rule, id: 502, effectiveFrom: '2026-12-13', restDays: ['SATURDAY' as const] }],
+    };
+    expect(isRestDay({ ...study, upcomingRules: [] }, '2026-12-13')).toBe(true);
+    expect(isRestDay(study, '2026-12-12')).toBe(false);
+    expect(isRestDay(study, '2026-12-13')).toBe(false);
+    expect(isRestDay(study, '2026-12-19')).toBe(true);
+    expect(isRestDay(study, '2026-12-06')).toBe(false);
+    expect(isRestDay({ ...study, upcomingRules: [] }, '2027-01-03')).toBe(false);
+    expect(isRestDay({ ...study, closingDay: '2026-12-18' }, '2026-12-19')).toBe(false);
   });
 });

@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react';
-import { loadEnv } from 'vite';
+import { readFileSync } from 'node:fs';
+import { loadEnv, type Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 /**
@@ -23,6 +24,22 @@ const BACKEND_PATHS = [
   '/admin/notifications',
 ];
 
+/** 함께 배포하는 글꼴 (SIL Open Font License). 라이선스가 글꼴과 함께 전문을 넣으라고 해서 결과물에 같이 둔다. */
+const FONTS = ['gowun-dodum', 'ibm-plex-sans-kr'];
+
+function fontLicenses(): Plugin {
+  return {
+    name: 'font-licenses',
+    apply: 'build',
+    generateBundle() {
+      for (const font of FONTS) {
+        const source = readFileSync(new URL(`node_modules/@fontsource/${font}/LICENSE`, import.meta.url), 'utf8');
+        this.emitFile({ type: 'asset', name: `${font}-license.txt`, source });
+      }
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const unknown = Object.keys(loadEnv(mode, process.cwd(), 'VITE_')).filter((name) => !ALLOWED_CLIENT_ENV.has(name));
   if (unknown.length > 0) {
@@ -32,7 +49,7 @@ export default defineConfig(({ mode }) => {
   }
   const backend = process.env.STUDYBOT_BACKEND_URL ?? 'http://localhost:8080';
   return {
-    plugins: [react()],
+    plugins: [react(), fontLicenses()],
     build: {
       // 작은 글꼴 조각을 CSS에 data:로 넣지 않는다. 운영 CSP의 font-src가 'self'라 막힌다 (9.7). 나머지는 기본값(4KB)을 따른다
       assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined),

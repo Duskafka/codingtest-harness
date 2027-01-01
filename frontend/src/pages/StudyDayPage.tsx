@@ -16,7 +16,7 @@ import { ClosingNotice } from '../studies/closing';
 import { dayStatusLabel, progressText, recentSolvesCut } from '../studies/myDay';
 import { GoalCells } from '../studies/GoalCells';
 import { ShareButtons } from '../share/ShareButtons';
-import { shareCardQueryKey, studyDayQueryKey, studyDetailQueryKey, studyQueryKey } from '../studies/queries';
+import { shareCardQueryKey, studyDayQueryKey, studyDetailQueryKey } from '../studies/queries';
 import { StudyHeader } from '../studies/StudyHeader';
 import { StudyNotFound } from '../studies/StudyNotFound';
 import { useWeek, type WeekDay } from '../studies/week';
@@ -37,7 +37,7 @@ const won = new Intl.NumberFormat('ko-KR');
 /**
  * 오늘 현황 (화면 6, `/studies/{id}/today`)과 그날 상세 (`/studies/{id}/days/{날짜}`, product.md 2.6 화면 경로).
  * 두 API의 응답 모양이 같아 한 화면이 그린다. 멤버별 완료·남음·면제, 최근 풀이, 공유 버튼(방장)을 보여 주고,
- * 멤버 줄에는 그 주 월요일부터의 결과를 출석부처럼 함께 둔다 (시안 '출석부', 사람이 고름 2027-01-01).
+ * 멤버 줄에는 그 주 월요일부터의 결과를 출석부처럼 함께 둔다 (시안 '출석부', 사람이 고름 2026-12-31).
  * 오늘이면 내 오늘 칸에 면제권(화면 8)과 수동 인증 링크를 둔다 (사람이 정함 2026-12-12 "면제권은 오늘 현황 안").
  */
 export function StudyDayPage({ kind }: { kind: Kind }) {
@@ -156,7 +156,7 @@ function StudyDayView({
             <MemberRow key={member.userId} studyId={study.id} member={member} day={day} week={week} isMe={member.userId === meId} />
           ))}
         </ul>
-        <WeekLegend />
+        <WeekLegend week={week} />
       </section>
       {day.today && !over && mine !== undefined ? <MyToday study={study} day={day} mine={mine} stale={stale} /> : null}
       <RecentSolves study={study} day={day} meId={meId} />
@@ -279,7 +279,9 @@ function Exemption({
   // 거절(409: 그새 목표를 채움 등)돼도 지금 상태를 다시 받아 화면을 맞춘다
   const refresh = async () => {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: [...studyQueryKey(studyId), 'day'] }),
+      // 출석부가 받아 둔 지난 날은 면제권과 상관없어 다시 받지 않는다. 오늘은 날짜 주소로도 열 수 있어 둘 다 다시 받는다
+      queryClient.invalidateQueries({ queryKey: studyDayQueryKey(studyId, 'today') }),
+      queryClient.invalidateQueries({ queryKey: studyDayQueryKey(studyId, studyDay) }),
       queryClient.invalidateQueries({ queryKey: myStudiesQueryKey }),
       // 방장이면 카카오톡 공유가 미리 받아 둔 카드의 면제 수도 바뀐다
       queryClient.invalidateQueries({ queryKey: shareCardQueryKey(studyId, 'today') }),

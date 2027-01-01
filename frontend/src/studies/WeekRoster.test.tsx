@@ -4,6 +4,8 @@ import type { Schemas } from '../api/client';
 import { dayMember, me, studyDayStatus, studyDetail } from '../test/fixtures';
 import { installFakeApi, json, problem } from '../test/fakeApi';
 import { renderRoute } from '../test/render';
+import { createQueryClient } from '../queryClient';
+import { studyDayQueryKey } from './queries';
 
 type Result = NonNullable<Schemas['MemberResponse']['result']>;
 
@@ -74,12 +76,13 @@ describe('한 주 출석부 (화면 6)', () => {
     renderRoute('/studies/1/today');
 
     const head = within(await screen.findByRole('navigation', { name: '한 주 날짜' }));
-    expect(head.getAllByRole('link').map((link) => [link.getAttribute('aria-label'), link.getAttribute('href')])).toEqual([
-      ['8일 화요일', '/studies/1/days/2026-12-08'],
-      ['9일 수요일', '/studies/1/days/2026-12-09'],
-      ['10일 목요일', '/studies/1/days/2026-12-10'],
-      ['11일 금요일', '/studies/1/days/2026-12-11'],
+    expect(head.getAllByRole('link').map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['화 8', '/studies/1/days/2026-12-08'],
+      ['수 9', '/studies/1/days/2026-12-09'],
+      ['목 10', '/studies/1/days/2026-12-10'],
+      ['금 11', '/studies/1/days/2026-12-11'],
     ]);
+    expect(head.getByText('토').parentElement?.getAttribute('aria-current')).toBe('date');
     expect(requestedDays(fake)).toEqual(['2026-12-08', '2026-12-09', '2026-12-10', '2026-12-11']);
   });
 
@@ -91,18 +94,19 @@ describe('한 주 출석부 (화면 6)', () => {
       expect(cells(rows()[0])).toContain('12월 10일 불러오지 못함');
     });
     expect(cells(rows()[0])).toContain('12월 9일 실패');
+    expect(screen.getByText('? 불러오지 못한 날')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('오늘 현황에서 지난 날로 가면 오늘까지의 칸이 남고, 주소로 바로 열면 그날까지만 채운다', async () => {
     const fake = installFakeApi({ ...routes, 'GET /api/studies/1/today': () => json(routes['GET /api/studies/1/today']) });
     const first = renderRoute('/studies/1/today');
-    fireEvent.click(await screen.findByRole('link', { name: '9일 수요일' }));
+    fireEvent.click(await screen.findByRole('link', { name: '수 9' }));
     await screen.findByText('그날 상세 · 12월 9일');
     await waitFor(() => {
       expect(cells(rows()[0])).toHaveLength(6);
     });
-    expect(screen.getByRole('link', { name: '12일 토요일' }).getAttribute('href')).toBe('/studies/1/today');
+    expect(screen.getByRole('link', { name: '토 12' }).getAttribute('href')).toBe('/studies/1/today');
     first.unmount();
     fake.requests.length = 0;
 
@@ -111,5 +115,20 @@ describe('한 주 출석부 (화면 6)', () => {
       expect(cells(rows()[0])).toEqual(['12월 8일 성공', '12월 9일 실패']);
     });
     expect(requestedDays(fake)).toEqual(['2026-12-08', '2026-12-09']);
+  });
+
+  it('받아 둔 오늘이 보고 있는 날보다 앞이면 옛 값이라 쓰지 않고 그날의 결과를 보여 준다', async () => {
+    installFakeApi(routes);
+    const queryClient = createQueryClient({ retry: false });
+    queryClient.setQueryData(
+      studyDayQueryKey(1, 'today'),
+      studyDayStatus({ studyDay: '2026-12-10', members: [dayMember(me.id, me.githubLogin)] }),
+    );
+    renderRoute('/studies/1/days/2026-12-11', queryClient);
+
+    await waitFor(() => {
+      expect(cells(rows()[0])).toContain('12월 10일 면제권 사용');
+    });
+    expect(screen.getByRole('link', { name: '목 10' }).getAttribute('href')).toBe('/studies/1/days/2026-12-10');
   });
 });
