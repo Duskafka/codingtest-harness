@@ -1,6 +1,8 @@
 package com.duskafka.studybot.ledger.web;
 
 import com.duskafka.studybot.auth.LoginUser;
+import com.duskafka.studybot.common.ratelimit.RateLimitedRequest;
+import com.duskafka.studybot.common.ratelimit.RequestRateLimiter;
 import com.duskafka.studybot.common.validation.PageLimits;
 import com.duskafka.studybot.ledger.service.LedgerEntryService;
 import com.duskafka.studybot.ledger.service.LedgerEntryService.Recorded;
@@ -46,6 +48,8 @@ class LedgerController {
 
 	private final LedgerEntryService ledgerEntryService;
 
+	private final RequestRateLimiter rateLimiter;
+
 	/**
 	 * 원장 조회: 기수, 멤버마다의 잔액, 원장 줄 한 페이지. 잔액은 페이지와 상관없이 모든 줄의 합이다.
 	 *
@@ -61,7 +65,7 @@ class LedgerController {
 	/**
 	 * 납부·보증금·환급 기록 (방장). 201과 새 줄. 같은 {@code Idempotency-Key}로 같은 내용을 다시 보내면 줄을 더 넣지 않고 200과 처음 줄을
 	 * 돌려준다. 거절은 409의 {@code code}로 구분한다: {@code IDEMPOTENCY_KEY_REUSED}, {@code SEASON_NOT_STARTED},
-	 * {@code PENALTY_TYPE_MISMATCH}.
+	 * {@code PENALTY_TYPE_MISMATCH}. 너무 자주 보내면 429.
 	 */
 	@PostMapping("/entries")
 	@ApiResponse(responseCode = "201", description = "새로 기록함")
@@ -69,6 +73,7 @@ class LedgerController {
 	ResponseEntity<LedgerEntryResponse> record(@AuthenticationPrincipal LoginUser loginUser, @PathVariable long studyId,
 			@RequestHeader("Idempotency-Key") @Pattern(regexp = UUID_PATTERN) String idempotencyKey,
 			@Valid @RequestBody LedgerEntryRequest request) {
+		this.rateLimiter.check(RateLimitedRequest.LEDGER_ENTRY, loginUser.userId());
 		Recorded recorded = this.ledgerEntryService.record(studyId, loginUser.userId(), UUID.fromString(idempotencyKey),
 				request.toNewEntry());
 		return ResponseEntity.status(recorded.created() ? HttpStatus.CREATED : HttpStatus.OK)

@@ -3,6 +3,7 @@ package com.duskafka.studybot.notification.persistence;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -23,14 +24,20 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class NotificationQueue {
 
+	/** 보내는 순서. {@link #claim}이 행을 고르는 순서와 같다 ({@code RETURNING}은 순서를 지키지 않아 다시 세운다). */
+	private static final Comparator<ClaimedNotification> SENDING_ORDER = Comparator
+		.comparing((ClaimedNotification row) -> !"REMINDER".equals(row.type()))
+		.thenComparingLong(ClaimedNotification::id);
+
 	private final JdbcClient jdbc;
 
 	/**
-	 * 보낼 시각이 된 발송 대기 행을 가장 오래된 것부터 {@code limit}개까지 잠그고 발송 중으로 바꾼다. 다른 발송기가 잠근 행은 건너뛴다
-	 * ({@code FOR UPDATE SKIP LOCKED}). 새 트랜잭션에서 하고 돌아오기 전에 커밋한다 (5.8 '먼저 커밋').
+	 * 보낼 시각이 된 발송 대기 행을 {@code limit}개까지 잠그고 발송 중으로 바꾼다. 마감 전 알림({@code REMINDER})을 먼저 가져가고, 같은 순위에서는
+	 * 오래된 것부터다. 마감 전 알림은 늦으면 받는 사람이 그날 풀 기회를 놓쳐서, 다른 알림이 밀려 있어도 기다리지 않게 한다 (S25 후속). 다른 발송기가
+	 * 잠근 행은 건너뛴다 ({@code FOR UPDATE SKIP LOCKED}). 새 트랜잭션에서 하고 돌아오기 전에 커밋한다 (5.8 '먼저 커밋').
 	 *
 	 * @param lockedUntil 잠금 만료 시각. 이 발송기의 소유 표시라 DB 정밀도(마이크로초)로 잘라서 넘긴다
-	 * @return 가져간 행 (ID 순서)
+	 * @return 가져간 행 (마감 전 알림 먼저, 그 안에서 ID 순서)
 	 */
 	@Transactional(propagation = Propagation.REQUIRES_NEW)
 	public List<ClaimedNotification> claim(Instant now, Instant lockedUntil, int limit) {
@@ -38,7 +45,7 @@ public class NotificationQueue {
 				with due as (
 					select id from studybot.notifications
 					where status = 'PENDING' and next_attempt_at <= :now
-					order by id
+					order by case when type = 'REMINDER' then 0 else 1 end, id
 					limit :limit
 					for update skip locked
 				)
@@ -56,7 +63,7 @@ public class NotificationQueue {
 					rs.getObject("expires_at", OffsetDateTime.class).toInstant(), lockedUntil))
 			.list()
 			.stream()
-			.sorted(java.util.Comparator.comparingLong(ClaimedNotification::id))
+			.sorted(SENDING_ORDER)
 			.toList();
 	}
 

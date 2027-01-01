@@ -9,6 +9,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -146,6 +148,85 @@ class RuleChangeNotificationIntegrationTest extends StudyTestSupport {
 	}
 
 	@Test
+	@DisplayName("S25 후속: 규칙을 다시 바꾸면 아직 보내지 않은 옛 규칙 알림은 그 자리에서 SKIPPED다. 발송을 기다리는 규칙 알림은 스터디·사람마다 최신 것 하나뿐이다")
+	void onlyLatestRuleNoticeStaysPending() {
+		TestUser second = newUser("rule-notify-second");
+		join(owner, studyId, second);
+		putRules(rules(Map.of("dailyGoal", 2)));
+		putRules(rules(Map.of("dailyGoal", 3)));
+		putRules(rules(Map.of()));
+
+		for (TestUser recipient : List.of(member, second)) {
+			assertThat(noticesOf(recipient)).extracting(NotificationRow::status)
+				.containsExactly("SKIPPED", "SKIPPED", "PENDING");
+			assertThat(noticesOf(recipient).getLast().dedupeKey()).endsWith(":cancelled");
+			assertThat(noticesOf(recipient)).as("보내 본 것이 아니다").allSatisfy(row -> assertThat(row.attempts()).isZero());
+		}
+	}
+
+	@Test
+	@DisplayName("S25 후속: 다시 보내기를 기다리던 옛 규칙 알림을 정리하면 지난 실패 까닭도 지운다 (발송기가 SKIPPED로 끝낼 때와 같음)")
+	void supersededNoticeForgetsItsLastError() {
+		long retrying = notifications.insertPending("RULE_CHANGED", studyId, member.id(), null, "{}", MID_SEASON,
+				MID_SEASON.plus(Duration.ofHours(1)));
+		jdbc.sql("update studybot.notifications set attempts = 1, last_error = 'HTTP_503' where id = :id")
+			.param("id", retrying)
+			.update();
+
+		assertThat(putRules(rules(Map.of("dailyGoal", 2)))).hasStatus(HttpStatus.OK);
+
+		NotificationRow row = notifications.byId(retrying);
+		assertThat(row.status()).isEqualTo("SKIPPED");
+		assertThat(row.lastError()).isNull();
+		assertThat(row.attempts()).isEqualTo(1);
+	}
+
+	@Test
+	@DisplayName("S25 후속: 옛 규칙 알림을 정리할 때 보내는 중이거나 끝난 것, 다른 종류, 다른 스터디의 알림은 건드리지 않는다")
+	void supersedingLeavesOtherNotificationsAlone() {
+		String anyPayload = "{}";
+		Instant expiresAt = MID_SEASON.plus(Duration.ofHours(1));
+		long sending = notifications.insertPending("RULE_CHANGED", studyId, member.id(), null, anyPayload, MID_SEASON, expiresAt);
+		notifications.markSending(sending, expiresAt);
+		long expired = notifications.insertPending("RULE_CHANGED", studyId, member.id(), null, anyPayload, MID_SEASON, expiresAt);
+		jdbc.sql("update studybot.notifications set status = 'EXPIRED' where id = :id").param("id", expired).update();
+		long reminder = notifications.insertPending("REMINDER", studyId, member.id(), null, anyPayload, MID_SEASON, expiresAt);
+		TestUser otherOwner = newUser("rule-notify-other-owner");
+		long otherStudy = createStudy(otherOwner, "GROUP");
+		join(otherOwner, otherStudy, member);
+		long otherNotice = notifications.insertPending("RULE_CHANGED", otherStudy, member.id(), null, anyPayload, MID_SEASON, expiresAt);
+
+		assertThat(putRules(rules(Map.of("dailyGoal", 2)))).hasStatus(HttpStatus.OK);
+
+		assertThat(notifications.byId(sending).status()).isEqualTo("SENDING");
+		assertThat(notifications.byId(expired).status()).isEqualTo("EXPIRED");
+		assertThat(notifications.byId(reminder).status()).isEqualTo("PENDING");
+		assertThat(notifications.byId(otherNotice).status()).isEqualTo("PENDING");
+	}
+
+	@Test
+	@DisplayName("S25 후속: 발송기가 잡고 있는 옛 규칙 알림은 기다리지 않는다. 남은 것은 발송 직전 재확인이 건너뛴다")
+	void ruleChangeDoesNotWaitForDispatcherLock() throws Exception {
+		notifications.expireLeftovers();
+		putRules(rules(Map.of("dailyGoal", 2)));
+		long old = noticesOf(member).getFirst().id();
+
+		new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+			jdbc.sql("select id from studybot.notifications where id = :id for update").param("id", old).query(Long.class).single();
+			MvcTestResult changed = CompletableFuture.supplyAsync(() -> putRules(rules(Map.of("dailyGoal", 3))))
+				.orTimeout(20, TimeUnit.SECONDS)
+				.join();
+			assertThat(changed).hasStatus(HttpStatus.OK);
+		});
+		assertThat(noticesOf(member)).extracting(NotificationRow::status).containsExactly("PENDING", "PENDING");
+
+		dispatcher.run();
+
+		assertThat(notifications.byId(old).status()).isEqualTo("SKIPPED");
+		assertThat(noticesOf(member).getLast().status()).isNotIn("SKIPPED", "PENDING");
+	}
+
+	@Test
 	@DisplayName("바꾸고 취소하기를 두 번 하면 취소 알림도 두 번이다 (취소된 버전 ID가 달라 키가 겹치지 않음)")
 	void cancellingTwiceMakesTwoCancelNotifications() {
 		putRules(rules(Map.of("dailyGoal", 2)));
@@ -229,6 +310,10 @@ class RuleChangeNotificationIntegrationTest extends StudyTestSupport {
 			.hasSize(2)
 			.last()
 			.isEqualTo("RULE:" + studyId + ":" + latestRuleId() + ":" + member.id());
+	}
+
+	private List<NotificationRow> noticesOf(TestUser recipient) {
+		return notifications.ofStudy(studyId, "RULE_CHANGED").stream().filter(row -> row.userId() == recipient.id()).toList();
 	}
 
 	private MvcTestResult putRules(String body) {

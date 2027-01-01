@@ -71,6 +71,34 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
 	boolean existsNewerRuleNotice(@Param("studyId") long studyId, @Param("userId") long userId, @Param("id") long id);
 
 	/**
+	 * 이 스터디에서 이 사람들이 받을 규칙 알림 중, 방금 넣은 것({@code latestKeys})을 뺀 발송 대기 행을 SKIPPED로 끝낸다 (S25 후속).
+	 * {@link #existsNewerRuleNotice}에 걸려 어차피 보내지 않을 행이라, 발송기의 차례를 차지하지 않게 미리 치운다.
+	 *
+	 * <p>발송기나 설정 저장({@link #releaseHeld})이 잡고 있는 행은 기다리지 않고 건너뛴다 ({@code SKIP LOCKED}). 규칙 변경 트랜잭션이 스터디 행을 잠근 채
+	 * 다른 잠금을 기다리지 않게 한다. 건너뛴 행은 발송 직전 재확인이 SKIPPED로 끝낸다. 발송기를 거치지 않아 발송 지표
+	 * ({@code studybot.notification.dispatched})에는 세지 않는다.
+	 *
+	 * @param userIds 새 알림을 받은 사람. 하나 이상을 준다
+	 * @param latestKeys 방금 넣은 알림의 {@code dedupe_key}. 하나 이상을 준다
+	 * @return 바꾼 행 수
+	 */
+	@Transactional
+	@Modifying
+	@Query(value = """
+			with superseded as (
+				select id from studybot.notifications
+				where status = 'PENDING' and type = 'RULE_CHANGED' and study_id = :studyId and user_id in (:userIds)
+					and dedupe_key not in (:latestKeys)
+				order by id
+				for update skip locked
+			)
+			update studybot.notifications n set status = 'SKIPPED', last_error = null
+			from superseded where n.id = superseded.id
+			""", nativeQuery = true)
+	int skipSupersededRuleNotices(@Param("studyId") long studyId, @Param("userIds") Collection<Long> userIds,
+			@Param("latestKeys") Collection<String> latestKeys);
+
+	/**
 	 * 발송 중 행을 끝낸다: 보냄(SENT), 실패(FAILED), 건너뜀(SKIPPED), 만료(EXPIRED).
 	 *
 	 * @param token 가져갈 때 정한 잠금 만료 시각

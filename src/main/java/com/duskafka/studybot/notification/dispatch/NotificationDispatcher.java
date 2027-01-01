@@ -30,7 +30,7 @@ import org.springframework.stereotype.Component;
  * <ol>
  * <li>잠금이 만료된 발송 중 행을 발송 대기로 되돌린다 (발송 중에 서버가 죽은 경우).</li>
  * <li>보낼 시각이 된 발송 대기 행을 {@value #BATCH_SIZE}개까지 {@code FOR UPDATE SKIP LOCKED}로 가져와 발송 중(잠금 만료 시각)으로 먼저
- * 커밋한다 ({@link NotificationQueue#claim}). 서버가 여러 대여도 같은 행을 둘이 가져가지 않는다. 그래서 ShedLock을 쓰지 않는다.</li>
+ * 커밋한다 ({@link NotificationQueue#claim}). 마감 전 알림을 먼저, 나머지는 오래된 것부터 가져간다 (S25 후속). 서버가 여러 대여도 같은 행을 둘이 가져가지 않는다. 그래서 ShedLock을 쓰지 않는다.</li>
  * <li>행마다 트랜잭션 밖에서: 만료됐으면 EXPIRED, 받는 사람의 방해 금지 시간이면 그것이 끝나는 시각까지 미루고 PENDING ({@link QuietHoursGate}, S28),
  * 디스코드 채널 알림인데 그새 디스코드가 꺼졌으면 SKIPPED이고 결과 알림·주간 정산이면 방장 웹 푸시로 대신
  * 넣음 (S14, 사람이 정함 2026-11-28, 주간 정산은 S21), 마감 전 알림인데 그새 풀었거나

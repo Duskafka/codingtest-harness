@@ -196,7 +196,74 @@ class StudyCountLimitIntegrationTest extends StudyTestSupport {
 		assertThat(accept(owner, "A".repeat(43))).as("초대 수락").hasStatus(HttpStatus.NOT_FOUND);
 	}
 
+	@Test
+	@DisplayName("S25 후속: 규칙 변경은 1분에 20번까지다. 넘으면 429와 Retry-After이고 규칙도 알림도 그대로다. 다른 사용자는 막지 않는다")
+	void ruleChangeIsRateLimited() {
+		TestUser owner = newUser("rate-rules");
+		TestUser member = newUser("rate-rules-member");
+		long studyId = createStudy(owner, "GROUP");
+		join(owner, studyId, member);
+		RateLimitedRequests.useUp(() -> putJson(owner, "/api/studies/999999999/rules", rulesWithGoal(2, 1)));
+
+		RateLimitedRequests.assertRejected(changeGoal(owner, studyId, 2));
+		assertThat(ruleVersionsOf(studyId)).isEqualTo(1);
+		assertThat(ruleNoticesOf(studyId)).isZero();
+		TestUser other = newUser("rate-rules-other");
+		assertThat(changeGoal(other, createStudy(other, "GROUP"), 2)).as("다른 사용자").hasStatus(HttpStatus.OK);
+		clock.advance(Duration.ofSeconds(RateLimitedRequests.SECONDS_PER_REQUEST));
+		assertThat(changeGoal(owner, studyId, 2)).as("시간이 지난 뒤").hasStatus(HttpStatus.OK);
+	}
+
+	@Test
+	@DisplayName("S25 후속: 스터디 이름 변경과 방장 넘기기는 합쳐서 1분에 20번까지다. 넘으면 429와 Retry-After이고 방장은 그대로다. 규칙 변경과는 따로 센다")
+	void studyUpdateIsRateLimited() {
+		TestUser owner = newUser("rate-update");
+		TestUser member = newUser("rate-update-member");
+		long studyId = createStudy(owner, "GROUP");
+		join(owner, studyId, member);
+		RateLimitedRequests.useUp(() -> patchJson(owner, "/api/studies/999999999", "{\"name\": \"새 이름\"}"));
+
+		RateLimitedRequests
+			.assertRejected(patchJson(owner, "/api/studies/" + studyId, "{\"ownerUserId\": " + member.id() + "}"));
+		assertThat(jdbc.sql("select owner_id from studybot.studies where id = :id")
+			.param("id", studyId)
+			.query(Long.class)
+			.single()).isEqualTo(owner.id());
+		assertThat(changeGoal(owner, studyId, 2)).as("규칙 변경").hasStatus(HttpStatus.OK);
+	}
+
 	// --- 도우미 ---
+
+	private MvcTestResult changeGoal(TestUser owner, long studyId, int dailyGoal) {
+		long latest = jdbc.sql("select id from studybot.study_rules where study_id = :id order by effective_from desc limit 1")
+			.param("id", studyId)
+			.query(Long.class)
+			.single();
+		return putJson(owner, "/api/studies/" + studyId + "/rules", rulesWithGoal(dailyGoal, latest));
+	}
+
+	/** 스터디를 만들 때의 기본 규칙에서 하루 목표만 바꾼 요청. */
+	private static String rulesWithGoal(int dailyGoal, long basedOnRuleId) {
+		return """
+				{"basedOnRuleId": %d, "dailyGoal": %d, "dayBoundary": "00:00", "graceMinutes": 30, "restDays": [],
+				"penaltyType": "NONE", "fineAmount": 1000, "exemptionsPerSeason": 4, "reminderOffsetMinutes": 120,
+				"selfReportMode": "IMMEDIATE", "seasonLengthDays": 28, "showFineAmount": false}
+				""".formatted(basedOnRuleId, dailyGoal);
+	}
+
+	private long ruleVersionsOf(long studyId) {
+		return jdbc.sql("select count(*) from studybot.study_rules where study_id = :id")
+			.param("id", studyId)
+			.query(Long.class)
+			.single();
+	}
+
+	private long ruleNoticesOf(long studyId) {
+		return jdbc.sql("select count(*) from studybot.notifications where study_id = :id and type = 'RULE_CHANGED'")
+			.param("id", studyId)
+			.query(Long.class)
+			.single();
+	}
 
 	/** 다른 사람이 만든 스터디 여러 개에 이 사람을 멤버로 넣고, 마지막 스터디의 ID를 돌려준다. 만들기 요청을 쓰지 않게 DB에 바로 넣는다. */
 	private long joinOthersStudies(TestUser user, int count) {

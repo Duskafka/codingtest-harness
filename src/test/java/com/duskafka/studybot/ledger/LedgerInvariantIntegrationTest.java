@@ -7,6 +7,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.duskafka.studybot.AdminUsers;
 import com.duskafka.studybot.IntegrationTest;
 import com.duskafka.studybot.MutableClock;
+import com.duskafka.studybot.RateLimitedRequests;
 import com.duskafka.studybot.TestApi;
 import com.duskafka.studybot.judgment.DailyJudgmentBatch;
 import com.duskafka.studybot.ledger.LedgerRows.Entry;
@@ -14,6 +15,7 @@ import com.duskafka.studybot.ledger.LedgerRows.LedgerStudy;
 import com.duskafka.studybot.progress.SolveToAssign;
 import com.duskafka.studybot.progress.StudyDayAssignment;
 import com.duskafka.studybot.progress.StudyDayRows;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -136,6 +138,8 @@ class LedgerInvariantIntegrationTest {
 				+ "\", \"amount\": " + amount + ", \"memo\": \"임의 기록\"}";
 		assertThat(record(study, key, body)).hasStatus(HttpStatus.CREATED);
 		assertThat(record(study, key, body)).hasStatus(HttpStatus.OK);
+		// 기록은 1분에 20번까지라(S25 후속) 두 번이 돌아올 만큼 시간을 보낸다
+		clock.advance(Duration.ofSeconds(2L * RateLimitedRequests.SECONDS_PER_REQUEST));
 	}
 
 	private MvcTestResult record(LedgerStudy study, String key, String body) {
