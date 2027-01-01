@@ -57,6 +57,13 @@ describe('개인정보처리방침 (/privacy, H-08)', () => {
     expect(mail.getAttribute('href')).toBe(`mailto:${mail.textContent}`);
   });
 
+  it('H-08: 문의 메일로 받은 내용은 답을 마친 날부터 1년 보관한다고 적는다 (사람이 정함 2027-01-01)', async () => {
+    await open();
+
+    const inquiries = screen.getByRole('table', { name: '문의' });
+    expect(within(inquiries).getByRole('cell', { name: '답을 마친 날부터 1년' })).toBeTruthy();
+  });
+
   it('H-08: 채우지 않은 자리표시가 남아 있지 않다', async () => {
     await open();
 
