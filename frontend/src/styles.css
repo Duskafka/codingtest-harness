@@ -715,6 +715,92 @@ h3 {
   }
 }
 
+/* 개인정보처리방침: 긴 글이라 절마다 묶고, 표는 좁은 화면에서 한 줄을 한 묶음으로 세운다 */
+
+.policy-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.policy-section h3 {
+  margin-top: 12px;
+}
+
+.policy-section ul {
+  display: grid;
+  gap: 8px;
+  max-width: 44rem;
+  margin: 0;
+  padding-left: 1.3em;
+}
+
+.policy-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.policy-table th,
+.policy-table td {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.policy-table th {
+  background: var(--tint);
+  font-family: var(--font-bold);
+  font-weight: 700;
+}
+
+.policy-label {
+  display: none;
+}
+
+@media (max-width: 44rem) {
+  .policy-table,
+  .policy-table tbody,
+  .policy-table tr,
+  .policy-table td {
+    display: block;
+  }
+
+  .policy-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .policy-table tr {
+    padding: 10px 0;
+    border-top: 1px solid var(--line-strong);
+  }
+
+  .policy-table tr:last-child {
+    border-bottom: 1px solid var(--line-strong);
+  }
+
+  .policy-table td {
+    padding: 3px 0;
+    border: 0;
+  }
+
+  .policy-table td:first-child {
+    font-family: var(--font-bold);
+    font-weight: 700;
+  }
+
+  .policy-table td:not(:first-child) > .policy-label {
+    display: block;
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+}
+
 /* 내 스터디 (화면 2): 스터디마다 출석부 한 권. 이름표에 이름과 오늘 찍은 도장이 보인다 */
 
 .study-list {

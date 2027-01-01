@@ -1,13 +1,11 @@
-import { Link, useLocation, useSearchParams } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
 import { LOGIN_URL } from '../api/client';
 import { accountDeletedResult } from '../auth/accountDeleted';
 import { ExternalLink } from '../components/ExternalLink';
+import { LoginConsent } from '../components/LoginConsent';
 import type { MarkKind } from '../studies/week';
 import { Mark, WeekLegend } from '../studies/WeekRoster';
 import { DAYS_OF_WEEK } from '../studies/ruleText';
-
-/** 로그인할 때 GitHub에서 받는 정보 (product.md 2.5 전환 깔때기 '랜딩에 받는 정보 표시', 화면 1). */
-export const RECEIVED_INFO = 'GitHub ID·이름·프로필 사진';
 
 /** 랜딩 (화면 1, product.md 2.6): 한 줄 소개, 로그인, 받는 정보, 개인정보처리방침 링크. 표지 아래에 출석부의 예시를 둔다. */
 export function LandingPage() {
@@ -38,9 +36,7 @@ export function LandingPage() {
         <a className="button button-cover button-large" href={LOGIN_URL}>
           GitHub로 로그인
         </a>
-        <p className="landing-consent">
-          받는 정보: {RECEIVED_INFO}뿐이에요. <Link to="/privacy">개인정보처리방침</Link>
-        </p>
+        <LoginConsent />
       </div>
       <ExampleWeek />
       <ol className="landing-steps" aria-label="하루 흐름">

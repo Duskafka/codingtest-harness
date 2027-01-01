@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react';
-import { Link } from 'react-router';
 import { LOGIN_URL } from '../api/client';
 import { isLoginUnknown, useMe } from '../auth/useMe';
-import { RECEIVED_INFO } from '../pages/LandingPage';
+import { LoginConsent } from './LoginConsent';
 import { ErrorNotice, Loading } from './Notice';
 
 /**
@@ -66,9 +65,7 @@ function LoginFirst({ title, reason }: { title: string; reason: string }) {
           GitHub로 로그인
         </a>
       </p>
-      <p className="landing-consent">
-        받는 정보: {RECEIVED_INFO}뿐이에요. <Link to="/privacy">개인정보처리방침</Link>
-      </p>
+      <LoginConsent />
     </section>
   );
 }
