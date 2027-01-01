@@ -64,9 +64,10 @@ class StoredPushPayloads {
 
 	/** 오늘 남긴 크기에 더한다. 더하면 한도를 넘을 때는 더하지 않고 거짓이다. */
 	private boolean tryCount(long userId, long bytes) {
-		LocalDate today = LocalDate.ofInstant(this.clock.instant(), ZoneOffset.UTC);
 		boolean[] kept = new boolean[1];
 		this.usages.compute(userId, (id, usage) -> {
+			// 날짜도 여기서 읽는다. 밖에서 읽으면 자정 앞뒤로 겹친 처리가 다음 날 센 것을 전날 것으로 덮을 수 있다
+			LocalDate today = LocalDate.ofInstant(this.clock.instant(), ZoneOffset.UTC);
 			long used = usage != null && usage.day().equals(today) ? usage.bytes() : 0;
 			kept[0] = used + bytes <= DAILY_LIMIT.toBytes();
 			return new Usage(today, kept[0] ? used + bytes : used);
