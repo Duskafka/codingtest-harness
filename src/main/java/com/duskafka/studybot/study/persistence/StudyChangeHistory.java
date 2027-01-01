@@ -11,7 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 규칙 변경과 방장 위임의 기록 ({@code study_rule_changes}, {@code study_owner_changes}, S05 후속). 바꾸는 쓰기와 같은 트랜잭션에서 넣기만 한다.
- * 읽는 화면이나 API는 없다. 바꾼 사람의 사용자 행은 부르는 쪽이 스터디 행보다 먼저 잡아 둔다 (결정 제안서 011 '잠금').
+ * 읽는 화면이나 API는 없고, 하루 한도를 볼 때 규칙을 바꾼 횟수만 센다 ({@link #countRuleChangesSince}). 바꾼 사람의 사용자 행은 부르는 쪽이 스터디 행보다 먼저 잡아 둔다 (결정 제안서 011 '잠금').
  */
 @Component
 @RequiredArgsConstructor
@@ -41,6 +41,23 @@ public class StudyChangeHistory {
 		if (inserted != 1) {
 			throw new IllegalStateException("규칙 버전이 없어 변경을 남기지 못했어요: study=" + studyId);
 		}
+	}
+
+	/**
+	 * 이 스터디에서 {@code since}부터 규칙을 바꾼 횟수. 첫 줄은 스터디를 만들 때의 것으로 보고 세지 않는다 (V25보다 먼저 만든
+	 * 스터디는 첫 변경이 첫 줄이다). 스터디 행을 잠근 뒤에 불러야 겹친 변경도 센다.
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public int countRuleChangesSince(long studyId, Instant since) {
+		return this.jdbc.sql("""
+				select count(*) from studybot.study_rule_changes c
+				where c.study_id = :studyId and c.changed_at >= :since
+					and c.id > (select min(f.id) from studybot.study_rule_changes f where f.study_id = :studyId)
+				""")
+			.param("studyId", studyId)
+			.param("since", OffsetDateTime.ofInstant(since, ZoneOffset.UTC))
+			.query(Integer.class)
+			.single();
 	}
 
 	/** 방장을 넘긴 것을 남긴다. */

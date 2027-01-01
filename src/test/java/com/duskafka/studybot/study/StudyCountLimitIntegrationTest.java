@@ -20,14 +20,16 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 /**
- * 한 사람이 하는 스터디 수와 스터디마다 쓸 수 있는 초대 수, 만들기 요청의 수 제한 (S25 후속, security.md 9.7 '남용 방지'). 값은 사람이 정했다
- * (2026-12-26: 하는 스터디 20개, 쓸 수 있는 초대 10개, 1분에 20번).
+ * 한 사람이 하는 스터디 수와 스터디마다 쓸 수 있는 초대 수, 스터디마다 하루에 규칙을 바꾸는 수, 만들기 요청의 수 제한 (S25 후속, security.md 9.7 '남용
+ * 방지'). 값은 사람이 정했다 (2026-12-26: 하는 스터디 20개, 쓸 수 있는 초대 10개, 1분에 20번. 2027-01-01: 규칙 변경 하루 30번).
  */
 class StudyCountLimitIntegrationTest extends StudyTestSupport {
 
 	private static final int STUDIES_PER_USER = 20;
 
 	private static final int USABLE_INVITATIONS_PER_STUDY = 10;
+
+	private static final int RULE_CHANGES_PER_DAY = 30;
 
 	private static final String GROUP_STUDY = "{\"name\": \"한도 스터디\", \"mode\": \"GROUP\"}";
 
@@ -232,23 +234,108 @@ class StudyCountLimitIntegrationTest extends StudyTestSupport {
 		assertThat(changeGoal(owner, studyId, 2)).as("규칙 변경").hasStatus(HttpStatus.OK);
 	}
 
+	// --- 규칙 변경 하루 30번 ---
+
+	@Test
+	@DisplayName("S25 후속: 한 스터디의 규칙은 하루에 30번까지 바꿀 수 있다. 넘으면 409 RULE_CHANGE_DAILY_LIMIT이고 규칙도 알림도 기록도 그대로다. 같은 값을 다시 저장하는 것과 다른 스터디는 막지 않는다")
+	void ruleChangesHaveDailyLimit() {
+		setClock("2026-11-20T10:00:00Z");
+		TestUser owner = newUser("daily-rules");
+		TestUser member = newUser("daily-rules-member");
+		long studyId = createStudy(owner, "GROUP");
+		join(owner, studyId, member);
+		int lastGoal = useUpRuleChangesOfDay(owner, studyId, "00:00");
+		long notices = ruleNoticesOf(studyId);
+		long changes = ruleChangesOf(studyId);
+		String rules = rulesAndSeasonsOf(studyId);
+
+		assertConflict(changeRules(owner, studyId, lastGoal + 1, "00:00", 14), "RULE_CHANGE_DAILY_LIMIT");
+
+		assertThat(ruleNoticesOf(studyId)).as("알림").isEqualTo(notices);
+		assertThat(ruleChangesOf(studyId)).as("변경 기록").isEqualTo(changes);
+		assertThat(rulesAndSeasonsOf(studyId)).as("규칙 버전과 기수 끝 날짜").isEqualTo(rules);
+		assertThat(changeGoal(owner, studyId, lastGoal)).as("같은 값").hasStatus(HttpStatus.OK);
+		assertThat(changeGoal(owner, createStudy(owner, "GROUP"), 2)).as("다른 스터디").hasStatus(HttpStatus.OK);
+	}
+
+	@Test
+	@DisplayName("S25 후속: 규칙 변경의 하루는 스터디 일이 아니라 스터디 시간대의 날짜다. 기수 중에 예정된 변경을 취소한 것도 세고, 방장을 넘겨도 이어서 세고, 자정이 지나면 다시 바꿀 수 있다")
+	void dailyRuleLimitFollowsStudyAndItsDate() {
+		setClock("2026-11-10T03:00:00Z");
+		TestUser owner = newUser("daily-rules-owner");
+		TestUser next = newUser("daily-rules-next");
+		long studyId = createStudy(owner, "GROUP");
+		join(owner, studyId, next);
+		String boundary = "05:00";
+		assertThat(changeRules(owner, studyId, 1, boundary, 28)).as("기준 시각을 자정이 아닌 때로").hasStatus(HttpStatus.OK);
+		setClock("2026-11-20T10:00:00Z");
+		int lastGoal = useUpRuleChangesOfDay(owner, studyId, boundary);
+
+		assertThat(patchJson(owner, "/api/studies/" + studyId, "{\"ownerUserId\": " + next.id() + "}"))
+			.hasStatus(HttpStatus.OK);
+		assertConflict(changeRules(next, studyId, lastGoal + 1, boundary, 28), "RULE_CHANGE_DAILY_LIMIT");
+		setClock("2026-11-20T14:59:59Z");
+		assertConflict(changeRules(next, studyId, lastGoal + 1, boundary, 28), "RULE_CHANGE_DAILY_LIMIT");
+		setClock("2026-11-20T15:00:00Z");
+		assertThat(changeRules(next, studyId, lastGoal + 1, boundary, 28)).as("한국 시각으로 자정. 스터디 일은 05:00에 바뀐다")
+			.hasStatus(HttpStatus.OK);
+	}
+
 	// --- 도우미 ---
 
+	/**
+	 * 오늘 바꿀 수 있는 만큼 규칙을 바꾼다. 하루 목표를 2로 바꾸고 1로 되돌리기를 되풀이한다. 기수 중에 되돌리면 예정된 변경을 취소하는 것이 된다. 1분 20번
+	 * 제한에 걸리지 않게 사이에 시간을 보낸다. 마지막으로 저장한 하루 목표를 돌려준다.
+	 */
+	private int useUpRuleChangesOfDay(TestUser owner, long studyId, String dayBoundary) {
+		int goal = 0;
+		for (int i = 1; i <= RULE_CHANGES_PER_DAY; i++) {
+			goal = 1 + i % 2;
+			assertThat(changeRules(owner, studyId, goal, dayBoundary, 28)).as("%d번째 변경", i).hasStatus(HttpStatus.OK);
+			clock.advance(Duration.ofSeconds(RateLimitedRequests.SECONDS_PER_REQUEST));
+		}
+		return goal;
+	}
+
+	private long ruleChangesOf(long studyId) {
+		return jdbc.sql("select count(*) from studybot.study_rule_changes where study_id = :id")
+			.param("id", studyId)
+			.query(Long.class)
+			.single();
+	}
+
+	private String rulesAndSeasonsOf(long studyId) {
+		return jdbc.sql("""
+				select (select string_agg(r.id || ':' || r.effective_from || ':' || r.daily_goal, ',' order by r.id)
+						from studybot.study_rules r where r.study_id = :id)
+					|| ' / ' || (select string_agg(s.id || ':' || s.end_day, ',' order by s.id)
+						from studybot.seasons s where s.study_id = :id)
+				""").param("id", studyId).query(String.class).single();
+	}
+
 	private MvcTestResult changeGoal(TestUser owner, long studyId, int dailyGoal) {
+		return changeRules(owner, studyId, dailyGoal, "00:00", 28);
+	}
+
+	private MvcTestResult changeRules(TestUser owner, long studyId, int dailyGoal, String dayBoundary, int seasonDays) {
 		long latest = jdbc.sql("select id from studybot.study_rules where study_id = :id order by effective_from desc limit 1")
 			.param("id", studyId)
 			.query(Long.class)
 			.single();
-		return putJson(owner, "/api/studies/" + studyId + "/rules", rulesWithGoal(dailyGoal, latest));
+		return putJson(owner, "/api/studies/" + studyId + "/rules", rules(latest, dailyGoal, dayBoundary, seasonDays));
 	}
 
 	/** 스터디를 만들 때의 기본 규칙에서 하루 목표만 바꾼 요청. */
 	private static String rulesWithGoal(int dailyGoal, long basedOnRuleId) {
+		return rules(basedOnRuleId, dailyGoal, "00:00", 28);
+	}
+
+	private static String rules(long basedOnRuleId, int dailyGoal, String dayBoundary, int seasonDays) {
 		return """
-				{"basedOnRuleId": %d, "dailyGoal": %d, "dayBoundary": "00:00", "graceMinutes": 30, "restDays": [],
+				{"basedOnRuleId": %d, "dailyGoal": %d, "dayBoundary": "%s", "graceMinutes": 30, "restDays": [],
 				"penaltyType": "NONE", "fineAmount": 1000, "exemptionsPerSeason": 4, "reminderOffsetMinutes": 120,
-				"selfReportMode": "IMMEDIATE", "seasonLengthDays": 28, "showFineAmount": false}
-				""".formatted(basedOnRuleId, dailyGoal);
+				"selfReportMode": "IMMEDIATE", "seasonLengthDays": %d, "showFineAmount": false}
+				""".formatted(basedOnRuleId, dailyGoal, dayBoundary, seasonDays);
 	}
 
 	private long ruleVersionsOf(long studyId) {

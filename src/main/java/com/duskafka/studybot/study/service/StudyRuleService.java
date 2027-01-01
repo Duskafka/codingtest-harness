@@ -3,6 +3,7 @@ package com.duskafka.studybot.study.service;
 import com.duskafka.studybot.auth.UserDirectory;
 import com.duskafka.studybot.common.error.ConflictException;
 import com.duskafka.studybot.common.error.NotFoundException;
+import com.duskafka.studybot.common.time.CalendarDate;
 import com.duskafka.studybot.common.time.StudyCalendar;
 import com.duskafka.studybot.study.StudyAccess;
 import com.duskafka.studybot.study.StudyRulesChanged;
@@ -50,12 +51,17 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>값이 달라졌으면 누가 언제 무엇으로 바꿨는지 같은 트랜잭션에서 남긴다 ({@link StudyChangeHistory}, S05 후속). 예정된 변경을 취소한 것도 남는다.
  *
+ * <p>한 스터디의 규칙은 하루에 {@link StudyLimits#RULE_CHANGES_PER_DAY}번까지 바꿀 수 있다 (S25 후속). 바꿀 때마다 멤버 수만큼 알림이 나가서다.
+ *
  * <p>예정된 규칙이 실제로 달라졌거나(바꾸기 전과 적용 예정 구간의 적용 시작일·규칙 값이 다르면) 예정된 변경을 취소했으면 같은 트랜잭션 안에서
  * {@link StudyRulesChanged}를 발행한다. notification이 같은 트랜잭션에서 멤버에게 알림을 넣는다 (S13 만들 것 4, 알려진 충돌 5번, 사람이 정함 2026-11-27 "Listener in the same transaction (Recommended)").
  */
 @Service
 @RequiredArgsConstructor
 public class StudyRuleService {
+
+	/** 오늘 바꿀 수 있는 만큼 바꿔 더 바꿀 수 없음 (409 {@code code}). */
+	static final String RULE_CHANGE_DAILY_LIMIT = "RULE_CHANGE_DAILY_LIMIT";
 
 	private final StudyAccess studyAccess;
 
@@ -100,6 +106,9 @@ public class StudyRuleService {
 		boolean changed = !desired.equals(RuleSettings.of(rules.getLast()));
 		List<Season> seasons = this.seasonRepository.findByStudyIdOrderBySeqAsc(studyId);
 		Instant now = this.clock.instant();
+		if (changed) {
+			requireRoomToday(study, now);
+		}
 		LocalDate today = StudyTimeline.calendar(rules, study.zoneId()).studyDayOf(now);
 		Season first = seasons.getFirst();
 
@@ -137,6 +146,18 @@ public class StudyRuleService {
 		}
 		rescheduleNextSeason(studyId, today, nextSeasonStart, desired);
 		publishChanged(study, actorUserId, heldUserIds, replaced, saved, now);
+	}
+
+	/**
+	 * 오늘 더 바꿀 수 있는지 본다. 스터디마다 세어서 방장을 넘겨도 이어진다. 하루는 스터디 일이 아니라 스터디 시간대의 날짜다. 스터디 일이 시작하는 시각은
+	 * 규칙(하루 기준 시각)이라 이 변경으로 옮겨질 수 있다.
+	 */
+	private void requireRoomToday(Study study, Instant now) {
+		Instant dayStart = CalendarDate.startOf(now, study.zoneId());
+		if (this.changeHistory.countRuleChangesSince(study.getId(), dayStart) >= StudyLimits.RULE_CHANGES_PER_DAY) {
+			throw new ConflictException(RULE_CHANGE_DAILY_LIMIT,
+					"규칙은 하루에 " + StudyLimits.RULE_CHANGES_PER_DAY + "번까지만 바꿀 수 있어요. 내일 다시 해 주세요.");
+		}
 	}
 
 	/**
