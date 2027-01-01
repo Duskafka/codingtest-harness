@@ -6,7 +6,7 @@ import { announceSignOut, onSignOut } from '../auth/signOutChannel';
 import { endSession, meQueryKey, signOutKey, useMe, type Me } from '../auth/useMe';
 import { forgetPreviousUser, forgetThisDevice, invalidatePush, pushEnableKey } from '../push/usePushDevice';
 
-/** 모든 화면의 틀: 머리글(서비스 이름, 로그인했으면 내 풀이·GitHub 연결·알림 설정·내 이름·로그아웃)과 본문. */
+/** 모든 화면의 틀: 머리글(서비스 이름, 로그인했으면 내 풀이·GitHub 연결·알림 설정·내 이름·내 계정·로그아웃)과 본문. */
 export function RootLayout() {
   const me = useMe();
   const queryClient = useQueryClient();
@@ -57,6 +57,8 @@ function UserMenu({ me }: { me: Me }) {
   // 알림을 등록하는 동안에는 로그아웃하지 않는다. 등록이 로그아웃 뒤에 끝나 앞 사용자의 구독이 남지 않게 한다
   // (사람이 정함 2026-12-14 "서로 막기". 로그아웃하는 동안 등록을 막는 쪽은 usePushDevice)
   const enabling = useIsMutating({ mutationKey: pushEnableKey }) > 0;
+  // 계정을 삭제하는 중에도 로그아웃하지 않는다. 먼저 나가면 삭제하지 못했을 때 알릴 화면이 없다 (AccountPage)
+  const signingOut = useIsMutating({ mutationKey: signOutKey }) > 0;
   // 앞사람이 로그아웃하지 않아(세션 만료 등) 구독이 남은 브라우저면 해제한다. 그 사람의 알림이 이 사람에게 뜨지 않게 한다
   // (S16 후속, 사람이 정함 2026-12-27)
   useEffect(() => {
@@ -96,6 +98,7 @@ function UserMenu({ me }: { me: Me }) {
       <div className="user-menu">
         {me.avatarUrl ? <img className="avatar" src={me.avatarUrl} alt="" width={28} height={28} /> : null}
         <span className="user-login">{me.githubLogin}</span>
+        <Link to="/account">내 계정</Link>
         <button
           type="button"
           className="sign-out"
@@ -105,7 +108,7 @@ function UserMenu({ me }: { me: Me }) {
             }
             signOut.mutate();
           }}
-          disabled={signOut.isPending || enabling}
+          disabled={signingOut || enabling}
         >
           로그아웃
         </button>

@@ -6,7 +6,7 @@ export type Me = Schemas['MeResponse'];
 export const meQueryKey = ['me'] as const;
 
 /**
- * 머리글의 로그아웃 mutation 키. 로그아웃하는 동안 알림 등록을 막는 데 쓴다 (사람이 정함 2026-12-14 "서로 막기",
+ * 머리글의 로그아웃과 계정 삭제(AccountPage)의 mutation 키. 로그아웃하는 동안 알림 등록을 막는 데 쓴다 (사람이 정함 2026-12-14 "서로 막기",
  * src/push/usePushDevice.ts).
  */
 export const signOutKey = ['sign-out'] as const;

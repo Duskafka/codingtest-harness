@@ -1,5 +1,6 @@
 import type { RouteObject } from 'react-router';
 import { RootLayout } from './components/RootLayout';
+import { AccountPage } from './pages/AccountPage';
 import { AdminOpsPage } from './pages/AdminOpsPage';
 import { AppealsPage } from './pages/AppealsPage';
 import { CreateStudyPage } from './pages/CreateStudyPage';
@@ -36,6 +37,8 @@ export const routes: RouteObject[] = [
       { path: 'solves', element: <MySolvesPage /> },
       // 알림 설정 (화면 10). 경로는 사람이 정함 2026-12-14
       { path: 'notifications', element: <NotificationSettingsPage /> },
+      // 내 계정과 계정 삭제 (5.16)
+      { path: 'account', element: <AccountPage /> },
       // 스터디 상세 (규칙 변경 알림의 경로). 읽기 전용 + 나가기 (사람이 정함 2026-12-12)
       { path: 'studies/:studyId', element: <StudyDetailPage /> },
       // 오늘 현황 (화면 6)과 그날 상세. 면제권(화면 8)은 오늘 현황 안에 둔다 (사람이 정함 2026-12-12)
