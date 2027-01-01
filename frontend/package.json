@@ -16,6 +16,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource/gowun-dodum": "6.0.1",
+    "@fontsource/ibm-plex-sans-kr": "6.0.1",
     "@tanstack/react-query": "5.108.9",
     "openapi-fetch": "0.17.0",
     "react": "19.3.1",

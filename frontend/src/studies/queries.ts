@@ -48,3 +48,12 @@ export function studyTodayQuery(studyId: number) {
 export function useStudyToday(studyId: number, enabled = true) {
   return useQuery({ ...studyTodayQuery(studyId), enabled });
 }
+
+/** 그날의 현황 조회 (GET /api/studies/{id}/days/{date}). 그날 상세와 오늘 현황의 한 주 출석부가 같은 캐시를 쓴다. */
+export function studyDateQuery(studyId: number, date: string) {
+  return queryOptions({
+    queryKey: studyDayQueryKey(studyId, date),
+    queryFn: async () =>
+      unwrap(await api.GET('/api/studies/{studyId}/days/{date}', { params: { path: { studyId, date } } })),
+  });
+}

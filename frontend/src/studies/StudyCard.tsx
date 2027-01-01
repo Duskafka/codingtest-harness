@@ -16,8 +16,8 @@ export function StudyCard({ study }: { study: Schemas['MyStudyResponse'] }) {
   const day = describeMyDay(study.today, study.timezone);
   const phase = closingPhase(study, study.today.studyDay);
   return (
-    <Link to={`/studies/${String(study.id)}/today`} className="study-card">
-      <div className="study-card-head">
+    <Link to={`/studies/${String(study.id)}/today`} className={phase === 'CLOSED' ? 'study-card study-card-closed' : 'study-card'}>
+      <div className="study-card-head name-label">
         <span className="study-name">{study.name}</span>
         <span className="badges">
           {study.myRole === 'OWNER' ? <span className="badge">방장</span> : null}
