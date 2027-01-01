@@ -24,7 +24,7 @@ export function LandingPage() {
             <p>계정을 삭제했어요.</p>
             {deleted.manualRemovalUrl !== null ? (
               <p>
-                GitHub에 설치한 studybot 앱은 지우지 못했어요. 직접 지워 주세요.{' '}
+                GitHub에 studybot 앱이 남아 있을 수 있어요. 확인하고 직접 지워 주세요.{' '}
                 <ExternalLink href={deleted.manualRemovalUrl}>GitHub에서 앱 지우기</ExternalLink>
               </p>
             ) : null}

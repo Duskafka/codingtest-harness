@@ -57,6 +57,8 @@ function UserMenu({ me }: { me: Me }) {
   // 알림을 등록하는 동안에는 로그아웃하지 않는다. 등록이 로그아웃 뒤에 끝나 앞 사용자의 구독이 남지 않게 한다
   // (사람이 정함 2026-12-14 "서로 막기". 로그아웃하는 동안 등록을 막는 쪽은 usePushDevice)
   const enabling = useIsMutating({ mutationKey: pushEnableKey }) > 0;
+  // 계정을 삭제하는 중에도 로그아웃하지 않는다. 먼저 나가면 삭제하지 못했을 때 알릴 화면이 없다 (AccountPage)
+  const signingOut = useIsMutating({ mutationKey: signOutKey }) > 0;
   // 앞사람이 로그아웃하지 않아(세션 만료 등) 구독이 남은 브라우저면 해제한다. 그 사람의 알림이 이 사람에게 뜨지 않게 한다
   // (S16 후속, 사람이 정함 2026-12-27)
   useEffect(() => {
@@ -106,7 +108,7 @@ function UserMenu({ me }: { me: Me }) {
             }
             signOut.mutate();
           }}
-          disabled={signOut.isPending || enabling}
+          disabled={signingOut || enabling}
         >
           로그아웃
         </button>

@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router';
 import { api, ApiError, unwrap } from '../api/client';
 import type { AccountDeletedState } from '../auth/accountDeleted';
 import { announceSignOut } from '../auth/signOutChannel';
-import { endSession, meQueryKey, signOutKey, useMe } from '../auth/useMe';
+import { endSession, fetchMe, meQueryKey, signOutKey, useMe } from '../auth/useMe';
 import { ErrorNotice } from '../components/Notice';
 import { RequireLogin } from '../components/RequireLogin';
 import { forgetDeletedAccount, pushEnableKey } from '../push/usePushDevice';
@@ -30,8 +30,8 @@ function Account() {
       <p>
         로그인한 GitHub 계정: <strong>{me.data.githubLogin}</strong>
       </p>
-      <p className="muted">
-        저장하는 정보는 <Link to="/privacy">개인정보처리방침</Link>에서 볼 수 있어요.
+      <p>
+        <Link to="/privacy">개인정보처리방침</Link>
       </p>
       <DeleteAccount />
     </section>
@@ -53,8 +53,37 @@ function studyIdsOf(body: unknown): number[] {
   return Array.isArray(ids) ? ids.filter((id): id is number => Number.isSafeInteger(id)) : [];
 }
 
-/** 계정을 삭제한다. GitHub App을 직접 지워야 하면 그 주소를, 아니면 null을 준다. */
+/** GitHub의 설치 목록. 삭제했지만 응답을 잃어 앱을 지웠는지 모를 때 안내한다. 서버가 주는 주소와 같다 (5.16). */
+const INSTALLATIONS_URL = 'https://github.com/settings/installations';
+
+/** 삭제됐는지 확인하지 못했다: 응답을 잃었고 내 정보도 다시 받지 못했다. */
+class UnknownOutcomeError extends Error {}
+
+/**
+ * 계정을 삭제한다. GitHub App을 직접 지워야 하면 그 주소를, 아니면 null을 준다. 서버는 삭제를 커밋한 뒤에도 GitHub에 앱 삭제를 요청하느라
+ * 답이 늦을 수 있다. 그사이 응답을 잃으면(연결 끊김, 5xx) 삭제하지 못했다고 단정하지 않고 내 정보를 다시 물어 가른다.
+ */
 async function deleteAccount(): Promise<string | null> {
+  try {
+    return await requestDeletion();
+  } catch (error) {
+    if (error instanceof ApiError && error.status < 500) {
+      throw error;
+    }
+    let me;
+    try {
+      me = await fetchMe();
+    } catch {
+      throw new UnknownOutcomeError();
+    }
+    if (me === null) {
+      return INSTALLATIONS_URL;
+    }
+    throw error;
+  }
+}
+
+async function requestDeletion(): Promise<string | null> {
   const result = await api.DELETE('/api/me');
   if (!result.response.ok) {
     const error = ApiError.from(result.response, result.error);
@@ -88,7 +117,7 @@ function DeleteAccount() {
     },
     onError: (error) => {
       setConfirming(false);
-      // 응답을 못 받았지만 앞서 삭제됐거나 세션이 끝났다. 내 정보를 다시 물어 로그인하지 않은 화면으로 바꾼다
+      // 세션이 끝났거나 다른 탭에서 먼저 삭제했다. 내 정보를 다시 물어 로그인하지 않은 화면으로 바꾼다
       if (error instanceof ApiError && error.status === 401) {
         void queryClient.invalidateQueries({ queryKey: meQueryKey, exact: true });
       }
@@ -97,20 +126,26 @@ function DeleteAccount() {
   return (
     <section className="settings-section" aria-labelledby="delete-account-heading">
       <h2 id="delete-account-heading">계정 삭제</h2>
-      <p className="muted">모든 스터디에서 나가고, studybot에 저장된 내 정보를 지워요.</p>
+      <p className="muted">모든 스터디에서 나가고 계정을 지워요.</p>
       {confirming ? (
         <div className="withdraw-confirm">
           <p>정말 삭제할까요? 삭제하면 되돌릴 수 없어요.</p>
           <ul>
+            <li>혼자 남은 스터디와 혼자 쓰는 스터디는 바로 닫혀요. 남은 날은 판정하지 않아요.</li>
             <li>풀이 기록, 수동 인증, 연결한 저장소, 알림 설정과 기기, 디스코드 연결을 지워요.</li>
             <li>GitHub에 설치한 studybot 앱도 지워요. 저장소와 커밋은 그대로예요.</li>
-            <li>판정과 정산 기록은 다른 멤버의 정산에 필요해서 남아요. 이름은 &apos;탈퇴한 사용자&apos;로 바뀌어요.</li>
+            <li>판정과 정산 기록은 다른 멤버의 정산에 필요해서 남아요. 이름은 &apos;탈퇴한 사용자&apos;로 바뀌어요. 가입하고 삭제한 시각과 내가 다른 멤버의 정산에 쓴 메모도 남아요.</li>
+            <li>GitHub가 보낸 커밋 알림의 원본은 14일, 백업은 30일, 보낸 알림 기록은 90일 안에 지워요.</li>
           </ul>
           <div className="actions">
             <button
               type="button"
               className="button button-quiet"
               onClick={() => {
+                // 다시 그리기 전에 눌렀을 수 있어 누른 때 한 번 더 본다 (로그아웃과 같음)
+                if (queryClient.isMutating({ mutationKey: pushEnableKey }) > 0) {
+                  return;
+                }
                 remove.mutate();
               }}
               disabled={signingOut || enabling}
@@ -145,6 +180,10 @@ function DeleteAccount() {
       )}
       {remove.error instanceof OwnsStudyError ? (
         <OwnsStudyNotice error={remove.error} />
+      ) : remove.error instanceof UnknownOutcomeError ? (
+        <p className="notice notice-error" role="alert">
+          삭제됐는지 확인하지 못했어요. 인터넷 연결을 확인하고 이 화면을 새로고침해 주세요.
+        </p>
       ) : remove.isError ? (
         <ErrorNotice error={remove.error} fallback="계정을 삭제하지 못했어요. 잠시 뒤 다시 눌러 주세요." />
       ) : null}

@@ -1,5 +1,6 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { onSignOut } from '../auth/signOutChannel';
 import { THIS_DEVICE_KEY, thisDevice } from '../push/thisDevice';
 import { me, studyDetail, studyPage } from '../test/fixtures';
 import { installFakeApi, json, loggedOut, problem } from '../test/fakeApi';
@@ -132,6 +133,87 @@ describe('내 계정과 계정 삭제 (5.16)', () => {
 
     expect((await screen.findByRole('alert')).textContent).toContain('잠시 뒤 다시 시도해 주세요.');
     expect(screen.getByRole('button', { name: '계정 삭제' })).toBeTruthy();
+  });
+
+  it('T30: 삭제됐지만 응답을 잃으면 내 정보를 다시 물어 삭제했다고 알리고, 앱이 남았는지 확인할 곳을 안내한다', async () => {
+    let gone = false;
+    installFakeApi({
+      'GET /api/me': () => (gone ? loggedOut() : json(me)),
+      'DELETE /api/me': () => {
+        gone = true;
+        throw new TypeError('Failed to fetch');
+      },
+    });
+
+    renderRoute('/account');
+    await confirmDeletion();
+
+    expect(await screen.findByText('계정을 삭제했어요.')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'GitHub에서 앱 지우기' }).getAttribute('href')).toBe(MANUAL_URL);
+  });
+
+  it('T30: 응답을 잃고 내 정보도 받지 못하면 삭제됐는지 모른다고 알린다', async () => {
+    let offline = false;
+    installFakeApi({
+      'GET /api/me': () => {
+        if (offline) {
+          throw new TypeError('Failed to fetch');
+        }
+        return json(me);
+      },
+      'DELETE /api/me': () => {
+        offline = true;
+        throw new TypeError('Failed to fetch');
+      },
+    });
+
+    renderRoute('/account');
+    await confirmDeletion();
+
+    expect((await screen.findByRole('alert')).textContent).toContain('삭제됐는지 확인하지 못했어요');
+  });
+
+  it('T30: 삭제하는 동안 로그아웃을 막고, 로그아웃하는 동안 삭제를 막는다', async () => {
+    let finish: (response: Response) => void = () => undefined;
+    const pending = () =>
+      new Promise<Response>((resolve) => {
+        finish = resolve;
+      });
+    installFakeApi({ 'GET /api/me': me, 'DELETE /api/me': pending, 'POST /logout': pending });
+    const disabled = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name }).disabled;
+
+    renderRoute('/account');
+    await confirmDeletion();
+    await waitFor(() => {
+      expect(disabled('로그아웃')).toBe(true);
+    });
+    await act(async () => {
+      finish(problem(409, '아직 삭제할 수 없어요.'));
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(disabled('로그아웃')).toBe(false);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '계정 삭제' }));
+    fireEvent.click(screen.getByRole('button', { name: '로그아웃' }));
+    await waitFor(() => {
+      expect(disabled('삭제하기')).toBe(true);
+    });
+  });
+
+  it('T30: 삭제하면 같은 브라우저의 다른 탭에도 로그아웃을 알린다', async () => {
+    installFakeApi(deletableRoutes());
+    const heard = vi.fn();
+    const stop = onSignOut(heard);
+
+    renderRoute('/account');
+    await confirmDeletion();
+
+    await waitFor(() => {
+      expect(heard).toHaveBeenCalled();
+    });
+    stop();
   });
 
   it('T30: 이미 삭제된 계정이라 401이면 로그인하지 않은 상태로 바뀐다', async () => {
