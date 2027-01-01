@@ -1,5 +1,6 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
 import type { Schemas } from '../api/client';
+import { browser } from '../browser';
 import { dayStatusLabel, progressText, resultLabel, type DayState } from './myDay';
 import { studyDateQuery, studyTodayQuery } from './queries';
 import { addDays, DAYS_OF_WEEK } from './ruleText';
@@ -99,10 +100,13 @@ export function useWeek(study: Study, shownDay: Day): WeekDay[] {
   // 지난 날을 볼 때 오늘 현황을 새로 부르지는 않는다. 앞 화면에서 받아 둔 것이 있을 때만 그 뒤의 날까지 채우고, 없으면 보고 있는 날까지만 채운다
   // 받아 둔 '오늘'이 보고 있는 날보다 앞이면 날이 바뀐 옛 값이라 쓰지 않는다
   const cached = useQuery({ ...studyTodayQuery(study.id), enabled: false }).data;
-  const today = shownDay.today ? shownDay : cached !== undefined && cached.studyDay > shownDay.studyDay ? cached : undefined;
-  const lastKnown = today?.studyDay ?? shownDay.studyDay;
+  const later = cached !== undefined && cached.studyDay > shownDay.studyDay ? cached : undefined;
+  // 화면을 연 채 스터디 일 경계를 지났으면 받아 둔 '오늘'도 지난 날이다. 다른 지난 날처럼 그날 상세로 받는다
+  const ended = later !== undefined && browser.now() >= Date.parse(later.endsAt);
+  const today = shownDay.today ? shownDay : ended ? undefined : later;
+  const firstUnknown = ended ? addDays(later.studyDay, 1) : (today?.studyDay ?? shownDay.studyDay);
   const dates = weekDates(shownDay.studyDay);
-  const isPast = (date: string) => date >= study.firstStudyDay && date < lastKnown;
+  const isPast = (date: string) => date >= study.firstStudyDay && date < firstUnknown;
   const past = useQueries({
     queries: dates.map((date) => ({
       ...studyDateQuery(study.id, date),
@@ -113,15 +117,16 @@ export function useWeek(study: Study, shownDay: Day): WeekDay[] {
   return dates.map((date, index) => {
     const weekday = DAYS_OF_WEEK[index];
     const shown = date === shownDay.studyDay;
+    const isToday = date === today?.studyDay;
     return {
       date,
       weekday: weekday?.label ?? '',
       shown,
       past: isPast(date),
-      today: date === today?.studyDay,
+      today: isToday,
       restAhead: today !== undefined && date > today.studyDay && isRestDay(study, date),
-      day: shown ? shownDay : date === today?.studyDay ? today : past[index]?.data,
-      failed: past[index]?.isLoadingError === true,
+      day: shown ? shownDay : isToday ? today : past[index]?.data,
+      failed: !shown && !isToday && past[index]?.isLoadingError === true,
     };
   });
 }
