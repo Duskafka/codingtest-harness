@@ -7,11 +7,13 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import com.duskafka.studybot.IntegrationTest;
 import com.duskafka.studybot.MutableClock;
+import com.duskafka.studybot.RateLimitedRequests;
 import com.duskafka.studybot.TestApi;
 import com.duskafka.studybot.judgment.DailyJudgmentBatch;
 import com.duskafka.studybot.ledger.LedgerRows.Entry;
 import com.duskafka.studybot.ledger.LedgerRows.LedgerStudy;
 import com.duskafka.studybot.progress.StudyDayRows;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -481,6 +483,8 @@ class LedgerApiIntegrationTest {
 					body(study.memberId(), study.seasonId(), "PAYMENT", Integer.toString(amount), null)))
 				.hasStatus(HttpStatus.CREATED);
 			recorded.addFirst(amount);
+			// 기록은 1분에 20번까지라(S25 후속) 한 번이 돌아올 만큼 시간을 보낸다
+			clock.advance(Duration.ofSeconds(RateLimitedRequests.SECONDS_PER_REQUEST));
 		}
 		String uri = "/api/studies/" + study.studyId() + "/ledger";
 
@@ -533,6 +537,22 @@ class LedgerApiIntegrationTest {
 		JsonNode balance = balance(body, study.memberId());
 		assertThat(balance.get("amountOwed").isNull()).isTrue();
 		assertThat(balance.get("amountRefundable").isNull()).isTrue();
+	}
+
+	// --- 1분에 20번 ---
+
+	@Test
+	@DisplayName("S25 후속: 납부·보증금·환급 기록은 1분에 20번까지다. 넘으면 429와 Retry-After이고 원장은 그대로다. 원장 조회는 막지 않는다")
+	void recordingIsRateLimited() {
+		LedgerStudy study = ledger.study("s25-rate", "FINE", 1000);
+		String body = body(study.memberId(), study.seasonId(), "PAYMENT", "1000", null);
+		RateLimitedRequests.useUp(() -> record(study.ownerId(), 999999999L, newKey(), body));
+
+		RateLimitedRequests.assertRejected(record(study.ownerId(), study.studyId(), newKey(), body));
+		assertThat(ledger.entries(study.studyId())).isEmpty();
+		ledgerOf(study.ownerId(), study.studyId());
+		clock.advance(Duration.ofSeconds(RateLimitedRequests.SECONDS_PER_REQUEST));
+		assertThat(record(study.ownerId(), study.studyId(), newKey(), body)).as("시간이 지난 뒤").hasStatus(HttpStatus.CREATED);
 	}
 
 	// --- 도우미 ---

@@ -8,6 +8,8 @@ import com.duskafka.studybot.IntegrationTest;
 import com.duskafka.studybot.MutableClock;
 import com.duskafka.studybot.notification.NotificationRows.NotificationRow;
 import com.duskafka.studybot.notification.dispatch.NotificationDispatcher;
+import com.duskafka.studybot.notification.persistence.NotificationQueue;
+import com.duskafka.studybot.notification.persistence.NotificationQueue.ClaimedNotification;
 import com.duskafka.studybot.notification.persistence.NotificationRepository;
 import com.duskafka.studybot.notification.reminder.ReminderGenerator;
 import com.duskafka.studybot.progress.StudyDayRows;
@@ -15,6 +17,8 @@ import com.duskafka.studybot.progress.StudyDayRows.TestStudy;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -58,6 +62,9 @@ class NotificationDispatchIntegrationTest {
 
 	@Autowired
 	private NotificationRepository notificationRepository;
+
+	@Autowired
+	private NotificationQueue queue;
 
 	private StudyDayRows rows;
 
@@ -200,6 +207,63 @@ class NotificationDispatchIntegrationTest {
 		dispatcher.run();
 
 		assertThat(notifications.byId(reminded.notificationId()).status()).isEqualTo("SENT");
+	}
+
+	@Test
+	@DisplayName("S25 후속: 마감 전 알림은 먼저 만든 다른 알림보다 먼저 보낸다. 앞에 한 번에 가져가는 수보다 많이 밀려 있어도 이번 실행에서 나간다")
+	void remindersGoBeforeOlderNotifications() {
+		List<Long> backlog = backlogOf(25);
+		Reminded reminded = remindedAlice("s25-reminder-first");
+
+		dispatcher.run();
+
+		assertThat(notifications.byId(reminded.notificationId()).status()).isEqualTo("SENT");
+		assertThat(backlog.stream().filter(id -> notifications.byId(id).status().equals("PENDING")).toList())
+			.as("남은 자리는 오래된 것부터 나간다")
+			.isEqualTo(backlog.subList(19, 25));
+	}
+
+	@Test
+	@DisplayName("S25 후속: 밀린 마감 전 알림끼리는 오래된 것부터 가져간다")
+	void remindersKeepTheirOwnOrder() {
+		Reminded first = remindedAlice("s25-order-first");
+		Reminded second = remindedAlice("s25-order-second");
+
+		List<Long> claimed = queue.claim(clock.instant(), clock.instant().plusSeconds(60), 1)
+			.stream()
+			.map(ClaimedNotification::id)
+			.toList();
+
+		assertThat(claimed).containsExactly(first.notificationId());
+		assertThat(notifications.byId(second.notificationId()).status()).isEqualTo("PENDING");
+	}
+
+	@Test
+	@DisplayName("S25 후속: 한 번에 가져간 것 안에서도 마감 전 알림을 먼저 보낸다")
+	void remindersComeFirstWithinBatch() {
+		List<Long> backlog = backlogOf(2);
+		Reminded reminded = remindedAlice("s25-batch-order");
+
+		List<Long> claimed = queue.claim(clock.instant(), clock.instant().plusSeconds(60), 20)
+			.stream()
+			.map(ClaimedNotification::id)
+			.toList();
+
+		assertThat(claimed).containsExactly(reminded.notificationId(), backlog.get(0), backlog.get(1));
+	}
+
+	/** 마감 전 알림보다 먼저 만든, 지금 보낼 차례인 규칙 알림들. 받는 사람이 모두 달라 서로 덮지 않는다. */
+	private List<Long> backlogOf(int count) {
+		long owner = rows.newUser("s25-backlog-owner");
+		TestStudy study = rows.standardStudy(owner);
+		List<Long> ids = new ArrayList<>();
+		for (int i = 0; i < count; i++) {
+			long member = rows.newUser("s25-backlog-" + i);
+			rows.join(study.studyId(), member, NOV_1);
+			ids.add(notifications.insertPending("RULE_CHANGED", study.studyId(), member, null, "{}", seoul(NOV_20, 21, 0),
+					seoul(NOV_21, 21, 0)));
+		}
+		return ids;
 	}
 
 	@Test

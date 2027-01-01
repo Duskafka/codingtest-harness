@@ -21,6 +21,12 @@ public final class StudyLimits {
 	public static final int USABLE_INVITATIONS_PER_STUDY = 10;
 
 	/**
+	 * 하루에 규칙을 바꿀 수 있는 횟수. 30번은 사람이 정했고(2027-01-01), 스터디마다 스터디 시간대의 날짜로 세는 것은 PR 판단 기록에 남겼다. 값이 달라지지
+	 * 않은 저장은 세지 않는다.
+	 */
+	public static final int RULE_CHANGES_PER_DAY = 30;
+
+	/**
 	 * 시작일을 고를 수 있는 마지막 날: 오늘 스터디 일 + 이 일수. 첫날은 다음 스터디 일이다.
 	 * 사람이 정했다 (2026-11-23, S05 세션 "다음 날~30일 뒤").
 	 */

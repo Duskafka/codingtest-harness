@@ -69,21 +69,23 @@ class StudyController {
 		return StudyDetailResponse.from(this.queryService.detail(studyId, loginUser.userId()));
 	}
 
-	/** 이름 변경과 방장 위임 (권한: 방장). 바뀐 스터디 상세. */
+	/** 이름 변경과 방장 위임 (권한: 방장). 바뀐 스터디 상세. 너무 자주 보내면 429. */
 	@PatchMapping("/{studyId}")
 	StudyDetailResponse update(@AuthenticationPrincipal LoginUser loginUser, @PathVariable long studyId,
 			@Valid @RequestBody UpdateStudyRequest request) {
+		this.rateLimiter.check(RateLimitedRequest.STUDY_UPDATE, loginUser.userId());
 		this.settingsService.update(studyId, loginUser.userId(), request.name(), request.ownerUserId());
 		return StudyDetailResponse.from(this.queryService.detail(studyId, loginUser.userId()));
 	}
 
 	/**
 	 * 규칙 변경 (권한: 방장). 다음 스터디 일 항목은 다음 스터디 일부터, 다음 기수 항목은 다음 기수부터 적용한다 (R2, OD-08).
-	 * 바뀐 스터디 상세를 돌려준다 (예정된 변경은 {@code upcomingRules}).
+	 * 바뀐 스터디 상세를 돌려준다 (예정된 변경은 {@code upcomingRules}). 너무 자주 보내면 429.
 	 */
 	@PutMapping("/{studyId}/rules")
 	StudyDetailResponse changeRules(@AuthenticationPrincipal LoginUser loginUser, @PathVariable long studyId,
 			@Valid @RequestBody UpdateRulesRequest request) {
+		this.rateLimiter.check(RateLimitedRequest.RULE_CHANGE, loginUser.userId());
 		this.ruleService.change(studyId, loginUser.userId(), request.basedOn(), request.toSettings());
 		return StudyDetailResponse.from(this.queryService.detail(studyId, loginUser.userId()));
 	}

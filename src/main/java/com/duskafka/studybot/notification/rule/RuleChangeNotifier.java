@@ -8,6 +8,8 @@ import com.duskafka.studybot.study.StudyRulesChanged;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
@@ -24,6 +26,9 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>예정된 변경을 취소한 것도 같은 종류(RULE_CHANGED)로 알린다. 문구와 키만 다르다 (사람이 정함, 2026-11-28 "예정된 규칙 변경을 취소만 할
  * 때도 알리자"). Topic이 같아서 기기가 꺼져 있었으면 푸시 서비스에서 새 알림이 옛 알림을 덮는다.
+ *
+ * <p>아직 보내지 않은 옛 규칙 알림은 새 알림을 넣는 트랜잭션에서 SKIPPED로 끝낸다 (S25 후속). 규칙을 여러 번 바꿔도 발송을 기다리는 것은
+ * 보통 스터디·사람마다 하나라, 다른 알림의 차례를 밀지 않는다.
  *
  * <p>만료는 만든 뒤 24시간이다. 날과 상관없는 알림이라 그 안에 보내지 못하면 의미가 줄어든다고 봤다 (S13 PR 판단 기록).
  */
@@ -47,13 +52,16 @@ public class RuleChangeNotifier {
 						+ "일부터 적용돼요";
 		PushMessage message = new PushMessage(NotificationType.RULE_CHANGED.name(), event.studyName(), body,
 				"/studies/" + event.studyId());
+		List<String> keys = new ArrayList<>();
 		for (long userId : event.recipientUserIds()) {
 			String key = event.cancelled()
 					? NotificationOutbox.ruleChangeCancelledKey(event.studyId(), event.latestRuleId(), userId)
 					: NotificationOutbox.ruleChangedKey(event.studyId(), event.latestRuleId(), userId);
 			this.outbox.addWebPush(new NewWebPush(NotificationType.RULE_CHANGED, event.studyId(), userId, null, key,
 					message, expiresAt));
+			keys.add(key);
 		}
+		this.outbox.skipSupersededRuleNotices(event.studyId(), event.recipientUserIds(), keys);
 	}
 
 }

@@ -24,6 +24,15 @@ public enum RateLimitedRequest {
 	/** 스터디 만들기 ({@code POST /api/studies}). */
 	STUDY_CREATE,
 
+	/** 스터디 이름 변경과 방장 넘기기 ({@code PATCH /api/studies/{id}}). 넘길 때마다 기록이 한 줄 남는다 (V25). */
+	STUDY_UPDATE,
+
+	/** 규칙 변경 ({@code PUT /api/studies/{id}/rules}). 바꿀 때마다 멤버 수만큼 알림이 생긴다 (5.8 {@code RULE_CHANGED}). */
+	RULE_CHANGE,
+
+	/** 납부·보증금·환급 기록 ({@code POST /api/studies/{id}/ledger/entries}). 원장에는 줄을 더하기만 한다 (5.11). */
+	LEDGER_ENTRY,
+
 	/** 초대 만들기 ({@code POST /api/studies/{id}/invitations}). */
 	INVITATION_CREATE,
 

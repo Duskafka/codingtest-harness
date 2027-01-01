@@ -98,6 +98,20 @@ public class NotificationOutbox {
 	}
 
 	/**
+	 * 새 규칙 알림을 넣은 뒤, 같은 스터디에서 같은 사람들에게 아직 보내지 않은 옛 규칙 알림을 SKIPPED로 끝낸다 (S25 후속). 그래서 발송을 기다리는 규칙
+	 * 알림은 보통 스터디·사람마다 하나다. 그때 발송기가 잡고 있던 것은 남을 수 있고, 발송 직전 재확인이 건너뛴다.
+	 *
+	 * @param userIds 새 알림을 받은 사람
+	 * @param latestKeys 방금 넣은 알림의 키
+	 */
+	@Transactional(propagation = Propagation.MANDATORY)
+	public void skipSupersededRuleNotices(long studyId, Collection<Long> userIds, Collection<String> latestKeys) {
+		if (!userIds.isEmpty()) {
+			this.notifications.skipSupersededRuleNotices(studyId, userIds, latestKeys);
+		}
+	}
+
+	/**
 	 * 이 키들 중 이미 넣은 것. 답을 받을 때까지 매분 같은 대상을 보는 작업(이어가기 질문, S27)이 이미 넣은 알림을 다시 넣어 보지 않게 한다. 중복을 막는 것은
 	 * 이 확인이 아니라 {@code dedupe_key} UNIQUE다.
 	 */
