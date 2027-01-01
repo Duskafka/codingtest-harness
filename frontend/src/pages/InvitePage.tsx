@@ -2,12 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation } from 'react-router';
 import { ApiError, api, LOGIN_URL, unwrap, type Schemas } from '../api/client';
 import { isLoginUnknown, useMe } from '../auth/useMe';
+import { LoginConsent } from '../components/LoginConsent';
 import { ErrorNotice, Loading } from '../components/Notice';
 import { LoginCheckFailed } from '../components/RequireLogin';
 import { savePendingInvite } from '../invite/pendingInvite';
 import { PushOptIn } from '../push/PushOptIn';
 import { myStudiesQueryKey } from './MyStudiesPage';
-import { RECEIVED_INFO } from './LandingPage';
 import { formatInstant, formatStudyDay, ruleLines, timeZoneNote } from '../studies/ruleText';
 
 /**
@@ -139,9 +139,7 @@ function Invitation({ token }: { token: string }) {
           >
             GitHub로 로그인하고 가입하기
           </a>
-          <p className="landing-consent">
-            받는 정보: {RECEIVED_INFO}뿐이에요. <Link to="/privacy">개인정보처리방침</Link>
-          </p>
+          <LoginConsent />
         </div>
       )}
     </section>
