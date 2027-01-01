@@ -37,6 +37,7 @@ import tools.jackson.databind.node.ObjectNode;
  * 남은 값으로 본다 (스펙 그대로, PR 열린 질문).</li>
  * <li>커밋마다 SHA·메시지·추가·수정 경로만 꺼내 verification에 넘긴다 ({@link GithubSolveRecorder}). 풀이 기록이 하나도 안 생겨도
  * (README만 고침, 다시 받은 push) 처리한 것이라 PROCESSED다.</li>
+ * <li>무시한 push의 원본은 비우고, 처리한 push의 원본은 사람마다 하루 한도까지만 남긴다 ({@link StoredPushPayloads}, S18 후속).</li>
  * </ol>
  *
  * <p><b>빈 커밋 목록 보완 (S19 만들 것 4):</b> 커밋 목록이 비었는데 {@code before}와 {@code after}가 다르면 목록이 잘렸을 수 있다. 워커가
@@ -82,6 +83,8 @@ class PushEventHandler implements GithubEventHandler {
 	private final UserDirectory userDirectory;
 
 	private final PushCommitSupplement commitSupplement;
+
+	private final StoredPushPayloads storedPayloads;
 
 	@Override
 	public GithubEvent event() {
@@ -134,29 +137,37 @@ class PushEventHandler implements GithubEventHandler {
 	public HandlingResult handle(GithubWebhookEvent event) {
 		PushPayload payload = read(event);
 		if (Boolean.TRUE.equals(payload.deleted())) {
-			return HandlingResult.IGNORED;
+			return ignore(event, payload, "ref를 지움");
 		}
 		long repoId = repoId(payload);
 		Optional<LinkedRepository> found = linkedRepositories.findActiveByRepoId(repoId);
 		if (found.isEmpty()) {
-			return HandlingResult.IGNORED;
+			return ignore(event, payload, "활성 연결이 없음");
 		}
 		LinkedRepository repo = found.get();
 		if (!(BRANCH_REF_PREFIX + repo.getDefaultBranch()).equals(payload.ref())) {
-			return HandlingResult.IGNORED;
+			return ignore(event, payload, "기본 브랜치가 아님");
 		}
 		if (!userDirectory.holdActive(repo.getUserId())) {
 			// 계정 삭제와 겹쳤다: 삭제가 사용자 행을 잠근 동안 기다렸다가, 삭제가 커밋된 것을 봤다. 연결 행은 삭제 전 상태로 읽혔지만 풀이 기록을
 			// 남기지 않는다 (S15, 결정 제안서 011 '잠금'). 삭제보다 먼저 이 트랜잭션이 잡았으면 삭제가 기다렸다가 이 풀이 기록까지 지운다.
-			log.info("탈퇴한 사용자의 push라 무시해요: inbox={}, repo={}", event.inboxId(), repoId);
-			return HandlingResult.IGNORED;
+			return ignore(event, payload, "탈퇴한 사용자");
 		}
 		List<GithubCommit> commits = commits(mayBeTruncated(payload) ? supplemented(event, repo) : payload.commits());
 		RecordedSolves recorded = solveRecorder.record(new GithubPush(repo.getUserId(), repoId, event.inboxId(),
 				event.recognizedAt(), repo.getPathPrefix(), commits, event.recovered()));
+		storedPayloads.keepWithinDailyLimit(repo.getUserId(), event.inboxId());
 		log.info("push를 풀이 기록으로 남겼어요: inbox={}, repo={}, commits={}, confirmed={}, pending={}, recovered={}",
 				event.inboxId(), repoId, commits.size(), recorded.confirmed(), recorded.pending(), event.recovered());
 		return HandlingResult.PROCESSED;
+	}
+
+	/** 무시하고 원본을 비운다 ({@link StoredPushPayloads}). 원본이 없어도 왜 인증되지 않았는지 볼 수 있게 까닭과 레포 ID를 로그에 남긴다 (S18 후속). */
+	private HandlingResult ignore(GithubWebhookEvent event, PushPayload payload, String reason) {
+		log.info("push를 무시했어요: inbox={}, repo={}, reason={}", event.inboxId(),
+				payload.repository() != null ? payload.repository().id() : null, reason);
+		storedPayloads.discard(event.inboxId());
+		return HandlingResult.IGNORED;
 	}
 
 	/**

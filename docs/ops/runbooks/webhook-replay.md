@@ -61,6 +61,8 @@ select id, delivery_id, event_type, status, attempts, next_attempt_at, last_erro
 	payload is null as payload_purged
 from studybot.webhook_inbox
 where source = 'GITHUB' and delivery_id = '<GUID>';
+-- payload_purged가 true: 받은 지 14일이 지났거나, 무시한 push(IGNORED)거나, 한 사람이 하루에 남기는 한도를 넘긴 push(PROCESSED)다.
+-- FAILED·DEAD는 14일이 지나야만 비운다. 무시한 까닭은 앱 로그의 `push를 무시했어요: inbox=…, repo=…, reason=…`에 있다
 -- GUID를 모르면 최근 실패부터 (DEAD 먼저)
 select id, source, delivery_id, event_type, status, attempts, next_attempt_at, left(last_error, 120) as last_error, received_at
 from studybot.webhook_inbox where status in ('DEAD', 'FAILED') order by status, received_at desc limit 20;

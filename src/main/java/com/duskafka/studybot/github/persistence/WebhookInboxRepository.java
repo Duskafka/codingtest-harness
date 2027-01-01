@@ -70,6 +70,19 @@ public interface WebhookInboxRepository extends JpaRepository<WebhookInbox, Long
 	int purgePayloads(@Param("receivedBefore") Instant receivedBefore, @Param("limit") int limit);
 
 	/**
+	 * 이 행의 원본을 비운다. 행과 다른 컬럼은 남긴다. 무시한 push와 하루 한도를 넘긴 push에 쓴다 ({@code StoredPushPayloads}, S18 후속). 처리
+	 * 트랜잭션이 잠근 행에만 부른다.
+	 */
+	@Modifying
+	@Query(value = "update studybot.webhook_inbox set payload = null where id = :id", nativeQuery = true)
+	void clearPayload(@Param("id") long id);
+
+	/** 이 행의 원본이 DB에서 차지하는 크기(바이트, 압축한 뒤). 비운 행이면 빈 값이다 (S18 후속). */
+	@Query(value = "select pg_column_size(payload) from studybot.webhook_inbox where id = :id and payload is not null",
+			nativeQuery = true)
+	Optional<Integer> findStoredPayloadBytes(@Param("id") long id);
+
+	/**
 	 * 다시 처리할 행을 잠근다 (관리자 도구, S15). 같은 행을 두 관리자가 동시에 다시 처리하지 않게 한 줄로 세운다. 워커가 처리 중인 행이면
 	 * 워커가 끝날 때까지 기다린다 ({@link #claim}과 같은 행 잠금, S18).
 	 */
@@ -80,7 +93,7 @@ public interface WebhookInboxRepository extends JpaRepository<WebhookInbox, Long
 	/** 이 전달(GUID)을 이미 받았는지. 누락 복구가 받은 전달을 다시 요청하지 않게 본다 (S19, 사람이 정함 2026-12-20 "요청하지 않음"). */
 	boolean existsBySourceAndDeliveryId(WebhookSource source, String deliveryId);
 
-	/** 웹훅 원본 JSON. 14일이 지나 비웠으면 빈 값이다 (R16). */
+	/** 웹훅 원본 JSON. 비웠으면 빈 값이다 (14일이 지남 R16, 무시한 push나 하루 한도를 넘긴 push S18 후속). */
 	@Query(value = "select cast(payload as text) from studybot.webhook_inbox where id = :id and payload is not null",
 			nativeQuery = true)
 	Optional<String> findPayload(@Param("id") long id);

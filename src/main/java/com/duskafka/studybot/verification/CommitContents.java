@@ -12,7 +12,7 @@ public interface CommitContents {
 	/**
 	 * @param inboxId 풀이 기록이 가리키는 수신함 행
 	 * @param commitSha 커밋 SHA
-	 * @return 그 커밋 (메시지, 더한 파일 다음 고친 파일). 원본을 이미 지웠거나(14일, R16) 그 커밋이 없으면 빈 값
+	 * @return 그 커밋 (메시지, 더한 파일 다음 고친 파일). 원본을 이미 비웠거나(14일이 지남 R16, 하루에 남기는 한도를 넘김) 그 커밋이 없으면 빈 값
 	 */
 	Optional<GithubCommit> find(long inboxId, String commitSha);
 
