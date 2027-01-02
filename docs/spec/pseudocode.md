@@ -174,7 +174,7 @@ every minute with ShedLock:                          -- 두 번째 알림 생성
 every 5 seconds:                                      -- 발송
     rows = select from notifications
            where status = PENDING and nextAttemptAt <= now
-           order by (type is REMINDER first), id limit 100 for update skip locked   -- 마감 전 알림 먼저 (5.8)
+           order by (type is REMINDER first), id limit 20 for update skip locked   -- 마감 전 알림 먼저 (5.8)
     for n in rows:
         n.status = SENDING, n.lockedUntil = now + 2m  -- 먼저 커밋
         if now >= n.expiresAt:            n.status = EXPIRED; continue
